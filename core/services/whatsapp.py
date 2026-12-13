@@ -1,0 +1,1443 @@
+from __future__ import annotations
+
+import hashlib
+import hmac
+import json
+import logging
+import re
+from datetime import datetime
+
+import requests
+from django.conf import settings
+from django.core.exceptions import ValidationError
+from django.db import IntegrityError, transaction
+from django.db.models import Q
+from django.utils import timezone
+from django_pgschemas.schema import get_current_schema
+
+from core.models import (
+    AuditEvent,
+    Exeat,
+    ExeatReconciliation,
+    GroupSMSCampaign,
+    Guardian,
+    HouseMaster,
+    SchoolConfiguration,
+    SickBayVisit,
+    Student,
+    WhatsAppConfiguration,
+    WhatsAppConversation,
+    WhatsAppDelivery,
+    WhatsAppHelpTopic,
+    WhatsAppMessage,
+)
+from core.services.sms import normalize_phone_number
+from schoolsystem.cache import cache_delete_now_and_on_commit
+
+logger = logging.getLogger(__name__)
+
+ACTIVE_STUDENT_STATUSES = (
+    Student.EnrollmentStatus.ENROLLED,
+    Student.EnrollmentStatus.APPROVED,
+    Student.EnrollmentStatus.IN_PROGRESS,
+)
+_GREETING_OR_MENU_COMMANDS = frozenset(
+    {
+        "menu",
+        "help",
+        "hi",
+        "hello",
+        "hey",
+        "start",
+        "good morning",
+        "good afternoon",
+        "good evening",
+        "options",
+        "info",
+    }
+)
+_OPT_OUT_COMMANDS = frozenset({"stop", "unsubscribe", "optout", "opt out", "cancel"})
+_STAFF_ESCALATION_COMMANDS = frozenset({"0", "staff", "office", "human", "support"})
+_MAX_INTERACTIVE_LIST_ROWS = 10
+
+_EXEAT_EVENT_LABELS = {
+    WhatsAppDelivery.EventType.REQUESTED: "awaiting approval",
+    WhatsAppDelivery.EventType.APPROVED: "approved",
+    WhatsAppDelivery.EventType.REJECTED: "not approved",
+    WhatsAppDelivery.EventType.DEPARTURE: "departed school",
+    WhatsAppDelivery.EventType.RETURN: "returned to school",
+    WhatsAppDelivery.EventType.OVERDUE: "overdue",
+    WhatsAppDelivery.EventType.CANCELLED: "cancelled",
+}
+_META_STATUS_MAP = {
+    "sent": WhatsAppDelivery.Status.SENT,
+    "delivered": WhatsAppDelivery.Status.DELIVERED,
+    "read": WhatsAppDelivery.Status.READ,
+    "failed": WhatsAppDelivery.Status.FAILED,
+}
+_DELIVERY_STATUS_ORDER = {
+    WhatsAppDelivery.Status.QUEUED: 0,
+    WhatsAppDelivery.Status.PROCESSING: 1,
+    WhatsAppDelivery.Status.SENT: 2,
+    WhatsAppDelivery.Status.FAILED: 2,
+    WhatsAppDelivery.Status.DELIVERED: 3,
+    WhatsAppDelivery.Status.READ: 4,
+}
+
+
+class WhatsAppAPIError(RuntimeError):
+    """A sanitized error returned while sending a Cloud API message."""
+
+
+WHATSAPP_NEEDS_REPLY_CACHE_KEY = "whatsapp_inbox:needs_reply_count"
+
+
+def invalidate_whatsapp_needs_reply_cache() -> None:
+    """Clear the cached sidebar badge count for pending parent WhatsApp messages."""
+    cache_delete_now_and_on_commit(WHATSAPP_NEEDS_REPLY_CACHE_KEY)
+
+
+def is_whatsapp_available_for_current_tenant() -> bool:
+    """Return True if WhatsApp is entitled and available for the active school."""
+    if not settings.TENANCY_ENABLED:
+        return True
+    from tenancy.entitlements import feature_enabled
+
+    schema = get_current_schema()
+    current_schema = getattr(schema, "schema_name", None) if schema else None
+    if not current_schema or current_schema == "public":
+        return False
+    return feature_enabled("whatsapp_messaging", schema_name=current_schema)
+
+
+def whatsapp_configuration_errors() -> list[str]:
+    required_settings = (
+        "WHATSAPP_ACCESS_TOKEN",
+        "WHATSAPP_PHONE_NUMBER_ID",
+        "WHATSAPP_APP_SECRET",
+        "WHATSAPP_VERIFY_TOKEN",
+        "WHATSAPP_GRAPH_API_VERSION",
+        "WHATSAPP_EXEAT_TEMPLATE",
+        "WHATSAPP_EXEAT_CONSENT_TEMPLATE",
+        "WHATSAPP_NOTICE_TEMPLATE",
+        "WHATSAPP_TEMPLATE_LANGUAGE",
+    )
+    errors = [
+        f"Set {setting_name} in the server environment."
+        for setting_name in required_settings
+        if not (getattr(settings, setting_name, "") or "").strip()
+    ]
+    version = (getattr(settings, "WHATSAPP_GRAPH_API_VERSION", "") or "").strip()
+    if version and not re.fullmatch(r"v\d+\.\d+", version):
+        errors.append("WHATSAPP_GRAPH_API_VERSION must look like vNN.N.")
+    if settings.TENANCY_ENABLED:
+        from tenancy.entitlements import feature_enabled
+
+        schema = get_current_schema()
+        current_schema = getattr(schema, "schema_name", None) if schema else None
+        if not current_schema or current_schema == "public":
+            errors.append("WhatsApp must be configured within an active school tenant.")
+        elif not feature_enabled("whatsapp_messaging", schema_name=current_schema):
+            errors.append("WhatsApp requires the Guardian Communication entitlement.")
+    return errors
+
+
+def _pilot_tenant_schema() -> str | None:
+    if not settings.TENANCY_ENABLED:
+        return None
+    from tenancy.entitlements import feature_enabled
+
+    schema = get_current_schema()
+    schema_name = getattr(schema, "schema_name", None) if schema else None
+    if not schema_name or schema_name == "public":
+        raise RuntimeError("WhatsApp deliveries must be queued inside a school tenant.")
+    if not feature_enabled("whatsapp_messaging", schema_name=schema_name):
+        raise RuntimeError("WhatsApp requires the Guardian Communication entitlement.")
+    return schema_name
+
+
+def _enqueue_delivery(
+    *,
+    exeat: Exeat | None = None,
+    campaign: GroupSMSCampaign | None = None,
+    event_type: str,
+    recipient_name: str,
+    phone_number: str,
+    template_name: str,
+    parameters: list[str],
+    dedupe_key: str,
+) -> tuple[WhatsAppDelivery, bool]:
+    delivery, created = WhatsAppDelivery.objects.get_or_create(
+        dedupe_key=dedupe_key,
+        defaults={
+            "exeat": exeat,
+            "campaign": campaign,
+            "event_type": event_type,
+            "recipient_name": recipient_name,
+            "phone_number": phone_number,
+            "template_name": template_name,
+            "language_code": getattr(
+                settings, "WHATSAPP_TEMPLATE_LANGUAGE", "en_US"
+            ),
+            "template_parameters": parameters,
+        },
+    )
+    if created:
+        defer_in_eager = (
+            getattr(settings, "CELERY_TASK_ALWAYS_EAGER", False)
+            and not getattr(settings, "BACKGROUND_JOBS_ENABLED", False)
+            and getattr(settings, "SMS_DEFER_DISPATCH_IN_EAGER_MODE", False)
+        )
+        if not defer_in_eager:
+            from core.tasks import send_whatsapp_delivery_task
+
+            schema_name = _pilot_tenant_schema()
+            transaction.on_commit(
+                lambda delivery_id=str(delivery.pk), schema=schema_name: (
+                    send_whatsapp_delivery_task.apply_async(
+                        args=[delivery_id],
+                        kwargs={"tenant_schema": schema},
+                    )
+                )
+            )
+    return delivery, created
+
+
+def _exeat_parameters(exeat: Exeat, name: str, event_type: str) -> list[str]:
+    return [
+        (name or "Parent").strip() or "Parent",
+        exeat.student.full_name,
+        _EXEAT_EVENT_LABELS[event_type],
+        exeat.exeat_number,
+        timezone.localtime(exeat.expected_return).strftime("%d %b %Y %H:%M"),
+    ]
+
+
+def _exeat_consent_parameters(
+    exeat: Exeat,
+    name: str,
+    event_type: str,
+    decision_link: str,
+) -> list[str]:
+    return [*_exeat_parameters(exeat, name, event_type), decision_link]
+
+
+def whatsapp_consent_guardian(exeat: Exeat) -> Guardian | None:
+    """Return the opted-in guardian eligible to receive a WhatsApp consent link."""
+    if not WhatsAppConfiguration.is_enabled():
+        return None
+    if not getattr(exeat, "student_id", None):
+        return None
+    student = exeat.student
+    if student is None:
+        return None
+    for guardian in (student.guardian, student.secondary_guardian):
+        if (
+            guardian is not None
+            and guardian.whatsapp_opt_in
+            and normalize_phone_number(guardian.phone_number)
+        ):
+            return guardian
+    return None
+
+
+def enqueue_exeat_event_whatsapp(
+    exeat: Exeat,
+    event_type: str,
+    *,
+    occurrence_key: str = "",
+    decision_link: str = "",
+) -> list[WhatsAppDelivery]:
+    if event_type not in _EXEAT_EVENT_LABELS:
+        raise ValueError(f"Unsupported WhatsApp exeat event: {event_type}")
+    if not WhatsAppConfiguration.is_enabled():
+        return []
+
+    _pilot_tenant_schema()
+    recipients: dict[str, str] = {}
+    consent_phone = ""
+    if exeat.student_id:
+        student = (
+            Student.objects.select_related(
+                "guardian",
+                "secondary_guardian",
+            )
+            .filter(pk=exeat.student_id)
+            .first()
+        )
+        if student is not None:
+            for guardian in (student.guardian, student.secondary_guardian):
+                if guardian is None or not guardian.whatsapp_opt_in:
+                    continue
+                phone = normalize_phone_number(guardian.phone_number)
+                if phone:
+                    recipients.setdefault(phone, guardian.full_name)
+                    if (
+                        not consent_phone
+                        and event_type == WhatsAppDelivery.EventType.REQUESTED
+                        and decision_link
+                    ):
+                        consent_phone = phone
+            if student.house_id:
+                housemasters = HouseMaster.objects.filter(
+                    house_id=student.house_id,
+                    is_senior_housemaster=False,
+                    user__profile__whatsapp_opt_in=True,
+                ).select_related("user__profile")
+                for housemaster in housemasters:
+                    profile = housemaster.user.profile
+                    phone = normalize_phone_number(profile.phone_number)
+                    if phone:
+                        recipients.setdefault(
+                            phone,
+                            housemaster.full_name
+                            or housemaster.user.get_full_name()
+                            or housemaster.user.get_username(),
+                        )
+
+    deliveries = []
+    update_template = getattr(
+        settings, "WHATSAPP_EXEAT_TEMPLATE", "school_exeat_update"
+    )
+    consent_template = getattr(
+        settings, "WHATSAPP_EXEAT_CONSENT_TEMPLATE", "school_exeat_consent"
+    )
+    for phone, name in recipients.items():
+        if consent_phone and phone == consent_phone:
+            template_name = consent_template
+            parameters = _exeat_consent_parameters(
+                exeat, name, event_type, decision_link
+            )
+        else:
+            template_name = update_template
+            parameters = _exeat_parameters(exeat, name, event_type)
+        delivery, _created = _enqueue_delivery(
+            exeat=exeat,
+            event_type=event_type,
+            recipient_name=name,
+            phone_number=phone,
+            template_name=template_name,
+            parameters=parameters,
+            dedupe_key=(
+                f"whatsapp:exeat:{event_type}:{exeat.pk}:{phone}:{occurrence_key}"
+            ),
+        )
+        deliveries.append(delivery)
+    return deliveries
+
+
+def _group_campaign_students(campaign: GroupSMSCampaign):
+    students = Student.objects.filter(
+        status__in=(
+            Student.EnrollmentStatus.ENROLLED,
+            Student.EnrollmentStatus.APPROVED,
+            Student.EnrollmentStatus.IN_PROGRESS,
+        ),
+    ).filter(
+        Q(guardian__whatsapp_opt_in=True)
+        | Q(secondary_guardian__whatsapp_opt_in=True)
+    ).select_related("guardian", "secondary_guardian")
+    if campaign.scope in (
+        GroupSMSCampaign.Scope.HOUSE,
+        GroupSMSCampaign.Scope.FORM_IN_HOUSE,
+    ):
+        students = students.filter(house=campaign.house)
+    if campaign.scope in (
+        GroupSMSCampaign.Scope.FORM,
+        GroupSMSCampaign.Scope.FORM_IN_HOUSE,
+    ):
+        students = students.filter(class_group__name__startswith=campaign.form)
+    else:
+        students = students.filter(residency=Student.ResidencyStatus.BOARDING)
+    return students.order_by("full_name")
+
+
+def enqueue_group_campaign_whatsapp(
+    campaign: GroupSMSCampaign,
+) -> list[WhatsAppDelivery]:
+    if (
+        campaign.status != GroupSMSCampaign.Status.APPROVED
+        or not WhatsAppConfiguration.is_enabled()
+    ):
+        return []
+    _pilot_tenant_schema()
+
+    recipients: dict[str, str] = {}
+    for student in _group_campaign_students(campaign):
+        for guardian in (student.guardian, student.secondary_guardian):
+            if guardian is None or not guardian.whatsapp_opt_in:
+                continue
+            phone = normalize_phone_number(guardian.phone_number)
+            if phone:
+                recipients.setdefault(
+                    phone,
+                    guardian.full_name or f"Guardian of {student.full_name}",
+                )
+
+    deliveries = []
+    template_name = getattr(settings, "WHATSAPP_NOTICE_TEMPLATE", "school_notice")
+    for phone, name in recipients.items():
+        delivery, _created = _enqueue_delivery(
+            campaign=campaign,
+            event_type=WhatsAppDelivery.EventType.GROUP,
+            recipient_name=name,
+            phone_number=phone,
+            template_name=template_name,
+            parameters=[name, campaign.message],
+            dedupe_key=f"whatsapp:group:{campaign.pk}:{phone}",
+        )
+        deliveries.append(delivery)
+    return deliveries
+
+
+def _template_payload(delivery: WhatsAppDelivery) -> dict:
+    return {
+        "messaging_product": "whatsapp",
+        "recipient_type": "individual",
+        "to": delivery.phone_number.lstrip("+"),
+        "type": "template",
+        "template": {
+            "name": delivery.template_name,
+            "language": {"code": delivery.language_code},
+            "components": [
+                {
+                    "type": "body",
+                    "parameters": [
+                        {"type": "text", "text": str(value)}
+                        for value in delivery.template_parameters
+                    ],
+                }
+            ],
+        },
+    }
+
+
+def _post_whatsapp_payload(payload: dict) -> str:
+    """Send a validated Cloud API JSON payload and return Meta's message ID."""
+    errors = whatsapp_configuration_errors()
+    if errors:
+        raise WhatsAppAPIError("; ".join(errors))
+    version = settings.WHATSAPP_GRAPH_API_VERSION.strip()
+    phone_number_id = settings.WHATSAPP_PHONE_NUMBER_ID.strip()
+    url = f"https://graph.facebook.com/{version}/{phone_number_id}/messages"
+    try:
+        response = requests.post(
+            url,
+            headers={
+                "Authorization": f"Bearer {settings.WHATSAPP_ACCESS_TOKEN}",
+                "Content-Type": "application/json",
+            },
+            json=payload,
+            timeout=15,
+        )
+    except requests.RequestException as error:
+        raise WhatsAppAPIError("The WhatsApp Cloud API request failed.") from error
+    if not response.ok:
+        detail = ""
+        try:
+            response_payload = response.json()
+        except ValueError:
+            response_payload = None
+        error_payload = (
+            response_payload.get("error")
+            if isinstance(response_payload, dict)
+            else None
+        )
+        if isinstance(error_payload, dict) and error_payload.get("message"):
+            detail = f" {str(error_payload['message'])[:500]}"
+        raise WhatsAppAPIError(
+            f"WhatsApp Cloud API returned HTTP {response.status_code}.{detail}"
+        )
+    try:
+        response_data = response.json()
+    except ValueError as error:
+        raise WhatsAppAPIError("WhatsApp Cloud API returned invalid JSON.") from error
+    messages = response_data.get("messages") if isinstance(response_data, dict) else None
+    message_id = (
+        messages[0].get("id")
+        if isinstance(messages, list)
+        and messages
+        and isinstance(messages[0], dict)
+        else None
+    )
+    if not message_id:
+        raise WhatsAppAPIError(
+            "WhatsApp Cloud API response did not contain a message identifier."
+        )
+    return str(message_id)
+
+
+def send_whatsapp_template(delivery: WhatsAppDelivery) -> str:
+    return _post_whatsapp_payload(_template_payload(delivery))
+
+
+def send_whatsapp_text(phone_number: str, body: str) -> str:
+    """Send a free-form text reply within Meta's 24-hour customer service window."""
+    return _post_whatsapp_payload(
+        {
+            "messaging_product": "whatsapp",
+            "recipient_type": "individual",
+            "to": phone_number.lstrip("+"),
+            "type": "text",
+            "text": {
+                "preview_url": False,
+                "body": (body or "").strip()[:4096],
+            },
+        }
+    )
+
+
+def send_whatsapp_interactive_list(phone_number: str, interactive_payload: dict) -> str:
+    """Send a Meta interactive list menu within Meta's 24-hour service window."""
+    return _post_whatsapp_payload(
+        {
+            "messaging_product": "whatsapp",
+            "recipient_type": "individual",
+            "to": phone_number.lstrip("+"),
+            "type": "interactive",
+            "interactive": interactive_payload,
+        }
+    )
+
+
+def dispatch_whatsapp_message(message: WhatsAppMessage) -> str:
+    """Send a queued outbound WhatsAppMessage (text or interactive menu)."""
+    phone_number = message.conversation.phone_number
+    if (
+        message.message_type == WhatsAppMessage.MessageType.INTERACTIVE
+        and isinstance(message.interactive_payload, dict)
+        and message.interactive_payload
+    ):
+        return send_whatsapp_interactive_list(
+            phone_number,
+            message.interactive_payload,
+        )
+    return send_whatsapp_text(phone_number, message.body)
+
+
+def verify_webhook_signature(raw_body: bytes, signature_header: str) -> bool:
+    secret = (getattr(settings, "WHATSAPP_APP_SECRET", "") or "").encode()
+    if not secret or not signature_header.startswith("sha256="):
+        return False
+    expected = "sha256=" + hmac.new(secret, raw_body, hashlib.sha256).hexdigest()
+    return hmac.compare_digest(expected, signature_header)
+
+
+def _should_skip_status_transition(current_status: str, new_status: str) -> bool:
+    return (
+        current_status in (
+            WhatsAppDelivery.Status.DELIVERED,
+            WhatsAppDelivery.Status.READ,
+        )
+        and new_status == WhatsAppDelivery.Status.FAILED
+    ) or (
+        current_status == WhatsAppDelivery.Status.FAILED
+        and new_status != WhatsAppDelivery.Status.FAILED
+    ) or (
+        new_status != WhatsAppDelivery.Status.FAILED
+        and _DELIVERY_STATUS_ORDER.get(new_status, 0)
+        < _DELIVERY_STATUS_ORDER.get(current_status, 0)
+    )
+
+
+def process_webhook_statuses(payload: dict) -> int:
+    updated = 0
+    entries = payload.get("entry", [])
+    if not isinstance(entries, list):
+        return updated
+    for entry in entries:
+        if not isinstance(entry, dict):
+            continue
+        changes = entry.get("changes", [])
+        if not isinstance(changes, list):
+            continue
+        for change in changes:
+            value = change.get("value", {}) if isinstance(change, dict) else {}
+            statuses = value.get("statuses", []) if isinstance(value, dict) else []
+            if not isinstance(statuses, list):
+                continue
+            for status_data in statuses:
+                if not isinstance(status_data, dict):
+                    continue
+                provider_reference = status_data.get("id")
+                status = _META_STATUS_MAP.get(status_data.get("status"))
+                if not provider_reference or status is None:
+                    continue
+                pricing = status_data.get("pricing")
+                conversation = status_data.get("conversation") or {}
+                metadata = value.get("metadata") or {}
+                updated_at = timezone.now()
+                timestamp = status_data.get("timestamp")
+                try:
+                    occurred_at = datetime.fromtimestamp(
+                        int(timestamp), tz=timezone.get_current_timezone()
+                    )
+                except (TypeError, ValueError, OverflowError):
+                    occurred_at = updated_at
+                if isinstance(pricing, dict):
+                    try:
+                        from decimal import Decimal
+                        from django_pgschemas.schema import get_current_schema
+                        from tenancy.models import Tenant
+                        from tenancy.services.whatsapp_billing import record_usage
+
+                        schema = get_current_schema()
+                        tenant = Tenant.objects.filter(
+                            schema_name=getattr(schema, "schema_name", "")
+                        ).first()
+                        if tenant:
+                            billable_flag = bool(pricing.get("billable", True))
+                            raw_amt = pricing.get("billable_amount")
+                            meta_cost = (
+                                Decimal(str(raw_amt))
+                                if raw_amt not in (None, "")
+                                else None
+                            )
+                            conv_type = ""
+                            if isinstance(conversation, dict):
+                                origin = conversation.get("origin") or {}
+                                if isinstance(origin, dict):
+                                    conv_type = str(origin.get("type") or "")
+                            if not conv_type:
+                                conv_type = str(pricing.get("conversation") or "")
+
+                            record_usage(
+                                tenant,
+                                meta_message_id=provider_reference,
+                                category=str(pricing.get("category") or "service"),
+                                conversation_type=conv_type,
+                                billable=billable_flag,
+                                meta_cost_usd=meta_cost,
+                                provider_currency=str(pricing.get("currency") or "USD"),
+                                waba_id=str(entry.get("id") or ""),
+                                phone_number_id=str(metadata.get("phone_number_id") or ""),
+                                delivery_status=str(status_data.get("status") or ""),
+                                raw_pricing_payload=pricing,
+                                occurred_at=occurred_at,
+                            )
+                    except Exception as exc:
+                        logger.warning(
+                            "Could not record WhatsApp usage for %s: %s",
+                            provider_reference,
+                            exc,
+                        )
+                delivery = WhatsAppDelivery.objects.filter(
+                    provider_reference=provider_reference
+                ).first()
+                if delivery is None:
+                    chat_message = WhatsAppMessage.objects.filter(
+                        provider_message_id=provider_reference
+                    ).first()
+                    if chat_message is None:
+                        logger.info(
+                            "WhatsApp webhook referenced an unknown message ID %s",
+                            provider_reference,
+                        )
+                        continue
+                    if _should_skip_status_transition(
+                        chat_message.delivery_status,
+                        status,
+                    ):
+                        continue
+                    chat_message.delivery_status = status
+                    fields = ["delivery_status", "updated_at"]
+                    if status == WhatsAppMessage.DeliveryStatus.FAILED:
+                        chat_message.last_error = json.dumps(
+                            status_data.get("errors", [])
+                        )[:4000]
+                        fields.append("last_error")
+                    chat_message.save(update_fields=fields)
+                    updated += 1
+                    continue
+                if _should_skip_status_transition(delivery.status, status):
+                    continue
+                delivery.status = status
+                delivery.provider_reference = provider_reference
+                fields = ["status", "updated_at"]
+                if status in (
+                    WhatsAppDelivery.Status.SENT,
+                    WhatsAppDelivery.Status.DELIVERED,
+                    WhatsAppDelivery.Status.READ,
+                ):
+                    delivery.sent_at = max(
+                        filter(None, (delivery.sent_at, occurred_at))
+                    )
+                    fields.append("sent_at")
+                if status in (
+                    WhatsAppDelivery.Status.DELIVERED,
+                    WhatsAppDelivery.Status.READ,
+                ):
+                    delivery.delivered_at = max(
+                        filter(None, (delivery.delivered_at, occurred_at))
+                    )
+                    fields.append("delivered_at")
+                if status == WhatsAppDelivery.Status.READ:
+                    delivery.read_at = max(
+                        filter(None, (delivery.read_at, occurred_at))
+                    )
+                    fields.append("read_at")
+                if status == WhatsAppDelivery.Status.FAILED:
+                    delivery.last_error = json.dumps(status_data.get("errors", []))[:4000]
+                    fields.append("last_error")
+                delivery.save(update_fields=fields)
+                updated += 1
+    return updated
+
+
+def _phone_lookup_variants(phone_number: str) -> list[str]:
+    """Return raw DB storage variants for an E.164 phone number."""
+    normalized = normalize_phone_number(phone_number)
+    if not normalized:
+        return []
+    digits = normalized.lstrip("+")
+    variants = [normalized, digits]
+    if digits.startswith("233") and len(digits) == 12:
+        variants.append("0" + digits[3:])
+    return list(dict.fromkeys(variants))
+
+
+def match_guardian_and_active_students(
+    phone_number: str,
+) -> tuple[Guardian | None, list[Student]]:
+    """Find a guardian matching ``phone_number`` and their active enrolled students.
+
+    Primary phone matches and guardians with currently enrolled students take
+    precedence. Completed/phased-out students are excluded so private status
+    lookups are never exposed for former students.
+    """
+    normalized = normalize_phone_number(phone_number)
+    if not normalized:
+        return None, []
+    variants = _phone_lookup_variants(normalized)
+    digits = normalized.lstrip("+")
+    tail = digits[-9:] if len(digits) >= 9 else digits
+
+    candidates = list(
+        Guardian.objects.filter(
+            Q(phone_number__in=variants)
+            | Q(alt_phone_number__in=variants)
+            | Q(phone_number__endswith=tail)
+            | Q(alt_phone_number__endswith=tail)
+        )
+    )
+    primary_ids = []
+    secondary_ids = []
+    by_id: dict = {}
+    for candidate in candidates:
+        if normalize_phone_number(candidate.phone_number) == normalized:
+            primary_ids.append(candidate.pk)
+            by_id[candidate.pk] = candidate
+        elif normalize_phone_number(candidate.alt_phone_number) == normalized:
+            secondary_ids.append(candidate.pk)
+            by_id[candidate.pk] = candidate
+
+    matched_ids = primary_ids + [pk for pk in secondary_ids if pk not in primary_ids]
+    if not matched_ids:
+        return None, []
+
+    active_students = list(
+        Student.objects.filter(status__in=ACTIVE_STUDENT_STATUSES)
+        .filter(Q(guardian_id__in=matched_ids) | Q(secondary_guardian_id__in=matched_ids))
+        .select_related("house", "dormitory", "class_group", "guardian", "secondary_guardian")
+        .order_by("full_name")
+    )
+    if not active_students:
+        return by_id[matched_ids[0]], []
+
+    for guardian_id in matched_ids:
+        owned = [
+            student
+            for student in active_students
+            if student.guardian_id == guardian_id
+            or student.secondary_guardian_id == guardian_id
+        ]
+        if owned:
+            return by_id[guardian_id], owned
+    return by_id[matched_ids[0]], active_students
+
+
+def _visible_help_topics(is_verified: bool) -> list[WhatsAppHelpTopic]:
+    qs = WhatsAppHelpTopic.objects.filter(is_active=True)
+    if not is_verified:
+        qs = qs.filter(requires_verified_guardian=False)
+    reserved_rows = 3 if is_verified else 1
+    max_topics = max(0, _MAX_INTERACTIVE_LIST_ROWS - reserved_rows)
+    return list(qs.order_by("display_order", "title")[:max_topics])
+
+
+def _build_menu_message(
+    *,
+    school_name: str,
+    welcome_message: str,
+    is_verified: bool,
+    topics: list[WhatsAppHelpTopic],
+    header_note: str = "",
+) -> tuple[str, dict]:
+    """Build both a readable numbered text fallback and a Meta interactive list."""
+    rows = []
+    menu_lines = []
+    option_number = 1
+
+    if is_verified:
+        rows.append(
+            {
+                "id": "status",
+                "title": "Child Exeat Status",
+                "description": "Live campus & pass status",
+            }
+        )
+        menu_lines.append(f"{option_number}. Child Campus & Exeat Status")
+        option_number += 1
+        rows.append(
+            {
+                "id": "housemaster",
+                "title": "Housemaster Contact",
+                "description": "House, dorm & staff phone",
+            }
+        )
+        menu_lines.append(f"{option_number}. House & Housemaster Contact")
+        option_number += 1
+
+    for topic in topics:
+        rows.append(
+            {
+                "id": f"topic:{topic.pk}",
+                "title": topic.title[:24],
+                "description": (topic.short_description or "View school answer")[:72],
+            }
+        )
+        menu_lines.append(f"{option_number}. {topic.title}")
+        option_number += 1
+
+    rows.append(
+        {
+            "id": "staff",
+            "title": "Talk to School Staff",
+            "description": "Leave a message for admin",
+        }
+    )
+    menu_lines.append("0. Talk to School Staff")
+
+    greeting = (welcome_message or "").strip() or (
+        f"Hello! Welcome to {school_name} Parent Help."
+    )
+    parts = [greeting]
+    if header_note:
+        parts.append(header_note)
+    if not is_verified:
+        parts.append(
+            "Note: Live student lookups are available only from a parent/guardian number registered with the school."
+        )
+    parts.append("Choose an option from the menu or reply with its number:")
+    parts.append("\n".join(menu_lines))
+    plain_body = "\n\n".join(parts)
+
+    body_text = greeting
+    if header_note:
+        body_text = f"{greeting}\n{header_note}"
+    if not is_verified:
+        body_text += "\n(Register your number with the school for live student lookups.)"
+    interactive_payload = {
+        "type": "list",
+        "header": {"type": "text", "text": school_name[:60]},
+        "body": {"text": body_text[:1024]},
+        "footer": {"text": "Tap below or reply with a number (0-9)."},
+        "action": {
+            "button": "View Help Menu",
+            "sections": [
+                {
+                    "title": "School Help Options",
+                    "rows": rows[:_MAX_INTERACTIVE_LIST_ROWS],
+                }
+            ],
+        },
+    }
+    return plain_body, interactive_payload
+
+
+def _build_student_status_reply(students: list[Student]) -> str:
+    """Format verified live boarding/exeat/sick-bay status for linked active students."""
+    student_ids = [student.pk for student in students]
+    recent_exeats_by_student: dict = {}
+    for exeat in (
+        Exeat.objects.filter(
+            student_id__in=student_ids,
+            status__in=(Exeat.Status.PENDING, Exeat.Status.APPROVED),
+        )
+        .select_related("movement", "reconciliation")
+        .order_by("-created_at")
+    ):
+        recent_exeats_by_student.setdefault(exeat.student_id, []).append(exeat)
+
+    open_sick_bay_ids = set(
+        SickBayVisit.objects.filter(
+            student_id__in=student_ids,
+            checked_out_at__isnull=True,
+        ).values_list("student_id", flat=True)
+    )
+
+    def _is_currently_departed(item: Exeat) -> bool:
+        if item.status != Exeat.Status.APPROVED:
+            return False
+        movement = getattr(item, "movement", None)
+        if movement is not None and movement.actual_departure is not None:
+            return movement.actual_return is None
+        reconciliation = getattr(item, "reconciliation", None)
+        if (
+            reconciliation is not None
+            and reconciliation.outcome == ExeatReconciliation.Outcome.STUDENT_OUT
+        ):
+            return reconciliation.actual_return is None
+        return False
+
+    def _is_awaiting_departure(item: Exeat) -> bool:
+        if item.status != Exeat.Status.APPROVED:
+            return False
+        if getattr(item, "reconciliation", None) is not None:
+            return False
+        movement = getattr(item, "movement", None)
+        return movement is None or movement.actual_departure is None
+
+    lines = ["*Student Campus & Exeat Status*"]
+    for student in students:
+        house_label = student.house.name if student.house_id else student.get_residency_display()
+        exeats = recent_exeats_by_student.get(student.pk, [])
+        departed_exeat = next(
+            (item for item in exeats if _is_currently_departed(item)),
+            None,
+        )
+        approved_waiting = next(
+            (item for item in exeats if _is_awaiting_departure(item)),
+            None,
+        )
+        pending_exeat = next(
+            (item for item in exeats if item.status == Exeat.Status.PENDING),
+            None,
+        )
+
+        if departed_exeat is not None:
+            ret_str = timezone.localtime(departed_exeat.expected_return).strftime("%d %b %Y %H:%M")
+            status_text = (
+                f"Out on Exeat ({departed_exeat.exeat_number}) — "
+                f"Expected return: {ret_str}"
+            )
+        elif student.pk in open_sick_bay_ids:
+            status_text = "On Campus — Currently in School Sick Bay"
+        elif approved_waiting is not None:
+            dep_str = timezone.localtime(approved_waiting.expected_departure).strftime("%d %b %Y %H:%M")
+            status_text = (
+                f"On Campus — Approved Exeat ({approved_waiting.exeat_number}) "
+                f"awaiting gate departure ({dep_str})"
+            )
+        elif pending_exeat is not None:
+            consent = (
+                pending_exeat.get_guardian_decision_display()
+                if pending_exeat.guardian_decision
+                else "Awaiting guardian consent/approval"
+            )
+            status_text = (
+                f"On Campus — Pending Exeat ({pending_exeat.exeat_number}: {consent})"
+            )
+        else:
+            status_text = "On Campus (No active exeat)"
+
+        lines.append(f"- {student.full_name} ({house_label}): {status_text}")
+
+    lines.append("Reply MENU for more options or 0 to contact school staff.")
+    return "\n\n".join(lines)
+
+
+def _build_housemaster_contact_reply(students: list[Student]) -> str:
+    """Format each linked student's House, Dormitory, and Housemaster contact."""
+    house_ids = {student.house_id for student in students if student.house_id}
+    housemasters_by_house: dict = {}
+    for hm in (
+        HouseMaster.objects.filter(house_id__in=house_ids, is_senior_housemaster=False)
+        .select_related("user__profile")
+        .order_by("full_name")
+    ):
+        housemasters_by_house.setdefault(hm.house_id, []).append(hm)
+
+    senior_hm = (
+        HouseMaster.objects.filter(is_senior_housemaster=True)
+        .select_related("user__profile")
+        .first()
+    )
+    school_config = SchoolConfiguration.get_solo()
+    school_phone = (school_config.contact_number or "").strip()
+
+    lines = ["*House & Housemaster Contacts*"]
+    for student in students:
+        house_name = student.house.name if student.house_id else "Not assigned"
+        dorm_name = student.dormitory.name if student.dormitory_id else "Not assigned"
+        hms = housemasters_by_house.get(student.house_id, []) if student.house_id else []
+        contact_lines = []
+        for hm in hms:
+            phone = (hm.phone_number or "").strip()
+            if not phone and hm.user_id and getattr(hm.user, "profile", None):
+                phone = (hm.user.profile.phone_number or "").strip()
+            contact_lines.append(
+                f"{hm.full_name}" + (f" ({phone})" if phone else "")
+            )
+        if not contact_lines and senior_hm:
+            phone = (senior_hm.phone_number or "").strip()
+            contact_lines.append(
+                f"Senior Housemaster {senior_hm.full_name}" + (f" ({phone})" if phone else "")
+            )
+        if not contact_lines:
+            contact_lines.append(
+                f"School Office ({school_phone})" if school_phone else "Contact School Office"
+            )
+        lines.append(
+            f"- {student.full_name}\n"
+            f"  House: {house_name} · Dormitory: {dorm_name}\n"
+            f"  Housemaster: {', '.join(contact_lines)}"
+        )
+
+    lines.append("Reply MENU for more options or 0 to message school staff.")
+    return "\n\n".join(lines)
+
+
+def _extract_inbound_message_content(msg: dict) -> tuple[str, str, str]:
+    """Extract (message_type, readable_body, selected_key) from a Meta webhook item."""
+    msg_type = (msg.get("type") or "").strip().lower()
+    if msg_type == "text":
+        text_obj = msg.get("text")
+        body = str(text_obj.get("body", "")).strip() if isinstance(text_obj, dict) else ""
+        return WhatsAppMessage.MessageType.TEXT, body or "[empty text]", ""
+
+    if msg_type == "interactive":
+        interactive = msg.get("interactive")
+        if isinstance(interactive, dict):
+            reply = interactive.get("list_reply") or interactive.get("button_reply")
+            if isinstance(reply, dict):
+                selected_key = str(reply.get("id", "")).strip()
+                title = str(reply.get("title", "")).strip()
+                return (
+                    WhatsAppMessage.MessageType.INTERACTIVE,
+                    title or selected_key or "[menu selection]",
+                    selected_key,
+                )
+
+    if msg_type == "button":
+        button = msg.get("button")
+        if isinstance(button, dict):
+            selected_key = str(button.get("payload", "")).strip()
+            text = str(button.get("text", "")).strip()
+            return (
+                WhatsAppMessage.MessageType.INTERACTIVE,
+                text or selected_key or "[button tap]",
+                selected_key,
+            )
+
+    return WhatsAppMessage.MessageType.TEXT, f"[{msg_type or 'unsupported'} message]", ""
+
+
+def _route_inbound_message(
+    *,
+    raw_text: str,
+    selected_key: str,
+    is_first_inbound: bool,
+    guardian: Guardian | None,
+    students: list[Student],
+    sender_phone: str,
+) -> tuple[str, str, dict, bool]:
+    """Determine the automated bot reply for an inbound parent message.
+
+    Returns ``(message_type, body, interactive_payload, needs_staff_reply)``.
+    """
+    school_config = SchoolConfiguration.get_solo()
+    school_name = (
+        (school_config.short_name or school_config.name or "School").strip()
+    )
+    wa_config = WhatsAppConfiguration.objects.filter(pk=1).only("welcome_message").first()
+    welcome_message = wa_config.welcome_message if wa_config else ""
+
+    is_verified = bool(students)
+    topics = _visible_help_topics(is_verified)
+    normalized_cmd = (selected_key or raw_text or "").strip().lower()
+
+    if normalized_cmd in _OPT_OUT_COMMANDS:
+        now = timezone.now()
+        phone_candidates = {
+            value
+            for value in (
+                sender_phone,
+                normalize_phone_number(sender_phone),
+                getattr(guardian, "phone_number", None),
+                getattr(guardian, "alt_phone_number", None),
+            )
+            if value
+        }
+        matching_variants = set(phone_candidates)
+        for candidate in phone_candidates:
+            matching_variants.update(_phone_lookup_variants(candidate))
+        if matching_variants:
+            Guardian.objects.filter(
+                Q(phone_number__in=matching_variants)
+                | Q(alt_phone_number__in=matching_variants),
+                whatsapp_opt_in=True,
+            ).update(
+                whatsapp_opt_in=False,
+                whatsapp_consent_updated_at=now,
+                updated_at=now,
+            )
+        return (
+            WhatsAppMessage.MessageType.TEXT,
+            (
+                f"You have been opted out of automated {school_name} WhatsApp notifications. "
+                "Contact the school office anytime if you want to opt back in."
+            ),
+            {},
+            False,
+        )
+
+    if normalized_cmd in _GREETING_OR_MENU_COMMANDS:
+        body, interactive_payload = _build_menu_message(
+            school_name=school_name,
+            welcome_message=welcome_message,
+            is_verified=is_verified,
+            topics=topics,
+        )
+        return WhatsAppMessage.MessageType.INTERACTIVE, body, interactive_payload, False
+
+    if normalized_cmd in _STAFF_ESCALATION_COMMANDS:
+        return (
+            WhatsAppMessage.MessageType.TEXT,
+            (
+                f"Thank you. Your message has been flagged for {school_name} staff. "
+                "Please type your question below and an administrator will reply here."
+            ),
+            {},
+            True,
+        )
+
+    # Numbered or explicit ID routing
+    topic_by_id = {str(topic.pk): topic for topic in topics}
+    if normalized_cmd.startswith("topic:"):
+        topic_id = normalized_cmd.split(":", 1)[1].strip()
+        topic = topic_by_id.get(topic_id)
+        if topic is not None:
+            return (
+                WhatsAppMessage.MessageType.TEXT,
+                f"*{topic.title}*\n\n{topic.answer_text}\n\nReply MENU for more options.",
+                {},
+                False,
+            )
+
+    # Map numeric shortcuts dynamically so verified vs unverified lists align cleanly
+    numeric_map: dict[str, str] = {}
+    next_index = 1
+    if is_verified:
+        numeric_map[str(next_index)] = "status"
+        next_index += 1
+        numeric_map[str(next_index)] = "housemaster"
+        next_index += 1
+    for topic in topics:
+        numeric_map[str(next_index)] = f"topic:{topic.pk}"
+        next_index += 1
+
+    resolved_action = numeric_map.get(normalized_cmd, normalized_cmd)
+    if resolved_action == "status":
+        if not is_verified:
+            body, interactive_payload = _build_menu_message(
+                school_name=school_name,
+                welcome_message=welcome_message,
+                is_verified=False,
+                topics=topics,
+                header_note=(
+                    "We could not match this phone number to an enrolled student's guardian record."
+                ),
+            )
+            return WhatsAppMessage.MessageType.INTERACTIVE, body, interactive_payload, False
+        return WhatsAppMessage.MessageType.TEXT, _build_student_status_reply(students), {}, False
+
+    if resolved_action == "housemaster":
+        if not is_verified:
+            body, interactive_payload = _build_menu_message(
+                school_name=school_name,
+                welcome_message=welcome_message,
+                is_verified=False,
+                topics=topics,
+                header_note=(
+                    "We could not match this phone number to an enrolled student's guardian record."
+                ),
+            )
+            return WhatsAppMessage.MessageType.INTERACTIVE, body, interactive_payload, False
+        return WhatsAppMessage.MessageType.TEXT, _build_housemaster_contact_reply(students), {}, False
+
+    if resolved_action.startswith("topic:"):
+        topic = topic_by_id.get(resolved_action.split(":", 1)[1].strip())
+        if topic is not None:
+            return (
+                WhatsAppMessage.MessageType.TEXT,
+                f"*{topic.title}*\n\n{topic.answer_text}\n\nReply MENU for more options.",
+                {},
+                False,
+            )
+
+    # Free-form parent question: flag for staff inbox so nothing falls through the cracks
+    if is_first_inbound:
+        body, interactive_payload = _build_menu_message(
+            school_name=school_name,
+            welcome_message=welcome_message,
+            is_verified=is_verified,
+            topics=topics,
+            header_note="Your message has been logged for school staff. You can also pick a quick topic below:",
+        )
+        return WhatsAppMessage.MessageType.INTERACTIVE, body, interactive_payload, True
+
+    return (
+        WhatsAppMessage.MessageType.TEXT,
+        (
+            f"Thank you for your message. {school_name} staff have received it and will reply here shortly. "
+            "Reply MENU anytime for instant self-service help."
+        ),
+        {},
+        True,
+    )
+
+
+def _schedule_session_message_dispatch(message_id: str) -> None:
+    from core.tasks import send_whatsapp_session_message_task
+
+    schema_name = _pilot_tenant_schema()
+    transaction.on_commit(
+        lambda msg_id=message_id, schema=schema_name: (
+            send_whatsapp_session_message_task.apply_async(
+                args=[msg_id],
+                kwargs={"tenant_schema": schema},
+            )
+        )
+    )
+
+
+def process_webhook_messages(payload: dict) -> int:
+    """Ingest inbound parent WhatsApp messages, deduplicate by wamid, and enqueue help replies."""
+    if not WhatsAppConfiguration.is_enabled() or not is_whatsapp_available_for_current_tenant():
+        return 0
+
+    processed = 0
+    entries = payload.get("entry", [])
+    if not isinstance(entries, list):
+        return processed
+
+    two_way_enabled = WhatsAppConfiguration.is_two_way_enabled()
+
+    for entry in entries:
+        if not isinstance(entry, dict):
+            continue
+        changes = entry.get("changes", [])
+        if not isinstance(changes, list):
+            continue
+        for change in changes:
+            value = change.get("value", {}) if isinstance(change, dict) else {}
+            if not isinstance(value, dict):
+                continue
+            contact_names: dict[str, str] = {}
+            for contact in value.get("contacts", []) or []:
+                if not isinstance(contact, dict):
+                    continue
+                wa_id = normalize_phone_number(contact.get("wa_id"))
+                profile = contact.get("profile")
+                name = str(profile.get("name", "")).strip() if isinstance(profile, dict) else ""
+                if wa_id and name:
+                    contact_names[wa_id] = name[:150]
+
+            messages = value.get("messages", []) or []
+            if not isinstance(messages, list):
+                continue
+            for msg in messages:
+                if not isinstance(msg, dict):
+                    continue
+                provider_message_id = (str(msg.get("id") or "").strip()) or None
+                phone_number = normalize_phone_number(msg.get("from"))
+                if not phone_number:
+                    continue
+
+                if provider_message_id and WhatsAppMessage.objects.filter(
+                    provider_message_id=provider_message_id
+                ).exists():
+                    continue
+
+                msg_type, body, selected_key = _extract_inbound_message_content(msg)
+                timestamp = msg.get("timestamp")
+                try:
+                    occurred_at = datetime.fromtimestamp(
+                        int(timestamp), tz=timezone.get_current_timezone()
+                    )
+                except (TypeError, ValueError, OverflowError):
+                    occurred_at = timezone.now()
+
+                guardian, students = match_guardian_and_active_students(phone_number)
+                display_name = contact_names.get(phone_number, "")
+
+                try:
+                    with transaction.atomic():
+                        conversation, created = WhatsAppConversation.objects.select_for_update().get_or_create(
+                            phone_number=phone_number,
+                            defaults={
+                                "guardian": guardian,
+                                "display_name": display_name,
+                                "last_inbound_at": occurred_at,
+                                "last_message_preview": body[:200],
+                                "needs_staff_reply": not two_way_enabled,
+                                "is_resolved": False,
+                            },
+                        )
+                        is_first_inbound = created or conversation.last_inbound_at is None
+                        if provider_message_id and WhatsAppMessage.objects.filter(
+                            provider_message_id=provider_message_id
+                        ).exists():
+                            continue
+
+                        WhatsAppMessage.objects.create(
+                            conversation=conversation,
+                            direction=WhatsAppMessage.Direction.INBOUND,
+                            sender_type=WhatsAppMessage.SenderType.PARENT,
+                            message_type=msg_type,
+                            body=body,
+                            selected_key=selected_key[:64],
+                            provider_message_id=provider_message_id,
+                            delivery_status=WhatsAppMessage.DeliveryStatus.RECEIVED,
+                        )
+
+                        conversation.guardian = guardian
+                        if display_name:
+                            conversation.display_name = display_name
+                        conversation.last_inbound_at = max(
+                            filter(None, (conversation.last_inbound_at, occurred_at))
+                        )
+                        conversation.last_message_preview = body[:200]
+                        conversation.is_resolved = False
+                        conversation.resolved_at = None
+                        conversation.resolved_by = None
+
+                        if two_way_enabled:
+                            reply_type, reply_body, interactive_payload, needs_staff = (
+                                _route_inbound_message(
+                                    raw_text=body,
+                                    selected_key=selected_key,
+                                    is_first_inbound=is_first_inbound,
+                                    guardian=guardian,
+                                    students=students,
+                                    sender_phone=phone_number,
+                                )
+                            )
+                            if needs_staff:
+                                conversation.needs_staff_reply = True
+                            reply_msg = WhatsAppMessage.objects.create(
+                                conversation=conversation,
+                                direction=WhatsAppMessage.Direction.OUTBOUND,
+                                sender_type=WhatsAppMessage.SenderType.BOT,
+                                message_type=reply_type,
+                                body=reply_body,
+                                interactive_payload=interactive_payload,
+                                delivery_status=WhatsAppMessage.DeliveryStatus.QUEUED,
+                            )
+                            conversation.last_outbound_at = timezone.now()
+                            _schedule_session_message_dispatch(str(reply_msg.pk))
+                        else:
+                            conversation.needs_staff_reply = True
+
+                        conversation.save()
+                        invalidate_whatsapp_needs_reply_cache()
+                        processed += 1
+                except IntegrityError:
+                    logger.info(
+                        "Skipped duplicate inbound WhatsApp message %s",
+                        provider_message_id,
+                    )
+                    continue
+    return processed
+
+
+def send_staff_whatsapp_reply(
+    conversation: WhatsAppConversation,
+    actor,
+    body: str,
+) -> WhatsAppMessage:
+    """Queue a manual staff reply to a parent within Meta's 24-hour customer service window."""
+    if not is_whatsapp_available_for_current_tenant():
+        raise ValidationError("WhatsApp is not enabled for this school.")
+    if not WhatsAppConfiguration.is_enabled():
+        raise ValidationError("Enable WhatsApp notifications before sending replies.")
+    clean_body = (body or "").strip()
+    if not clean_body:
+        raise ValidationError("Enter a reply message before sending.")
+
+    with transaction.atomic():
+        locked = WhatsAppConversation.objects.select_for_update().get(pk=conversation.pk)
+        if not locked.is_reply_window_open:
+            raise ValidationError(
+                "Meta's 24-hour customer service reply window has expired for this parent. "
+                "Wait until the parent messages again before replying here."
+            )
+        outbound = WhatsAppMessage.objects.create(
+            conversation=locked,
+            direction=WhatsAppMessage.Direction.OUTBOUND,
+            sender_type=WhatsAppMessage.SenderType.STAFF,
+            sent_by=actor,
+            message_type=WhatsAppMessage.MessageType.TEXT,
+            body=clean_body[:4096],
+            delivery_status=WhatsAppMessage.DeliveryStatus.QUEUED,
+        )
+        locked.last_outbound_at = timezone.now()
+        locked.last_message_preview = clean_body[:200]
+        locked.needs_staff_reply = False
+        locked.is_resolved = False
+        locked.resolved_by = None
+        locked.resolved_at = None
+        locked.save(
+            update_fields=[
+                "last_outbound_at",
+                "last_message_preview",
+                "needs_staff_reply",
+                "is_resolved",
+                "resolved_by",
+                "resolved_at",
+                "updated_at",
+            ]
+        )
+        AuditEvent.record(
+            actor=actor,
+            action=AuditEvent.Action.ADMIN_EDIT,
+            target_type="WhatsAppConversation",
+            target_id=locked.pk,
+            summary=f"Sent WhatsApp reply to {locked.contact_label}.",
+        )
+        invalidate_whatsapp_needs_reply_cache()
+        _schedule_session_message_dispatch(str(outbound.pk))
+    return outbound
+
+
+def resolve_whatsapp_conversation(
+    conversation: WhatsAppConversation,
+    actor,
+    *,
+    reopen: bool = False,
+) -> WhatsAppConversation:
+    """Mark a WhatsApp parent conversation as resolved or reopen it."""
+    with transaction.atomic():
+        locked = WhatsAppConversation.objects.select_for_update().get(pk=conversation.pk)
+        if reopen:
+            locked.is_resolved = False
+            locked.resolved_by = None
+            locked.resolved_at = None
+            locked.needs_staff_reply = True
+        else:
+            locked.is_resolved = True
+            locked.needs_staff_reply = False
+            locked.resolved_by = actor
+            locked.resolved_at = timezone.now()
+        locked.save(
+            update_fields=[
+                "is_resolved",
+                "needs_staff_reply",
+                "resolved_by",
+                "resolved_at",
+                "updated_at",
+            ]
+        )
+        invalidate_whatsapp_needs_reply_cache()
+    return locked

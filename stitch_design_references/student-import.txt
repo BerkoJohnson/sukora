@@ -1,0 +1,16 @@
+SCREEN: Import student roster
+WEB PAGE: /students/import/
+IMAGE: student-import.png
+PURPOSE: Upload a CSV/Excel roster, review detected columns and validation
+results, then explicitly confirm the import. The captured page has no file.
+
+FLOW: Choose a file -> review mapped columns, sample rows, duplicates, and
+validation errors -> fix problems or cancel -> confirm only after preview is
+valid -> show imported count and completion state.
+
+API: POST /students/import/preview/ then /students/import/commit/. Import
+requires the roster_import feature and A/S roles. The commit must use the
+unexpired preview token and same file; it is atomic and idempotent.
+
+ANDROID DESIGN: A phone upload picker should show accepted formats/size, clear
+preview status, and a final confirmation. Never import on file selection alone.

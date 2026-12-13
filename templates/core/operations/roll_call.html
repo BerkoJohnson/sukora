@@ -1,0 +1,276 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}Roll Call Sessions - {{ school_configuration.name }}{% endblock %}
+
+{% block content %}
+<div class="space-y-4">
+
+  <!-- ROLL CALL HEADER -->
+  <header
+    class="flex flex-col gap-3 p-4 bg-white border shadow-xs rounded-xl border-slate-200 sm:flex-row sm:items-center sm:justify-between dark:border-slate-700/80 dark:bg-[#131b2e]">
+    <div>
+      <div class="flex items-center gap-2">
+        <h1 class="text-base font-bold text-slate-900 dark:text-white">Roll Call Sessions</h1>
+        <span
+          class="px-2 py-0.5 text-[10px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 rounded-md">
+          House Attendance
+        </span>
+      </div>
+      <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">
+        Manage roll-call sessions and attendance for boarders in your authorized house scope.
+      </p>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-2">
+      {% if can_manage_roll_call_corrections %}
+      <a href="{% url 'core:roll_call_corrections' %}"
+        class="px-3 py-2 text-xs font-semibold border rounded-lg border-slate-300 text-slate-700 hover:bg-slate-50 dark:border-slate-700/80 dark:bg-slate-800/60 dark:text-slate-200 dark:hover:bg-slate-700/60 transition inline-flex items-center gap-1.5">
+        <span>Corrections</span>
+      </a>
+      {% endif %}
+      {% if request.user.is_superuser or user_profile.role == 'ADMIN' %}
+      <a href="{% url 'core:sick_bay_visits' %}"
+        class="px-3 py-2 text-xs font-semibold border rounded-lg border-slate-300 text-slate-700 hover:bg-slate-50 dark:border-slate-700/80 dark:bg-slate-800/60 dark:text-slate-200 dark:hover:bg-slate-700/60 transition inline-flex items-center gap-1.5">
+        <span>Sick Bay Register</span>
+      </a>
+      {% endif %}
+      <a href="{% url 'core:roll_call_print_sheet' %}{% if current_session and current_session.house_id %}?house={{ current_session.house_id }}{% elif selected_house %}?house={{ selected_house }}{% endif %}"
+        target="_blank" title="Print A4 roll-call muster sheet for paper roll call"
+        class="px-3 py-2 text-xs font-semibold border rounded-lg border-slate-300 text-slate-700 hover:bg-slate-50 dark:border-slate-700/80 dark:bg-slate-800/60 dark:text-slate-200 dark:hover:bg-slate-700/60 transition inline-flex items-center gap-1.5">
+        <svg class="h-3.5 w-3.5 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+            d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
+        </svg>
+        <span>Print Muster Sheet</span>
+      </a>
+      <button type="button" data-modal-open="new-roll-call-dialog"
+        class="px-3 py-2 text-xs font-semibold text-white rounded-lg bg-slate-900 hover:bg-slate-800 dark:bg-[#0f172a] dark:border dark:border-slate-700/80 shadow-xs transition inline-flex items-center gap-1.5">
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
+        </svg>
+        <span>New Roll Call</span>
+      </button>
+    </div>
+  </header>
+
+  {% if pending_follow_up_count %}
+  <section class="overflow-hidden rounded-xl border border-amber-200 dark:border-amber-800/80 bg-white dark:bg-[#131b2e] shadow-xs">
+    <div class="flex flex-wrap items-center justify-between gap-2 border-b border-amber-100 dark:border-amber-900/60 bg-amber-50/70 dark:bg-amber-950/30 px-4 py-2.5">
+      <div>
+        <h2 class="text-xs font-bold text-amber-900 dark:text-amber-200">Absence Follow-Up Queue</h2>
+        <p class="mt-0.5 text-[10px] text-amber-800 dark:text-amber-300/90">
+          {{ pending_follow_up_count }} absence(s) awaiting review; an absence is not a conduct incident unless
+          confirmed.
+        </p>
+      </div>
+      <span class="rounded-full border border-amber-200 dark:border-amber-800 bg-white dark:bg-[#0f172a] px-2 py-0.5 text-[10px] font-semibold text-amber-800 dark:text-amber-300">
+        Oldest first
+      </span>
+    </div>
+    <div class="divide-y divide-slate-100 dark:divide-slate-800">
+      {% for follow_up in pending_follow_ups %}
+      <a href="?session_id={{ follow_up.entry.session_id }}&follow_up_id={{ follow_up.id }}{% if selected_house %}&house={{ selected_house }}{% endif %}#entry-row-{{ follow_up.entry_id }}"
+        class="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 hover:bg-amber-50/40 dark:hover:bg-amber-950/20">
+        <span class="min-w-0">
+          <strong class="block truncate text-xs text-slate-800 dark:text-slate-100">{{ follow_up.entry.student.full_name }}</strong>
+          <span class="text-[10px] text-slate-500 dark:text-slate-400">
+            {{ follow_up.entry.session.house.name }} · {{ follow_up.entry.session.get_session_type_display }} · {{ follow_up.entry.session.date|date:"M d, Y" }}
+          </span>
+        </span>
+        <span class="text-[10px] font-semibold text-amber-700 dark:text-amber-400">Open session to review</span>
+      </a>
+      {% endfor %}
+    </div>
+    {% include "core/partials/pagination_controls.html" with pagination_page=pending_follow_ups pagination_query=pending_follow_up_pagination_query pagination_parameter="follow_up_page" %}
+  </section>
+  {% endif %}
+
+  <div class="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,7fr)]">
+
+    <!-- Left Session History & Selector Column -->
+    <div class="min-w-0 space-y-3 order-2 lg:order-1">
+      <div
+        class="bg-white dark:bg-[#131b2e] rounded-xl border border-slate-200 dark:border-slate-700/80 overflow-hidden shadow-xs">
+        <div
+          class="px-3.5 py-2.5 bg-slate-50 dark:bg-[#0f172a]/60 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+          <span class="text-xs font-bold text-slate-800 dark:text-slate-200">Roll Call Sessions</span>
+          <span class="text-[10px] text-slate-400 font-mono">{{ recent_sessions|length }} recent</span>
+        </div>
+
+        <!-- Filter bar -->
+        <form method="get" action="{% url 'core:roll_call_sessions' %}"
+          class="p-2 border-b border-slate-200 dark:border-slate-800 bg-slate-50/40 dark:bg-[#0f172a]/30">
+          <label for="roll-call-house-filter" class="sr-only">Filter roll call sessions by house</label>
+          <select id="roll-call-house-filter" name="house" {% if not can_view_all_houses %}disabled{% endif %} @change="$el.form.submit()"
+            class="w-full text-xs py-1.5 px-2.5 border border-slate-300 dark:border-slate-700/80 rounded-lg bg-white dark:bg-[#0f172a]/60 text-slate-800 dark:text-white focus:outline-none focus:border-brand-500">
+            {% if can_view_all_houses %}
+            <option value="">All Houses</option>
+            {% endif %}
+            {% for house in houses %}
+            <option value="{{ house.id }}" {% if selected_house == house.id|stringformat:"s" %}selected{% endif %}>
+              {{ house.name }}
+            </option>
+            {% endfor %}
+          </select>
+        </form>
+
+        <!-- Sessions List -->
+        <div class="divide-y divide-slate-100 dark:divide-slate-800 max-h-[540px] overflow-y-auto">
+          {% for session in recent_sessions %}
+          <a href="?session_id={{ session.id }}{% if selected_house %}&house={{ selected_house }}{% endif %}"
+            class="block p-3 hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition group {% if current_session and current_session.id == session.id %}bg-slate-100/70 dark:bg-slate-800/60 border-l-4 border-brand-600{% endif %}">
+            <div class="flex items-center justify-between">
+              <span
+                class="font-bold text-xs text-slate-800 dark:text-slate-200 group-hover:text-brand-600 dark:group-hover:text-sky-300 truncate">
+                {{ session.house.name }}
+              </span>
+              <span class="flex shrink-0 items-center gap-1">
+                <span
+                  class="rounded px-1.5 py-0.5 text-[9px] font-semibold bg-purple-50 dark:bg-purple-950/50 text-purple-700 dark:text-purple-300">
+                  {{ session.dormitory.name|default:"Legacy session" }}
+                </span>
+                {% if session.status == 'Expired' or session.is_expired %}
+                <span
+                  class="px-1.5 py-0.5 text-[9px] font-bold rounded bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800">
+                  Expired
+                </span>
+                {% elif session.status == 'In Progress' %}
+                <span
+                  class="px-1.5 py-0.5 text-[9px] font-bold rounded bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
+                  Active
+                </span>
+                {% else %}
+                <span
+                  class="px-1.5 py-0.5 text-[9px] font-medium rounded bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400">
+                  Done
+                </span>
+                {% endif %}
+              </span>
+            </div>
+
+            <div class="text-[11px] text-slate-500 dark:text-slate-400 mt-1 flex items-center justify-between">
+              <span>{{ session.get_session_type_display }}</span>
+              <span>{{ session.date|date:"M d" }}</span>
+            </div>
+
+            <!-- Mini Progress Bar -->
+            <div class="mt-2 flex items-center gap-2">
+              <div class="flex-1 h-1.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+                <div class="h-full bg-emerald-500 rounded-full" style="width: {{ session.attendance_rate }}%"></div>
+              </div>
+              <span class="text-[10px] font-mono text-slate-400 dark:text-slate-500">{{ session.present_count }}/{{ session.total_students }} present</span>
+            </div>
+          </a>
+          {% empty %}
+          <div class="p-6 text-center text-slate-400 text-xs">
+            No roll call sessions found for this filter.
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+
+    <!-- Right Active Roster Container -->
+    <div class="min-w-0 space-y-4 order-1 lg:order-2">
+      {% include "core/operations/partials/roll_call_roster.html" %}
+    </div>
+
+  </div>
+
+  <!-- MODAL: START NEW ROLL CALL -->
+  {% if can_access_roll_call %}
+  <dialog id="new-roll-call-dialog" aria-labelledby="modal-title" data-modal-light-dismiss
+    class="w-[calc(100%-2rem)] max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl border border-slate-700/80 bg-[#131b2e] p-0 text-white shadow-2xl backdrop:bg-slate-950/85 backdrop:backdrop-blur-md">
+    <div class="flex items-center justify-center p-4">
+      <div class="w-full overflow-hidden rounded-2xl border border-slate-700/80 bg-[#131b2e] text-left shadow-2xl">
+
+        <form method="post" action="{% url 'core:roll_call_create' %}">
+          {% csrf_token %}
+          <div class="px-6 pt-6 pb-5">
+            <div class="flex items-center justify-between pb-3 border-b border-slate-800">
+              <div>
+                <h3 class="text-base font-bold text-white tracking-tight" id="modal-title">
+                  Start New Roll Call
+                </h3>
+                <p class="text-xs text-slate-400 mt-0.5">Initialize dormitory evening, morning, or emergency muster roll
+                </p>
+              </div>
+              <button type="button" data-modal-close
+                class="p-1 text-slate-400 hover:text-white rounded-lg transition" title="Close modal">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+                </svg>
+              </button>
+            </div>
+
+            <div class="space-y-4 mt-4 text-xs">
+              <!-- Dormitory Selection -->
+              <div>
+                <label for="roll-call-dormitory-select" class="block text-xs font-semibold text-slate-300 mb-1.5">Dormitory <span
+                    class="text-rose-400">*</span></label>
+                <select id="roll-call-dormitory-select" name="dormitory" required
+                  class="w-full px-3.5 py-2.5 rounded-xl border border-slate-700/80 bg-[#0f172a]/60 text-white text-xs focus:ring-1 focus:ring-sky-500 focus:border-sky-500 focus:outline-none transition">
+                  {% for dormitory in available_roll_call_dormitories %}
+                  <option value="{{ dormitory.id }}" class="bg-slate-900 text-white">{{ dormitory.house.name }} — {{ dormitory.name }}</option>
+                  {% endfor %}
+                </select>
+              </div>
+
+              <!-- Session Type -->
+              <div>
+                <label for="roll-call-session-type-select" class="block text-xs font-semibold text-slate-300 mb-1.5">Inspection Type <span
+                    class="text-rose-400">*</span></label>
+                <select id="roll-call-session-type-select" name="session_type" required
+                  class="w-full px-3.5 py-2.5 rounded-xl border border-slate-700/80 bg-[#0f172a]/60 text-white text-xs focus:ring-1 focus:ring-sky-500 focus:border-sky-500 focus:outline-none transition">
+                  <option value="Evening" selected class="bg-slate-900 text-white">Evening Roll Call (Lights Out Check)
+                  </option>
+                  <option value="Morning" class="bg-slate-900 text-white">Morning Roll Call & Assembly</option>
+                  <option value="Special" class="bg-slate-900 text-white">Special / Emergency Compound Roll Call
+                  </option>
+                </select>
+                <p class="mt-1.5 text-[11px] text-slate-400">Morning: 4:30–6:30 AM. Evening: 5:00–10:00 PM. Special /
+                  Emergency roll calls may be started at any time.</p>
+              </div>
+
+              <!-- Notes -->
+              <div>
+                <label for="roll-call-notes-input" class="block text-xs font-semibold text-slate-300 mb-1.5">Inspection Notes (Optional)</label>
+                <textarea id="roll-call-notes-input" name="notes" rows="2" placeholder="e.g. Rainy evening check, post-prep inspection..."
+                  class="w-full px-3.5 py-2.5 rounded-xl border border-slate-700/80 bg-[#0f172a]/60 text-white placeholder-slate-500 text-xs focus:ring-1 focus:ring-sky-500 focus:border-sky-500 focus:outline-none transition"></textarea>
+              </div>
+
+              <div class="p-3.5 bg-[#0f172a]/50 rounded-xl border border-slate-800 text-slate-300 text-xs">
+                Students start as <strong class="text-white">Unmarked</strong> and must be verified before finalizing.
+                Students currently out on active gate exeats will automatically be marked as <strong
+                  class="text-sky-300">On Exeat</strong>, and students with open sick-bay visits will automatically be
+                marked as <strong class="text-sky-300">Infirmary</strong>.
+              </div>
+            </div>
+          </div>
+
+          <div class="px-6 py-4 bg-[#131b2e] border-t border-slate-800 flex items-center justify-end gap-2.5">
+            <button type="button" data-modal-close
+              class="px-4 py-2 border border-slate-700/80 bg-slate-800/60 hover:bg-slate-800 text-slate-300 hover:text-white rounded-xl text-xs font-medium transition">
+              Cancel
+            </button>
+            <button type="submit"
+              class="px-4 py-2 bg-[#0f172a] hover:bg-slate-800 text-white rounded-xl text-xs font-semibold border border-slate-700/80 inline-flex items-center gap-1.5 shadow-sm transition">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
+              </svg>
+              <span>Load Roster &amp; Begin</span>
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </dialog>
+  {% endif %}
+
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script nonce="{{ request.csp_nonce }}" src="{% static 'js/roll_call_offline.js' %}"></script>
+{% endblock %}

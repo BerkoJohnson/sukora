@@ -1,0 +1,15 @@
+SCREEN: Configuration — school structure
+WEB PAGE: /configuration/ (School Structure tab)
+IMAGE: configuration-school-structure.png
+PURPOSE: Set up houses, dormitories, rooms, programmes, and class groups.
+
+KEEP: The nested structure tabs and list of existing entities, with add/edit/
+remove actions. Preserve parent-child relationships and do not permit deleting
+items with dependent records.
+
+API: Admin-only /configuration/entities/<entity>/ GET/POST/PATCH/DELETE for
+allowlisted entities: house, dormitory, room, programme, classgroup, and
+related calendar/leave/conduct entities.
+
+ANDROID DESIGN: Use a simple hierarchy picker and focused edit forms. Explain
+why an item cannot be removed when it is still in use.

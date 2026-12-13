@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+
+{% block title %}Access Pending | SUKORA{% endblock %}
+
+{% block content %}
+<section class="mx-auto max-w-2xl rounded-xl border border-amber-200 bg-white p-6 shadow-sm">
+  <h1 class="text-lg font-bold text-slate-900">{% if pending_reason %}Academic Features Disabled{% else %}Your staff access is not configured yet{% endif %}</h1>
+  <p class="mt-2 text-sm text-slate-600">
+    {% if pending_reason %}{{ pending_reason }}{% else %}This account does not have a school-wide role or an assigned house. Contact a school administrator to complete your staff role and house assignment.{% endif %}
+  </p>
+</section>
+{% endblock %}

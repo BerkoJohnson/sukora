@@ -1,0 +1,260 @@
+<form method="post" action="{{ form_action }}" data-dispute-form class="space-y-4 {% if modal_context %}border-0 bg-transparent p-0 shadow-none text-white{% else %}rounded-xl border border-slate-200 bg-white p-5 shadow-sm{% endif %}">
+  {% csrf_token %}
+  {% if form.non_field_errors %}
+  <div class="rounded-xl border {% if modal_context %}border-rose-800/80 bg-rose-950/40 text-rose-200{% else %}border-rose-200 bg-rose-50 text-rose-800{% endif %} p-3 text-xs">
+    {% for error in form.non_field_errors %}<p>{{ error }}</p>{% endfor %}
+  </div>
+  {% endif %}
+  {% for field in form.visible_fields %}
+  <div
+    {% if field.name == "exeat" %}id="dispute-exeat-field" data-dispute-evidence-field="exeat" hidden{% endif %}
+    {% if field.name == "roll_call_entry" %}id="dispute-roll-call-field" data-dispute-evidence-field="roll_call_entry" hidden{% endif %}
+    class="space-y-1.5">
+    <label for="{{ field.id_for_label }}" class="block {% if modal_context %}text-xs font-semibold text-slate-300{% else %}text-sm font-medium text-slate-700{% endif %}">
+      {{ field.label }}{% if field.field.required %}<span class="text-rose-400" aria-hidden="true"> *</span>{% endif %}
+    </label>
+    {% if field.name == "student" %}
+    <label for="dispute-student-search" class="block {% if modal_context %}text-[11px] font-medium text-slate-400{% else %}text-xs font-medium text-slate-600{% endif %}">Search by student name or admission number</label>
+    <input id="dispute-student-search" type="search" data-dispute-student-search autocomplete="off"
+           class="w-full rounded-xl border {% if modal_context %}border-slate-700/80 bg-[#0f172a]/60 px-3.5 py-2.5 text-xs text-white placeholder-slate-500{% else %}border-slate-300 bg-white px-3 py-2 text-sm text-slate-900{% endif %} focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500 transition"
+           aria-describedby="dispute-student-count">
+    <p id="dispute-student-count" data-dispute-student-count class="text-xs text-slate-400" aria-live="polite"></p>
+    {% endif %}
+    <div class="{% if modal_context %}[&_select]:rounded-xl [&_select]:border-slate-700/80 [&_select]:bg-[#0f172a]/60 [&_select]:text-white [&_select]:text-xs [&_select]:px-3.5 [&_select]:py-2.5 [&_select]:focus:border-sky-500 [&_select_option]:bg-slate-900 [&_select_option]:text-white [&_textarea]:rounded-xl [&_textarea]:border-slate-700/80 [&_textarea]:bg-[#0f172a]/60 [&_textarea]:text-white [&_textarea]:placeholder-slate-500 [&_textarea]:text-xs [&_textarea]:px-3.5 [&_textarea]:py-2.5 [&_textarea]:focus:border-sky-500{% endif %}">
+      {{ field }}
+    </div>
+    {% if field.name == "exeat" %}
+    <p data-dispute-exeat-status class="text-xs text-slate-400" role="status" aria-live="polite">Choose a student to load their exeats.</p>
+    {% endif %}
+    {% if field.name == "roll_call_entry" %}
+    <p data-dispute-roll-call-status class="text-xs text-slate-400" role="status" aria-live="polite">Choose a student to load their roll-call entries.</p>
+    {% endif %}
+    {% if field.help_text %}<p class="text-xs text-slate-400">{{ field.help_text }}</p>{% endif %}
+    {% for error in field.errors %}<p class="text-xs font-medium text-rose-400">{{ error }}</p>{% endfor %}
+  </div>
+  {% if field.name == "category" %}
+  <div data-dispute-support-control hidden class="space-y-1">
+    <label for="dispute-supporting-record" class="inline-flex items-center gap-2 {% if modal_context %}text-xs font-semibold text-slate-300{% else %}text-sm font-medium text-slate-700{% endif %}">
+      <input id="dispute-supporting-record" type="checkbox" name="include_supporting_record" value="1"
+             data-dispute-supporting-toggle
+             aria-expanded="false"
+             aria-controls="dispute-exeat-field dispute-roll-call-field"
+             {% if include_supporting_record %}checked{% endif %}
+             class="rounded border-slate-700 bg-slate-800 text-sky-500 focus:ring-sky-500">
+      <span data-dispute-support-label data-default-label="Add a supporting record"
+            data-other-label="Attach a related boarding record">Add a supporting record</span>
+    </label>
+    <p class="text-xs text-slate-400">The category's main record is shown first. Add another record only when it supports the case.</p>
+  </div>
+  {% endif %}
+  {% endfor %}
+  <div class="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end pt-4 mt-2 {% if modal_context %}border-t border-slate-800{% endif %}">
+    {% if modal_context %}
+    <button type="button" data-modal-close class="px-4 py-2 border border-slate-700/80 bg-slate-800/60 hover:bg-slate-800 text-slate-300 hover:text-white rounded-xl text-xs font-medium transition inline-flex items-center justify-center">Cancel</button>
+    <button type="submit" class="px-4 py-2 bg-[#0f172a] hover:bg-slate-800 text-white rounded-xl text-xs font-semibold border border-slate-700/80 inline-flex items-center justify-center gap-1.5 shadow-sm transition">
+      <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/>
+      </svg>
+      <span>Open Dispute</span>
+    </button>
+    {% else %}
+    <a href="{% url 'core:dispute_cases' %}" class="inline-flex min-h-11 items-center justify-center rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">Cancel</a>
+    <button type="submit" class="inline-flex min-h-11 items-center justify-center rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700">Open dispute</button>
+    {% endif %}
+  </div>
+</form>
+
+<script nonce="{{ request.csp_nonce }}">
+  document.addEventListener("DOMContentLoaded", () => {
+    document.querySelectorAll("[data-dispute-form]").forEach((form) => {
+      const search = form.querySelector("[data-dispute-student-search]");
+      const studentSelect = form.querySelector("[data-dispute-student-select]");
+      const studentCount = form.querySelector("[data-dispute-student-count]");
+      const categorySelect = form.querySelector("[data-dispute-category-select]");
+      const supportControl = form.querySelector("[data-dispute-support-control]");
+      const supportToggle = form.querySelector("[data-dispute-supporting-toggle]");
+      const supportLabel = form.querySelector("[data-dispute-support-label]");
+      const exeatSelect = form.querySelector("[data-dispute-exeat-select]");
+      const exeatStatus = form.querySelector("[data-dispute-exeat-status]");
+      const rollCallSelect = form.querySelector("[data-dispute-roll-call-select]");
+      const rollCallStatus = form.querySelector("[data-dispute-roll-call-status]");
+
+      if (search && studentSelect && studentCount) {
+        const studentOptions = Array.from(studentSelect.options).filter(
+          (option) => option.value,
+        );
+        const updateStudentOptions = () => {
+          const query = search.value.trim().toLocaleLowerCase();
+          let matches = 0;
+          studentOptions.forEach((option) => {
+            const matchesQuery = option.textContent
+              .trim()
+              .toLocaleLowerCase()
+              .includes(query);
+            if (matchesQuery) matches += 1;
+            option.hidden = Boolean(query && !matchesQuery && !option.selected);
+          });
+          studentCount.textContent = query
+            ? `${matches} of ${studentOptions.length} students match your search.`
+            : `${studentOptions.length} students available.`;
+        };
+        search.addEventListener("input", updateStudentOptions);
+        updateStudentOptions();
+      }
+
+      if (!studentSelect || !categorySelect || !supportControl || !supportToggle) return;
+
+      const dependentFields = [
+        {
+          name: "exeat",
+          wrapper: form.querySelector('[data-dispute-evidence-field="exeat"]'),
+          select: exeatSelect,
+          status: exeatStatus,
+          urlAttribute: "exeatsUrl",
+          loadingLabel: "exeats",
+          emptyLabel: "No exeats found",
+          loadingStatus: "Loading this student's exeats…",
+          initialStatus: "Choose a student to load their exeats.",
+          emptyStatus: "No exeats are available for this student.",
+          resultLabel: "exeat",
+          activeRequest: null,
+          loadedForStudent: null,
+        },
+        {
+          name: "roll_call_entry",
+          wrapper: form.querySelector('[data-dispute-evidence-field="roll_call_entry"]'),
+          select: rollCallSelect,
+          status: rollCallStatus,
+          urlAttribute: "entriesUrl",
+          loadingLabel: "roll-call entries",
+          emptyLabel: "No roll-call entries found",
+          loadingStatus: "Loading this student's roll-call entries…",
+          initialStatus: "Choose a student to load their roll-call entries.",
+          emptyStatus: "No roll-call entries are available for this student.",
+          resultLabel: "roll-call entry",
+          activeRequest: null,
+          loadedForStudent: null,
+        },
+      ].filter((field) => field.select && field.status && field.wrapper);
+
+      const fieldIsRelevant = (field, category) => {
+        if (category === "attendance") return field.name === "roll_call_entry";
+        if (category === "exeat") return field.name === "exeat";
+        return false;
+      };
+
+      const fieldIsSupporting = (field, category) => {
+        if (category === "other") return true;
+        if (category === "attendance") return field.name === "exeat";
+        if (category === "exeat") return field.name === "roll_call_entry";
+        return false;
+      };
+
+      dependentFields.forEach((field) => {
+        field.loadOptions = async () => {
+          if (field.activeRequest) field.activeRequest.abort();
+          const controller = new AbortController();
+          field.activeRequest = controller;
+          const previouslySelected = field.select.value;
+          const studentId = studentSelect.value;
+          field.loadedForStudent = null;
+          field.select.replaceChildren(
+            new Option(
+              studentId
+                ? `Loading ${field.loadingLabel}…`
+                : "Select a student first",
+              "",
+            ),
+          );
+          field.select.disabled = true;
+          field.status.setAttribute("role", "status");
+          field.status.textContent = studentId
+            ? field.loadingStatus
+            : field.initialStatus;
+          if (!studentId) {
+            field.activeRequest = null;
+            return;
+          }
+
+          try {
+            const response = await fetch(
+              `${field.select.dataset[field.urlAttribute]}?student=${encodeURIComponent(studentId)}`,
+              {
+                credentials: "same-origin",
+                headers: { Accept: "application/json" },
+                signal: controller.signal,
+              },
+            );
+            const payload = await response.json();
+            if (!response.ok) {
+              throw new Error(payload.error || `Could not load ${field.loadingLabel}.`);
+            }
+            if (controller.signal.aborted) return;
+
+            const placeholder = new Option(
+              payload.results.length
+                ? `Select a ${field.resultLabel} (optional)`
+                : field.emptyLabel,
+              "",
+            );
+            field.select.replaceChildren(placeholder);
+            payload.results.forEach((result) => {
+              const option = new Option(result.text, result.id);
+              option.selected = result.id === previouslySelected;
+              field.select.add(option);
+            });
+            field.select.disabled = field.wrapper.hidden;
+            field.loadedForStudent = studentId;
+            field.activeRequest = null;
+            field.status.textContent = payload.results.length
+              ? `${payload.results.length} ${field.loadingLabel} available for this student.`
+              : field.emptyStatus;
+          } catch (error) {
+            if (error.name === "AbortError") return;
+            field.activeRequest = null;
+            field.select.disabled = field.wrapper.hidden;
+            field.status.setAttribute("role", "alert");
+            field.status.textContent = error.message;
+          }
+        };
+      });
+
+      const updateEvidenceFields = () => {
+        const category = categorySelect.value;
+        const includeSupportingRecord = supportToggle.checked;
+        supportControl.hidden = !category;
+        supportToggle.disabled = !category;
+        supportToggle.setAttribute(
+          "aria-expanded",
+          String(Boolean(category && includeSupportingRecord)),
+        );
+        if (supportLabel) {
+          supportLabel.textContent =
+            category === "other"
+              ? supportLabel.dataset.otherLabel
+              : supportLabel.dataset.defaultLabel;
+        }
+
+        dependentFields.forEach((field) => {
+          const visible =
+            fieldIsRelevant(field, category) ||
+            (includeSupportingRecord && fieldIsSupporting(field, category));
+          field.wrapper.hidden = !visible;
+          if (!visible) {
+            if (field.activeRequest) field.activeRequest.abort();
+            field.activeRequest = null;
+            field.loadedForStudent = null;
+            field.select.disabled = true;
+            return;
+          }
+          if (field.loadedForStudent !== studentSelect.value) field.loadOptions();
+        });
+      };
+
+      categorySelect.addEventListener("change", updateEvidenceFields);
+      supportToggle.addEventListener("change", updateEvidenceFields);
+      studentSelect.addEventListener("change", updateEvidenceFields);
+      updateEvidenceFields();
+    });
+  });
+</script>

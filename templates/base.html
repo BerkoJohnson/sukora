@@ -1,0 +1,931 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en" class="h-full bg-slate-100/80">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{% block title %}SUKORA{% endblock %}</title>
+  <link rel="icon" href="{% static 'favicons/favicon.ico' %}" sizes="any">
+  <link rel="icon" type="image/png" sizes="32x32" href="{% static 'favicons/favicon-32x32.png' %}">
+  <link rel="apple-touch-icon" href="{% static 'favicons/apple-touch-icon.png' %}">
+  <link rel="manifest" href="{% url 'core:pwa_manifest' %}">
+  <meta name="theme-color" content="#0b1120">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+
+  <script nonce="{{ request.csp_nonce }}">
+    (function () {
+      const savedThemeMode = localStorage.getItem('themeMode');
+      const themeMode = ['light', 'dark', 'system'].includes(savedThemeMode)
+        ? savedThemeMode
+        : 'system';
+      const prefersDark = window.matchMedia('(prefers-color-scheme: dark)');
+      const applyTheme = function (mode) {
+        const isDark = mode === 'dark' || (mode === 'system' && prefersDark.matches);
+        document.documentElement.dataset.themeMode = mode;
+        document.documentElement.classList.toggle('dark', isDark);
+      };
+
+      applyTheme(themeMode);
+      if (prefersDark.addEventListener) {
+        prefersDark.addEventListener('change', function () {
+          if (document.documentElement.dataset.themeMode === 'system') {
+            applyTheme('system');
+          }
+        });
+      } else {
+        prefersDark.addListener(function () {
+          if (document.documentElement.dataset.themeMode === 'system') {
+            applyTheme('system');
+          }
+        });
+      }
+      window.setThemeMode = function (mode) {
+        if (['light', 'dark', 'system'].includes(mode)) {
+          localStorage.setItem('themeMode', mode);
+          applyTheme(mode);
+        }
+      };
+
+      const savedModalMode = localStorage.getItem('modalPositionMode');
+      const modalPositionMode = ['popover', 'centered'].includes(savedModalMode)
+        ? savedModalMode
+        : 'popover';
+      document.documentElement.dataset.modalPositionMode = modalPositionMode;
+      window.setModalPositionMode = function (mode) {
+        if (['popover', 'centered'].includes(mode)) {
+          localStorage.setItem('modalPositionMode', mode);
+          document.documentElement.dataset.modalPositionMode = mode;
+        }
+      };
+    })();
+  </script>
+
+  <!-- Tailwind Output & Fonts -->
+  <link rel="stylesheet" href="{% static 'css/output.css' %}">
+  <link rel="stylesheet" href="{% static 'css/page_loading_indicator.css' %}">
+  
+  <!-- Interactive UI Libraries -->
+  {# includeIndicatorCSS=false: htmx 4 otherwise injects CSS via `new CSSStyleSheet()` / #}
+  {# adoptedStyleSheets, which throws on iOS < 16.4 (e.g. iPhone 7/7 Plus, all iOS browsers #}
+  {# use WebKit) and aborts htmx init, breaking global search. Indicator CSS lives below. #}
+  <meta name="htmx-config" content='{"includeIndicatorCSS": false}'>
+  <script nonce="{{ request.csp_nonce }}" src="{% static 'js/modal_controller.js' %}" defer></script>
+  <script nonce="{{ request.csp_nonce }}" src="{% static 'js/htmx.min.js' %}" defer></script>
+  <script nonce="{{ request.csp_nonce }}" src="{% static 'js/table_pagination.js' %}" defer></script>
+  <script nonce="{{ request.csp_nonce }}" src="{% static 'js/alpine.min.js' %}" defer></script>
+  <script nonce="{{ request.csp_nonce }}" src="{% static 'js/form_drafts.js' %}" defer></script>
+  <script nonce="{{ request.csp_nonce }}" src="{% static 'js/client_telemetry.js' %}" defer></script>
+  <script nonce="{{ request.csp_nonce }}" src="{% static 'js/page_loading_indicator.js' %}" defer></script>
+
+  <style nonce="{{ request.csp_nonce }}">
+    [x-cloak] { display: none !important; }
+    dialog:not([open]) { display: none !important; }
+    dialog::backdrop {
+      background-color: rgba(2, 6, 23, 0.85);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+    }
+    dialog:not(.fixed):not([data-modal-anchored="true"]) {
+      margin: auto !important;
+    }
+    dialog[data-modal-anchored="true"] {
+      position: fixed !important;
+      inset: auto;
+      margin: 0 !important;
+      z-index: 60;
+      max-height: calc(100dvh - 1.5rem);
+      overflow-y: auto;
+      box-shadow: 0 20px 25px -5px rgba(15, 23, 42, 0.2), 0 8px 10px -6px rgba(15, 23, 42, 0.14), 0 0 0 1px rgba(148, 163, 184, 0.25);
+    }
+    .skip-link {
+      position: fixed;
+      top: -4rem;
+      left: 1rem;
+      z-index: 100;
+      padding: 0.75rem 1rem;
+      border-radius: 0.5rem;
+      background: #0f172a;
+      color: #fff;
+      font-weight: 700;
+      transition: top 120ms ease-in-out;
+    }
+    .skip-link:focus { top: 1rem; }
+    :focus-visible {
+      outline: 3px solid #2563eb;
+      outline-offset: 2px;
+    }
+    .htmx-indicator { display: none; }
+    .htmx-request .htmx-indicator, .htmx-request.htmx-indicator { display: inline-flex !important; }
+    /* Custom scrollbars for enterprise high-density feel */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 3px; }
+    ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+    @media (max-width: 767px) {
+      .app-sidebar {
+        position: fixed;
+        inset: 0 auto 0 0;
+        z-index: 50;
+        width: min(15rem, calc(100vw - 3rem)) !important;
+        transform: translateX(-100%);
+        transition: transform 200ms ease-in-out;
+      }
+      .app-sidebar.mobile-open { transform: translateX(0); }
+      .app-sidebar nav a { min-height: 44px; }
+      body.mobile-nav-open { overflow: hidden; }
+      main { -webkit-overflow-scrolling: touch; }
+      .overflow-x-auto {
+        -webkit-overflow-scrolling: touch;
+        overscroll-behavior-x: contain;
+      }
+      button, input[type="submit"], input[type="button"], input[type="reset"], select {
+        min-height: 44px;
+      }
+      input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not([type="submit"]):not([type="button"]):not([type="reset"]),
+      textarea {
+        min-height: 44px;
+        font-size: 16px;
+      }
+    }
+    @media print {
+      #main-navigation,
+      #main-navigation + button,
+      .skip-link,
+      .app-sidebar,
+      header {
+        display: none !important;
+      }
+      body {
+        display: block !important;
+        overflow: visible !important;
+        background: #fff !important;
+      }
+      body > div,
+      main {
+        overflow: visible !important;
+      }
+    }
+  </style>
+  {% block extra_head %}{% endblock %}
+</head>
+
+<body data-user-scope="{{ request.user.pk|default:'anon' }}" class="h-full text-slate-800 antialiased flex overflow-hidden text-sm selection:bg-brand-500 selection:text-white"
+      hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
+      x-data="{
+        sidebarCollapsed: false,
+        mobileNavOpen: false,
+        init() {
+          this.sidebarCollapsed = window.matchMedia('(min-width: 768px)').matches
+            && localStorage.getItem('sidebarCollapsed') === 'true';
+          this.$watch('sidebarCollapsed', value => {
+            if (window.matchMedia('(min-width: 768px)').matches) {
+              localStorage.setItem('sidebarCollapsed', value);
+            }
+          });
+        }
+      }"
+      :class="{ 'mobile-nav-open': mobileNavOpen }"
+      @keydown.escape.window="mobileNavOpen = false">
+
+  {% include "components/page_loading_indicator.html" %}
+
+  <a href="#main-content" class="skip-link">Skip to main content</a>
+
+  <!-- FLOATING TOAST NOTIFICATION SYSTEM -->
+  {% include "components/toasts.html" %}
+
+  <!-- COLLAPSIBLE UTILITY SIDEBAR -->
+  <aside id="main-navigation" class="app-sidebar bg-[#0b1120] text-slate-300 flex flex-col transition-all duration-300 ease-in-out z-40 shrink-0 border-r border-slate-800/80 select-none shadow-xl w-60 print:hidden"
+         :class="{'w-16': sidebarCollapsed, 'w-60': !sidebarCollapsed, 'mobile-open': mobileNavOpen}">
+    
+    <!-- Top Branding & Collapse Toggle Header -->
+    <div class="h-14 flex items-center justify-between px-3.5 border-b border-slate-800/80 bg-[#090d1a]">
+      <div class="flex items-center gap-2.5 overflow-hidden">
+        <!-- Logo Emblem -->
+        <div class="w-8 h-8 rounded-lg {% if school_configuration.logo %}bg-white{% else %}bg-slate-900/90 ring-1 ring-sky-400/25{% endif %} text-white flex items-center justify-center font-extrabold text-sm shadow-md shrink-0 overflow-hidden">
+          {% if school_configuration.logo %}
+            <img src="{{ school_configuration.logo.url }}" alt="{{ school_configuration.name }}" class="w-full h-full object-contain bg-white">
+          {% else %}
+            <img src="{% static 'img/sukora/sukora-mark.svg' %}" alt="SUKORA" class="w-6 h-6 object-contain">
+          {% endif %}
+        </div>
+        
+        <!-- App Title (Hidden on Collapse) -->
+        <div x-show="!sidebarCollapsed" 
+             x-transition:enter="transition ease-out duration-200" 
+             x-transition:enter-start="opacity-0 -translate-x-2" 
+             x-transition:enter-end="opacity-100 translate-x-0"
+             class="flex flex-col overflow-hidden">
+          <span class="font-bold text-white text-xs tracking-wide leading-tight truncate">{{ school_configuration.name }}</span>
+          <span class="text-[10px] text-slate-400 font-medium tracking-wider uppercase truncate">Boarding & Campus</span>
+        </div>
+      </div>
+
+      <!-- Collapse Toggle Button -->
+      <button @click="sidebarCollapsed = !sidebarCollapsed" 
+              class="hidden md:flex w-11 h-11 items-center justify-center text-slate-400 hover:text-white rounded-md hover:bg-slate-800/80 transition-colors border border-slate-700/50"
+              title="Toggle utility sidebar">
+        <svg class="w-3.5 h-3.5 transform transition-transform duration-300" 
+             :class="sidebarCollapsed ? 'rotate-180' : ''"
+             fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M15 19l-7-7 7-7"/>
+        </svg>
+      </button>
+      <button type="button"
+              @click="mobileNavOpen = false"
+              class="md:hidden w-11 h-11 flex items-center justify-center text-slate-400 hover:text-white rounded-md hover:bg-slate-800/80 transition-colors border border-slate-700/50"
+              aria-label="Close navigation">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+        </svg>
+      </button>
+    </div>
+
+    <!-- Main Navigation Items -->
+    <nav class="flex-1 py-3 px-2 space-y-1 overflow-y-auto"
+         @click="if ($event.target.closest('a')) mobileNavOpen = false">
+      {% with current_url_name=request.resolver_match.url_name %}
+      
+      <!-- Dashboard -->
+      {% if user_profile.role == 'GATE_OFFICER' and not request.user.is_superuser %}
+      <a href="{% url 'core:gate_dashboard' %}" title="Dashboard" aria-label="Dashboard"
+         {% if current_url_name in 'gate_dashboard dashboard' %}aria-current="page"{% endif %}
+         class="group flex items-center gap-3 px-2.5 py-2.5 rounded-lg text-slate-300 hover:bg-slate-800/70 hover:text-white font-medium transition-all relative {% if current_url_name in 'gate_dashboard dashboard' %}bg-slate-800 text-white font-semibold shadow-sm{% endif %}">
+        {% if current_url_name in 'gate_dashboard dashboard' %}
+          <span class="absolute left-0 top-1.5 bottom-1.5 w-1 bg-brand-500 rounded-r"></span>
+        {% endif %}
+        <svg class="w-4 h-4 shrink-0 transition-colors {% if current_url_name in 'gate_dashboard dashboard' %}text-sky-400{% else %}text-slate-400 group-hover:text-slate-200{% endif %}" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/>
+        </svg>
+        <span x-show="!sidebarCollapsed" class="truncate">Dashboard</span>
+      </a>
+      {% elif active_workspace == 'teaching' or active_workspace == 'form_master' or active_workspace == 'hod' or active_workspace == 'academic_head' %}
+      {% else %}
+      <a href="{% if active_workspace_url %}{{ active_workspace_url }}{% else %}{% url 'core:dashboard' %}{% endif %}"
+         aria-label="Dashboard" title="Dashboard"
+         {% if current_url_name in 'dashboard domestic_head_dashboard' %}aria-current="page"{% endif %}
+         class="group flex items-center gap-3 px-2.5 py-2.5 rounded-lg text-slate-300 hover:bg-slate-800/70 hover:text-white font-medium transition-all relative {% if current_url_name in 'dashboard domestic_head_dashboard' %}bg-slate-800 text-white font-semibold shadow-sm{% endif %}">
+        {% if current_url_name in 'dashboard domestic_head_dashboard' %}
+          <span class="absolute left-0 top-1.5 bottom-1.5 w-1 bg-brand-500 rounded-r"></span>
+        {% endif %}
+        <svg class="w-4 h-4 shrink-0 transition-colors {% if current_url_name in 'dashboard domestic_head_dashboard' %}text-sky-400{% else %}text-slate-400 group-hover:text-slate-200{% endif %}" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/>
+        </svg>
+        <span x-show="!sidebarCollapsed" class="truncate">Dashboard</span>
+      </a>
+      {% endif %}
+
+      {% with is_scoped_boarding=False %}
+      <!-- Houses & Dormitories -->
+      {% if can_view_houses and active_workspace == 'boarding' or can_view_houses and active_workspace == 'domestic_head' or can_view_houses and active_workspace == 'admin' %}
+      <a href="{% if can_view_house_overview %}{% url 'core:house_list' %}{% elif user_assigned_house %}{% url 'core:house_roster' user_assigned_house.pk %}{% else %}{% url 'core:house_student_roster' %}{% endif %}" 
+         title="Houses &amp; Dorms" aria-label="Houses &amp; Dorms"
+         {% if current_url_name in 'house_list house_roster house_student_roster house_student_assignment house_bulk_room_assignment house_room_bed_allocation' %}aria-current="page"{% endif %}
+         class="group flex items-center gap-3 px-2.5 py-2.5 rounded-lg text-slate-300 hover:bg-slate-800/70 hover:text-white font-medium transition-all relative {% if current_url_name in 'house_list house_roster house_student_roster house_student_assignment house_bulk_room_assignment house_room_bed_allocation' %}bg-slate-800 text-white font-semibold shadow-sm{% endif %}">
+        {% if current_url_name in 'house_list house_roster house_student_roster house_student_assignment house_bulk_room_assignment house_room_bed_allocation' %}
+          <span class="absolute left-0 top-1.5 bottom-1.5 w-1 bg-brand-500 rounded-r"></span>
+        {% endif %}
+        <svg class="w-4 h-4 shrink-0 transition-colors {% if current_url_name in 'house_list house_roster house_student_roster house_student_assignment house_bulk_room_assignment house_room_bed_allocation' %}text-sky-400{% else %}text-slate-400 group-hover:text-slate-200{% endif %}" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"/>
+        </svg>
+        <span x-show="!sidebarCollapsed" class="truncate">Houses &amp; Dorms</span>
+      </a>
+      {% if sidebar_houses %}
+      <div x-show="!sidebarCollapsed" role="group" aria-label="House boarding rosters" class="ml-3 border-l border-slate-800/80 pl-1 space-y-0.5">
+        {% for nav_house in sidebar_houses %}
+        <a href="{% url 'core:house_roster' nav_house.pk %}"
+           title="{{ nav_house.name }} Boarding Roster"
+           class="group relative flex items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-[11px] font-medium transition-all {% if house and house.pk == nav_house.pk and current_url_name in 'house_roster house_student_roster house_student_assignment' %}bg-slate-800/90 text-white font-semibold{% else %}text-slate-400 hover:bg-slate-800/60 hover:text-slate-200{% endif %}">
+          <span class="truncate">{{ nav_house.name }}</span>
+          {% if nav_house.unplaced_count > 0 %}
+          <span class="shrink-0 rounded-full bg-amber-500/20 px-1.5 py-0.2 text-[9px] font-bold text-amber-300 border border-amber-500/30" title="{{ nav_house.unplaced_count }} unplaced boarder(s)">{{ nav_house.unplaced_count }}</span>
+          {% endif %}
+        </a>
+        {% endfor %}
+      </div>
+      {% endif %}
+      {% endif %}
+
+      {% if can_access_student_registry and active_workspace == 'boarding' or can_access_student_registry and active_workspace == 'domestic_head' or can_access_student_registry and active_workspace == 'admin' or can_access_student_registry and active_workspace == 'academic_head' %}
+      <a href="{% url 'core:student_registry' %}"
+         title="Student Registry" aria-label="Student Registry"
+         {% if current_url_name in 'student_registry student_create student_edit student_import student_promotion student_registration_options student_import_template student_record student_id_card student_rotate_public_token student_photo' %}aria-current="page"{% endif %}
+         class="group flex items-center gap-3 px-2.5 py-2.5 rounded-lg text-slate-300 hover:bg-slate-800/70 hover:text-white font-medium transition-all relative {% if current_url_name in 'student_registry student_create student_edit student_import student_promotion student_registration_options student_import_template student_record student_id_card student_rotate_public_token student_photo' %}bg-slate-800 text-white font-semibold shadow-sm{% endif %}">
+        {% if current_url_name in 'student_registry student_create student_edit student_import student_promotion student_registration_options student_import_template student_record student_id_card student_rotate_public_token student_photo' %}
+          <span class="absolute left-0 top-1.5 bottom-1.5 w-1 bg-brand-500 rounded-r"></span>
+        {% endif %}
+        <svg class="w-4 h-4 shrink-0 transition-colors {% if current_url_name in 'student_registry student_create student_edit student_import student_promotion student_registration_options student_import_template student_record student_id_card student_rotate_public_token student_photo' %}text-sky-400{% else %}text-slate-400 group-hover:text-slate-200{% endif %}" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18 20a6 6 0 00-12 0m12 0h3v-1a4 4 0 00-5.2-3.8M18 20H6m12 0v-1a6 6 0 00-12 0v1m12-10a4 4 0 11-8 0 4 4 0 018 0zm3 2a4 4 0 10-3-6.7"/>
+        </svg>
+        <span x-show="!sidebarCollapsed" class="truncate">Student Registry</span>
+      </a>
+      {% endif %}
+
+      {% if can_lookup_teacher_students and active_workspace == 'teaching' or can_lookup_teacher_students and active_workspace == 'admin' %}
+      <a href="{% url 'core:teacher_student_lookup' %}" aria-label="Find student" title="Find student"
+         {% if current_url_name == 'teacher_student_lookup' %}aria-current="page"{% endif %}
+         class="group relative flex items-center gap-3 rounded-lg px-2.5 py-2.5 font-medium transition-all {% if current_url_name == 'teacher_student_lookup' %}bg-slate-800 text-white font-semibold shadow-sm{% else %}text-slate-300 hover:bg-slate-800/70 hover:text-white{% endif %}">
+        {% if current_url_name == 'teacher_student_lookup' %}<span class="absolute left-0 top-1.5 bottom-1.5 w-1 bg-brand-500 rounded-r"></span>{% endif %}
+        <svg class="h-4 w-4 shrink-0 text-slate-400 group-hover:text-slate-200" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+        <span x-show="!sidebarCollapsed" class="truncate">Find student</span>
+      </a>
+      {% endif %}
+
+      <!-- Exeats & Movement -->
+      {% if can_view_exeats and active_workspace == 'boarding' or can_view_exeats and active_workspace == 'domestic_head' or can_view_exeats and active_workspace == 'admin' or can_view_exeats and active_workspace == 'medical' %}
+      <a href="{% url 'core:exeat_list' %}" 
+         title="Exeats &amp; Movement" aria-label="Exeats &amp; Movement"
+         {% if current_url_name in 'exeat_list exeat_create exeat_detail exeat_approvals exeat_review exeat_bulk_approve exeat_action exeat_reconcile exeat_reschedule exeat_override exeat_review_queue exeat_review_decision student_search' %}aria-current="page"{% endif %}
+         class="group flex items-center gap-3 px-2.5 py-2.5 rounded-lg text-slate-300 hover:bg-slate-800/70 hover:text-white font-medium transition-all relative {% if current_url_name in 'exeat_list exeat_create exeat_detail exeat_approvals exeat_review exeat_bulk_approve exeat_action exeat_reconcile exeat_reschedule exeat_override exeat_review_queue exeat_review_decision student_search' %}bg-slate-800 text-white font-semibold shadow-sm{% endif %}">
+        {% if current_url_name in 'exeat_list exeat_create exeat_detail exeat_approvals exeat_review exeat_bulk_approve exeat_action exeat_reconcile exeat_reschedule exeat_override exeat_review_queue exeat_review_decision student_search' %}
+          <span class="absolute left-0 top-1.5 bottom-1.5 w-1 bg-brand-500 rounded-r"></span>
+        {% endif %}
+        <svg class="w-4 h-4 shrink-0 transition-colors {% if current_url_name in 'exeat_list exeat_create exeat_detail exeat_approvals exeat_review exeat_bulk_approve exeat_action exeat_reconcile exeat_reschedule exeat_override exeat_review_queue exeat_review_decision student_search' %}text-sky-400{% else %}text-slate-400 group-hover:text-slate-200{% endif %}" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 5v2m0 4v2m0 4v2M5 5a2 2 0 00-2 2v3a2 2 0 002 2h14a2 2 0 002-2V7a2 2 0 00-2-2H5z"/>
+        </svg>
+        <span x-show="!sidebarCollapsed" class="truncate">Exeats & Movement</span>
+      </a>
+      {% endif %}
+
+      {% if can_view_disputes and active_workspace == 'boarding' or can_view_late_returns and active_workspace == 'boarding' or can_view_disputes and active_workspace == 'domestic_head' or can_view_late_returns and active_workspace == 'domestic_head' or can_view_disputes and active_workspace == 'admin' or can_view_late_returns and active_workspace == 'admin' %}
+      <div role="group" aria-label="Student concerns" class="ml-3 border-l border-slate-800/80 pl-1">
+        {% if can_view_disputes %}
+        <a href="{% url 'core:dispute_cases' %}"
+           aria-label="Disputes"
+           title="Disputes"
+           {% if current_url_name in 'dispute_cases dispute_create dispute_detail' %}aria-current="page"{% endif %}
+           class="group relative flex items-center gap-3 rounded-lg px-2.5 py-2.5 font-medium transition-all {% if current_url_name in 'dispute_cases dispute_create dispute_detail' %}bg-slate-800 text-white font-semibold shadow-sm{% else %}text-slate-400 hover:bg-slate-800/70 hover:text-slate-200{% endif %}">
+          {% if current_url_name in 'dispute_cases dispute_create dispute_detail' %}
+            <span class="absolute left-0 top-1.5 bottom-1.5 w-1 bg-brand-500 rounded-r"></span>
+          {% endif %}
+          <svg class="h-4 w-4 shrink-0 {% if current_url_name in 'dispute_cases dispute_create dispute_detail' %}text-sky-400{% else %}text-slate-400 group-hover:text-slate-200{% endif %}" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>
+          </svg>
+          <span x-show="!sidebarCollapsed" class="truncate">Disputes</span>
+        </a>
+        {% endif %}
+        {% if can_view_late_returns %}
+        <a href="{% url 'core:late_return_incidents' %}"
+           aria-label="Automatic Alerts"
+           title="Automatic Alerts"
+           {% if current_url_name in 'late_return_incidents late_return_incident_resolve' %}aria-current="page"{% endif %}
+           class="group relative flex items-center gap-3 rounded-lg px-2.5 py-2.5 font-medium transition-all {% if current_url_name in 'late_return_incidents late_return_incident_resolve' %}bg-slate-800 text-white font-semibold shadow-sm{% else %}text-slate-400 hover:bg-slate-800/70 hover:text-slate-200{% endif %}">
+          {% if current_url_name in 'late_return_incidents late_return_incident_resolve' %}
+            <span class="absolute left-0 top-1.5 bottom-1.5 w-1 bg-brand-500 rounded-r"></span>
+          {% endif %}
+          <svg class="h-4 w-4 shrink-0 {% if current_url_name in 'late_return_incidents late_return_incident_resolve' %}text-sky-400{% else %}text-slate-400 group-hover:text-slate-200{% endif %}" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/>
+          </svg>
+          <span x-show="!sidebarCollapsed" class="truncate">Automatic Alerts</span>
+        </a>
+        {% endif %}
+      </div>
+      {% endif %}
+
+      {% if can_submit_teacher_incident and active_workspace == 'teaching' or can_submit_teacher_incident and active_workspace == 'boarding' or can_review_teacher_incidents and active_workspace == 'admin' or can_review_teacher_incidents and active_workspace == 'domestic_head' or can_review_teacher_incidents and active_workspace == 'boarding' or can_review_teacher_incidents and active_workspace == 'academic_head' %}
+      <a href="{% url 'core:teacher_incident_list' %}" aria-label="Teacher Reports" title="Teacher Reports"
+         {% if current_url_name in 'teacher_incident_list teacher_incident_create teacher_incident_detail' %}aria-current="page"{% endif %}
+         class="group relative flex items-center gap-3 rounded-lg px-2.5 py-2.5 font-medium transition-all {% if current_url_name in 'teacher_incident_list teacher_incident_create teacher_incident_detail' %}bg-slate-800 text-white font-semibold shadow-sm{% else %}text-slate-300 hover:bg-slate-800/70 hover:text-white{% endif %}">
+        {% if current_url_name in 'teacher_incident_list teacher_incident_create teacher_incident_detail' %}<span class="absolute left-0 top-1.5 bottom-1.5 w-1 bg-brand-500 rounded-r"></span>{% endif %}
+        <svg class="h-4 w-4 shrink-0 text-slate-400 group-hover:text-slate-200" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+        <span x-show="!sidebarCollapsed" class="truncate">Teacher Reports</span>
+      </a>
+      {% endif %}
+
+      <!-- Academics, Timetable & Teaching/Learning -->
+      {% if academic_features_enabled and can_access_teaching_workspace or academic_features_enabled and can_manage_timetable or academic_features_enabled and is_hod_user or academic_features_enabled and is_academic_head_or_admin or academic_features_enabled and is_form_master_user %}
+      {% if can_access_teaching_workspace and active_workspace == 'teaching' %}
+      <a href="{% url 'core:teaching_hub' %}" aria-label="Dashboard" title="Dashboard"
+         {% if current_url_name == 'teaching_hub' or current_url_name == 'teachers_dashboard_alias' or current_url_name == 'teacher_preferences' or current_url_name == 'lesson_attendance' or current_url_name == 'subject_assessment' %}aria-current="page"{% endif %}
+         class="group relative flex items-center gap-3 rounded-lg px-2.5 py-2.5 font-medium transition-all {% if current_url_name == 'teaching_hub' or current_url_name == 'teachers_dashboard_alias' or current_url_name == 'teacher_preferences' or current_url_name == 'lesson_attendance' or current_url_name == 'subject_assessment' %}bg-slate-800 text-white font-semibold shadow-sm{% else %}text-slate-300 hover:bg-slate-800/70 hover:text-white{% endif %}">
+        {% if current_url_name == 'teaching_hub' or current_url_name == 'teachers_dashboard_alias' or current_url_name == 'teacher_preferences' or current_url_name == 'lesson_attendance' or current_url_name == 'subject_assessment' %}<span class="absolute left-0 top-1.5 bottom-1.5 w-1 bg-brand-500 rounded-r"></span>{% endif %}
+        <svg class="h-4 w-4 shrink-0 text-slate-400 group-hover:text-slate-200" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"/></svg>
+        <span x-show="!sidebarCollapsed" class="truncate">Dashboard</span>
+      </a>
+      {% endif %}
+      {% if is_form_master_user and active_workspace == 'form_master' %}
+      <a href="{% url 'core:form_master_dashboard' %}" aria-label="Dashboard" title="Dashboard"
+         {% if current_url_name == 'form_master_dashboard' or current_url_name == 'form_master_detail' %}aria-current="page"{% endif %}
+         class="group relative flex items-center gap-3 rounded-lg px-2.5 py-2.5 font-medium transition-all {% if current_url_name == 'form_master_dashboard' or current_url_name == 'form_master_detail' %}bg-slate-800 text-white font-semibold shadow-sm{% else %}text-slate-300 hover:bg-slate-800/70 hover:text-white{% endif %}">
+        {% if current_url_name == 'form_master_dashboard' or current_url_name == 'form_master_detail' %}<span class="absolute left-0 top-1.5 bottom-1.5 w-1 bg-brand-500 rounded-r"></span>{% endif %}
+        <svg class="h-4 w-4 shrink-0 text-slate-400 group-hover:text-slate-200" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01"/></svg>
+        <span x-show="!sidebarCollapsed" class="truncate">Dashboard</span>
+      </a>
+      {% endif %}
+      {% if is_hod_user and active_workspace == 'hod' %}
+      <a href="{% url 'core:hod_dashboard' %}" aria-label="Dashboard" title="Dashboard"
+         {% if current_url_name == 'hod_dashboard' %}aria-current="page"{% endif %}
+         class="group relative flex items-center gap-3 rounded-lg px-2.5 py-2.5 font-medium transition-all {% if current_url_name == 'hod_dashboard' %}bg-slate-800 text-white font-semibold shadow-sm{% else %}text-slate-300 hover:bg-slate-800/70 hover:text-white{% endif %}">
+        {% if current_url_name == 'hod_dashboard' %}<span class="absolute left-0 top-1.5 bottom-1.5 w-1 bg-brand-500 rounded-r"></span>{% endif %}
+        <svg class="h-4 w-4 shrink-0 text-slate-400 group-hover:text-slate-200" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+        <span x-show="!sidebarCollapsed" class="truncate">Dashboard</span>
+      </a>
+      {% endif %}
+      {% if is_academic_head_or_admin and active_workspace == 'academic_head' or is_academic_head_or_admin and active_workspace == 'admin' %}
+      <a href="{% url 'core:academic_head_dashboard' %}" aria-label="{% if active_workspace == 'admin' %}Academic Oversight{% else %}Dashboard{% endif %}" title="{% if active_workspace == 'admin' %}Academic Oversight{% else %}Dashboard{% endif %}"
+         {% if current_url_name == 'academic_head_dashboard' %}aria-current="page"{% endif %}
+         class="group relative flex items-center gap-3 rounded-lg px-2.5 py-2.5 font-medium transition-all {% if current_url_name == 'academic_head_dashboard' %}bg-slate-800 text-white font-semibold shadow-sm{% else %}text-slate-300 hover:bg-slate-800/70 hover:text-white{% endif %}">
+        {% if current_url_name == 'academic_head_dashboard' %}<span class="absolute left-0 top-1.5 bottom-1.5 w-1 bg-brand-500 rounded-r"></span>{% endif %}
+        <svg class="h-4 w-4 shrink-0 text-slate-400 group-hover:text-slate-200" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 14l9-5-9-5-9 5 9 5zm0 0l6.16-3.422a12.083 12.083 0 01.665 6.479A11.952 11.952 0 0012 20.055a11.952 11.952 0 00-6.824-2.998 12.078 12.078 0 01.665-6.479L12 14z"/></svg>
+        <span x-show="!sidebarCollapsed" class="truncate">{% if active_workspace == 'admin' %}Academic Oversight{% else %}Dashboard{% endif %}</span>
+      </a>
+      {% endif %}
+      {% if can_manage_timetable and active_workspace == 'academic_head' or can_manage_timetable and active_workspace == 'admin' %}
+      <a href="{% url 'core:timetable_dashboard' %}" aria-label="Timetable Studio" title="Timetable Studio"
+         {% if current_url_name == 'timetable_dashboard' or current_url_name == 'timetable_curriculum' or current_url_name == 'timetable_settings' or current_url_name == 'classroom_timetable' or current_url_name == 'teacher_timetable' %}aria-current="page"{% endif %}
+         class="group relative flex items-center gap-3 rounded-lg px-2.5 py-2.5 font-medium transition-all {% if current_url_name == 'timetable_dashboard' or current_url_name == 'timetable_curriculum' or current_url_name == 'timetable_settings' or current_url_name == 'classroom_timetable' or current_url_name == 'teacher_timetable' %}bg-slate-800 text-white font-semibold shadow-sm{% else %}text-slate-300 hover:bg-slate-800/70 hover:text-white{% endif %}">
+        {% if current_url_name == 'timetable_dashboard' or current_url_name == 'timetable_curriculum' or current_url_name == 'timetable_settings' or current_url_name == 'classroom_timetable' or current_url_name == 'teacher_timetable' %}<span class="absolute left-0 top-1.5 bottom-1.5 w-1 bg-brand-500 rounded-r"></span>{% endif %}
+        <svg class="h-4 w-4 shrink-0 text-slate-400 group-hover:text-slate-200" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+        <span x-show="!sidebarCollapsed" class="truncate">Timetable Studio</span>
+      </a>
+      {% endif %}
+      {% endif %}
+
+      <!-- Conduct & Discipline -->
+      {% if can_view_conduct and active_workspace == 'boarding' or can_view_conduct and active_workspace == 'domestic_head' or can_view_conduct and active_workspace == 'admin' or can_view_conduct and active_workspace == 'academic_head' %}
+      <a href="{% url 'core:conduct_list' %}" title="Student Conduct" aria-label="Student Conduct"
+         {% if current_url_name in 'conduct_list incident_create incident_detail' %}aria-current="page"{% endif %}
+         class="group flex items-center gap-3 px-2.5 py-2.5 rounded-lg text-slate-300 hover:bg-slate-800/70 hover:text-white font-medium transition-all relative {% if current_url_name in 'conduct_list incident_create incident_detail' %}bg-slate-800 text-white font-semibold shadow-sm{% endif %}">
+        {% if current_url_name in 'conduct_list incident_create incident_detail' %}
+          <span class="absolute left-0 top-1.5 bottom-1.5 w-1 bg-brand-500 rounded-r"></span>
+        {% endif %}
+        <svg class="w-4 h-4 shrink-0 transition-colors {% if current_url_name in 'conduct_list incident_create incident_detail' %}text-sky-400{% else %}text-slate-400 group-hover:text-slate-200{% endif %}" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+        </svg>
+        <span x-show="!sidebarCollapsed" class="truncate">Student Conduct</span>
+      </a>
+      {% endif %}
+      {% endwith %}
+
+      <!-- Section Divider -->
+      {% if can_access_roll_call and active_workspace == 'boarding' or can_access_roll_call and active_workspace == 'domestic_head' %}
+      <div class="pt-2 pb-1">
+        <div class="h-px bg-slate-800/60 mx-1"></div>
+      </div>
+      {% endif %}
+
+      <!-- Roll Call Sessions -->
+      {% if can_access_roll_call and active_workspace == 'boarding' or can_access_roll_call and active_workspace == 'domestic_head' or can_access_roll_call and active_workspace == 'admin' %}
+      <a href="{% url 'core:roll_call_sessions' %}" title="Roll Call Sessions" aria-label="Roll Call Sessions"
+         {% if current_url_name in 'roll_call_sessions roll_call_create roll_call_complete roll_call_delete roll_call_notification_read roll_call_mark_all_present roll_call_update_entry roll_call_resolve_absence_follow_up roll_call_corrections roll_call_correction_request roll_call_correction_review' %}aria-current="page"{% endif %}
+         class="group flex items-center gap-3 px-2.5 py-2.5 rounded-lg text-slate-300 hover:bg-slate-800/70 hover:text-white font-medium transition-all relative {% if current_url_name in 'roll_call_sessions roll_call_create roll_call_complete roll_call_delete roll_call_notification_read roll_call_mark_all_present roll_call_update_entry roll_call_resolve_absence_follow_up roll_call_corrections roll_call_correction_request roll_call_correction_review' %}bg-slate-800 text-white font-semibold shadow-sm{% endif %}">
+        {% if current_url_name in 'roll_call_sessions roll_call_create roll_call_complete roll_call_delete roll_call_notification_read roll_call_mark_all_present roll_call_update_entry roll_call_resolve_absence_follow_up roll_call_corrections roll_call_correction_request roll_call_correction_review' %}
+          <span class="absolute left-0 top-1.5 bottom-1.5 w-1 bg-brand-500 rounded-r"></span>
+        {% endif %}
+        <svg class="w-4 h-4 shrink-0 transition-colors {% if current_url_name in 'roll_call_sessions roll_call_create roll_call_complete roll_call_delete roll_call_notification_read roll_call_mark_all_present roll_call_update_entry roll_call_resolve_absence_follow_up roll_call_corrections roll_call_correction_request roll_call_correction_review' %}text-sky-400{% else %}text-slate-400 group-hover:text-slate-200{% endif %}" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"/>
+        </svg>
+        <span x-show="!sidebarCollapsed" class="truncate">Roll Call Sessions</span>
+      </a>
+      {% endif %}
+
+      {% if welfare_entitled and active_workspace == 'admin' or welfare_entitled and active_workspace == 'medical' %}
+      <a href="{% url 'core:sick_bay_visits' %}" title="Sick Bay Register" aria-label="Sick Bay Register"
+         {% if current_url_name in 'sick_bay_visits sick_bay_visit_checkout' %}aria-current="page"{% endif %}
+         class="group flex items-center gap-3 px-2.5 py-2.5 rounded-lg text-slate-300 hover:bg-slate-800/70 hover:text-white font-medium transition-all relative {% if current_url_name in 'sick_bay_visits sick_bay_visit_checkout' %}bg-slate-800 text-white font-semibold shadow-sm{% endif %}">
+        {% if current_url_name in 'sick_bay_visits sick_bay_visit_checkout' %}
+          <span class="absolute left-0 top-1.5 bottom-1.5 w-1 bg-brand-500 rounded-r"></span>
+        {% endif %}
+        <svg class="w-4 h-4 shrink-0 transition-colors {% if current_url_name in 'sick_bay_visits sick_bay_visit_checkout' %}text-sky-400{% else %}text-slate-400 group-hover:text-slate-200{% endif %}" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 5v14m7-7H5m7-7a7 7 0 100 14 7 7 0 000-14z"/>
+        </svg>
+        <span x-show="!sidebarCollapsed" class="truncate">Sick Bay Register</span>
+      </a>
+      {% endif %}
+
+      <!-- Gate Operations (Exclusive to Gate Officers) -->
+      {% if user_profile.role == 'GATE_OFFICER' and active_workspace == 'gate' and not request.user.is_superuser %}
+      <a href="{% url 'core:gate_security' %}" title="Scan QR" aria-label="Scan QR"
+         {% if current_url_name in 'gate_security gate_terminal_action gate_verify_pass' %}aria-current="page"{% endif %}
+         class="group flex items-center gap-3 px-2.5 py-2.5 rounded-lg text-slate-300 hover:bg-slate-800/70 hover:text-white font-medium transition-all relative {% if current_url_name in 'gate_security gate_terminal_action gate_verify_pass' %}bg-slate-800 text-white font-semibold shadow-sm{% endif %}">
+        {% if current_url_name in 'gate_security gate_terminal_action gate_verify_pass' %}
+          <span class="absolute left-0 top-1.5 bottom-1.5 w-1 bg-brand-500 rounded-r"></span>
+        {% endif %}
+        <svg class="w-4 h-4 shrink-0 transition-colors {% if current_url_name in 'gate_security gate_terminal_action gate_verify_pass' %}text-sky-400{% else %}text-slate-400 group-hover:text-slate-200{% endif %}" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v1m6 11h2m-6 0h-2v4m0-11v3m0 0h.01M12 12h4.01M16 20h4M4 12h4m12 0h.01M5 8h2a1 1 0 001-1V5a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1zm12 0h2a1 1 0 001-1V5a1 1 0 00-1-1h-2a1 1 0 00-1 1v2a1 1 0 001 1zM5 20h2a1 1 0 001-1v-2a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1z"/>
+        </svg>
+        <span x-show="!sidebarCollapsed" class="truncate">Scan QR</span>
+      </a>
+      <a href="{% url 'core:gate_find_student' %}" title="Find Student" aria-label="Find Student"
+         {% if current_url_name == 'gate_find_student' %}aria-current="page"{% endif %}
+         class="group flex items-center gap-3 px-2.5 py-2.5 rounded-lg text-slate-300 hover:bg-slate-800/70 hover:text-white font-medium transition-all relative {% if current_url_name == 'gate_find_student' %}bg-slate-800 text-white font-semibold shadow-sm{% endif %}">
+        {% if current_url_name == 'gate_find_student' %}
+          <span class="absolute left-0 top-1.5 bottom-1.5 w-1 bg-brand-500 rounded-r"></span>
+        {% endif %}
+        <svg class="w-4 h-4 shrink-0 transition-colors {% if current_url_name == 'gate_find_student' %}text-sky-400{% else %}text-slate-400 group-hover:text-slate-200{% endif %}" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0zM10 7v3m0 0v3m0-3h3m-3 0H7"/>
+        </svg>
+        <span x-show="!sidebarCollapsed" class="truncate">Find Student</span>
+      </a>
+      {% endif %}
+
+      <!-- Guardian SMS sending (compose, approvals, emergency broadcast, review) -->
+      {% if can_send_guardian_sms and active_workspace == 'admin' or can_send_guardian_sms and active_workspace == 'domestic_head' %}
+      <a href="{% url 'core:group_sms' %}" title="Message Guardians" aria-label="Message Guardians"
+         {% if current_url_name == 'group_sms' %}aria-current="page"{% endif %}
+         class="group flex items-center gap-3 px-2.5 py-2.5 rounded-lg font-medium transition-all relative {% if not sms_enabled %}text-slate-600{% elif current_url_name == 'group_sms' %}bg-slate-800 text-white font-semibold shadow-sm{% else %}text-slate-300 hover:bg-slate-800/70 hover:text-white{% endif %}">
+        {% if current_url_name == 'group_sms' %}
+          <span class="absolute left-0 top-1.5 bottom-1.5 w-1 bg-brand-500 rounded-r"></span>
+        {% endif %}
+        <svg class="w-4 h-4 shrink-0 transition-colors {% if not sms_enabled %}text-slate-700{% elif current_url_name == 'group_sms' %}text-sky-400{% else %}text-slate-400 group-hover:text-slate-200{% endif %}" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.05-4.03 7.34-9 7.34a9.8 9.8 0 01-3.2-.53L4 21l1.35-3.16A7.05 7.05 0 013 12C3 7.95 7.03 4.66 12 4.66S21 7.95 21 12z"/>
+        </svg>
+        <span x-show="!sidebarCollapsed" class="truncate">Message Guardians</span>
+        {% if not sms_enabled %}<span x-show="!sidebarCollapsed" class="ml-auto shrink-0 rounded bg-slate-800 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-slate-400">SMS paused</span>{% endif %}
+      </a>
+      {% endif %}
+
+      <!-- WhatsApp Parent Help Inbox (only visible on WhatsApp-enabled school) -->
+      {% if can_view_whatsapp_inbox and active_workspace == 'admin' or can_view_whatsapp_inbox and active_workspace == 'domestic_head' %}
+      <a href="{% url 'core:whatsapp_inbox' %}" title="WhatsApp Help" aria-label="WhatsApp Help"
+         {% if current_url_name == 'whatsapp_inbox' %}aria-current="page"{% endif %}
+         class="group flex items-center gap-3 px-2.5 py-2.5 rounded-lg font-medium transition-all relative {% if current_url_name == 'whatsapp_inbox' %}bg-slate-800 text-white font-semibold shadow-sm{% elif not whatsapp_enabled %}text-slate-600{% else %}text-slate-300 hover:bg-slate-800/70 hover:text-white{% endif %}">
+        {% if current_url_name == 'whatsapp_inbox' %}
+          <span class="absolute left-0 top-1.5 bottom-1.5 w-1 bg-brand-500 rounded-r"></span>
+        {% endif %}
+        <svg class="w-4 h-4 shrink-0 transition-colors {% if current_url_name == 'whatsapp_inbox' %}text-sky-400{% elif not whatsapp_enabled %}text-slate-700{% else %}text-emerald-400/80 group-hover:text-emerald-300{% endif %}" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 8h10M7 12h6m-5 8l-4 1 1-4a8 8 0 113 3z"/>
+        </svg>
+        <span x-show="!sidebarCollapsed" class="truncate">WhatsApp Help</span>
+        {% if whatsapp_needs_reply_count > 0 %}<span x-show="!sidebarCollapsed" class="ml-auto shrink-0 rounded-full bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-bold text-amber-300">{{ whatsapp_needs_reply_count }}</span>{% elif not whatsapp_enabled %}<span x-show="!sidebarCollapsed" class="ml-auto shrink-0 rounded bg-slate-800 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-slate-400">Paused</span>{% endif %}
+      </a>
+      {% endif %}
+
+      <!-- Help & Support -->
+      <a href="{% url 'core:tenant_support' %}" title="Help &amp; Support" aria-label="Help &amp; Support"
+         {% if current_url_name in 'tenant_support tenant_support_ticket_detail tenant_support_articles tenant_support_article_detail' %}aria-current="page"{% endif %}
+         class="group flex items-center gap-3 px-2.5 py-2.5 rounded-lg font-medium transition-all relative {% if current_url_name in 'tenant_support tenant_support_ticket_detail tenant_support_articles tenant_support_article_detail' %}bg-slate-800 text-white font-semibold shadow-sm{% else %}text-slate-300 hover:bg-slate-800/70 hover:text-white{% endif %}">
+        {% if current_url_name in 'tenant_support tenant_support_ticket_detail tenant_support_articles tenant_support_article_detail' %}
+          <span class="absolute left-0 top-1.5 bottom-1.5 w-1 bg-brand-500 rounded-r"></span>
+        {% endif %}
+        <svg class="w-4 h-4 shrink-0 transition-colors {% if current_url_name in 'tenant_support tenant_support_ticket_detail tenant_support_articles tenant_support_article_detail' %}text-sky-400{% else %}text-slate-400 group-hover:text-slate-200{% endif %}" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8.5 18.5a8 8 0 1114-7.2c0 2.5-1.4 4.7-3.5 5.8-.8.4-1.5 1.2-1.5 2.2v.2H10m-1.5-1.2a8 8 0 01-4.5-4.8M10 10a2 2 0 114 0c0 1.5-2 1.7-2 3"/>
+        </svg>
+        <span x-show="!sidebarCollapsed" class="truncate">Help &amp; Support</span>
+      </a>
+
+      <!-- Analytics & Reports -->
+      {% if can_view_reports and active_workspace == 'admin' or can_view_reports and active_workspace == 'domestic_head' or can_view_reports and active_workspace == 'boarding' %}
+      <a href="{% url 'core:reports' %}" title="Reports &amp; Stats" aria-label="Reports &amp; Stats"
+         {% if current_url_name in 'reports reports_print report_export scheduled_report_emails boarding_kpi boarding_kpi_export boarding_demographics sms_usage sms_opt_out config_audit' %}aria-current="page"{% endif %}
+         class="group flex items-center gap-3 px-2.5 py-2.5 rounded-lg font-medium transition-all relative {% if current_url_name in 'reports reports_print report_export scheduled_report_emails boarding_kpi boarding_kpi_export boarding_demographics sms_usage sms_opt_out config_audit' %}bg-slate-800 text-white font-semibold shadow-sm{% else %}text-slate-300 hover:bg-slate-800/70 hover:text-white{% endif %}">
+        {% if current_url_name in 'reports reports_print report_export scheduled_report_emails boarding_kpi boarding_kpi_export boarding_demographics sms_usage sms_opt_out config_audit' %}
+          <span class="absolute left-0 top-1.5 bottom-1.5 w-1 bg-brand-500 rounded-r"></span>
+        {% endif %}
+        <svg class="w-4 h-4 shrink-0 transition-colors {% if current_url_name in 'reports reports_print report_export scheduled_report_emails boarding_kpi boarding_kpi_export boarding_demographics sms_usage sms_opt_out config_audit' %}text-sky-400{% else %}text-slate-400 group-hover:text-slate-200{% endif %}" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/>
+        </svg>
+        <span x-show="!sidebarCollapsed" class="truncate">Reports & Stats</span>
+      </a>
+      {% endif %}
+
+      {% if boarding_entitled %}{% if user_profile.role == 'HOUSEMASTER' or user_profile.role == 'SENIOR_HOUSEMASTER' or user_profile.role == 'DOMESTIC_HEAD' %}
+      <a href="{% url 'core:roll_call_staff_assignments' %}" title="People — Roll-call Access" aria-label="People — Roll-call Access"
+         {% if current_url_name == 'roll_call_staff_assignments' %}aria-current="page"{% endif %}
+         class="group flex items-center gap-3 px-2.5 py-2.5 rounded-lg text-slate-300 hover:bg-slate-800/70 hover:text-white font-medium transition-all relative {% if current_url_name == 'roll_call_staff_assignments' %}bg-slate-800 text-white font-semibold shadow-sm{% endif %}">
+        {% if current_url_name == 'roll_call_staff_assignments' %}
+          <span class="absolute left-0 top-1.5 bottom-1.5 w-1 bg-brand-500 rounded-r"></span>
+        {% endif %}
+        <svg class="w-4 h-4 shrink-0 transition-colors {% if current_url_name == 'roll_call_staff_assignments' %}text-sky-400{% else %}text-slate-400 group-hover:text-slate-200{% endif %}" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2m16 0v-2a4 4 0 00-3-3.87M12 7a4 4 0 11-8 0 4 4 0 018 0zm8 4a4 4 0 10-3-6.87"/>
+        </svg>
+        <span x-show="!sidebarCollapsed" class="truncate">People · Roll-call Access</span>
+      </a>
+      {% endif %}{% endif %}
+
+      <!-- Settings / Configuration -->
+      {% if can_view_config and active_workspace == 'admin' %}
+      <a href="{% url 'core:configuration' %}" title="Configuration" aria-label="Configuration"
+         {% if current_url_name in 'configuration set_active_term set_active_year set_sms_enabled set_whatsapp_enabled set_whatsapp_two_way student_id_export_create student_id_export_download operational_settings dormitory_capacity_exceptions' %}aria-current="page"{% endif %}
+         class="group flex items-center gap-3 px-2.5 py-2.5 rounded-lg font-medium transition-all relative {% if current_url_name in 'configuration set_active_term set_active_year set_sms_enabled set_whatsapp_enabled set_whatsapp_two_way student_id_export_create student_id_export_download operational_settings dormitory_capacity_exceptions' %}bg-slate-800 text-white font-semibold shadow-sm{% else %}text-slate-300 hover:bg-slate-800/70 hover:text-white{% endif %}">
+        {% if current_url_name in 'configuration set_active_term set_active_year set_sms_enabled set_whatsapp_enabled set_whatsapp_two_way student_id_export_create student_id_export_download operational_settings dormitory_capacity_exceptions' %}
+          <span class="absolute left-0 top-1.5 bottom-1.5 w-1 bg-brand-500 rounded-r"></span>
+        {% endif %}
+        <svg class="w-4 h-4 shrink-0 transition-colors {% if current_url_name in 'configuration set_active_term set_active_year set_sms_enabled set_whatsapp_enabled set_whatsapp_two_way student_id_export_create student_id_export_download operational_settings dormitory_capacity_exceptions' %}text-sky-400{% else %}text-slate-400 group-hover:text-slate-200{% endif %}" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/>
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>
+        </svg>
+        <span x-show="!sidebarCollapsed" class="truncate">Configuration</span>
+      </a>
+      <a href="{% url 'core:tenant_billing' %}" title="Subscription &amp; Billing" aria-label="Subscription &amp; Billing"
+         {% if current_url_name == 'tenant_billing' %}aria-current="page"{% endif %}
+         class="group flex items-center gap-3 px-2.5 py-2.5 rounded-lg font-medium transition-all relative {% if current_url_name == 'tenant_billing' %}bg-slate-800 text-white font-semibold shadow-sm{% else %}text-slate-300 hover:bg-slate-800/70 hover:text-white{% endif %}">
+        {% if current_url_name == 'tenant_billing' %}
+          <span class="absolute left-0 top-1.5 bottom-1.5 w-1 bg-brand-500 rounded-r"></span>
+        {% endif %}
+        <svg class="w-4 h-4 shrink-0 transition-colors {% if current_url_name == 'tenant_billing' %}text-sky-400{% else %}text-slate-400 group-hover:text-slate-200{% endif %}" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-3.314 0-6 1.343-6 3v5c0 1.657 2.686 3 6 3s6-1.343 6-3v-5c0-1.657-2.686-3-6-3zm0 0V5m-3 3h6"/>
+        </svg>
+        <span x-show="!sidebarCollapsed" class="truncate">Subscription &amp; Billing</span>
+      </a>
+      {% endif %}
+
+      {% endwith %}
+    </nav>
+
+    <!-- Pinned Bottom Utility & Exit Section -->
+    <div class="p-2.5 border-t border-slate-800/80 bg-[#090d1a] relative" x-data="{ profilePopup: false }">
+      <div class="flex items-center justify-between gap-2">
+        <!-- Housemaster Profile Indicator (Clickable to inspect profile details) -->
+        <button type="button" 
+                @click="profilePopup = !profilePopup"
+                @click.outside="profilePopup = false"
+                class="flex items-center gap-2 overflow-hidden flex-1 text-left group focus:outline-none cursor-pointer p-1 -m-1 rounded-lg hover:bg-slate-800/60 transition"
+                title="View Staff Profile">
+          <div class="relative w-8 h-8 rounded-full bg-gradient-to-br from-brand-600 to-indigo-700 text-white font-bold flex items-center justify-center shrink-0 border border-white/10 text-xs shadow-sm group-hover:scale-105 transition-transform">
+            {{ user_initials|default:"SH" }}
+            <span class="absolute bottom-0 right-0 w-2 h-2 rounded-full bg-emerald-500 ring-2 ring-slate-900" title="Online"></span>
+          </div>
+          <div x-show="!sidebarCollapsed" class="overflow-hidden truncate">
+            <div class="font-semibold text-white truncate text-xs group-hover:text-sky-300 transition-colors">
+              {{ request.user.get_full_name|default:request.user.username }}
+            </div>
+            <div class="text-[10px] text-slate-400 truncate flex items-center gap-1">
+              <span>{{ user_role_display|default:"School Administration" }}</span>
+            </div>
+          </div>
+        </button>
+
+        <!-- Quick Logout Button matching Door Icon in reference image -->
+        <form method="POST" action="{% url 'core:logout' %}" class="m-0">
+          {% csrf_token %}
+          <button type="submit" 
+                  title="Sign Out" 
+                  class="w-8 h-8 flex items-center justify-center text-slate-400 hover:text-rose-400 rounded-lg hover:bg-slate-800/80 transition-colors shrink-0 cursor-pointer">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"/>
+            </svg>
+          </button>
+        </form>
+      </div>
+
+      <!-- Alpine Sidebar Profile Flyout Card -->
+      <div x-show="profilePopup" 
+           x-cloak
+           x-transition:enter="transition ease-out duration-150"
+           x-transition:enter-start="opacity-0 translate-y-2 scale-95"
+           x-transition:enter-end="opacity-100 translate-y-0 scale-100"
+           x-transition:leave="transition ease-in duration-100"
+           x-transition:leave-start="opacity-100 translate-y-0 scale-100"
+           x-transition:leave-end="opacity-0 translate-y-2 scale-95"
+           class="absolute bottom-full left-2 mb-2 w-72 bg-white rounded-xl shadow-2xl border border-slate-200/90 p-4 z-50 text-left text-slate-800">
+        
+        <!-- Header Profile Identity -->
+        <div class="flex items-center gap-3 pb-3 border-b border-slate-100">
+          <div class="w-10 h-10 rounded-full bg-gradient-to-tr from-[#0b1120] to-slate-800 text-white font-bold text-sm flex items-center justify-center shadow-md ring-2 ring-slate-100 shrink-0">
+            {{ user_initials|default:"SH" }}
+          </div>
+          <div class="overflow-hidden min-w-0">
+            <h4 class="font-bold text-slate-900 text-xs truncate">
+              {{ request.user.get_full_name|default:request.user.username }}
+            </h4>
+            <div class="text-[11px] text-slate-500 truncate">
+              Staff ID: <span class="font-medium text-slate-700">{{ user_staff_id|default:request.user.username }}</span>
+            </div>
+            <div class="text-[10px] text-emerald-600 font-medium flex items-center gap-1 mt-0.5">
+              <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+              Active Session
+            </div>
+          </div>
+        </div>
+
+        <!-- Role & Scope Details -->
+        <div class="py-2.5 space-y-2 text-[11px]">
+          <div>
+            <div class="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Institutional Role</div>
+            <div class="font-semibold text-slate-800 mt-0.5 flex items-center gap-1.5">
+              <span class="w-2 h-2 rounded-full bg-sky-500"></span>
+              {{ user_role_display|default:"School Administration" }}
+            </div>
+          </div>
+
+          {% if user_assigned_house %}
+          <div>
+            <div class="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Assigned Jurisdiction</div>
+            <div class="text-slate-700 font-medium mt-0.5">
+              {{ user_assigned_house.name }}
+              {% if user_assigned_dormitory %}
+                <span class="text-slate-400">•</span> {{ user_assigned_dormitory.name }}
+              {% endif %}
+            </div>
+          </div>
+          {% endif %}
+
+          <div>
+            <div class="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Operational Authority</div>
+            <div class="text-slate-600 mt-0.5 flex items-center gap-1">
+              <svg class="w-3.5 h-3.5 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/>
+              </svg>
+              <span>{{ user_jurisdiction_scope|default:"Standard Institutional Scope" }}</span>
+            </div>
+          </div>
+
+          {% if user_phone %}
+          <div>
+            <div class="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Contact Phone</div>
+            <div class="text-slate-700 font-medium mt-0.5">
+              {{ user_phone }}
+            </div>
+          </div>
+          {% endif %}
+        </div>
+
+        <!-- Quick Links in Profile Card -->
+        <div class="pt-2 border-t border-slate-100 flex items-center justify-between text-2xs">
+          {% if request.user.is_superuser %}
+          <a href="{% url 'admin:index' %}" target="_blank" class="text-sky-600 hover:text-sky-800 font-medium">Platform Admin →</a>
+          {% else %}
+          <span class="text-slate-400">{{ school_configuration.name }}</span>
+          {% endif %}
+          {% if active_workspace == 'admin' or active_workspace == 'domestic_head' or active_workspace == 'boarding' %}
+          {% if can_view_house_overview %}
+          <a href="{% url 'core:house_list' %}" class="text-slate-500 hover:text-slate-800">Campus Oversight</a>
+          {% elif user_assigned_house %}
+          <a href="{% url 'core:house_roster' user_assigned_house.pk %}" class="text-slate-500 hover:text-slate-800">Boarding Roster</a>
+          {% endif %}
+          {% endif %}
+        </div>
+
+      </div>
+
+    </div>
+
+  </aside>
+  <button type="button"
+          x-show="mobileNavOpen"
+          x-cloak
+          x-transition.opacity
+          @click="mobileNavOpen = false"
+          class="fixed inset-0 z-40 bg-slate-950/50 md:hidden print:hidden"
+          aria-label="Close navigation menu"></button>
+
+  <!-- MAIN VIEWPORT CONTAINER -->
+  <div class="flex-1 flex flex-col min-w-0 overflow-hidden bg-slate-100/90">
+    
+    <!-- TOP COMMAND BAR (Matches Mockup Header) -->
+    <header class="min-h-14 bg-white border-b border-slate-200/90 px-2.5 sm:px-5 py-1.5 sm:py-0 flex flex-wrap items-center gap-1.5 sm:gap-3 shrink-0 shadow-xs z-30 print:hidden">
+      <button type="button"
+              @click="sidebarCollapsed = false; mobileNavOpen = true"
+              class="md:hidden w-11 h-11 shrink-0 flex items-center justify-center text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-lg"
+              aria-label="Open navigation menu"
+              aria-controls="main-navigation"
+              :aria-expanded="mobileNavOpen">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/>
+        </svg>
+      </button>
+      
+      <!-- Global Command Palette Search -->
+      {% if not hide_global_search and request.resolver_match.url_name not in 'gate_security gate_find_student teacher_student_lookup' %}
+        {% include "components/global_search.html" %}
+      {% endif %}
+
+      <!-- Action Buttons & Controls (Header Right) -->
+      <div class="flex items-center gap-1 sm:gap-2.5 ml-auto shrink-0">
+
+        {% if available_workspaces|length > 1 %}
+        <div class="hidden lg:flex items-center gap-1 rounded-xl border border-slate-200 bg-slate-100/90 p-1 dark:border-slate-700 dark:bg-slate-800/80" role="group" aria-label="Switch active workspace">
+          {% for ws in available_workspaces %}
+          <form method="post" action="{% url 'core:switch_workspace' %}" class="m-0">
+            {% csrf_token %}
+            <input type="hidden" name="workspace" value="{{ ws.key }}">
+            <button type="submit" class="rounded-lg px-2.5 py-1 text-[11px] font-semibold transition cursor-pointer {% if ws.key == active_workspace %}bg-[#0f172a] text-white shadow-xs dark:bg-sky-600{% else %}text-slate-600 hover:bg-white hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-700/70 dark:hover:text-white{% endif %}">{{ ws.label }}</button>
+          </form>
+          {% endfor %}
+        </div>
+        <div class="relative lg:hidden" x-data="{ workspaceSwitcherOpen: false }" @click.outside="workspaceSwitcherOpen = false" @keydown.escape.window="workspaceSwitcherOpen = false">
+          <button type="button" @click="workspaceSwitcherOpen = !workspaceSwitcherOpen" :aria-expanded="workspaceSwitcherOpen" class="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-100 px-2.5 py-1.5 text-[11px] font-semibold text-slate-800 hover:bg-slate-200 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 transition cursor-pointer">
+            <span class="h-1.5 w-1.5 rounded-full bg-emerald-500"></span>
+            <span class="max-w-28 truncate" title="{{ active_workspace_label }}">{{ active_workspace_label }}</span>
+            <svg class="h-3 w-3 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+          </button>
+          <div x-show="workspaceSwitcherOpen" x-cloak class="absolute right-0 mt-1.5 w-64 rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl z-50 space-y-1 dark:border-slate-700 dark:bg-[#131b2e]">
+            <div class="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">Switch Workspace</div>
+            {% for ws in available_workspaces %}
+            <form method="post" action="{% url 'core:switch_workspace' %}" class="m-0">
+              {% csrf_token %}
+              <input type="hidden" name="workspace" value="{{ ws.key }}">
+              <button type="submit" class="w-full flex items-center justify-between rounded-lg px-2.5 py-1.5 text-xs font-semibold transition cursor-pointer {% if ws.key == active_workspace %}bg-slate-900 text-white dark:bg-sky-600{% else %}text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800{% endif %}">
+                <span>{{ ws.label }}</span>
+                {% if ws.key == active_workspace %}<span class="text-[10px] text-emerald-300">Active</span>{% endif %}
+              </button>
+            </form>
+            {% endfor %}
+          </div>
+        </div>
+        {% endif %}
+
+        <!-- Refresh Button -->
+        <button type="button" 
+                @click="window.location.reload()" 
+                class="hidden sm:flex w-11 h-11 items-center justify-center text-slate-500 hover:text-slate-800 bg-slate-100 hover:bg-slate-200/80 rounded-lg transition-colors"
+                title="Refresh Workspace Data">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+          </svg>
+        </button>
+
+        <!-- New Exeat Action (Dark Slate Button matching Image) -->
+        {% if can_create_exeat and active_workspace == 'admin' or can_create_exeat and active_workspace == 'domestic_head' or can_create_exeat and active_workspace == 'boarding' %}
+        <a href="{% url 'core:exeat_create' %}" 
+           class="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#0f172a] hover:bg-slate-800 text-white font-medium rounded-lg text-xs transition shadow-sm">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/>
+          </svg>
+          <span>New Exeat</span>
+        </a>
+        {% endif %}
+
+        <!-- Operational Alerts & Notification Center -->
+        {% include "components/header_notifications.html" %}
+
+        <!-- Subtle Vertical Divider -->
+        <div class="hidden sm:block h-6 w-px bg-slate-200"></div>
+
+        <!-- Logged-in User Profile Dropdown -->
+        {% include "components/header_user_menu.html" %}
+
+      </div>
+
+      {% if can_create_exeat and active_workspace == 'admin' or can_create_exeat and active_workspace == 'domestic_head' or can_create_exeat and active_workspace == 'boarding' %}
+      <nav aria-label="Quick actions" class="flex w-full gap-2 pb-1 sm:hidden">
+        <a href="{% url 'core:exeat_create' %}"
+           class="flex min-h-11 flex-1 items-center justify-center gap-2 rounded-lg bg-[#0f172a] px-3 text-xs font-semibold text-white shadow-sm">
+          <svg class="h-4 w-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/>
+          </svg>
+          New Exeat
+        </a>
+      </nav>
+      {% endif %}
+
+    </header>
+
+    <!-- WORKSPACE CANVAS (High-Density Content Area) -->
+    <main id="main-content" tabindex="-1" class="flex-1 min-w-0 overflow-y-auto p-2.5 sm:p-4 md:p-5 space-y-4">
+      {% block content %}
+      {% endblock %}
+    </main>
+  </div>
+
+  <script nonce="{{ request.csp_nonce }}">
+    document.addEventListener('htmx:config:request', function(evt) {
+      const request = evt.detail?.ctx?.request;
+      if (!request || !request.headers) return;
+      let csrfToken = null;
+      if (document.cookie && document.cookie !== '') {
+        const cookies = document.cookie.split(';');
+        for (let i = 0; i < cookies.length; i++) {
+          const cookie = cookies[i].trim();
+          if (cookie.substring(0, 10) === 'csrftoken=') {
+            csrfToken = decodeURIComponent(cookie.substring(10));
+            break;
+          }
+        }
+      }
+      if (!csrfToken) {
+        csrfToken = '{{ csrf_token }}';
+      }
+      if (csrfToken) {
+        request.headers['X-CSRFToken'] = csrfToken;
+      }
+    });
+  </script>
+
+  <script nonce="{{ request.csp_nonce }}">
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', function () {
+        navigator.serviceWorker.register('{% url "core:pwa_service_worker" %}', { scope: '/' }).catch(function () {});
+      });
+    }
+  </script>
+
+  <!-- Shared Action Confirmation Dialog -->
+  <dialog id="shared-confirm-dialog" data-modal-light-dismiss class="w-[calc(100%-2rem)] max-w-md rounded-2xl border border-slate-700/80 bg-[#131b2e] p-6 text-slate-100 shadow-2xl backdrop:bg-slate-950/70 backdrop:backdrop-blur-xs">
+    <div class="flex items-start justify-between gap-3 border-b border-slate-800 pb-3">
+      <div class="flex items-center gap-2.5">
+        <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-amber-500/30 bg-amber-500/10 text-amber-400">
+          <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+        </span>
+        <div>
+          <h3 id="shared-confirm-title" class="text-base font-bold tracking-tight text-white">Confirm Action</h3>
+          <p class="text-[11px] text-slate-400">Please review before continuing</p>
+        </div>
+      </div>
+      <button type="button" data-modal-close aria-label="Close confirmation dialog" class="rounded-lg p-1 text-slate-400 hover:text-white transition">
+        <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+      </button>
+    </div>
+    <p id="shared-confirm-message" class="mt-4 text-xs leading-relaxed text-slate-300">Are you sure you want to continue?</p>
+    <div class="mt-5 flex items-center justify-end gap-2 border-t border-slate-800 pt-4">
+      <button type="button" data-modal-close class="rounded-xl border border-slate-700/80 bg-slate-800/60 px-4 py-2 text-xs font-medium text-slate-300 hover:text-white transition">Cancel</button>
+      <button type="button" id="shared-confirm-accept" class="inline-flex items-center gap-1.5 rounded-xl bg-sky-600 px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-sky-500 transition">Confirm</button>
+    </div>
+  </dialog>
+
+  {% block extra_scripts %}{% endblock %}
+</body>
+</html>

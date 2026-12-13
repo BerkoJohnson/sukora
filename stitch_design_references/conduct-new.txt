@@ -1,0 +1,20 @@
+SCREEN: Record conduct incident
+WEB PAGE: /conduct/new/
+IMAGE: conduct-new.png
+PURPOSE: Record an incident using a student lookup, offense and sanction
+details. The reference form has no entered student data.
+
+FIELDS OBSERVED: Student search, offense, severity, action taken, and incident
+description. The page also shows a conduct-code guide with category and
+suggested response.
+
+FLOW: Find the student -> select the active conduct category -> enter incident
+facts and response -> review -> save -> show confirmation and link to record.
+
+API: POST /conduct/ uses the existing conduct form/service. Use the
+DisciplinaryCode options rather than hard-coding offense categories. For
+disputes, use the separate API workflow; do not merge dispute review into
+incident creation.
+
+ANDROID DESIGN: Keep sensitive conduct details private, ask for factual notes,
+and make severity/status visible without stigmatizing language.

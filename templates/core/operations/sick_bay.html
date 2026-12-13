@@ -1,0 +1,230 @@
+{% extends "base.html" %}
+
+{% block title %}Sick Bay Register - {{ school_configuration.name }}{% endblock %}
+
+{% block content %}
+<div class="mx-auto max-w-6xl space-y-5">
+  <header class="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-700/80 dark:bg-[#131b2e] sm:flex-row sm:items-center sm:justify-between">
+    <div>
+      <h1 class="text-base font-bold text-slate-900 dark:text-white">Sick Bay Register</h1>
+      <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">
+        Check students in when they arrive and check them out when they leave. Open visits are used during roll call.
+      </p>
+    </div>
+    <div class="flex items-center gap-2">
+      <button type="button"
+              data-modal-open="sick-bay-checkin-dialog"
+              class="inline-flex items-center justify-center gap-1.5 rounded-lg bg-sky-600 px-3 py-2 text-xs font-semibold text-white hover:bg-sky-500 transition shadow-xs">
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/>
+        </svg>
+        <span>Check In Student</span>
+      </button>
+      {% if can_access_roll_call and roll_call_feature_enabled %}
+      <a href="{% url 'core:roll_call_sessions' %}"
+         class="inline-flex items-center justify-center rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800 transition">
+        Roll Call
+      </a>
+      {% endif %}
+    </div>
+  </header>
+
+  <!-- Check In Modal Dialog -->
+  <dialog id="sick-bay-checkin-dialog"
+          aria-labelledby="sick-bay-checkin-title"
+          data-modal-light-dismiss
+          {% if form.errors %}data-modal-auto-open{% endif %}
+          class="w-[calc(100%-2rem)] max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl border border-slate-700/80 bg-[#131b2e] p-6 text-white shadow-2xl backdrop:bg-slate-950/85 backdrop:backdrop-blur-md">
+    <div class="text-left"
+         x-data="{
+           selectedStudent: {% if selected_student %}{
+             id: '{{ selected_student.id }}',
+             name: '{{ selected_student.full_name|escapejs }}',
+             admission_no: '{{ selected_student.admission_no|escapejs }}',
+             house: '{{ selected_student.house.name|default:''|escapejs }}',
+             dorm: '{{ selected_student.dormitory.name|default:''|escapejs }}',
+             classGroup: '{{ selected_student.class_group.name|default:''|escapejs }}'
+           }{% else %}null{% endif %},
+           searchQuery: '',
+           selectStudent(id, name, admission_no, house, dorm, classGroup, gender, guardian, phone) {
+             this.selectedStudent = { id, name, admission_no, house, dorm, classGroup };
+             this.searchQuery = '';
+             const resultsEl = document.getElementById('sickbay-student-search-results');
+             if (resultsEl) resultsEl.innerHTML = '';
+           },
+           clearStudent() {
+             this.selectedStudent = null;
+             this.searchQuery = '';
+           }
+         }">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+        <div>
+          <h2 id="sick-bay-checkin-title" class="text-base font-bold text-white tracking-tight">Check In Student</h2>
+          <p class="text-xs text-slate-400 mt-0.5">Check a student into the sick bay for observation or care.</p>
+        </div>
+        <button type="button" data-modal-close class="p-1 text-slate-400 hover:text-white rounded-lg transition" title="Close modal">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <form method="post" action="{% url 'core:sick_bay_visits' %}" class="mt-4 space-y-4">
+        {% csrf_token %}
+
+        {% if form.non_field_errors %}
+          <div role="alert" class="rounded-xl border border-rose-800/80 bg-rose-950/40 p-3 text-xs font-medium text-rose-200">
+            {{ form.non_field_errors }}
+          </div>
+        {% endif %}
+
+        <!-- Hidden Student ID Input -->
+        <input type="hidden" name="student" id="id_student" :value="selectedStudent ? selectedStudent.id : ''">
+
+        <!-- Student Selection Field -->
+        <div>
+          <label for="sickbay-student-search" class="block text-xs font-semibold text-slate-300 mb-1.5">
+            Student <span class="text-rose-400">*</span>
+          </label>
+
+          <!-- Search Input (Shown when no student selected) -->
+          <div x-show="!selectedStudent" class="relative">
+            <div class="relative">
+              <input id="sickbay-student-search" type="text"
+                     x-model="searchQuery"
+                     name="q"
+                     autocomplete="off"
+                     placeholder="Type student name (e.g. Kwame) or admission number..."
+                     hx-get="{% url 'core:student_search' %}?mode=sick_bay"
+                     hx-trigger="input changed delay:250ms"
+                     hx-target="#sickbay-student-search-results"
+                     class="w-full pl-9 pr-4 py-2.5 bg-[#0f172a]/60 text-xs rounded-xl border border-slate-700/80 text-white placeholder-slate-500 focus:outline-none focus:border-sky-500 focus:ring-1 focus:ring-sky-500 transition shadow-2xs">
+              <svg class="w-4 h-4 text-slate-400 absolute left-3 top-3 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
+              </svg>
+            </div>
+            <!-- Live Search Results Dropdown -->
+            <div id="sickbay-student-search-results"></div>
+          </div>
+
+          <!-- Selected Student Snapshot Card -->
+          <div x-show="selectedStudent" x-cloak class="p-3 bg-[#0f172a]/70 border border-slate-700/80 rounded-xl flex items-center justify-between gap-3">
+            <div class="flex items-center gap-3 overflow-hidden">
+              <div class="w-9 h-9 rounded-full bg-gradient-to-tr from-sky-600 to-indigo-600 text-white font-bold flex items-center justify-center text-xs shadow-xs shrink-0"
+                   x-text="selectedStudent ? selectedStudent.name.charAt(0) : 'S'">
+              </div>
+              <div class="overflow-hidden">
+                <div class="flex items-center gap-2">
+                  <span class="font-bold text-white text-xs truncate" x-text="selectedStudent ? selectedStudent.name : ''"></span>
+                  <span class="inline-flex px-1.5 py-0.2 rounded text-[9px] font-bold bg-emerald-950/50 text-emerald-300 border border-emerald-800/80">Boarder</span>
+                </div>
+                <div class="text-[11px] text-slate-400 flex flex-wrap items-center gap-2 mt-0.5">
+                  <span class="font-mono" x-text="'ID: ' + (selectedStudent ? selectedStudent.admission_no : '')"></span>
+                  <span>•</span>
+                  <span x-text="selectedStudent ? selectedStudent.classGroup || 'No Class' : ''"></span>
+                  <span x-show="selectedStudent && (selectedStudent.house || selectedStudent.dorm)">•</span>
+                  <span class="text-slate-300 font-medium" x-show="selectedStudent && (selectedStudent.house || selectedStudent.dorm)"
+                        x-text="(selectedStudent ? selectedStudent.house : '') + (selectedStudent && selectedStudent.house && selectedStudent.dorm ? ' · ' : '') + (selectedStudent ? selectedStudent.dorm : '')"></span>
+                </div>
+              </div>
+            </div>
+            <button type="button"
+                    @click="clearStudent()"
+                    class="px-2.5 py-1 text-2xs font-semibold text-rose-400 hover:text-rose-300 hover:bg-rose-950/40 border border-rose-900/60 rounded-lg transition shrink-0">
+              Change
+            </button>
+          </div>
+
+          {% for error in form.student.errors %}
+            <p class="mt-1.5 text-xs text-rose-400 font-medium">{{ error }}</p>
+          {% endfor %}
+        </div>
+
+        <!-- Optional Note Textarea -->
+        <div>
+          <label for="id_notes" class="block text-xs font-semibold text-slate-300 mb-1.5">
+            Optional note
+          </label>
+          <textarea name="notes"
+                    id="id_notes"
+                    rows="2"
+                    placeholder="Optional brief note; avoid unnecessary medical details."
+                    class="w-full text-xs px-3.5 py-2.5 bg-[#0f172a]/60 border border-slate-700/80 rounded-xl text-white placeholder-slate-500 focus:outline-none focus:border-sky-500 focus:ring-1 focus:ring-sky-500 transition">{{ form.notes.value|default:'' }}</textarea>
+          {% for error in form.notes.errors %}
+            <p class="mt-1 text-xs text-rose-400">{{ error }}</p>
+          {% endfor %}
+        </div>
+
+        <!-- Modal Actions -->
+        <div class="flex items-center justify-end gap-2.5 pt-4 mt-2 border-t border-slate-800">
+          <button type="button"
+                  data-modal-close
+                  class="px-4 py-2 text-xs font-medium text-slate-300 hover:text-white bg-slate-800/60 hover:bg-slate-800 border border-slate-700/80 rounded-xl transition">
+            Cancel
+          </button>
+          <button type="submit"
+                  :disabled="!selectedStudent"
+                  class="px-4 py-2 text-xs font-semibold text-white bg-sky-600 hover:bg-sky-500 disabled:opacity-50 disabled:cursor-not-allowed rounded-xl transition shadow-sm border border-sky-500/80 inline-flex items-center gap-1.5">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/>
+            </svg>
+            <span>Check In</span>
+          </button>
+        </div>
+      </form>
+    </div>
+  </dialog>
+
+  <section x-data="tablePagination(15)" class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs dark:border-slate-700/80 dark:bg-[#131b2e]">
+    <div class="flex items-center justify-between border-b border-slate-200 px-4 py-3 dark:border-slate-800">
+      <div>
+        <h2 class="text-sm font-bold text-slate-900 dark:text-white">Currently in Sick Bay</h2>
+        <p class="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">Open visits are automatically marked Infirmary during roll call.</p>
+      </div>
+      <span class="rounded-full bg-sky-50 px-2 py-1 text-[10px] font-semibold text-sky-700 dark:bg-sky-950/50 dark:text-sky-300">{{ open_visits|length }} open</span>
+    </div>
+    <div class="divide-y divide-slate-100 dark:divide-slate-800">
+      {% for visit in open_visits %}
+        <div data-page-item class="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+          <div class="min-w-0">
+            <p class="text-xs font-semibold text-slate-900 dark:text-white">{{ visit.student.full_name }}</p>
+            <p class="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+              {{ visit.student.admission_no }} · {{ visit.student.house.name|default:"No house" }} · Checked in {{ visit.checked_in_at|date:"M d, Y H:i" }}
+            </p>
+            {% if visit.notes %}<p class="mt-1 text-[11px] text-slate-500 dark:text-slate-400">{{ visit.notes }}</p>{% endif %}
+          </div>
+          <form method="post" action="{% url 'core:sick_bay_visit_checkout' visit.pk %}">
+            {% csrf_token %}
+            <button type="submit" class="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-300">
+              Check Out
+            </button>
+          </form>
+        </div>
+      {% empty %}
+        <p class="px-4 py-8 text-center text-xs text-slate-500 dark:text-slate-400">No students are currently checked into the sick bay.</p>
+      {% endfor %}
+    </div>
+    {% include "core/partials/client_table_pagination.html" %}
+  </section>
+
+  <section x-data="tablePagination(15)" class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs dark:border-slate-700/80 dark:bg-[#131b2e]">
+    <div class="border-b border-slate-200 px-4 py-3 dark:border-slate-800">
+      <h2 class="text-sm font-bold text-slate-900 dark:text-white">Recent Completed Visits</h2>
+    </div>
+    <div class="divide-y divide-slate-100 dark:divide-slate-800">
+      {% for visit in recent_visits %}
+        <div data-page-item class="px-4 py-3">
+          <p class="text-xs font-semibold text-slate-900 dark:text-white">{{ visit.student.full_name }}</p>
+          <p class="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+            {{ visit.student.admission_no }} · {{ visit.checked_in_at|date:"M d, Y H:i" }} to {{ visit.checked_out_at|date:"M d, Y H:i" }}
+          </p>
+          {% if visit.notes %}<p class="mt-1 text-[11px] text-slate-500 dark:text-slate-400">{{ visit.notes }}</p>{% endif %}
+        </div>
+      {% empty %}
+        <p class="px-4 py-8 text-center text-xs text-slate-500 dark:text-slate-400">No completed visits yet.</p>
+      {% endfor %}
+    </div>
+    {% include "core/partials/client_table_pagination.html" %}
+  </section>
+</div>
+{% endblock %}

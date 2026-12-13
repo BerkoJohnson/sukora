@@ -1,0 +1,43 @@
+<h2 id="onboarding-step-heading" class="text-sm font-bold text-slate-900 dark:text-white">Roster import</h2>
+<p class="mt-2 text-sm text-slate-500">Preview a CSV or XLSX roster before importing it. You will need to select the file again to confirm the import.</p>
+{% if step_form.non_field_errors %}<div role="alert" class="mt-3 rounded-lg border border-rose-300 bg-rose-50 p-3 text-sm text-rose-800 dark:border-rose-800 dark:bg-rose-950/30 dark:text-rose-200">{% for error in step_form.non_field_errors %}<p>{{ error }}</p>{% endfor %}</div>{% endif %}
+<div class="mt-4 grid gap-3">
+  <div>
+    <label for="{{ step_form.roster_file.id_for_label }}" class="block text-xs font-semibold text-slate-700 dark:text-slate-200">{{ step_form.roster_file.label }}</label>
+    {{ step_form.roster_file }}
+    {% for error in step_form.roster_file.errors %}<p role="alert" class="mt-1 text-xs text-rose-700 dark:text-rose-300">{{ error }}</p>{% endfor %}
+  </div>
+  <label for="{{ step_form.skip_roster.id_for_label }}" class="flex min-h-11 items-center gap-3 rounded-lg border border-slate-300 px-3 text-sm font-semibold text-slate-700 shadow-sm dark:border-slate-600 dark:text-slate-200">{{ step_form.skip_roster }}<span>{{ step_form.skip_roster.label }}</span></label>
+</div>
+{% if roster_preview %}
+  <section class="mt-5 rounded-lg border border-slate-200 p-4 dark:border-slate-700" aria-live="polite">
+    <h3 class="text-sm font-bold text-slate-900 dark:text-white">Roster validation preview</h3>
+    <p class="mt-2 text-sm text-slate-600 dark:text-slate-300">{{ roster_preview.row_count }} row(s) found.</p>
+    <dl class="mt-3 grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
+      {% for key, value in roster_preview.summary.items %}
+        <div class="rounded bg-slate-50 p-2 dark:bg-slate-900"><dt class="text-slate-500">{{ key|cut:"_"|capfirst }}</dt><dd class="font-semibold text-slate-800 dark:text-slate-100">{{ value }}</dd></div>
+      {% endfor %}
+    </dl>
+    {% if roster_preview.errors %}
+      <div role="alert" class="mt-3 rounded-lg bg-rose-50 p-3 text-sm text-rose-800 dark:bg-rose-950/30 dark:text-rose-200">
+        <h4 class="font-semibold">Resolve these issues before importing:</h4>
+        <p class="mt-1 text-xs">Showing {{ roster_preview.error_examples|length }} of {{ roster_preview.distinct_error_count }} distinct issues ({{ roster_preview.error_count }} occurrences).</p>
+        <ul class="mt-1 list-disc pl-5">{% for error in roster_preview.error_examples %}<li>{{ error.message }}{% if error.count > 1 %} ({{ error.count }} occurrences){% endif %}</li>{% endfor %}</ul>
+      </div>
+    {% elif roster_preview.is_valid %}
+      <p class="mt-3 text-sm font-semibold text-emerald-700 dark:text-emerald-300">The file is valid. Re-select the same file and confirm to import it.</p>
+      {% if roster_preview.sample_rows %}
+        <div class="mt-3">
+          <h4 class="text-xs font-semibold text-slate-700 dark:text-slate-200">Sample rows</h4>
+          <ul class="mt-1 space-y-1 text-xs text-slate-600 dark:text-slate-300">
+            {% for sample in roster_preview.sample_rows %}
+              <li class="rounded bg-slate-50 p-2 dark:bg-slate-900">{% for field, value in sample.values.items %}<span class="mr-2"><strong>{{ field }}:</strong> {{ value }}</span>{% endfor %}</li>
+            {% endfor %}
+          </ul>
+        </div>
+      {% endif %}
+      <button type="submit" name="intent" value="import" class="mt-4 min-h-11 rounded-lg bg-violet-600 px-4 text-sm font-semibold text-white">Confirm and import roster</button>
+    {% endif %}
+  </section>
+{% endif %}
+<button type="submit" name="intent" value="preview" class="mt-4 min-h-11 rounded-lg border border-slate-300 px-4 text-sm font-semibold text-slate-700 dark:border-slate-600 dark:text-slate-200">Preview roster</button>

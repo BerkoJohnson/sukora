@@ -1,0 +1,239 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}Timetable Studio | SUKORA{% endblock %}
+
+{% block content %}
+<script nonce="{{ request.csp_nonce }}" src="{% static 'js/timetable_progress.js' %}" defer></script>
+<div class="mx-auto max-w-7xl space-y-6">
+  <div id="timetable-progress-banner"
+       data-status-url="{% url 'core:timetable_generate_status' %}?year={{ selected_year.pk }}"
+       class="hidden mb-4 rounded-xl border border-indigo-200 bg-indigo-50 p-4">
+    <div class="flex items-center justify-between text-xs font-semibold text-indigo-800">
+      <span id="timetable-progress-stage">Queued for worker execution...</span>
+      <span id="timetable-progress-pct">0%</span>
+    </div>
+    <progress id="timetable-progress-bar" max="100" value="0" class="mt-2 h-2 w-full rounded"></progress>
+  </div>
+  <!-- Header Card -->
+  <header class="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-xs lg:flex-row lg:items-center lg:justify-between dark:border-slate-700/80 dark:bg-[#131b2e]">
+    <div>
+      <div class="flex flex-wrap items-center gap-2">
+        <span class="inline-flex items-center rounded-full bg-brand-50 px-2.5 py-0.5 text-[11px] font-semibold text-brand-700 dark:bg-sky-950/60 dark:text-sky-300">Timetable Engine V2</span>
+        {% if selected_year %}<span class="text-xs font-medium text-slate-500 dark:text-slate-400">{{ selected_year.name }}</span>{% endif %}
+      </div>
+      <h1 class="mt-1 text-base font-bold text-slate-900 dark:text-white sm:text-lg">Timetable Studio &amp; Generation Hub</h1>
+      <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">Central command centre for curriculum divisions, yearly bell schedules, HOD teacher allocations, advisory preferences, generation, and noticeboard printouts.</p>
+    </div>
+    <div class="flex flex-wrap items-center gap-2">
+      {% if academic_years|length > 1 %}
+      <form method="get" class="inline-flex items-center gap-1.5">
+        <select name="year" aria-label="Academic year" class="rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs font-semibold text-slate-700 dark:border-slate-700/80 dark:bg-[#0f172a]/70 dark:text-slate-200">
+          {% for yr in academic_years %}
+          <option value="{{ yr.pk }}" {% if selected_year and selected_year.pk == yr.pk %}selected{% endif %}>{{ yr.name }}</option>
+          {% endfor %}
+        </select>
+        <button type="submit" class="rounded-lg border border-slate-300 px-2.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700/80 dark:bg-slate-800/60 dark:text-slate-200 dark:hover:bg-slate-700/60 transition">Switch</button>
+      </form>
+      {% endif %}
+      <form method="post" action="{% url 'core:timetable_notify_teachers' %}">
+        {% csrf_token %}
+        {% if selected_year %}<input type="hidden" name="year" value="{{ selected_year.pk }}">{% endif %}
+        <button type="submit" class="px-3 py-2 text-xs font-semibold rounded-lg border border-sky-600/30 bg-sky-50 text-sky-700 hover:bg-sky-100 dark:bg-sky-950/50 dark:text-sky-300 dark:hover:bg-sky-900/60 transition">Notify Assigned Teachers</button>
+      </form>
+      <form method="post" action="{% url 'core:timetable_generate' %}" data-lock-submit>
+        {% csrf_token %}
+        {% if selected_year %}<input type="hidden" name="year" value="{{ selected_year.pk }}">{% endif %}
+        <button type="submit" class="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white rounded-lg bg-slate-900 hover:bg-slate-800 dark:bg-brand-600 dark:hover:bg-brand-500 shadow-xs transition">
+          <svg data-submit-spinner class="hidden h-3.5 w-3.5 animate-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10" class="opacity-25"/><path d="M4 12a8 8 0 0 1 8-8" class="opacity-75"/></svg>
+          <span>Generate Timetable (V2)</span>
+        </button>
+      </form>
+    </div>
+  </header>
+
+  <!-- Unified Timetable & Scheduling Workspace Links -->
+  <section aria-label="Timetable Workspace Views" class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+    <a href="{% url 'core:timetable_curriculum' %}{% if selected_year %}?year={{ selected_year.pk }}{% endif %}" class="group flex items-start justify-between gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-xs transition hover:border-brand-400 hover:shadow-sm dark:border-slate-700/80 dark:bg-[#131b2e] dark:hover:border-sky-500">
+      <div>
+        <div class="text-xs font-bold text-slate-900 group-hover:text-brand-600 dark:text-white dark:group-hover:text-sky-400">Curriculum &amp; Class Divisions</div>
+        <p class="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">{{ departments_count }} dept(s) · {{ subjects_count }} subject(s) · {{ class_groups|length }} class(es)</p>
+      </div>
+      <span class="rounded-lg bg-slate-100 px-2 py-1 text-[10px] font-bold text-slate-600 group-hover:bg-brand-50 group-hover:text-brand-700 dark:bg-slate-800 dark:text-slate-300 dark:group-hover:bg-sky-950/70 dark:group-hover:text-sky-300">Open &rarr;</span>
+    </a>
+
+    <a href="{% url 'core:timetable_settings' %}{% if selected_year %}?year={{ selected_year.pk }}{% endif %}" class="group flex items-start justify-between gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-xs transition hover:border-brand-400 hover:shadow-sm dark:border-slate-700/80 dark:bg-[#131b2e] dark:hover:border-sky-500">
+      <div>
+        <div class="text-xs font-bold text-slate-900 group-hover:text-brand-600 dark:text-white dark:group-hover:text-sky-400">Yearly Bell Schedule &amp; Reserved Rules</div>
+        <p class="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">{% if timetable %}{{ timetable.lessons_start_time|time:"H:i" }}–{{ timetable.lessons_end_time|time:"H:i" }}{% else %}Configure times{% endif %} · {{ reserved_periods_count }} reserved slot(s)</p>
+      </div>
+      <span class="rounded-lg bg-slate-100 px-2 py-1 text-[10px] font-bold text-slate-600 group-hover:bg-brand-50 group-hover:text-brand-700 dark:bg-slate-800 dark:text-slate-300 dark:group-hover:bg-sky-950/70 dark:group-hover:text-sky-300">Open &rarr;</span>
+    </a>
+
+    {% if is_hod_user and active_workspace == 'hod' or is_hod_user and active_workspace == 'admin' %}
+    <a href="{% url 'core:hod_dashboard' %}{% if selected_year %}?year={{ selected_year.pk }}{% endif %}" class="group flex items-start justify-between gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-xs transition hover:border-brand-400 hover:shadow-sm dark:border-slate-700/80 dark:bg-[#131b2e] dark:hover:border-sky-500">
+      <div>
+        <div class="text-xs font-bold text-slate-900 group-hover:text-brand-600 dark:text-white dark:group-hover:text-sky-400">HOD Teacher Allocations</div>
+        <p class="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">{{ allocation_count }} teacher assignment(s) · {{ unnotified_count }} pending notice</p>
+      </div>
+      <span class="rounded-lg bg-slate-100 px-2 py-1 text-[10px] font-bold text-slate-600 group-hover:bg-brand-50 group-hover:text-brand-700 dark:bg-slate-800 dark:text-slate-300 dark:group-hover:bg-sky-950/70 dark:group-hover:text-sky-300">Open &rarr;</span>
+    </a>
+    {% endif %}
+
+    <a href="{% url 'core:academic_head_dashboard' %}{% if selected_year %}?year={{ selected_year.pk }}{% endif %}" class="group flex items-start justify-between gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-xs transition hover:border-brand-400 hover:shadow-sm dark:border-slate-700/80 dark:bg-[#131b2e] dark:hover:border-sky-500">
+      <div>
+        <div class="text-xs font-bold text-slate-900 group-hover:text-brand-600 dark:text-white dark:group-hover:text-sky-400">Academic Head &amp; Form Masters</div>
+        <p class="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">School-wide oversight &amp; yearly Form Master carry-over</p>
+      </div>
+      <span class="rounded-lg bg-slate-100 px-2 py-1 text-[10px] font-bold text-slate-600 group-hover:bg-brand-50 group-hover:text-brand-700 dark:bg-slate-800 dark:text-slate-300 dark:group-hover:bg-sky-950/70 dark:group-hover:text-sky-300">Open &rarr;</span>
+    </a>
+
+    {% if can_access_teaching_workspace and active_workspace == 'teaching' %}
+    <a href="{% url 'core:teacher_preferences' %}{% if selected_year %}?year={{ selected_year.pk }}{% endif %}" class="group flex items-start justify-between gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-xs transition hover:border-brand-400 hover:shadow-sm dark:border-slate-700/80 dark:bg-[#131b2e] dark:hover:border-sky-500">
+      <div>
+        <div class="text-xs font-bold text-slate-900 group-hover:text-brand-600 dark:text-white dark:group-hover:text-sky-400">Advisory Slot Preferences</div>
+        <p class="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">{{ preference_count }}/{{ assigned_teachers|length }} submitted · Window {% if is_preference_window_open %}Open{% else %}Closed{% endif %}</p>
+      </div>
+      <span class="rounded-lg bg-slate-100 px-2 py-1 text-[10px] font-bold text-slate-600 group-hover:bg-brand-50 group-hover:text-brand-700 dark:bg-slate-800 dark:text-slate-300 dark:group-hover:bg-sky-950/70 dark:group-hover:text-sky-300">Open &rarr;</span>
+    </a>
+
+    <a href="{% url 'core:teaching_hub' %}{% if selected_year %}?year={{ selected_year.pk }}{% endif %}" class="group flex items-start justify-between gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-xs transition hover:border-brand-400 hover:shadow-sm dark:border-slate-700/80 dark:bg-[#131b2e] dark:hover:border-sky-500">
+      <div>
+        <div class="text-xs font-bold text-slate-900 group-hover:text-brand-600 dark:text-white dark:group-hover:text-sky-400">Teaching &amp; Learning Hub</div>
+        <p class="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">Personal schedule, lesson attendance &amp; SBA gradebooks</p>
+      </div>
+      <span class="rounded-lg bg-slate-100 px-2 py-1 text-[10px] font-bold text-slate-600 group-hover:bg-brand-50 group-hover:text-brand-700 dark:bg-slate-800 dark:text-slate-300 dark:group-hover:bg-sky-950/70 dark:group-hover:text-sky-300">Open &rarr;</span>
+    </a>
+    {% endif %}
+  </section>
+
+  <!-- Printable Booklet Quick Strip -->
+  <section class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 text-xs shadow-xs dark:border-slate-700/80 dark:bg-[#131b2e]">
+    <span class="font-bold text-slate-700 dark:text-slate-200">Noticeboard A4 Landscape Print Booklets:</span>
+    <div class="flex flex-wrap items-center gap-2">
+      <a href="{% url 'core:print_all_timetables' %}?scope=all{% if selected_year %}&year={{ selected_year.pk }}{% endif %}" target="_blank" class="rounded-lg border border-slate-300 px-2.5 py-1.5 font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-200 dark:hover:bg-slate-700/60 transition">All Sheets</a>
+      <a href="{% url 'core:print_all_timetables' %}?scope=classes{% if selected_year %}&year={{ selected_year.pk }}{% endif %}" target="_blank" class="rounded-lg border border-slate-300 px-2.5 py-1.5 font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-200 dark:hover:bg-slate-700/60 transition">All Classes</a>
+      <a href="{% url 'core:print_all_timetables' %}?scope=teachers{% if selected_year %}&year={{ selected_year.pk }}{% endif %}" target="_blank" class="rounded-lg border border-slate-300 px-2.5 py-1.5 font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-200 dark:hover:bg-slate-700/60 transition">All Teachers</a>
+      <a href="{% url 'core:print_all_timetables' %}?scope=classes&level=1{% if selected_year %}&year={{ selected_year.pk }}{% endif %}" target="_blank" class="rounded-lg border border-slate-300 px-2.5 py-1.5 font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-200 dark:hover:bg-slate-700/60 transition">SHS 1</a>
+      <a href="{% url 'core:print_all_timetables' %}?scope=classes&level=2{% if selected_year %}&year={{ selected_year.pk }}{% endif %}" target="_blank" class="rounded-lg border border-slate-300 px-2.5 py-1.5 font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-200 dark:hover:bg-slate-700/60 transition">SHS 2</a>
+      <a href="{% url 'core:print_all_timetables' %}?scope=classes&level=3{% if selected_year %}&year={{ selected_year.pk }}{% endif %}" target="_blank" class="rounded-lg border border-slate-300 px-2.5 py-1.5 font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-200 dark:hover:bg-slate-700/60 transition">SHS 3</a>
+    </div>
+  </section>
+
+  <!-- KPI Grid -->
+  <section class="grid grid-cols-2 gap-3 sm:grid-cols-4">
+    <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-700/80 dark:bg-[#131b2e]">
+      <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Daily Bell Schedule</div>
+      <div class="mt-2 text-lg font-bold text-slate-900 dark:text-white">{% if timetable %}{{ timetable.lessons_start_time|time:"H:i" }} – {{ timetable.lessons_end_time|time:"H:i" }}{% else %}Not Set{% endif %}</div>
+      <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">{{ capacity.daily_lesson_periods|default:0 }} periods/day ({{ capacity.total_weekly_lesson_periods|default:0 }}/week)</p>
+    </div>
+    <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-700/80 dark:bg-[#131b2e]">
+      <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Teacher Allocations</div>
+      <div class="mt-2 text-lg font-bold text-slate-900 dark:text-white">{{ allocation_count }}</div>
+      <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">{{ notified_count }} notified · {{ unnotified_count }} pending notice</p>
+    </div>
+    <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-700/80 dark:bg-[#131b2e]">
+      <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Slot Preferences</div>
+      <div class="mt-2 text-lg font-bold text-slate-900 dark:text-white">{{ preference_count }} / {{ assigned_teachers|length }}</div>
+      <p class="mt-1 text-xs {% if is_preference_window_open %}text-emerald-600 dark:text-emerald-400{% else %}text-amber-600 dark:text-amber-400{% endif %}">{% if is_preference_window_open %}Preference window open{% else %}Preference window closed{% endif %}</p>
+    </div>
+    <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-700/80 dark:bg-[#131b2e]">
+      <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Latest Run Status</div>
+      {% if latest_report %}
+        <div class="mt-2 text-lg font-bold {% if latest_report.status == 'success' %}text-emerald-600 dark:text-emerald-400{% else %}text-amber-600 dark:text-amber-400{% endif %}">{{ latest_report.fitness_score|floatformat:1 }}</div>
+        <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">{{ latest_report.critical_conflicts }} critical · {{ latest_report.preferences_satisfied }}/{{ latest_report.preferences_evaluated }} prefs matched</p>
+      {% else %}
+        <div class="mt-2 text-lg font-bold text-slate-400">Not Generated</div>
+        <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">Run V2 generator when allocations are ready</p>
+      {% endif %}
+    </div>
+  </section>
+
+  {% if not capacity.is_valid %}
+  <div class="rounded-xl border border-rose-300 bg-rose-50 p-4 text-xs text-rose-800 dark:border-rose-800/60 dark:bg-rose-950/40 dark:text-rose-200">
+    <strong class="font-bold">Over-Allocated Classes Detected:</strong>
+    The following classes require more weekly periods than currently available in {{ selected_year.name }}: {{ capacity.over_allocated_classes|join:", " }}. Adjust <a href="{% url 'core:timetable_settings' %}{% if selected_year %}?year={{ selected_year.pk }}{% endif %}" class="underline font-semibold">Bell Schedule closing time</a> or <a href="{% url 'core:timetable_curriculum' %}{% if selected_year %}?year={{ selected_year.pk }}{% endif %}" class="underline font-semibold">Subject Allocations</a>.
+  </div>
+  {% endif %}
+
+  <!-- Classrooms & Teachers Directory -->
+  <div class="grid gap-6 lg:grid-cols-2">
+    <section class="rounded-xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-700/80 dark:bg-[#131b2e]">
+      <div class="flex items-center justify-between border-b border-slate-200 pb-3 dark:border-slate-800">
+        <h2 class="text-sm font-bold text-slate-900 dark:text-white">Class Timetables ({{ class_groups|length }})</h2>
+        <a href="{% url 'core:print_all_timetables' %}?scope=classes{% if selected_year %}&year={{ selected_year.pk }}{% endif %}" target="_blank" class="text-xs font-semibold text-brand-600 hover:underline dark:text-sky-400">Print All Classes &rarr;</a>
+      </div>
+      <div class="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 max-h-80 overflow-y-auto pr-1">
+        {% for cg in class_groups %}
+        <div class="flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50/70 px-3 py-2 dark:border-slate-700/80 dark:bg-[#0f172a]/50">
+          <div class="min-w-0">
+            <a href="{% url 'core:classroom_timetable' cg.pk %}{% if selected_year %}?year={{ selected_year.pk }}{% endif %}" class="text-xs font-bold text-slate-900 hover:text-brand-600 dark:text-white dark:hover:text-sky-400">{{ cg.name }}</a>
+            {% if cg.programme %}<div class="truncate text-[10px] text-slate-500 dark:text-slate-400">{{ cg.programme.code }}</div>{% endif %}
+          </div>
+          <a href="{% url 'core:print_classroom_timetable' cg.pk %}{% if selected_year %}?year={{ selected_year.pk }}{% endif %}" target="_blank" title="Print {{ cg.name }}" class="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"><svg class="h-3.5 w-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2M6 14h12v8H6z"/></svg><span>Print</span></a>
+        </div>
+        {% empty %}
+        <p class="col-span-full text-xs text-slate-500 dark:text-slate-400 py-4 text-center">No class groups found. Generate classes in <a href="{% url 'core:timetable_curriculum' %}{% if selected_year %}?year={{ selected_year.pk }}{% endif %}" class="underline">Curriculum Setup</a>.</p>
+        {% endfor %}
+      </div>
+    </section>
+
+    <section class="rounded-xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-700/80 dark:bg-[#131b2e]">
+      <div class="flex items-center justify-between border-b border-slate-200 pb-3 dark:border-slate-800">
+        <h2 class="text-sm font-bold text-slate-900 dark:text-white">Assigned Teacher Timetables ({{ assigned_teachers|length }})</h2>
+        <a href="{% url 'core:print_all_timetables' %}?scope=teachers{% if selected_year %}&year={{ selected_year.pk }}{% endif %}" target="_blank" class="text-xs font-semibold text-brand-600 hover:underline dark:text-sky-400">Print All Teachers &rarr;</a>
+      </div>
+      <div class="mt-3 divide-y divide-slate-100 max-h-80 overflow-y-auto dark:divide-slate-800">
+        {% for tr in assigned_teachers %}
+        <div class="flex items-center justify-between py-2">
+          <div class="min-w-0">
+            <a href="{% url 'core:teacher_timetable' tr.pk %}{% if selected_year %}?year={{ selected_year.pk }}{% endif %}" class="text-xs font-bold text-slate-900 hover:text-brand-600 dark:text-white dark:hover:text-sky-400">{{ tr.user.get_full_name|default:tr.user.username }}</a>
+            {% if tr.department %}<span class="ml-1.5 text-[10px] text-slate-500 dark:text-slate-400">({{ tr.department.code }})</span>{% endif %}
+          </div>
+          <div class="flex items-center gap-3">
+            <a href="{% url 'core:teacher_timetable' tr.pk %}{% if selected_year %}?year={{ selected_year.pk }}{% endif %}" class="text-[11px] font-semibold text-brand-600 hover:underline dark:text-sky-400">View</a>
+            <a href="{% url 'core:print_teacher_timetable' tr.pk %}{% if selected_year %}?year={{ selected_year.pk }}{% endif %}" target="_blank" class="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"><svg class="h-3.5 w-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2M6 14h12v8H6z"/></svg><span>Print</span></a>
+          </div>
+        </div>
+        {% empty %}
+        <p class="py-4 text-center text-xs text-slate-500 dark:text-slate-400">No teachers assigned yet. HODs assign teachers via <a href="{% url 'core:hod_dashboard' %}{% if selected_year %}?year={{ selected_year.pk }}{% endif %}" class="underline">HOD Allocations</a>.</p>
+        {% endfor %}
+      </div>
+    </section>
+  </div>
+
+  <!-- Resolution Log & Advisory Preference Report -->
+  {% if latest_report %}
+  <section class="rounded-xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-700/80 dark:bg-[#131b2e]">
+    <h2 class="text-sm font-bold text-slate-900 dark:text-white border-b border-slate-200 pb-3 dark:border-slate-800">Latest Solver Audit, Repairs &amp; Preference Satisfaction</h2>
+    {% if resolution_log %}
+    <div x-data="tablePagination(15)" class="mt-3 space-y-3">
+      <div class="overflow-x-auto">
+        <table class="w-full text-left text-xs">
+          <thead class="border-b border-slate-200 bg-slate-50 text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:border-slate-800 dark:bg-[#0f172a]/60 dark:text-slate-400">
+            <tr>
+              <th class="px-3 py-2">Resolution Type</th>
+              <th class="px-3 py-2">Block / Teacher</th>
+              <th class="px-3 py-2">Decision / Action Taken</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+            {% for entry in resolution_log %}
+            <tr data-page-item>
+              <td class="px-3 py-2 font-semibold text-slate-800 dark:text-slate-200">{{ entry.action }}</td>
+              <td class="px-3 py-2 text-slate-700 dark:text-slate-300">{{ entry.block }}{% if entry.teacher %} · {{ entry.teacher }}{% endif %}</td>
+              <td class="px-3 py-2 text-slate-500 dark:text-slate-400">{{ entry.details|default:entry.reason }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% include "core/partials/client_table_pagination.html" %}
+    </div>
+    {% else %}
+    <p class="mt-3 text-xs text-slate-500 dark:text-slate-400">All blocks and teacher preferences placed cleanly with zero required repairs.</p>
+    {% endif %}
+  </section>
+  {% endif %}
+</div>
+{% endblock %}

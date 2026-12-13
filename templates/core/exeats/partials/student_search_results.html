@@ -1,0 +1,76 @@
+{% load static %}
+{% if students %}
+<div class="mt-2 bg-white dark:bg-[#0f172a] border border-slate-200 dark:border-slate-700/80 rounded-xl shadow-lg divide-y divide-slate-100 dark:divide-slate-800 max-h-64 overflow-y-auto z-50">
+    {% for s in students %}
+    <div class="p-2.5 hover:bg-slate-50 dark:hover:bg-slate-800/60 flex items-center justify-between gap-3 transition">
+        <div class="flex items-center gap-2.5 overflow-hidden">
+            <div class="w-8 h-8 rounded-full 
+                {% if s.gender == 'male' %}bg-blue-100 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300{% else %}bg-pink-100 dark:bg-pink-950/60 text-pink-700 dark:text-pink-300{% endif %} 
+                flex items-center justify-center font-bold text-xs shrink-0">
+                {{ s.full_name|slice:":1" }}
+            </div>
+
+            <div class="overflow-hidden">
+                <div class="font-semibold text-slate-900 dark:text-white text-xs truncate flex items-center gap-1.5">
+                    <span>{{ s.full_name }}</span>
+                    {% if s.residency == 'Boarding' %}
+                        <span class="inline-flex px-1.5 py-0.2 rounded text-[9px] font-bold bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/80">Boarder</span>
+                    {% else %}
+                        <span class="inline-flex px-1.5 py-0.2 rounded text-[9px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-700">Day Student</span>
+                    {% endif %}
+                </div>
+                <div class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 space-y-0.5">
+                    <div class="truncate">
+                        <span>ID: {{ s.admission_no }}</span>
+                        <span class="mx-1">•</span>
+                        <span>{{ s.class_group.name|default:"No Class" }}</span>
+                        <span class="mx-1">•</span>
+                        <span>{{ s.programme.name|default:"No Programme" }}</span>
+                    </div>
+                    <div class="truncate">
+                        <span>{{ s.house.name|default:"No House" }}</span>
+                        <span class="mx-1">•</span>
+                        <span>{{ s.dormitory.name|default:"No Dorm" }}</span>
+                    </div>
+                    {% if is_gate_lookup %}
+                        {% with house_master=s.house.housemasters.first %}
+                            {% if house_master %}
+                            <div class="truncate text-slate-600 dark:text-slate-300">
+                                <span>House Master/Mistress: {{ house_master.full_name }}</span>
+                                <span class="mx-1">•</span>
+                                <span>{{ house_master.phone_number }}</span>
+                            </div>
+                            {% endif %}
+                        {% endwith %}
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+
+        <div>
+            {% if is_visitor_lookup %}
+            <button type="button"
+                    @click="selectVisitorStudent('{{ s.id }}', '{{ s.full_name|escapejs }}', '{{ s.admission_no|escapejs }}', '{% if s.house %}{{ s.house.name|escapejs }}{% endif %}', '{% if s.guardian %}{{ s.guardian.full_name|escapejs }}{% elif s.secondary_guardian %}{{ s.secondary_guardian.full_name|escapejs }}{% endif %}', '{% if s.guardian and s.guardian.phone_number %}{{ s.guardian.phone_number|escapejs }}{% elif s.secondary_guardian and s.secondary_guardian.phone_number %}{{ s.secondary_guardian.phone_number|escapejs }}{% endif %}')"
+                    class="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded text-2xs font-semibold transition shadow-xs">
+                Select
+            </button>
+            {% elif is_gate_lookup %}
+            <span class="inline-flex items-center px-2 py-1 rounded-full bg-slate-100 text-slate-600 text-[10px] font-semibold border border-slate-200">View-only</span>
+            {% elif s.residency == 'Boarding' %}
+            <button type="button"
+                    @click="selectStudent('{{ s.id }}', '{{ s.full_name|escapejs }}', '{{ s.admission_no|escapejs }}', '{% if s.house %}{{ s.house.name|escapejs }}{% endif %}', '{% if s.dormitory %}{{ s.dormitory.name|escapejs }}{% endif %}', '{% if s.class_group %}{{ s.class_group.name|escapejs }}{% endif %}', '{{ s.gender }}', '{% if s.guardian %}{{ s.guardian.full_name|escapejs }}{% endif %}', '{% if s.guardian %}{{ s.guardian.phone_number|escapejs }}{% endif %}')"
+                    class="px-2.5 py-1 bg-brand-600 hover:bg-brand-700 dark:bg-sky-600 dark:hover:bg-sky-500 text-white rounded text-2xs font-semibold transition shadow-xs">
+                Select
+            </button>
+            {% else %}
+            <span class="text-[10px] text-slate-400 dark:text-slate-500 font-medium italic">Ineligible (Day)</span>
+            {% endif %}
+        </div>
+    </div>
+    {% endfor %}
+</div>
+{% elif query %}
+<div class="mt-2 p-3 bg-white dark:bg-[#0f172a] border border-slate-200 dark:border-slate-700/80 rounded-xl text-center text-xs text-slate-500 dark:text-slate-400 shadow-sm">
+    No matches found for "<strong class="text-slate-800 dark:text-slate-200">{{ query }}</strong>".
+</div>
+{% endif %}

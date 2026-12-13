@@ -1,0 +1,610 @@
+"""Audited exeat scheduling and emergency/medical authorization workflows."""
+
+from datetime import timedelta
+
+from django.conf import settings
+from django.core.exceptions import ValidationError
+from django.db import transaction
+from django.urls import reverse
+from django.utils import timezone
+
+from core.models import (
+    AuditEvent,
+    Exeat,
+    ExeatConfirmation,
+    ExeatMovement,
+    ExeatReconciliation,
+    ExeatReview,
+    ExeatScheduleChange,
+    SMSDelivery,
+    StaffNotification,
+    StaffRole,
+    UserProfile,
+    get_user_profile,
+)
+from core.services.guardian_decisions import guardian_rejected
+from core.services.exeat_policy import evaluate_exeat_policy
+from core.services.exeat_times import (
+    night_window_message,
+    validate_exeat_schedule,
+)
+from core.services.sms import enqueue_exeat_event_sms
+
+
+MAX_BULK_APPROVALS = 100
+
+
+def _display_name(user):
+    return user.get_full_name() or user.get_username()
+
+
+def _notify_roles(*, roles, kind, title, message, url=""):
+    users = UserProfile.objects.filter(
+        role__in=roles,
+        user__is_active=True,
+    ).select_related("user")
+    notifications = []
+    for profile in users:
+        notifications.append(
+            StaffNotification(
+                user=profile.user,
+                kind=kind,
+                title=title,
+                message=message,
+                url=url,
+            )
+        )
+    if notifications:
+        StaffNotification.objects.bulk_create(notifications)
+    return len(notifications)
+
+
+@transaction.atomic
+def decide_exeat_confirmation(exeat, *, confirmation_type, status, actor, notes=""):
+    """Teacher or authorized staff confirms an exeat category requirement."""
+    confirmation_type = str(confirmation_type or "").strip().lower()
+    if status not in (
+        ExeatConfirmation.Status.CONFIRMED,
+        ExeatConfirmation.Status.DECLINED,
+    ):
+        raise ValueError("Confirmation must be confirmed or declined.")
+
+    confirmation = exeat.confirmations.select_for_update().filter(
+        confirmation_type=confirmation_type
+    ).first()
+    if confirmation is None:
+        raise ValueError("This exeat does not require that confirmation.")
+
+    profile = get_user_profile(actor)
+    is_leadership_override = bool(
+        actor
+        and actor.is_authenticated
+        and (
+            actor.is_superuser
+            or (
+                profile is not None
+                and (
+                    profile.is_admin
+                    or profile.is_domestic_head
+                    or profile.is_senior_housemaster
+                )
+            )
+        )
+    )
+    if not is_leadership_override:
+        if profile is None:
+            raise ValueError("This account is not authorized to give this confirmation.")
+        if confirmation_type == "teacher":
+            from core.permissions import can_teacher_confirm_exeat
+
+            if not can_teacher_confirm_exeat(actor, exeat):
+                raise ValueError(
+                    "You may only confirm passes for students in your assigned classes."
+                )
+        else:
+            role = getattr(profile, "role", "")
+            if not role or role.lower() != confirmation_type:
+                raise ValueError(
+                    "This account is not authorized to give this confirmation."
+                )
+
+    confirmation.status = status
+    confirmation.confirmed_by = actor
+    confirmation.confirmed_at = timezone.now() if status == ExeatConfirmation.Status.CONFIRMED else None
+    confirmation.notes = str(notes or "").strip()
+    confirmation.save()
+
+    policy = evaluate_exeat_policy(exeat)
+    exeat.policy_evaluation = policy
+    exeat.save(update_fields=["policy_evaluation"])
+    AuditEvent.record(
+        actor=actor,
+        action=AuditEvent.Action.ADMIN_EDIT,
+        target_type="ExeatConfirmation",
+        target_id=confirmation.pk,
+        summary=(
+            f"{status.title()} confirmation '{confirmation_type}' "
+            f"for {exeat.exeat_number}"
+        ),
+        before={"status": ExeatConfirmation.Status.PENDING},
+        after={
+            "status": status,
+            "confirmation_type": confirmation_type,
+            "notes": confirmation.notes,
+        },
+    )
+    return confirmation, policy
+
+
+@transaction.atomic
+def cancel_exeat(exeat, *, actor):
+    """Cancel a pass only if no gate movement has been recorded."""
+    locked = Exeat.objects.select_for_update(of=("self",)).get(pk=exeat.pk)
+    if locked.status not in (Exeat.Status.PENDING, Exeat.Status.APPROVED):
+        raise ValueError("Only pending or approved passes can be cancelled.")
+    if ExeatReconciliation.objects.filter(exeat=locked).exists():
+        raise ValueError("A reconciled exeat pass cannot be cancelled.")
+    movement = ExeatMovement.objects.filter(exeat=locked).first()
+    if movement and movement.actual_departure:
+        raise ValueError(
+            "An exeat pass cannot be cancelled after gate departure has been recorded."
+        )
+
+    previous_status = locked.status
+    locked.status = Exeat.Status.CANCELLED
+    locked.decision_actor_name_snapshot = (
+        actor.get_full_name() or actor.get_username()
+    )
+    locked.save()
+    AuditEvent.record(
+        actor=actor,
+        action=AuditEvent.Action.EXEAT_CANCELLED,
+        target_type="Exeat",
+        target_id=locked.pk,
+        summary=f"Cancelled {locked.exeat_number}",
+        before={"status": previous_status},
+        after={"status": Exeat.Status.CANCELLED},
+    )
+    enqueue_exeat_event_sms(locked, SMSDelivery.EventType.CANCELLED)
+    return locked
+
+
+@transaction.atomic
+def reject_exeat(exeat, *, actor, remarks):
+    """Reject a pending pass with a complete, centralized audit state."""
+    remarks = (remarks or "").strip()
+    if not remarks:
+        raise ValueError("A rejection reason is required.")
+
+    locked = (
+        Exeat.objects.select_for_update(of=("self",))
+        .select_related("student", "student__house")
+        .get(pk=exeat.pk)
+    )
+    if locked.status != Exeat.Status.PENDING:
+        raise ValueError("Only pending requests can be rejected.")
+
+    locked.status = Exeat.Status.REJECTED
+    locked.approved_by = None
+    locked.approved_by_user = actor
+    locked.approval_remarks = remarks
+    locked.decided_at = timezone.now()
+    locked.save()
+    AuditEvent.record(
+        actor=actor,
+        action=AuditEvent.Action.EXEAT_REJECTED,
+        target_type="Exeat",
+        target_id=locked.pk,
+        summary=f"Rejected {locked.exeat_number}",
+        before={"status": Exeat.Status.PENDING},
+        after={
+            "status": Exeat.Status.REJECTED,
+            "rejection_reason": remarks,
+        },
+    )
+    enqueue_exeat_event_sms(locked, SMSDelivery.EventType.REJECTED)
+    return locked
+
+
+@transaction.atomic
+def reschedule_exeat(exeat, *, new_departure, new_return, reason, actor):
+    """Change an approved/pending pass's travel window and preserve the old one.
+
+    The original dates are copied into ``ExeatScheduleChange`` before the pass is
+    updated.  A pass with any recorded gate movement or reconciliation cannot be
+    rescheduled; use the reconciliation/correction workflow instead.
+    """
+    reason = (reason or "").strip()
+    if not reason:
+        raise ValueError("Record why the exeat schedule is changing.")
+
+    locked = (
+        Exeat.objects.select_for_update(of=("self",))
+        .select_related("student", "movement", "reconciliation")
+        .get(pk=exeat.pk)
+    )
+    if locked.status not in (Exeat.Status.PENDING, Exeat.Status.APPROVED):
+        raise ValueError("Only pending or approved passes can be rescheduled.")
+    if hasattr(locked, "movement") and (
+        locked.movement.actual_departure or locked.movement.actual_return
+    ):
+        raise ValueError(
+            "A pass with recorded gate movement cannot be rescheduled. "
+            "Use the reconciliation or correction process."
+        )
+    if ExeatReconciliation.objects.filter(exeat=locked).exists():
+        raise ValueError("A reconciled pass cannot be rescheduled.")
+    allow_night_pending = locked.status == Exeat.Status.PENDING and (
+        locked.exeat_type == Exeat.ExeatType.EMERGENCY
+        or (
+            getattr(locked, "category", None)
+            and getattr(locked.category, "allows_restricted_override", False)
+        )
+    )
+    try:
+        validate_exeat_schedule(
+            new_departure,
+            new_return,
+            category=getattr(locked, "category", None),
+            is_emergency_override=locked.is_emergency_override,
+            allow_night_pending=allow_night_pending,
+        )
+    except ValidationError as error:
+        message = " ".join(error.messages)
+        if "night" in message.lower() or "scheduled" in message.lower():
+            raise ValueError(night_window_message()) from error
+        raise ValueError(message) from error
+
+    previous = {
+        "expected_departure": locked.expected_departure,
+        "expected_return": locked.expected_return,
+    }
+    change = ExeatScheduleChange(
+        exeat=locked,
+        change_type=ExeatScheduleChange.ChangeType.RESCHEDULE,
+        previous_departure=locked.expected_departure,
+        previous_return=locked.expected_return,
+        new_departure=new_departure,
+        new_return=new_return,
+        reason=reason,
+        changed_by=actor if getattr(actor, "is_authenticated", False) else None,
+    )
+    change.save()
+
+    previous_guardian_expires_at = locked.guardian_decision_expires_at
+    guardian_link_refreshed = False
+    if (
+        locked.status == Exeat.Status.PENDING
+        and not locked.guardian_decision
+        and locked.guardian_decision_token_hash
+    ):
+        # Keep pending guardian consent links aligned with the updated departure window.
+        ttl_hours = getattr(settings, "GUARDIAN_DECISION_TTL_HOURS", 48)
+        locked.guardian_decision_expires_at = min(
+            timezone.now() + timedelta(hours=ttl_hours),
+            new_departure,
+        )
+        guardian_link_refreshed = True
+
+    locked.expected_departure = new_departure
+    locked.expected_return = new_return
+    locked.save()
+
+    before_payload = {
+        key: value.isoformat() if value else None
+        for key, value in previous.items()
+    }
+    after_payload = {
+        "expected_departure": new_departure.isoformat(),
+        "expected_return": new_return.isoformat(),
+    }
+    if guardian_link_refreshed:
+        before_payload["guardian_decision_expires_at"] = (
+            previous_guardian_expires_at.isoformat()
+            if previous_guardian_expires_at
+            else None
+        )
+        after_payload["guardian_decision_expires_at"] = (
+            locked.guardian_decision_expires_at.isoformat()
+            if locked.guardian_decision_expires_at
+            else None
+        )
+
+    AuditEvent.record(
+        actor=actor,
+        action=AuditEvent.Action.EXEAT_RESCHEDULED,
+        target_type="Exeat",
+        target_id=locked.pk,
+        summary=f"Rescheduled {locked.exeat_number}: {reason}",
+        before=before_payload,
+        after=after_payload,
+        metadata={
+            "guardian_decision_at_reschedule": locked.guardian_decision or None,
+            "guardian_link_expiry_refreshed": guardian_link_refreshed,
+        },
+    )
+    return change
+
+
+@transaction.atomic
+def approve_exeat(
+    exeat,
+    *,
+    actor,
+    approved_by=None,
+    remarks=None,
+    policy_override_reason=None,
+):
+    """Approve one ordinary pass and create its movement and SMS outbox rows."""
+    locked = (
+        Exeat.objects.select_for_update(of=("self",))
+        .select_related("student", "student__house")
+        .get(pk=exeat.pk)
+    )
+    if locked.status != Exeat.Status.PENDING:
+        raise ValueError("Only pending requests can be approved.")
+    if locked.exeat_type == Exeat.ExeatType.EMERGENCY:
+        raise ValueError(
+            "General emergency passes must use the emergency override workflow."
+        )
+    if guardian_rejected(locked):
+        raise ValueError("A guardian rejection blocks ordinary approval.")
+
+    policy = evaluate_exeat_policy(locked)
+    locked.policy_evaluation = policy
+    if policy["status"] == "blocked":
+        raise ValueError(policy["reason"])
+    if policy.get("missing_guardian_consent"):
+        raise ValueError(
+            "Guardian consent is required for this exeat category before ordinary approval."
+        )
+    if policy["status"] == "exception_required":
+        override_reason = (
+            policy_override_reason or locked.policy_override_reason or ""
+        ).strip()
+        if not override_reason:
+            raise ValueError(
+                "A restricted-period exception reason is required before approval."
+            )
+        if policy["missing_confirmations"]:
+            raise ValueError(
+                "Required confirmations are pending: "
+                + ", ".join(policy["missing_confirmations"])
+            )
+        locked.policy_override_reason = override_reason
+        policy = evaluate_exeat_policy(locked)
+        locked.policy_evaluation = policy
+        if policy["status"] != "allowed_with_override":
+            raise ValueError(policy["reason"])
+
+    profile = get_user_profile(actor)
+    if profile is None or not profile.can_approve_exeat(locked):
+        raise ValueError("This account is not authorized to approve this pass.")
+
+    if approved_by is None:
+        linked_housemaster = getattr(actor, "housemaster", None)
+        if linked_housemaster is not None and (
+            linked_housemaster.is_senior_housemaster
+            or linked_housemaster.house_id == locked.student.house_id
+        ):
+            approved_by = linked_housemaster
+
+    locked.approved_by = approved_by
+    locked.approved_by_user = actor
+    locked.status = Exeat.Status.APPROVED
+    if remarks is not None:
+        locked.approval_remarks = remarks
+    locked.save()
+    if locked.policy_override_reason:
+        AuditEvent.record(
+            actor=actor,
+            action=AuditEvent.Action.EXEAT_POLICY_OVERRIDE,
+            target_type="Exeat",
+            target_id=locked.pk,
+            summary=f"Authorized restricted-period exception for {locked.exeat_number}",
+            before={"policy_status": policy.get("status")},
+            after={
+                "policy_status": "allowed_with_override",
+                "policy_override_reason": locked.policy_override_reason,
+            },
+        )
+    _movement, movement_created = ExeatMovement.objects.get_or_create(exeat=locked)
+    enqueue_exeat_event_sms(locked, SMSDelivery.EventType.APPROVED)
+    return locked, movement_created
+
+
+@transaction.atomic
+def approve_with_override(exeat, *, actor, reason):
+    """Approve a pending pass through the documented emergency/medical path.
+
+    General emergency overrides are restricted to the Headmaster/ADMIN and
+    Senior Housemaster roles.  A Medical/Infirmary Lead may use the path only
+    for medical passes.  Every use creates a 24-hour review item.
+    """
+    reason = (reason or "").strip()
+    if not reason:
+        raise ValueError("An immediate reason is required for an emergency override.")
+
+    locked = (
+        Exeat.objects.select_for_update(of=("self",))
+        .select_related("student", "student__house", "movement")
+        .get(pk=exeat.pk)
+    )
+    if locked.status != Exeat.Status.PENDING:
+        raise ValueError("Only pending requests can be approved through an override.")
+    if locked.exeat_type not in (
+        Exeat.ExeatType.MEDICAL,
+        Exeat.ExeatType.EMERGENCY,
+    ):
+        raise ValueError(
+            "The emergency override is limited to Medical and general Emergency "
+            "passes. Use the normal approval workflow for other leave types."
+        )
+    profile = get_user_profile(actor)
+    is_superuser = bool(actor and getattr(actor, "is_superuser", False))
+    if not is_superuser and (profile is None or not profile.can_approve_exeat(locked)):
+        raise ValueError("This account is not authorized to approve this pass.")
+
+    if locked.exeat_type == Exeat.ExeatType.MEDICAL:
+        review_type = ExeatReview.ReviewType.MEDICAL_AFTER_HOURS
+        if not (
+            is_superuser
+            or (
+                profile is not None
+                and (
+                    profile.is_admin
+                    or profile.is_domestic_head
+                    or profile.is_senior_housemaster
+                    or profile.is_medical
+                )
+            )
+        ):
+            raise ValueError(
+                "Medical overrides require a Medical/Infirmary Lead, Assistant Headmaster (Domestic), "
+                "Senior Housemaster, or administrator."
+            )
+    else:
+        review_type = ExeatReview.ReviewType.EMERGENCY_OVERRIDE
+        if not (
+            is_superuser
+            or (
+                profile is not None
+                and (
+                    profile.is_admin
+                    or profile.is_domestic_head
+                    or profile.is_senior_housemaster
+                )
+            )
+        ):
+            raise ValueError(
+                "General emergency overrides require the Headmaster/ADMIN, Assistant Headmaster (Domestic), "
+                "or Senior Housemaster. Housemasters may initiate, not authorize."
+            )
+
+    locked.approved_by_user = actor
+    if profile.is_housemaster:
+        locked.approved_by = getattr(actor, "housemaster", None)
+    locked.status = Exeat.Status.APPROVED
+    locked.is_emergency_override = True
+    locked.approval_remarks = (
+        f"{locked.approval_remarks}\nEmergency override: {reason}"
+        if locked.approval_remarks
+        else f"Emergency override: {reason}"
+    )
+    locked.save()
+    ExeatMovement.objects.get_or_create(exeat=locked)
+    enqueue_exeat_event_sms(locked, SMSDelivery.EventType.APPROVED)
+
+    now = timezone.now()
+    review, _ = ExeatReview.objects.get_or_create(
+        exeat=locked,
+        review_type=review_type,
+        defaults={
+            "reason": reason,
+            "authorized_by": actor,
+            "authorized_at": now,
+            "due_at": now + timedelta(hours=24),
+            "status": ExeatReview.Status.PENDING,
+        },
+    )
+    if review.reason != reason:
+        review.reason = reason
+        review.authorized_by = actor
+        review.authorized_at = now
+        review.due_at = now + timedelta(hours=24)
+        review.save()
+
+    review_url = reverse("core:exeat_review_decision", args=[review.pk])
+    _notify_roles(
+        roles=(StaffRole.ADMIN, StaffRole.DOMESTIC_HEAD),
+        kind=StaffNotification.Kind.EXEAT_REVIEW,
+        title="Emergency exeat review required",
+        message=(
+            f"{locked.exeat_number} for {locked.student.full_name} was approved "
+            f"through an emergency path by {_display_name(actor)}. Review is due "
+            "within 24 hours."
+        ),
+        url=review_url,
+    )
+    AuditEvent.record(
+        actor=actor,
+        action=AuditEvent.Action.EMERGENCY_OVERRIDE,
+        target_type="Exeat",
+        target_id=locked.pk,
+        summary=f"Emergency override used for {locked.exeat_number}: {reason}",
+        before={
+            "guardian_consent": {
+                "decision": locked.guardian_decision or None,
+                "decided_at": (
+                    locked.guardian_decided_at.isoformat()
+                    if locked.guardian_decided_at
+                    else None
+                ),
+                "phone": locked.guardian_decision_phone or None,
+            }
+        },
+        after={
+            "review_type": review_type,
+            "review_id": str(review.pk),
+            "due_at": review.due_at.isoformat(),
+        },
+    )
+    return locked, review
+
+
+@transaction.atomic
+def decide_exeat_review(review, *, reviewer, outcome, notes=""):
+    """Record the post-hoc outcome of an emergency/medical review."""
+    if outcome not in ExeatReview.Outcome.values:
+        raise ValueError("Choose a valid review outcome.")
+    locked = ExeatReview.objects.select_for_update().select_related("exeat").get(
+        pk=review.pk
+    )
+    if locked.status != ExeatReview.Status.PENDING:
+        raise ValueError("This review has already been decided.")
+    profile = get_user_profile(reviewer)
+    if not getattr(reviewer, "is_superuser", False) and (
+        profile is None
+        or not (
+            profile.is_admin
+            or profile.is_domestic_head
+            or profile.is_senior_housemaster
+        )
+    ):
+        raise ValueError(
+            "Only an administrator, Assistant Headmaster (Domestic), or Senior Housemaster can review this case."
+        )
+    if locked.authorized_by_id == reviewer.pk and not reviewer.is_superuser:
+        raise ValueError("The authorizer cannot complete their own post-hoc review.")
+
+    locked.status = (
+        ExeatReview.Status.ESCALATED
+        if outcome == ExeatReview.Outcome.ESCALATED
+        else ExeatReview.Status.REVIEWED
+    )
+    locked.outcome = outcome
+    locked.reviewed_by = reviewer
+    locked.reviewed_at = timezone.now()
+    locked.review_notes = (notes or "").strip()
+    locked.save()
+
+    if locked.authorized_by_id:
+        StaffNotification.objects.create(
+            user=locked.authorized_by,
+            kind=StaffNotification.Kind.EXEAT_REVIEW,
+            title="Exeat review completed",
+            message=(
+                f"{locked.exeat.exeat_number}: {locked.get_outcome_display()}. "
+                f"{locked.review_notes}"
+            ).strip(),
+            url=reverse("core:exeat_detail", args=[locked.exeat_id]),
+        )
+    AuditEvent.record(
+        actor=reviewer,
+        action=AuditEvent.Action.EXEAT_REVIEW_DECIDED,
+        target_type="ExeatReview",
+        target_id=locked.pk,
+        summary=f"{locked.exeat.exeat_number}: {locked.get_outcome_display()}",
+        after={"outcome": outcome, "notes": locked.review_notes},
+    )
+    return locked

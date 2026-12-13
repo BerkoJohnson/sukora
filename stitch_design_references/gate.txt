@@ -1,0 +1,23 @@
+SCREEN: Gate security and movement terminal
+WEB PAGE: /operations/gate/
+IMAGE: gate.png
+PURPOSE: Verify a student pass or scan code, then record departure or return.
+Movement-list rows are blurred in the image.
+
+KEEP: Scan/type input, camera scan affordance, gate-ready indicator, boarders in
+campus, currently out, overdue, approved-awaiting-exit, and separate departed/
+awaiting-exit/recent movement lists. Confirm identity and pass eligibility
+before enabling the action.
+
+FLOW: Scan QR/barcode or enter pass/admission/index code -> show a safe match
+summary and warnings -> confirm departure or return -> show updated movement
+time and status. Ambiguous/no match/expired/unauthorized results must stop the
+movement and explain the next step.
+
+API: GET /gate/overview/; POST /gate/verify/ with one code; POST /gate/depart/
+or /gate/return/ with exeat_id. A/G only; gate-duty enforcement may require an
+active assignment. Do not expose the full student registry to G.
+
+ANDROID DESIGN: Prioritize scanning, clear match confirmation, and a large
+Depart/Return action. Do not trust a QR's embedded name or URL; resolve it via
+the selected school's pinned API origin.

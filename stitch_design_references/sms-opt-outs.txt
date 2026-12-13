@@ -1,0 +1,16 @@
+SCREEN: SMS opt-out register
+WEB PAGE: /reports/sms-opt-out/
+IMAGE: sms-opt-outs.png
+PURPOSE: Record and review guardians who asked the school to stop texting.
+Phone/history rows are blurred in the screenshot.
+
+FLOW: Find guardian or enter a permitted phone -> record the reason -> save the
+opt-out -> show that new texts are withheld. Revoke consent only as a separate,
+explicit action and preserve the history.
+
+API: GET/POST /sms/opt-outs/ and POST /sms/opt-outs/<id>/revoke/. Administrator
+only. The API hides the full stored phone number; responses expose only its
+final four digits.
+
+ANDROID DESIGN: Keep this under administrator tools, distinguish active
+opt-outs from revoked history, and make the consequences clear before save.

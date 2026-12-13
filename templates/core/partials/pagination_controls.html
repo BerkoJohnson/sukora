@@ -1,0 +1,25 @@
+{% if pagination_page.paginator.num_pages > 1 %}
+<nav class="table-pagination flex items-center justify-between gap-3 px-4 py-2.5 border-t border-slate-200 bg-slate-50/75 text-xs"
+     aria-label="Table pagination">
+    <span class="text-slate-500">Showing {{ pagination_page.start_index }}–{{ pagination_page.end_index }} of {{ pagination_page.paginator.count }}</span>
+    <div class="flex items-center gap-2">
+        {% if pagination_page.has_previous %}
+        <a href="?{% if pagination_query %}{{ pagination_query }}&{% endif %}{{ pagination_parameter }}={{ pagination_page.previous_page_number }}"
+           {% if pagination_target %}hx-get="?{% if pagination_query %}{{ pagination_query }}&{% endif %}{{ pagination_parameter }}={{ pagination_page.previous_page_number }}" hx-target="{{ pagination_target }}" hx-swap="{{ pagination_swap|default:'innerHTML' }}" hx-push-url="true"{% endif %}
+           class="rounded-md border border-slate-200 bg-white px-2.5 py-1 font-medium text-slate-600 hover:bg-slate-100">
+            Previous
+        </a>
+        {% endif %}
+        <span class="font-medium text-slate-600">
+            Page {{ pagination_page.number }} of {{ pagination_page.paginator.num_pages }}
+        </span>
+        {% if pagination_page.has_next %}
+        <a href="?{% if pagination_query %}{{ pagination_query }}&{% endif %}{{ pagination_parameter }}={{ pagination_page.next_page_number }}"
+           {% if pagination_target %}hx-get="?{% if pagination_query %}{{ pagination_query }}&{% endif %}{{ pagination_parameter }}={{ pagination_page.next_page_number }}" hx-target="{{ pagination_target }}" hx-swap="{{ pagination_swap|default:'innerHTML' }}" hx-push-url="true"{% endif %}
+           class="rounded-md border border-slate-200 bg-white px-2.5 py-1 font-medium text-slate-600 hover:bg-slate-100">
+            Next
+        </a>
+        {% endif %}
+    </div>
+</nav>
+{% endif %}

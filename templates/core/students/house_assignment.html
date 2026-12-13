@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+
+{% block title %}Boarding Placement | SUKORA{% endblock %}
+
+{% block content %}
+<div class="mx-auto max-w-3xl space-y-4">
+  <div class="px-1">
+    {% include "components/breadcrumbs.html" %}
+  </div>
+
+  <header class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-700 dark:bg-slate-800">
+    <p class="text-xs font-semibold uppercase tracking-wide text-brand-700 dark:text-sky-300">{{ house.name }} · House actions</p>
+    <h1 class="mt-2 text-2xl font-bold text-slate-900 dark:text-white">Assign a dormitory, room, and bed</h1>
+    <p class="mt-2 text-sm text-slate-600 dark:text-slate-300">{{ student.full_name }} · {{ student.admission_no }}</p>
+  </header>
+
+  <form method="post" class="space-y-5 rounded-xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-700 dark:bg-slate-800">
+    {% csrf_token %}
+    {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
+    {% if form.non_field_errors %}
+      <div role="alert" class="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">
+        {{ form.non_field_errors }}
+      </div>
+    {% endif %}
+    <div class="rounded-lg border border-sky-100 bg-sky-50/70 p-3 text-xs text-sky-800 dark:border-sky-900/50 dark:bg-sky-950/40 dark:text-sky-200">
+      <span class="font-semibold">Bunk bed layout:</span> Dormitory rooms use double-decker beds. Slots 1 &amp; 2 form Bed 1 (Upper &amp; Lower), Slots 3 &amp; 4 form Bed 2, etc. Only free bunks within room capacity are selectable.
+    </div>
+
+    {% include "core/students/partials/placement_form_fields.html" %}
+    <div class="flex flex-wrap justify-end gap-2 border-t border-slate-200 pt-4 dark:border-slate-700">
+      <a href="{% if house %}{% url 'core:house_roster' house.pk %}{% else %}{% url 'core:house_student_roster' %}{% endif %}" class="inline-flex min-h-11 items-center rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-700">Cancel</a>
+      <button type="submit" class="min-h-11 rounded-lg bg-brand-700 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600">Save placement</button>
+    </div>
+  </form>
+</div>
+{% endblock %}

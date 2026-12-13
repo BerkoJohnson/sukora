@@ -1,0 +1,181 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Muster Sheet · {{ house.name }} · {{ date_str }}</title>
+  <link rel="stylesheet" href="{% static 'css/output.css' %}">
+  <style>
+    @media print {
+      @page {
+        size: A4 portrait;
+        margin: 12mm 10mm;
+      }
+      body {
+        background: white !important;
+        color: black !important;
+        font-size: 11px;
+      }
+      .no-print {
+        display: none !important;
+      }
+      .page-break {
+        page-break-after: always;
+      }
+      table {
+        page-break-inside: auto;
+      }
+      tr {
+        page-break-inside: avoid;
+        page-break-after: auto;
+      }
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 font-sans p-6 print:p-0">
+
+  <!-- Screen-Only Toolbar -->
+  <div class="no-print max-w-4xl mx-auto mb-6 flex items-center justify-between bg-white border border-slate-200 rounded-xl p-4 shadow-sm">
+    <div>
+      <h1 class="text-sm font-bold text-slate-900">Roll Call Paper Muster Sheet</h1>
+      <p class="text-xs text-slate-500">Ready for A4 printout during power cuts or physical night muster.</p>
+    </div>
+    <div class="flex items-center gap-2">
+      <button onclick="window.print()" class="inline-flex items-center gap-1.5 px-4 py-2 bg-slate-900 text-white rounded-lg text-xs font-semibold hover:bg-slate-800 transition">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/>
+        </svg>
+        <span>Print Sheet</span>
+      </button>
+      <button onclick="window.close()" class="px-3 py-2 border border-slate-200 text-slate-700 rounded-lg text-xs font-medium hover:bg-slate-50">
+        Close
+      </button>
+    </div>
+  </div>
+
+  <main class="max-w-4xl mx-auto bg-white border border-slate-200 print:border-none p-6 print:p-0 rounded-2xl shadow-xs print:shadow-none">
+    <!-- Header -->
+    <header class="border-b-2 border-slate-900 pb-3 mb-4">
+      <div class="flex justify-between items-start">
+        <div>
+          <h1 class="text-lg font-black uppercase tracking-wide text-slate-950">Roll Call Muster Sheet</h1>
+          <p class="text-sm font-bold text-slate-800">{{ house.name }} — {{ session_type }}</p>
+          <p class="text-xs text-slate-600">Date: <span class="font-semibold text-slate-900">{{ date_str }}</span></p>
+        </div>
+        <div class="text-right text-xs space-y-0.5">
+          <div class="font-bold text-slate-900">Total Enrolled Boarders: {{ student_count }}</div>
+          <div class="text-emerald-700 font-semibold">On Approved Exeat Tonight: {{ exeat_count }}</div>
+          <div class="text-[10px] text-slate-400">Generated: {{ generated_at|date:"d/m/Y H:i" }} by {{ generated_by }}</div>
+        </div>
+      </div>
+    </header>
+
+    {% for dorm_name, rooms in dorm_groups.items %}
+    <section class="mb-5">
+      <div class="bg-slate-900 text-white px-3 py-1 text-xs font-bold uppercase tracking-wider rounded-t">
+        Dormitory: {{ dorm_name }}
+      </div>
+
+      {% for room_name, room_students in rooms.items %}
+      <div class="border border-slate-300 {% if not forloop.first %}border-t-0{% endif %}">
+        <div class="bg-slate-100 px-3 py-0.5 text-[11px] font-bold text-slate-700 border-b border-slate-200 flex justify-between">
+          <span>Room: {{ room_name }}</span>
+          <span>{{ room_students|length }} student(s)</span>
+        </div>
+
+        <table class="w-full text-left border-collapse text-[10px]">
+          <thead>
+            <tr class="border-b border-slate-200 bg-slate-50/70 text-slate-600">
+              <th class="py-1 px-2 font-semibold w-24">Bed / Bunk</th>
+              <th class="py-1 px-2 font-semibold">Student Name</th>
+              <th class="py-1 px-2 font-semibold w-20">Class</th>
+              <th class="py-1 px-2 font-semibold w-24">Admission No.</th>
+              <th class="py-1 px-2 font-semibold w-40 text-center">Attendance Verification</th>
+              <th class="py-1 px-2 font-semibold w-32">Remarks / Notes</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-200">
+            {% for student in room_students %}
+            <tr class="{% if student.is_on_approved_exeat %}bg-emerald-50/60 print:bg-slate-100{% endif %}">
+              <td class="py-1 px-2 font-medium text-slate-800">
+                {{ student.bed_label|default:"—" }}
+              </td>
+              <td class="py-1 px-2 font-bold text-slate-900">
+                {{ student.full_name }}
+              </td>
+              <td class="py-1 px-2 text-slate-600">
+                {{ student.class_group.name|default:"—" }}
+              </td>
+              <td class="py-1 px-2 font-mono text-slate-600">
+                {{ student.admission_no }}
+              </td>
+              <td class="py-1 px-2 text-center">
+                {% if student.is_on_approved_exeat %}
+                  <span class="inline-block border border-emerald-600 text-emerald-800 print:text-black font-bold px-2 py-0.5 rounded text-[9px] uppercase tracking-wide">
+                    ✓ ON EXEAT
+                  </span>
+                {% else %}
+                  <div class="inline-flex items-center gap-3 font-semibold text-slate-700 text-[9px]">
+                    <span>[ &nbsp; ] P</span>
+                    <span>[ &nbsp; ] A</span>
+                    <span>[ &nbsp; ] S</span>
+                  </div>
+                {% endif %}
+              </td>
+              <td class="py-1 px-2 border-b border-dotted border-slate-300">
+                &nbsp;
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% endfor %}
+    </section>
+    {% empty %}
+    <p class="py-8 text-center text-xs text-slate-500">No boarders currently enrolled in this house.</p>
+    {% endfor %}
+
+    <!-- Footer Handover & Sign-off Block -->
+    <footer class="mt-6 pt-4 border-t-2 border-slate-900 text-xs text-slate-800">
+      <div class="grid grid-cols-4 gap-4 pb-4">
+        <div class="border border-slate-300 p-2 rounded">
+          <div class="text-[9px] font-bold text-slate-500 uppercase">Total Present</div>
+          <div class="h-6 border-b border-slate-400 mt-1"></div>
+        </div>
+        <div class="border border-slate-300 p-2 rounded">
+          <div class="text-[9px] font-bold text-slate-500 uppercase">Total Absent</div>
+          <div class="h-6 border-b border-slate-400 mt-1"></div>
+        </div>
+        <div class="border border-slate-300 p-2 rounded">
+          <div class="text-[9px] font-bold text-slate-500 uppercase">In Sickbay</div>
+          <div class="h-6 border-b border-slate-400 mt-1"></div>
+        </div>
+        <div class="border border-slate-300 p-2 rounded">
+          <div class="text-[9px] font-bold text-slate-500 uppercase">On Legal Exeat</div>
+          <div class="font-bold text-sm mt-1 text-slate-900">{{ exeat_count }}</div>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-2 gap-8 pt-3">
+        <div>
+          <div class="text-[10px] font-semibold text-slate-600 mb-1">Inspected & Verified By (Housemaster / Tutor):</div>
+          <div class="h-8 border-b border-slate-800"></div>
+          <div class="flex justify-between text-[9px] text-slate-500 mt-1">
+            <span>Name & Staff ID</span>
+            <span>Signature</span>
+          </div>
+        </div>
+        <div>
+          <div class="text-[10px] font-semibold text-slate-600 mb-1">Time Lights Out Inspection Completed:</div>
+          <div class="h-8 border-b border-slate-800"></div>
+          <div class="flex justify-between text-[9px] text-slate-500 mt-1">
+            <span>Inspection Time</span>
+            <span>Date</span>
+          </div>
+        </div>
+      </div>
+    </footer>
+  </main>
+</body>
+</html>

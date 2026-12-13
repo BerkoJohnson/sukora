@@ -1,0 +1,11 @@
+<h2 id="onboarding-step-heading" class="text-sm font-bold text-slate-900 dark:text-white">Hostname verification</h2>
+<p class="mt-2 text-xs text-slate-500">Confirm operator control of the school hostname before provisioning.</p>
+<div class="mt-4 grid gap-3 sm:grid-cols-2">
+  <div>
+    <label for="{{ step_form.domain.id_for_label }}" class="block text-xs font-semibold text-slate-700 dark:text-slate-200">{{ step_form.domain.label }} <span class="text-violet-700 dark:text-violet-300" aria-hidden="true">*</span></label>
+    {{ step_form.domain }}
+  </div>
+  <label for="{{ step_form.confirmed.id_for_label }}" class="flex min-h-11 items-center gap-3 self-end rounded-lg border border-slate-300 px-3 text-sm font-semibold text-slate-700 shadow-sm dark:border-slate-600 dark:text-slate-200">
+    {{ step_form.confirmed }}<span>I have verified this hostname <span class="text-violet-700 dark:text-violet-300" aria-hidden="true">*</span></span>
+  </label>
+</div>

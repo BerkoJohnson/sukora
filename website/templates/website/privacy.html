@@ -1,0 +1,86 @@
+{% extends "website/base_public.html" %}
+
+{% block content %}
+
+<section class="border-b border-eden-line bg-gradient-to-b from-eden-mist to-white">
+  <div class="site-wrap py-14 lg:py-16">
+    <p class="eyebrow">Privacy</p>
+    <h1 class="mt-4 max-w-4xl text-3xl font-extrabold leading-tight tracking-tight sm:text-4xl">
+      Privacy Policy
+    </h1>
+    <p class="mt-3 text-sm font-semibold text-eden-slate">Last updated: {{ last_updated }}</p>
+
+    <div class="mt-7 flex max-w-3xl items-start gap-3 rounded-xl border border-eden-line bg-white p-4">
+      <svg class="mt-0.5 h-5 w-5 shrink-0 text-eden-blueBright" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+        <path d="M10 2a8 8 0 1 0 0 16 8 8 0 0 0 0-16Zm1 11H9v-2h2v2Zm0-4H9V6h2v3Z"/>
+      </svg>
+      <p class="text-sm leading-relaxed text-eden-slate">{{ review_notice }}</p>
+    </div>
+  </div>
+</section>
+
+<div class="site-wrap py-14 lg:py-16">
+  <div class="grid gap-12 lg:grid-cols-12">
+
+    <article class="prose-site lg:col-span-8">
+      <p class="lede">{{ intro }}</p>
+
+      {% for section in sections %}
+        <section>
+          <h2 id="{{ section.heading|slugify }}" class="scroll-mt-24">{{ section.heading }}</h2>
+          <p>{{ section.body }}</p>
+        </section>
+      {% endfor %}
+
+      <h2 id="how-the-system-protects-student-information" class="scroll-mt-24">How the system protects student information</h2>
+      <p>
+        The measures below are the ones in place today, described in plain terms.
+      </p>
+      <ul>
+        {% for fact in trust_facts %}
+          <li><strong class="text-eden-ink">{{ fact.title }}.</strong> {{ fact.body }}</li>
+        {% endfor %}
+      </ul>
+
+      <h2 id="what-we-do-not-claim" class="scroll-mt-24">What we do not claim</h2>
+      <p>{{ trust_limits }}</p>
+
+      <h2 id="questions-or-requests" class="scroll-mt-24">Questions or requests</h2>
+      <p>
+        Contact {{ site.company }} using the details on the
+        <a href="{% url 'website:contact' %}" class="link">contact page</a> and we
+        will help.
+      </p>
+    </article>
+
+    <aside class="lg:col-span-4">
+      <div class="sticky top-24 space-y-5">
+        <div class="card">
+          <h2 class="text-base font-bold">On this page</h2>
+          <ul class="mt-4 space-y-2.5">
+            {% for section in sections %}
+              {% include "website/partials/_toc_link.html" with slug=section.heading|slugify label=section.heading %}
+            {% endfor %}
+            {% include "website/partials/_toc_link.html" with slug="how-the-system-protects-student-information" label="How the system protects student information" %}
+            {% include "website/partials/_toc_link.html" with slug="what-we-do-not-claim" label="What we do not claim" %}
+            {% include "website/partials/_toc_link.html" with slug="questions-or-requests" label="Questions or requests" %}
+          </ul>
+        </div>
+
+        <div class="rounded-xl border border-eden-line bg-eden-mist p-6">
+          <h2 class="text-base font-bold">Contact</h2>
+          <ul class="mt-4 space-y-2.5 text-sm">
+            {% if site.phone_href %}<li><a href="{{ site.phone_href }}" class="link">{{ site.phone_display }}</a></li>{% endif %}
+            {% if site.email_href %}<li><a href="{{ site.email_href }}" class="link break-all">{{ site.email }}</a></li>{% endif %}
+          </ul>
+        </div>
+
+        <p class="text-sm text-eden-slate">
+          See also the <a href="{% url 'website:terms' %}" class="link">Terms of Service</a>.
+        </p>
+      </div>
+    </aside>
+  </div>
+</div>
+
+{% endblock %}

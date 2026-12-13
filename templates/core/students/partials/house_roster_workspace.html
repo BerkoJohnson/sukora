@@ -1,0 +1,488 @@
+{% if house_rooms_summary and can_assign_boarders %}
+<!-- Room Occupancy & Bunk Allocation Strip (Collapsible) -->
+<section x-data="{ roomsOpen: false }" aria-label="Dormitory rooms & bunk allocation"
+  class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs dark:border-slate-700/80 dark:bg-[#131b2e]">
+  <button type="button" @click="roomsOpen = !roomsOpen"
+    class="flex w-full flex-wrap items-center justify-between gap-2 p-3 text-left hover:bg-slate-50/70 transition dark:hover:bg-slate-800/40">
+    <div class="flex items-center gap-2.5">
+      <div
+        class="flex h-7 w-7 items-center justify-center rounded-lg bg-brand-50 text-brand-700 dark:bg-sky-950/60 dark:text-sky-300">
+        <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+            d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" />
+        </svg>
+      </div>
+      <div>
+        <h2
+          class="flex flex-wrap items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-200">
+          <span>Rooms &amp; Bunk Allocation</span>
+          <span
+            class="rounded-full bg-slate-100 px-2 py-0.5 text-2xs font-semibold text-slate-600 dark:bg-slate-700 dark:text-slate-300">
+            {{ house_rooms_summary|length }} rooms
+          </span>
+          {% if tab_counts.needs_bed > 0 %}
+          <span
+            class="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-2xs font-bold text-amber-800 animate-pulse dark:bg-amber-900/60 dark:text-amber-200">
+            <span class="h-1.5 w-1.5 rounded-full bg-amber-500"></span>
+            {{ tab_counts.needs_bed }} awaiting bed
+          </span>
+          {% endif %}
+        </h2>
+        <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">Click to view double-decker bunk maps and allocate
+          bunks individually or dually.</p>
+      </div>
+    </div>
+    <div class="flex items-center gap-1.5 text-xs font-semibold text-brand-700 dark:text-sky-400">
+      <span x-text="roomsOpen ? 'Hide rooms' : 'Show rooms'"></span>
+      <svg class="h-4 w-4 transition-transform duration-200" :class="{ 'rotate-180': roomsOpen }" fill="none"
+        stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+      </svg>
+    </div>
+  </button>
+  <div x-show="roomsOpen" x-cloak
+    class="border-t border-slate-100 bg-slate-50/40 p-4 dark:border-slate-700/60 dark:bg-slate-900/20">
+    <div class="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
+      {% for rm in house_rooms_summary %}
+      <div
+        class="flex items-center justify-between gap-2 rounded-lg border {% if rm.needs_bed_count > 0 %}border-amber-200 bg-amber-50/50 dark:border-amber-800/60 dark:bg-amber-950/20{% else %}border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-800{% endif %} px-3 py-2 shadow-2xs">
+        <div class="min-w-0">
+          <p class="truncate text-xs font-bold text-slate-900 dark:text-white">{{ rm.name }}</p>
+          <p class="truncate text-[11px] text-slate-500 dark:text-slate-400">
+            {{ rm.dormitory.name }} · {{ rm.occupied_count }}/{{ rm.capacity }} ({{ rm.free_places }} free)
+          </p>
+          <p class="mt-0.5 truncate text-[10px] font-medium text-slate-600 dark:text-slate-300"
+            title="Current Form mix (Target per room: F3 {{ rm.dormitory.form3_per_room }}, F2 {{ rm.dormitory.form2_per_room }}, F1 {{ rm.dormitory.form1_per_room }})">
+            Mix: F3:{{ rm.form3_count }} · F2:{{ rm.form2_count }} · F1:{{ rm.form1_count }}
+            <span class="text-slate-400 dark:text-slate-500">(Target {{ rm.dormitory.form3_per_room }}/{{ rm.dormitory.form2_per_room }}/{{ rm.dormitory.form1_per_room }})</span>
+          </p>
+          {% if rm.needs_bed_count > 0 %}
+          <span class="mt-0.5 inline-flex items-center gap-1 text-[10px] font-bold text-amber-700 dark:text-amber-300">
+            <span class="h-1.5 w-1.5 rounded-full bg-amber-500 animate-pulse"></span>
+            {{ rm.needs_bed_count }} awaiting bed
+          </span>
+          {% endif %}
+        </div>
+        <button type="button" @click="window.ModalController.open('placement-dialog')"
+          hx-get="{% url 'core:house_room_bed_allocation' house.pk rm.pk %}" hx-target="#placement-modal-content"
+          hx-swap="innerHTML"
+          class="shrink-0 rounded-md border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700/80 dark:bg-slate-800/60 dark:text-slate-200 dark:hover:bg-slate-700/60 transition">
+          Bunks &rarr;
+        </button>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+</section>
+{% endif %}
+
+<!-- Placement Tabs, Advanced Filters & Roster Table -->
+<section
+  class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs dark:border-slate-700/80 dark:bg-[#131b2e]">
+  <!-- Filter Tabs Navigation (Simplified to 4 Core Views) -->
+  <div class="border-b border-slate-200 bg-slate-50/60 px-4 pt-3 dark:border-slate-800 dark:bg-[#0f172a]/50">
+    <nav class="-mb-px flex flex-wrap gap-2 sm:gap-4 text-xs font-semibold" aria-label="Placement status tabs">
+      <a href="{% url 'core:house_roster' house.pk %}?placement=unplaced{% if tab_filter_query %}&amp;{{ tab_filter_query }}{% endif %}"
+        hx-get="{% url 'core:house_roster' house.pk %}?placement=unplaced{% if tab_filter_query %}&amp;{{ tab_filter_query }}{% endif %}"
+        hx-target="#house-roster-workspace" hx-push-url="true"
+        class="inline-flex items-center gap-1.5 border-b-2 py-2.5 px-1 transition {% if placement_filter == 'unplaced' or placement_filter == 'needs_room' or placement_filter == 'needs_bed' or placement_filter == 'needs_dorm' %}border-rose-600 font-bold text-rose-700 dark:border-rose-400 dark:text-rose-300{% else %}border-transparent text-slate-500 hover:border-slate-300 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200{% endif %}">
+        Needs Placement
+        {% if tab_counts.unplaced > 0 %}
+        <span
+          class="rounded-full bg-rose-100 px-1.5 py-0.5 text-2xs font-bold text-rose-800 dark:bg-rose-900/60 dark:text-rose-200">{{ tab_counts.unplaced }}</span>
+        {% else %}
+        <span
+          class="rounded-full bg-slate-200 px-1.5 py-0.5 text-2xs text-slate-700 dark:bg-slate-700 dark:text-slate-200">0</span>
+        {% endif %}
+      </a>
+
+      <a href="{% url 'core:house_roster' house.pk %}?placement=placed{% if tab_filter_query %}&amp;{{ tab_filter_query }}{% endif %}"
+        hx-get="{% url 'core:house_roster' house.pk %}?placement=placed{% if tab_filter_query %}&amp;{{ tab_filter_query }}{% endif %}"
+        hx-target="#house-roster-workspace" hx-push-url="true"
+        class="inline-flex items-center gap-1.5 border-b-2 py-2.5 px-1 transition {% if placement_filter == 'placed' %}border-emerald-600 font-bold text-emerald-700 dark:border-emerald-400 dark:text-emerald-300{% else %}border-transparent text-slate-500 hover:border-slate-300 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200{% endif %}">
+        Fully Placed
+        <span
+          class="rounded-full bg-slate-200 px-1.5 py-0.5 text-2xs text-slate-700 dark:bg-slate-700 dark:text-slate-200">{{ tab_counts.placed }}</span>
+      </a>
+
+      <a href="{% url 'core:house_roster' house.pk %}?placement=all{% if tab_filter_query %}&amp;{{ tab_filter_query }}{% endif %}"
+        hx-get="{% url 'core:house_roster' house.pk %}?placement=all{% if tab_filter_query %}&amp;{{ tab_filter_query }}{% endif %}"
+        hx-target="#house-roster-workspace" hx-push-url="true"
+        class="inline-flex items-center gap-1.5 border-b-2 py-2.5 px-1 transition {% if placement_filter == 'all' %}border-brand-600 font-bold text-brand-700 dark:border-sky-400 dark:text-sky-300{% else %}border-transparent text-slate-500 hover:border-slate-300 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200{% endif %}">
+        All Students
+        <span
+          class="rounded-full bg-slate-200 px-1.5 py-0.5 text-2xs text-slate-700 dark:bg-slate-700 dark:text-slate-200">{{ tab_counts.all }}</span>
+      </a>
+
+      <a href="{% url 'core:house_roster' house.pk %}?placement=day{% if tab_filter_query %}&amp;{{ tab_filter_query }}{% endif %}"
+        hx-get="{% url 'core:house_roster' house.pk %}?placement=day{% if tab_filter_query %}&amp;{{ tab_filter_query }}{% endif %}"
+        hx-target="#house-roster-workspace" hx-push-url="true"
+        class="inline-flex items-center gap-1.5 border-b-2 py-2.5 px-1 transition {% if placement_filter == 'day' %}border-slate-600 font-bold text-slate-800 dark:border-slate-400 dark:text-slate-200{% else %}border-transparent text-slate-500 hover:border-slate-300 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200{% endif %}">
+        Day Students
+        <span
+          class="rounded-full bg-slate-200 px-1.5 py-0.5 text-2xs text-slate-700 dark:bg-slate-700 dark:text-slate-200">{{ tab_counts.day }}</span>
+      </a>
+    </nav>
+
+    {% if placement_filter == 'unplaced' or placement_filter == 'needs_room' or placement_filter == 'needs_bed' or placement_filter == 'needs_dorm' %}
+    <div class="flex flex-wrap items-center gap-1.5 border-t border-slate-200/60 pb-2.5 pt-2 dark:border-slate-800/80">
+      <span class="mr-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">Filter gaps:</span>
+      <a href="{% url 'core:house_roster' house.pk %}?placement=unplaced{% if tab_filter_query %}&amp;{{ tab_filter_query }}{% endif %}"
+        hx-get="{% url 'core:house_roster' house.pk %}?placement=unplaced{% if tab_filter_query %}&amp;{{ tab_filter_query }}{% endif %}"
+        hx-target="#house-roster-workspace" hx-push-url="true"
+        class="rounded-full px-2.5 py-0.5 text-xs font-semibold transition {% if placement_filter == 'unplaced' %}bg-rose-600 text-white shadow-2xs{% else %}bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700{% endif %}">
+        All Unplaced ({{ tab_counts.unplaced }})
+      </a>
+      <a href="{% url 'core:house_roster' house.pk %}?placement=needs_room{% if tab_filter_query %}&amp;{{ tab_filter_query }}{% endif %}"
+        hx-get="{% url 'core:house_roster' house.pk %}?placement=needs_room{% if tab_filter_query %}&amp;{{ tab_filter_query }}{% endif %}"
+        hx-target="#house-roster-workspace" hx-push-url="true"
+        class="rounded-full px-2.5 py-0.5 text-xs font-semibold transition {% if placement_filter == 'needs_room' %}bg-amber-600 text-white shadow-2xs{% else %}bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700{% endif %}">
+        Needs Room ({{ tab_counts.needs_room }})
+      </a>
+      <a href="{% url 'core:house_roster' house.pk %}?placement=needs_bed{% if tab_filter_query %}&amp;{{ tab_filter_query }}{% endif %}"
+        hx-get="{% url 'core:house_roster' house.pk %}?placement=needs_bed{% if tab_filter_query %}&amp;{{ tab_filter_query }}{% endif %}"
+        hx-target="#house-roster-workspace" hx-push-url="true"
+        class="rounded-full px-2.5 py-0.5 text-xs font-semibold transition {% if placement_filter == 'needs_bed' %}bg-amber-600 text-white shadow-2xs{% else %}bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700{% endif %}">
+        Needs Bed ({{ tab_counts.needs_bed }})
+      </a>
+      {% if tab_counts.needs_dorm > 0 %}
+      <a href="{% url 'core:house_roster' house.pk %}?placement=needs_dorm{% if tab_filter_query %}&amp;{{ tab_filter_query }}{% endif %}"
+        hx-get="{% url 'core:house_roster' house.pk %}?placement=needs_dorm{% if tab_filter_query %}&amp;{{ tab_filter_query }}{% endif %}"
+        hx-target="#house-roster-workspace" hx-push-url="true"
+        class="rounded-full px-2.5 py-0.5 text-xs font-semibold transition {% if placement_filter == 'needs_dorm' %}bg-rose-600 text-white shadow-2xs{% else %}bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700{% endif %}">
+        Needs Dorm ({{ tab_counts.needs_dorm }})
+      </a>
+      {% endif %}
+      {% if can_assign_boarders and tab_counts.unplaced > 0 %}
+      <button type="button" @click="openAutoPlacementModal()"
+        class="ml-auto inline-flex items-center gap-1 rounded-full bg-slate-900 px-3 py-0.5 text-xs font-semibold text-white hover:bg-slate-800 shadow-2xs dark:bg-[#0f172a] dark:border dark:border-slate-700/80 transition">
+        Auto-Place Unplaced ({{ tab_counts.unplaced }}) &rarr;
+      </button>
+      {% endif %}
+    </div>
+    {% endif %}
+  </div>
+
+  <!-- Search & Advanced Filters Form (Matches Student Registry Filter Bar) -->
+  <form id="house-roster-filter-form" method="get" action="{% url 'core:house_roster' house.pk %}"
+    hx-get="{% url 'core:house_roster' house.pk %}" hx-target="#house-roster-workspace" hx-push-url="true"
+    hx-trigger="submit, change from:.roster-auto-filter"
+    x-data="{ showFilters: {% if active_filters_count %}true{% else %}false{% endif %} }"
+    class="p-3 space-y-3 border-b border-slate-200 bg-slate-50/60 dark:border-slate-800 dark:bg-[#0f172a]/50">
+    {% if house %}
+    <input type="hidden" name="house" value="{{ house.pk }}">
+    {% endif %}
+    {% if placement_filter %}
+    <input type="hidden" name="placement" value="{{ placement_filter }}">
+    {% endif %}
+
+    <div class="flex items-center gap-2">
+      <label for="house-student-search" class="sr-only">Search house students</label>
+      <div class="relative flex-1">
+        <input id="house-student-search" name="q" value="{{ query }}" type="search"
+          placeholder="Search by student name, admission no., index no., class, or room..."
+          class="w-full px-3 py-2 text-xs bg-white border rounded-lg border-slate-300 pr-9 text-slate-800 placeholder-slate-400 focus:border-brand-500 focus:outline-none dark:bg-[#0f172a]/60 dark:border-slate-700/80 dark:text-white dark:placeholder-slate-500">
+      </div>
+      <button type="button" @click="showFilters = !showFilters" :aria-expanded="showFilters.toString()"
+        :class="showFilters || {{ active_filters_count|default:0 }} > 0 ? 'bg-brand-50 border-brand-300 text-brand-700 dark:bg-sky-950/60 dark:border-sky-700 dark:text-sky-300' : 'bg-white border-slate-300 text-slate-700 dark:bg-slate-800/60 dark:border-slate-700/80 dark:text-slate-200'"
+        class="inline-flex shrink-0 items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium hover:bg-slate-50 dark:border-slate-700/80 dark:bg-slate-800/60 dark:text-slate-200 transition">
+        <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+            d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z" />
+        </svg>
+        <span>Filters</span>
+        {% if active_filters_count %}
+        <span
+          class="flex h-4 w-4 items-center justify-center rounded-full bg-brand-600 text-[9px] font-bold text-white">{{ active_filters_count }}</span>
+        {% endif %}
+      </button>
+      <button type="submit"
+        class="px-3 py-2 text-xs font-semibold text-white rounded-lg bg-slate-900 hover:bg-slate-800 dark:bg-[#0f172a] dark:border dark:border-slate-700/80 shadow-xs transition">
+        Search
+      </button>
+      {% if query or active_filters_count %}
+      <a href="{% url 'core:house_roster' house.pk %}?placement={{ placement_filter }}"
+        class="px-3 py-2 text-xs font-semibold border rounded-lg border-slate-300 text-slate-700 hover:bg-slate-50 dark:border-slate-700/80 dark:bg-slate-800/60 dark:text-slate-200 dark:hover:bg-slate-700/60 transition">
+        Clear
+      </a>
+      {% endif %}
+    </div>
+
+    <!-- Collapsible Advanced Filter Controls -->
+    <div x-show="showFilters" x-cloak
+      class="grid grid-cols-1 gap-3 pt-2 sm:grid-cols-2 lg:grid-cols-6 border-t border-slate-200 dark:border-slate-800">
+      <div>
+        <label for="roster-filter-gender"
+          class="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Gender</label>
+        <select id="roster-filter-gender" name="gender"
+          class="roster-auto-filter px-3 py-2 text-xs bg-white border rounded-lg border-slate-300 text-slate-800 focus:border-brand-500 dark:bg-[#0f172a]/60 dark:border-slate-700/80 dark:text-white">
+          <option value="">All genders</option>
+          {% for val, label in gender_choices %}
+          <option value="{{ val }}" {% if filter_values.gender == val %}selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div>
+        <label for="roster-filter-form"
+          class="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Form
+          / Year</label>
+        <select id="roster-filter-form" name="form_level"
+          class="roster-auto-filter px-3 py-2 text-xs bg-white border rounded-lg border-slate-300 text-slate-800 focus:border-brand-500 dark:bg-[#0f172a]/60 dark:border-slate-700/80 dark:text-white">
+          <option value="">All forms (SHS 1–3)</option>
+          {% for val, label in form_level_choices %}
+          <option value="{{ val }}" {% if filter_values.form_level == val %}selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div>
+        <label for="roster-filter-programme"
+          class="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Programme</label>
+        <select id="roster-filter-programme" name="programme"
+          class="roster-auto-filter px-3 py-2 text-xs bg-white border rounded-lg border-slate-300 text-slate-800 focus:border-brand-500 dark:bg-[#0f172a]/60 dark:border-slate-700/80 dark:text-white">
+          <option value="">All programmes</option>
+          {% for opt in filter_options.programme %}
+          <option value="{{ opt.pk }}" {% if filter_values.programme == opt.pk|stringformat:"s" %}selected{% endif %}>{{ opt.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div>
+        <label for="roster-filter-class"
+          class="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Class
+          Group</label>
+        <select id="roster-filter-class" name="class_group"
+          class="roster-auto-filter px-3 py-2 text-xs bg-white border rounded-lg border-slate-300 text-slate-800 focus:border-brand-500 dark:bg-[#0f172a]/60 dark:border-slate-700/80 dark:text-white">
+          <option value="">All classes</option>
+          {% for opt in filter_options.class_group %}
+          <option value="{{ opt.pk }}" {% if filter_values.class_group == opt.pk|stringformat:"s" %}selected{% endif %}>{{ opt.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div>
+        <label for="roster-filter-dormitory"
+          class="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Dormitory</label>
+        <select id="roster-filter-dormitory" name="dormitory"
+          class="roster-auto-filter px-3 py-2 text-xs bg-white border rounded-lg border-slate-300 text-slate-800 focus:border-brand-500 dark:bg-[#0f172a]/60 dark:border-slate-700/80 dark:text-white">
+          <option value="">All dormitories</option>
+          {% for opt in filter_options.dormitory %}
+          <option value="{{ opt.pk }}" {% if filter_values.dormitory == opt.pk|stringformat:"s" %}selected{% endif %}>{{ opt.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div>
+        <label for="roster-filter-room"
+          class="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Room</label>
+        <select id="roster-filter-room" name="room"
+          class="roster-auto-filter px-3 py-2 text-xs bg-white border rounded-lg border-slate-300 text-slate-800 focus:border-brand-500 dark:bg-[#0f172a]/60 dark:border-slate-700/80 dark:text-white">
+          <option value="">All rooms</option>
+          {% for opt in filter_options.room %}
+          <option value="{{ opt.pk }}" {% if filter_values.room == opt.pk|stringformat:"s" %}selected{% endif %}>{{ opt.dormitory.name }} / {{ opt.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+    </div>
+  </form>
+
+  <!-- Bulk Action Toolbar (Visible when one or more boarders are checked) -->
+  {% if can_assign_boarders %}
+  <div
+    class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50/50 px-4 py-2 text-xs dark:border-slate-800 dark:bg-[#0f172a]/30">
+    <div class="flex flex-wrap items-center gap-1.5">
+      <span class="text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Quick select
+        page:</span>
+      <button type="button" @click="selectGenderOnPage('male')"
+        class="rounded-md border border-slate-300 bg-white px-2 py-1 text-[10px] font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700/80 dark:bg-slate-800/60 dark:text-slate-200 dark:hover:bg-slate-700/60 transition">
+        Select Boys on Page
+      </button>
+      <button type="button" @click="selectGenderOnPage('female')"
+        class="rounded-md border border-slate-300 bg-white px-2 py-1 text-[10px] font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700/80 dark:bg-slate-800/60 dark:text-slate-200 dark:hover:bg-slate-700/60 transition">
+        Select Girls on Page
+      </button>
+    </div>
+    <span class="text-[10px] text-slate-500 dark:text-slate-400">Mixed selections automatically split into separate Boys
+      &amp; Girls rooms.</span>
+  </div>
+  <div x-show="selectedStudentIds.length > 0" x-cloak
+    class="flex flex-wrap items-center justify-between gap-3 border-b border-brand-200 bg-brand-50/90 px-4 py-2.5 text-xs dark:border-sky-800 dark:bg-sky-950/60">
+    <div class="flex items-center gap-2 font-semibold text-brand-900 dark:text-sky-200">
+      <span
+        class="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-brand-600 px-1.5 text-[10px] font-bold text-white"
+        x-text="selectedStudentIds.length"></span>
+      <span>boarder(s) selected for bulk room assignment</span>
+    </div>
+    <div class="flex flex-wrap items-center gap-2">
+      <button type="button" @click="clearSelection()"
+        class="px-3 py-1.5 text-xs font-semibold border rounded-lg border-slate-300 text-slate-700 hover:bg-slate-50 dark:border-slate-700/80 dark:bg-slate-800/60 dark:text-slate-200 dark:hover:bg-slate-700/60 transition">
+        Clear selection
+      </button>
+      <button type="button" @click="openBulkRoomModal()"
+        class="px-3 py-1.5 text-xs font-semibold text-white rounded-lg bg-slate-900 hover:bg-slate-800 dark:bg-[#0f172a] dark:border dark:border-slate-700/80 shadow-xs transition inline-flex items-center gap-1.5">
+        Assign Selected to Room &rarr;
+      </button>
+    </div>
+  </div>
+  {% endif %}
+
+  {% if search_too_short %}
+  <p class="p-5 text-xs text-slate-600 dark:text-slate-300">Enter at least two characters to search.</p>
+  {% else %}
+  <div class="overflow-x-auto">
+    <table class="w-full min-w-[850px] border-collapse text-left">
+      <thead
+        class="bg-slate-50 text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:bg-[#0f172a]/60 dark:text-slate-400">
+        <tr>
+          {% if can_assign_boarders %}
+          <th scope="col" class="w-10 px-4 py-3">
+            <input type="checkbox" data-select-all-checkbox="true" aria-label="Select all boarders on this page"
+              :checked="isAllOnPageSelected()" @change="toggleAllOnPage($event)"
+              class="h-4 w-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500 dark:border-slate-600 dark:bg-slate-800">
+          </th>
+          {% endif %}
+          <th scope="col" class="px-4 py-3">Student &amp; Class</th>
+          <th scope="col" class="px-4 py-3">Boarding Placement &amp; Bunk Slot</th>
+          <th scope="col" class="px-4 py-3 text-right">House Actions</th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-slate-100 text-xs dark:divide-slate-800">
+        {% for student in students_page %}
+        <tr class="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition">
+          {% if can_assign_boarders %}
+          <td class="px-4 py-3">
+            {% if student.residency == "Boarding" %}
+            <input type="checkbox" value="{{ student.pk }}" x-model="selectedStudentIds" data-boarder-checkbox="true"
+              data-student-gender="{{ student.gender }}" aria-label="Select {{ student.full_name }}"
+              class="h-4 w-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500 dark:border-slate-600 dark:bg-slate-800">
+            {% endif %}
+          </td>
+          {% endif %}
+          <td class="px-4 py-3">
+            <div class="font-medium">
+              <a href="{% url 'core:student_record' student.pk %}"
+                class="font-semibold text-slate-900 hover:text-brand-700 dark:text-white dark:hover:text-sky-300">{{ student.full_name }}</a>
+            </div>
+            <div class="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
+              <span class="font-mono text-[11px] font-medium text-slate-700 dark:text-slate-300">{{ student.admission_no }}</span>
+              <span>·</span>
+              <span>{{ student.gender }}</span>
+              <span>·</span>
+              <span class="font-semibold text-slate-800 dark:text-slate-200">{{ student.class_group|default:"Unassigned" }}</span>
+              {% if student.programme %}
+              <span class="text-2xs font-normal text-slate-400">({{ student.programme.name }})</span>
+              {% endif %}
+              {% if student.residency == "Day" %}
+              <span
+                class="rounded bg-slate-100 px-1 text-[10px] font-medium text-slate-600 dark:bg-slate-700 dark:text-slate-300">Day</span>
+              {% endif %}
+            </div>
+          </td>
+          <td class="px-4 py-3">
+            {% if student.residency == "Boarding" %}
+            {% if not student.dormitory %}
+            <span
+              class="inline-flex items-center gap-1 rounded-md bg-rose-50 px-2 py-1 text-xs font-semibold text-rose-700 border border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800">
+              <span class="w-1.5 h-1.5 rounded-full bg-rose-500"></span>
+              Awaiting Dormitory
+            </span>
+            {% elif not student.room %}
+            <div class="space-y-0.5">
+              <span class="text-xs font-medium text-slate-800 dark:text-slate-200">{{ student.dormitory.name }}</span>
+              <div>
+                <span
+                  class="inline-flex items-center gap-1 rounded-md bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-700 border border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800">
+                  <span class="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse"></span>
+                  Awaiting Room Assignment
+                </span>
+              </div>
+            </div>
+            {% elif not student.bed_number %}
+            <div class="space-y-0.5">
+              <span class="text-xs text-slate-700 dark:text-slate-300">{{ student.dormitory.name }} / {{ student.room.name }}</span>
+              <div class="flex flex-wrap items-center gap-1.5">
+                <span
+                  class="inline-flex items-center gap-1 rounded-md bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-700 border border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800">
+                  <span class="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse"></span>
+                  Awaiting Bed Assignment
+                </span>
+                {% if can_assign_boarders %}
+                <button type="button" @click="window.ModalController.open('placement-dialog')"
+                  hx-get="{% url 'core:house_room_bed_allocation' house.pk student.room.pk %}"
+                  hx-target="#placement-modal-content" hx-swap="innerHTML"
+                  class="text-[10px] font-semibold text-brand-700 hover:underline dark:text-sky-300">
+                  Allocate room beds &rarr;
+                </button>
+                {% endif %}
+              </div>
+            </div>
+            {% else %}
+            <div class="space-y-0.5">
+              <span class="text-xs text-slate-600 dark:text-slate-400">{{ student.dormitory.name }} · {{ student.room.name }}</span>
+              <div class="flex items-center gap-1.5">
+                <span
+                  class="inline-flex items-center gap-1 rounded-md bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-800 border border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-200 dark:border-emerald-800">
+                  <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                  {{ student.bed_label }}
+                </span>
+                <span class="text-2xs text-slate-400 font-mono">(Slot {{ student.bed_number }})</span>
+              </div>
+            </div>
+            {% endif %}
+            {% else %}
+            <span
+              class="inline-flex items-center rounded-md bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600 dark:bg-slate-700 dark:text-slate-300">
+              Day Student
+            </span>
+            {% endif %}
+          </td>
+          <td class="px-4 py-3 text-right">
+            {% if student.residency == "Boarding" and can_assign_boarders %}
+            <a href="{% url 'core:house_student_assignment' student.pk %}" @click.prevent="window.ModalController.open('placement-dialog')"
+              hx-get="{% url 'core:house_student_assignment' student.pk %}?modal=1" hx-target="#placement-modal-content"
+              hx-swap="innerHTML"
+              class="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2.5 py-1 text-[10px] font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700/80 dark:bg-slate-800/60 dark:text-slate-200 dark:hover:bg-slate-700/60 transition">
+              {% if student.room %}Change Placement &rarr;{% else %}Assign Placement &rarr;{% endif %}
+            </a>
+            {% else %}
+            <span class="text-slate-400 text-xs">—</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% empty %}
+        <tr>
+          <td colspan="{% if can_assign_boarders %}6{% else %}5{% endif %}"
+            class="px-4 py-8 text-center text-slate-600 dark:text-slate-300">
+            No students found matching this criteria.
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  {% if students_page.paginator.num_pages > 1 %}
+  <nav aria-label="House student pages"
+    class="flex items-center justify-between gap-3 border-t border-slate-200 px-4 py-3 text-sm dark:border-slate-700">
+    {% if students_page.has_previous %}
+    <a href="?page={{ students_page.previous_page_number }}{% if pagination_query %}&amp;{{ pagination_query }}{% endif %}"
+      hx-get="{% url 'core:house_roster' house.pk %}?page={{ students_page.previous_page_number }}{% if pagination_query %}&amp;{{ pagination_query }}{% endif %}"
+      hx-target="#house-roster-workspace" hx-push-url="true"
+      class="font-semibold text-brand-700 hover:underline dark:text-sky-300">&larr; Previous</a>
+    {% else %}
+    <span class="text-slate-400">&larr; Previous</span>
+    {% endif %}
+    <span class="text-slate-600 dark:text-slate-300">Page {{ students_page.number }} of {{ students_page.paginator.num_pages }}</span>
+    {% if students_page.has_next %}
+    <a href="?page={{ students_page.next_page_number }}{% if pagination_query %}&amp;{{ pagination_query }}{% endif %}"
+      hx-get="{% url 'core:house_roster' house.pk %}?page={{ students_page.next_page_number }}{% if pagination_query %}&amp;{{ pagination_query }}{% endif %}"
+      hx-target="#house-roster-workspace" hx-push-url="true"
+      class="font-semibold text-brand-700 hover:underline dark:text-sky-300">Next &rarr;</a>
+    {% else %}
+    <span class="text-slate-400">Next &rarr;</span>
+    {% endif %}
+  </nav>
+  {% endif %}
+  {% endif %}
+</section>

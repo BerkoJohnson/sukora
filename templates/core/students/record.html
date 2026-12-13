@@ -1,0 +1,268 @@
+{% extends "base.html" %}
+
+{% block title %}{{ student.full_name }} - Student Record{% endblock %}
+
+{% block content %}
+<div class="mx-auto max-w-6xl space-y-4">
+  <header class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-700/80 dark:bg-[#131b2e]">
+    <div>
+      {% if can_access_student_registry %}
+      <a href="{% url 'core:student_registry' %}" class="text-xs font-semibold text-brand-700 hover:text-brand-900 dark:text-sky-400">&larr; Student Registry</a>
+      {% else %}
+      <a href="{% url 'core:dashboard' %}" class="text-xs font-semibold text-brand-700 hover:text-brand-900 dark:text-sky-400">&larr; Dashboard</a>
+      {% endif %}
+      <h1 class="mt-1 text-base font-bold text-slate-900 dark:text-white">Student Record</h1>
+      <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">Summary and complete school record for {{ student.full_name }}.</p>
+    </div>
+    <div class="flex flex-wrap gap-2">
+      {% if can_manage_students and student_id_cards_enabled %}
+      <a href="{% url 'core:student_id_card' student.pk %}" class="rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 dark:border-indigo-800/60 dark:bg-indigo-950/40 dark:text-indigo-300">Print ID Card</a>
+      {% endif %}
+      {% if can_access_student_registry %}
+      <a href="{% url 'core:student_edit' student.pk %}" class="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">Edit Student</a>
+      {% endif %}
+    </div>
+  </header>
+
+  <section class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs">
+    <div class="flex flex-wrap items-center gap-4 border-b border-slate-100 p-4 sm:p-5">
+      {% if student.photo %}
+      <img src="{% url 'core:student_photo' student.pk %}" alt="Photo of {{ student.full_name }}" decoding="async" class="h-20 w-16 rounded-lg border border-slate-200 object-cover">
+      {% else %}
+      <div aria-hidden="true" class="flex h-20 w-16 items-center justify-center rounded-lg bg-slate-100 text-2xl font-bold text-slate-500">{{ student.full_name|slice:":1" }}</div>
+      {% endif %}
+      <div class="min-w-0 flex-1">
+        <h2 class="text-lg font-bold text-slate-900">{{ student.full_name }}</h2>
+        <p class="mt-1 font-mono text-xs text-slate-500">Admission {{ student.admission_no }} · Index {{ student.index_number }}</p>
+        <p class="mt-1 text-xs text-slate-600">
+          {{ student.get_residency_display }} · {{ student.programme.name }}
+          {% if student.class_group %} · {{ student.class_group.name }}{% endif %}
+          {% if student.house %} · {{ student.house.name }}{% endif %}
+          {% if student.dormitory %} / {{ student.dormitory.name }}{% endif %}
+          {% if student.room %} / {{ student.room.name }}{% endif %}
+        </p>
+        <div class="mt-3 max-w-xs">
+          <div class="mb-1 flex items-center justify-between gap-3">
+            <span class="text-[11px] font-semibold text-slate-600">Information completeness</span>
+            <span class="text-[11px] font-bold text-slate-800">{{ student_information_completeness_percentage }}%</span>
+          </div>
+          <progress aria-label="{{ student.full_name }} information completeness"
+                    value="{{ student_information_completeness_percentage }}"
+                    max="100"
+                    class="h-2 w-full accent-brand-600">{{ student_information_completeness_percentage }}%</progress>
+        </div>
+      </div>
+      <span class="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-semibold text-slate-700">{{ student.get_status_display }}</span>
+    </div>
+
+    <div class="grid grid-cols-2 gap-3 p-4 sm:grid-cols-4 sm:p-5">
+      <div class="rounded-lg bg-slate-50 p-3">
+        <p class="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Exeats</p>
+        <p class="mt-1 text-xl font-bold text-slate-900">{{ exeat_count }}</p>
+      </div>
+      <div class="rounded-lg bg-slate-50 p-3">
+        <p class="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Infractions</p>
+        <p class="mt-1 text-xl font-bold text-slate-900">{{ disciplinary_record_count }}</p>
+      </div>
+      <div class="rounded-lg bg-slate-50 p-3">
+        <p class="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Roll-call records</p>
+        <p class="mt-1 text-xl font-bold text-slate-900">{{ roll_call_entry_count }}</p>
+      </div>
+      <div class="rounded-lg bg-slate-50 p-3">
+        <p class="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Pending absence reviews</p>
+        <p class="mt-1 text-xl font-bold {% if pending_absence_follow_up_count %}text-amber-700{% else %}text-slate-900{% endif %}">{{ pending_absence_follow_up_count }}</p>
+      </div>
+    </div>
+  </section>
+
+  {% if progression_records %}
+  <section class="space-y-3 border-y border-slate-200 py-4">
+    <div>
+      <h2 class="text-sm font-bold text-slate-900">Class progression</h2>
+      <p class="mt-1 text-xs text-slate-500">Recorded class promotions and school completion.</p>
+    </div>
+    <ol class="divide-y divide-slate-100">
+      {% for record in progression_records %}
+      <li class="flex flex-wrap items-start justify-between gap-2 py-2 text-sm">
+        <div>
+          <p class="font-semibold text-slate-800">{{ record.get_event_display }}</p>
+          <p class="mt-0.5 text-xs text-slate-600">
+            {{ record.from_class_group.name|default:"—" }}{% if record.to_class_group %} → {{ record.to_class_group.name }}{% endif %}
+            · {{ record.academic_year.name }}
+          </p>
+        </div>
+        <p class="text-xs text-slate-500">{{ record.effective_on|date:"j M Y" }}{% if record.actor %} · {{ record.actor.get_full_name|default:record.actor.username }}{% else %} · System{% endif %}</p>
+      </li>
+      {% endfor %}
+    </ol>
+  </section>
+  {% endif %}
+
+  <details class="group overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs">
+    <summary class="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3.5 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-500 sm:px-5">
+      <span>
+        <span class="block text-sm font-bold text-slate-900">Full student record</span>
+        <span class="mt-0.5 block text-[11px] text-slate-500">Profile information, exeat history, infractions, and roll-call follow-ups</span>
+      </span>
+      <span class="shrink-0 rounded-lg bg-slate-900 px-3 py-2 text-[11px] font-semibold text-white group-open:hidden">View full record</span>
+      <span class="hidden shrink-0 rounded-lg border border-slate-300 px-3 py-2 text-[11px] font-semibold text-slate-700 group-open:inline">Hide full record</span>
+    </summary>
+
+    <div class="space-y-5 border-t border-slate-200 p-4 sm:p-5">
+      <section>
+        <h2 class="mb-3 text-xs font-bold uppercase tracking-wide text-slate-600">Student and guardian details</h2>
+        <dl class="grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-2 lg:grid-cols-3">
+          <div><dt class="text-[10px] font-semibold uppercase text-slate-400">Full name</dt><dd class="mt-0.5 text-xs text-slate-800">{{ student.full_name }}</dd></div>
+          <div><dt class="text-[10px] font-semibold uppercase text-slate-400">Admission number</dt><dd class="mt-0.5 text-xs text-slate-800">{{ student.admission_no }}</dd></div>
+          <div><dt class="text-[10px] font-semibold uppercase text-slate-400">Index number</dt><dd class="mt-0.5 text-xs text-slate-800">{{ student.index_number }}</dd></div>
+          <div><dt class="text-[10px] font-semibold uppercase text-slate-400">Gender</dt><dd class="mt-0.5 text-xs text-slate-800">{{ student.get_gender_display }}</dd></div>
+          <div><dt class="text-[10px] font-semibold uppercase text-slate-400">Date of birth</dt><dd class="mt-0.5 text-xs text-slate-800">{{ student.date_of_birth|date:"d M Y"|default:"Not recorded" }}</dd></div>
+          <div><dt class="text-[10px] font-semibold uppercase text-slate-400">Enrollment status</dt><dd class="mt-0.5 text-xs text-slate-800">{{ student.get_status_display }}</dd></div>
+          <div><dt class="text-[10px] font-semibold uppercase text-slate-400">Expected completion year</dt><dd class="mt-0.5 text-xs text-slate-800">{{ student.expected_completion_year.name|default:"Not assigned" }}</dd></div>
+          {% if student.completed_on %}<div><dt class="text-[10px] font-semibold uppercase text-slate-400">Completed school</dt><dd class="mt-0.5 text-xs text-slate-800">{{ student.completed_on|date:"j M Y" }} · {{ student.completion_academic_year.name }}</dd></div>{% endif %}
+          <div><dt class="text-[10px] font-semibold uppercase text-slate-400">Residency</dt><dd class="mt-0.5 text-xs text-slate-800">{{ student.get_residency_display }}</dd></div>
+          <div><dt class="text-[10px] font-semibold uppercase text-slate-400">Programme</dt><dd class="mt-0.5 text-xs text-slate-800">{{ student.programme.name }}</dd></div>
+          <div><dt class="text-[10px] font-semibold uppercase text-slate-400">Class</dt><dd class="mt-0.5 text-xs text-slate-800">{{ student.class_group.name|default:"Not assigned" }}</dd></div>
+          <div><dt class="text-[10px] font-semibold uppercase text-slate-400">House</dt><dd class="mt-0.5 text-xs text-slate-800">{{ student.house.name|default:"Not assigned" }}</dd></div>
+          <div><dt class="text-[10px] font-semibold uppercase text-slate-400">Dormitory</dt><dd class="mt-0.5 text-xs text-slate-800">{{ student.dormitory.name|default:"Not assigned" }}</dd></div>
+          <div><dt class="text-[10px] font-semibold uppercase text-slate-400">Room</dt><dd class="mt-0.5 text-xs text-slate-800">{{ student.room.name|default:"Not assigned" }}</dd></div>
+          <div><dt class="text-[10px] font-semibold uppercase text-slate-400">Record created</dt><dd class="mt-0.5 text-xs text-slate-800">{{ student.created_at|date:"d M Y H:i" }}</dd></div>
+          <div><dt class="text-[10px] font-semibold uppercase text-slate-400">Last updated</dt><dd class="mt-0.5 text-xs text-slate-800">{{ student.updated_at|date:"d M Y H:i" }}</dd></div>
+        </dl>
+        <div class="mt-4 rounded-lg border border-slate-100 p-3">
+          <h3 class="text-[10px] font-bold uppercase tracking-wide text-slate-500">Parent / guardian</h3>
+          {% if student.guardian %}
+          <p class="mt-1 text-xs font-semibold text-slate-800">{{ student.guardian.full_name }}</p>
+          <p class="mt-0.5 text-xs text-slate-600">Primary phone: {{ student.guardian.phone_number }}</p>
+          <p class="mt-0.5 text-xs text-slate-600">Alternative phone: {{ student.guardian.alt_phone_number|default:"Not recorded" }}</p>
+          {% else %}
+          <p class="mt-1 text-xs text-slate-500">No guardian details recorded.</p>
+          {% endif %}
+          {% if student.secondary_guardian %}
+          <div class="mt-3 border-t border-slate-100 pt-2">
+            <p class="text-[10px] font-semibold uppercase text-slate-500">Second parent / guardian</p>
+            <p class="mt-1 text-xs font-semibold text-slate-800">{{ student.secondary_guardian.full_name }}</p>
+            <p class="mt-0.5 text-xs text-slate-600">Phone: {{ student.secondary_guardian.phone_number }}</p>
+          </div>
+          {% endif %}
+        </div>
+      </section>
+
+      <section x-data="tablePagination({{ exeats|length }})">
+        <div class="mb-3 flex items-center justify-between gap-2 border-b border-slate-100 pb-2">
+          <h2 class="text-xs font-bold uppercase tracking-wide text-slate-600">Exeat history</h2>
+          <span class="text-[10px] text-slate-400">{{ exeat_count }} record{{ exeat_count|pluralize }}</span>
+        </div>
+        <div class="space-y-3">
+          {% for exeat in exeats %}
+          <article data-table-pagination-index="{{ forloop.counter0 }}" x-show="rowIsVisible({{ forloop.counter0 }})" class="rounded-lg border border-slate-200 p-3">
+            <div class="flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <a href="{% url 'core:exeat_detail' exeat.pk %}" class="text-xs font-bold text-brand-700 hover:text-brand-900">{{ exeat.exeat_number }}</a>
+                <p class="mt-0.5 text-[11px] text-slate-500">{{ exeat.get_exeat_type_display }} · {{ exeat.get_status_display }} · {{ exeat.current_state }}</p>
+              </div>
+              <span class="text-[10px] text-slate-400">{{ exeat.created_at|date:"d M Y H:i" }}</span>
+            </div>
+            <dl class="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <div><dt class="text-[10px] font-semibold text-slate-400">Destination</dt><dd class="text-xs text-slate-700">{{ exeat.destination }}</dd></div>
+              <div><dt class="text-[10px] font-semibold text-slate-400">Expected travel</dt><dd class="text-xs text-slate-700">{{ exeat.expected_departure|date:"d M Y H:i" }} – {{ exeat.expected_return|date:"d M Y H:i" }}</dd></div>
+              <div><dt class="text-[10px] font-semibold text-slate-400">Reason</dt><dd class="whitespace-pre-line text-xs text-slate-700">{{ exeat.reason }}</dd></div>
+              <div><dt class="text-[10px] font-semibold text-slate-400">Academic term</dt><dd class="text-xs text-slate-700">{{ exeat.academic_term|default:"Not recorded" }}</dd></div>
+              <div><dt class="text-[10px] font-semibold text-slate-400">Submitted by</dt><dd class="text-xs text-slate-700">{% if exeat.created_by %}{{ exeat.created_by.get_full_name|default:exeat.created_by.username }}{% else %}Not recorded{% endif %}</dd></div>
+              <div><dt class="text-[10px] font-semibold text-slate-400">Approved by</dt><dd class="text-xs text-slate-700">{{ exeat.approved_by.full_name|default:"Not approved / not recorded" }}</dd></div>
+              {% if exeat.approval_remarks %}<div class="sm:col-span-2"><dt class="text-[10px] font-semibold text-slate-400">Approval remarks</dt><dd class="whitespace-pre-line text-xs text-slate-700">{{ exeat.approval_remarks }}</dd></div>{% endif %}
+            </dl>
+            {% if exeat.movement %}
+            <div class="mt-3 rounded-md bg-slate-50 p-2.5">
+              <h3 class="text-[10px] font-bold uppercase tracking-wide text-slate-500">Gate movement</h3>
+              <p class="mt-1 text-[11px] text-slate-700">Departure: {{ exeat.movement.actual_departure|date:"d M Y H:i"|default:"Not recorded" }}{% if exeat.movement.departure_recorded_by %} · {{ exeat.movement.departure_recorded_by }}{% endif %}</p>
+              <p class="mt-0.5 text-[11px] text-slate-700">Return: {{ exeat.movement.actual_return|date:"d M Y H:i"|default:"Not recorded" }}{% if exeat.movement.return_recorded_by %} · {{ exeat.movement.return_recorded_by }}{% endif %}</p>
+            </div>
+            {% endif %}
+            {% if exeat.reconciliation %}
+            <div class="mt-3 rounded-md border border-amber-100 bg-amber-50/60 p-2.5">
+              <h3 class="text-[10px] font-bold uppercase tracking-wide text-amber-800">Movement reconciliation · {{ exeat.reconciliation.get_outcome_display }}</h3>
+              <p class="mt-1 text-[11px] text-slate-700">Departure: {{ exeat.reconciliation.actual_departure|date:"d M Y H:i"|default:"Not recorded" }} · Return: {{ exeat.reconciliation.actual_return|date:"d M Y H:i"|default:"Not recorded" }}</p>
+              <p class="mt-1 whitespace-pre-line text-[11px] text-slate-700">{{ exeat.reconciliation.reason }}</p>
+              <p class="mt-1 text-[10px] text-slate-500">Reconciled by {% if exeat.reconciliation.reconciled_by %}{{ exeat.reconciliation.reconciled_by.get_full_name|default:exeat.reconciliation.reconciled_by.username }}{% else %}Not recorded{% endif %}</p>
+            </div>
+            {% endif %}
+          </article>
+          {% empty %}
+          <p class="rounded-lg bg-slate-50 px-3 py-4 text-center text-xs text-slate-500">No exeat records have been recorded for this student.</p>
+          {% endfor %}
+        </div>
+        {% include "core/partials/client_table_pagination.html" %}
+      </section>
+
+      <section x-data="tablePagination({{ disciplinary_records|length }})">
+        <div class="mb-3 flex items-center justify-between gap-2 border-b border-slate-100 pb-2">
+          <h2 class="text-xs font-bold uppercase tracking-wide text-slate-600">Infractions and disciplinary records</h2>
+          <span class="text-[10px] text-slate-400">{{ disciplinary_record_count }} record{{ disciplinary_record_count|pluralize }}</span>
+        </div>
+        <div class="space-y-3">
+          {% for record in disciplinary_records %}
+          <article data-table-pagination-index="{{ forloop.counter0 }}" x-show="rowIsVisible({{ forloop.counter0 }})" class="rounded-lg border border-slate-200 p-3">
+            <div class="flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <h3 class="text-xs font-bold text-slate-900">{{ record.offense }}</h3>
+                <p class="mt-0.5 text-[11px] text-slate-500">{{ record.get_severity_display }} · {{ record.created_at|date:"d M Y H:i" }} · {{ record.academic_term|default:"Term not recorded" }}</p>
+              </div>
+              {% if record.is_corrected %}<span class="rounded-full border border-sky-200 bg-sky-50 px-2 py-0.5 text-[10px] font-semibold text-sky-700">Corrected {{ record.corrected_at|date:"d M Y H:i" }}</span>{% endif %}
+            </div>
+            <dl class="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <div><dt class="text-[10px] font-semibold text-slate-400">Description</dt><dd class="whitespace-pre-line text-xs text-slate-700">{{ record.description|default:"Not recorded" }}</dd></div>
+              <div><dt class="text-[10px] font-semibold text-slate-400">Action taken</dt><dd class="text-xs text-slate-700">{{ record.action_taken }}</dd></div>
+              <div><dt class="text-[10px] font-semibold text-slate-400">Logged by</dt><dd class="text-xs text-slate-700">{{ record.logged_by_display }}</dd></div>
+              {% if record.roll_call_entry %}<div><dt class="text-[10px] font-semibold text-slate-400">Related roll call</dt><dd class="text-xs text-slate-700">{{ record.roll_call_entry.session.get_session_type_display }} · {{ record.roll_call_entry.session.date }} · {{ record.roll_call_entry.get_status_display }}</dd></div>{% endif %}
+              {% if record.correction_note %}<div class="sm:col-span-2"><dt class="text-[10px] font-semibold text-slate-400">Correction note{% if record.corrected_at %} · {{ record.corrected_by_display }}{% endif %}</dt><dd class="whitespace-pre-line text-xs text-slate-700">{{ record.correction_note }}</dd></div>{% endif %}
+            </dl>
+          </article>
+          {% empty %}
+          <p class="rounded-lg bg-slate-50 px-3 py-4 text-center text-xs text-slate-500">No disciplinary records have been recorded for this student.</p>
+          {% endfor %}
+        </div>
+        {% include "core/partials/client_table_pagination.html" %}
+      </section>
+
+      <section x-data="tablePagination({{ roll_call_entries|length }})">
+        <div class="mb-3 flex items-center justify-between gap-2 border-b border-slate-100 pb-2">
+          <h2 class="text-xs font-bold uppercase tracking-wide text-slate-600">Roll-call and absence follow-ups</h2>
+          <span class="text-[10px] text-slate-400">{{ roll_call_entry_count }} record{{ roll_call_entry_count|pluralize }}</span>
+        </div>
+        <div class="space-y-3">
+          {% for entry in roll_call_entries %}
+          <article data-table-pagination-index="{{ forloop.counter0 }}" x-show="rowIsVisible({{ forloop.counter0 }})" class="rounded-lg border border-slate-200 p-3">
+            <div class="flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <h3 class="text-xs font-bold text-slate-900">{{ entry.session.get_session_type_display }} · {{ entry.session.date }}</h3>
+                <p class="mt-0.5 text-[11px] text-slate-500">{{ entry.session.house.name }}{% if entry.session.dormitory %} / {{ entry.session.dormitory.name }}{% endif %} · {{ entry.session.get_status_display }}</p>
+              </div>
+              <span class="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-700">{{ entry.get_status_display }}</span>
+            </div>
+            <dl class="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <div><dt class="text-[10px] font-semibold text-slate-400">Conducted by</dt><dd class="text-xs text-slate-700">{% if entry.session.conducted_by %}{{ entry.session.conducted_by.full_name }}{% else %}Not recorded{% endif %}</dd></div>
+              <div><dt class="text-[10px] font-semibold text-slate-400">Status source</dt><dd class="text-xs text-slate-700">{{ entry.get_status_source_display }}</dd></div>
+              {% if entry.remarks %}<div class="sm:col-span-2"><dt class="text-[10px] font-semibold text-slate-400">Remarks</dt><dd class="whitespace-pre-line text-xs text-slate-700">{{ entry.remarks }}</dd></div>{% endif %}
+              {% if entry.gate_conflict_at %}<div class="sm:col-span-2"><dt class="text-[10px] font-semibold text-rose-600">Gate conflict · {{ entry.gate_conflict_at|date:"d M Y H:i" }}</dt><dd class="whitespace-pre-line text-xs text-slate-700">{{ entry.gate_conflict_note|default:"No conflict note recorded" }}{% if entry.gate_conflict_reviewed_by %}<br>Reviewed by {{ entry.gate_conflict_reviewed_by.get_full_name|default:entry.gate_conflict_reviewed_by.username }}{% endif %}{% if entry.gate_conflict_reviewed_at %} · {{ entry.gate_conflict_reviewed_at|date:"d M Y H:i" }}{% endif %}</dd></div>{% endif %}
+            </dl>
+            {% for follow_up in entry.absence_follow_ups.all %}
+            <div class="mt-3 rounded-md border border-amber-100 bg-amber-50/60 p-2.5">
+              <h4 class="text-[10px] font-bold uppercase tracking-wide text-amber-800">Absence follow-up · {{ follow_up.get_status_display }}</h4>
+              <p class="mt-1 text-[11px] text-slate-700">Reported by {% if follow_up.reported_by %}{{ follow_up.reported_by.get_full_name|default:follow_up.reported_by.username }}{% else %}Not recorded{% endif %} · Resolved by {% if follow_up.resolved_at %}{{ follow_up.resolved_by_display }}{% else %}Not resolved{% endif %}</p>
+              {% if follow_up.resulting_status %}<p class="mt-0.5 text-[11px] text-slate-700">Resulting attendance: {{ follow_up.get_resulting_status_display }}</p>{% endif %}
+              {% if follow_up.resolution_note %}<p class="mt-1 whitespace-pre-line text-[11px] text-slate-700">{{ follow_up.resolution_note }}</p>{% endif %}
+              {% if follow_up.resolved_at %}<p class="mt-1 text-[10px] text-slate-500">Resolved {{ follow_up.resolved_at|date:"d M Y H:i" }}</p>{% endif %}
+            </div>
+            {% endfor %}
+          </article>
+          {% empty %}
+          <p class="rounded-lg bg-slate-50 px-3 py-4 text-center text-xs text-slate-500">No roll-call records have been recorded for this student.</p>
+          {% endfor %}
+        </div>
+        {% include "core/partials/client_table_pagination.html" %}
+      </section>
+    </div>
+  </details>
+</div>
+{% endblock %}

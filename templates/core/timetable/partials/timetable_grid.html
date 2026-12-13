@@ -1,0 +1,68 @@
+<div id="timetable-grid-wrapper" class="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-xs dark:border-slate-700/80 dark:bg-[#131b2e]">
+  <table class="w-full min-w-[920px] border-collapse text-center text-xs">
+    <thead>
+      <tr class="border-b border-slate-200 bg-slate-50 text-[10px] font-bold uppercase tracking-wider text-slate-600 dark:border-slate-800 dark:bg-[#0f172a]/80 dark:text-slate-300">
+        <th class="border-r border-slate-200 px-3 py-2.5 text-left dark:border-slate-800">Day</th>
+        {% for slot in matrix.timeslots %}
+        <th class="border-r border-slate-200 px-2 py-2 last:border-r-0 dark:border-slate-800 {% if slot.type == 'BreakTime' %}bg-amber-50/70 text-amber-800 dark:bg-amber-950/30 dark:text-amber-300 w-10{% elif slot.type == 'PrepTime' %}bg-slate-100/80 text-slate-500 dark:bg-slate-900/80 dark:text-slate-400 w-12{% endif %}">
+          <div>{{ slot.label|default:slot.order }}</div>
+          <div class="mt-0.5 font-normal text-[9px] text-slate-400 dark:text-slate-500 whitespace-nowrap">{{ slot.start|time:"H:i" }}–{{ slot.end|time:"H:i" }}</div>
+        </th>
+        {% endfor %}
+      </tr>
+    </thead>
+    <tbody class="divide-y divide-slate-200 dark:divide-slate-800">
+      {% for row in matrix.rows %}
+      <tr class="divide-x divide-slate-200 dark:divide-slate-800">
+        <th class="bg-slate-50/80 px-3 py-4 text-left text-xs font-extrabold uppercase tracking-wide text-slate-800 dark:bg-[#0f172a]/60 dark:text-slate-200 w-20">{{ row.day_code }}</th>
+        {% for cell in row.cells %}
+          {% if cell.type == 'break' or cell.type == 'prep' %}
+            {% if forloop.parentloop.first %}
+            <td rowspan="{{ matrix.rows|length }}" class="align-middle px-1 py-2 {% if cell.type == 'break' %}bg-amber-50/50 text-amber-800 dark:bg-amber-950/20 dark:text-amber-300{% else %}bg-slate-100/70 text-slate-500 dark:bg-slate-900/60 dark:text-slate-400{% endif %}">
+              <div class="mx-auto flex items-center justify-center">
+                <span class="[writing-mode:vertical-rl] rotate-180 text-[10px] font-bold uppercase tracking-widest whitespace-nowrap">{{ cell.label }}</span>
+              </div>
+            </td>
+            {% endif %}
+          {% else %}
+            <td colspan="{{ cell.colspan }}" class="p-1.5 align-middle min-h-[72px] {% if cell.is_reserved %}bg-sky-50/60 dark:bg-sky-950/25{% elif cell.colspan == 2 %}bg-slate-50/40 dark:bg-slate-800/20{% endif %}">
+              {% if cell.entries %}
+                {% if cell.is_parallel %}
+                  <div class="grid grid-cols-1 divide-y divide-dashed divide-slate-300 dark:divide-slate-700 rounded-lg border border-slate-200 bg-white/80 dark:border-slate-700 dark:bg-[#0f172a]/50">
+                    {% for entry in cell.entries %}
+                    <div class="px-1.5 py-1">
+                      <div class="font-bold text-slate-900 dark:text-white">{{ entry.subject.display_label|default:entry.reserved_label }}</div>
+                      {% if entry.teacher %}<div class="text-[10px] text-slate-500 dark:text-slate-400 truncate">{{ entry.teacher.user.get_full_name|default:entry.teacher.user.username }}</div>{% endif %}
+                    </div>
+                    {% endfor %}
+                  </div>
+                {% else %}
+                  {% with entry=cell.entries.0 %}
+                  <div class="px-1 py-1">
+                    {% if entry.reserved_label %}
+                      <span class="inline-flex items-center rounded-md bg-sky-100 px-2 py-1 text-[11px] font-extrabold uppercase tracking-wide text-sky-800 dark:bg-sky-900/60 dark:text-sky-200">{{ entry.reserved_label }}</span>
+                    {% elif entry.subject %}
+                      <div class="text-xs font-extrabold text-slate-900 dark:text-white">{{ entry.subject.display_label }}{% if cell.colspan == 2 %} <span class="ml-0.5 rounded bg-brand-100 px-1 py-0.5 text-[9px] font-bold text-brand-700 dark:bg-sky-900/60 dark:text-sky-300">2P</span>{% endif %}</div>
+                      {% if entry.teacher %}<div class="mt-0.5 text-[10px] text-slate-500 dark:text-slate-400">{{ entry.teacher.user.get_full_name|default:entry.teacher.user.username }}</div>{% endif %}
+                      {% if entry.joint_group %}<div class="mt-0.5 text-[9px] font-semibold text-indigo-600 dark:text-indigo-400">Joint: {{ entry.joint_group }}</div>{% endif %}
+                    {% else %}
+                      <span class="text-[10px] text-slate-400 dark:text-slate-600">—</span>
+                    {% endif %}
+                  </div>
+                  {% endwith %}
+                {% endif %}
+              {% else %}
+                <span class="text-[10px] font-medium text-slate-300 dark:text-slate-700">FREE</span>
+              {% endif %}
+            </td>
+          {% endif %}
+        {% endfor %}
+      </tr>
+      {% empty %}
+      <tr>
+        <td colspan="14" class="px-4 py-8 text-center text-xs text-slate-500 dark:text-slate-400">No timetable periods configured yet.</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>

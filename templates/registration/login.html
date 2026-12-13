@@ -1,0 +1,149 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Login - {{ school_configuration.name }}</title>
+    <link rel="icon" href="{% static 'favicons/favicon.ico' %}" sizes="any">
+    <link rel="icon" type="image/png" sizes="32x32" href="{% static 'favicons/favicon-32x32.png' %}">
+    <link rel="apple-touch-icon" href="{% static 'favicons/apple-touch-icon.png' %}">
+    <!-- Tailwind Output & Fonts -->
+  <link rel="stylesheet" href="{% static 'css/output.css' %}">
+    <link rel="stylesheet" href="{% static 'css/page_loading_indicator.css' %}">
+  
+  <!-- Interactive UI Libraries -->
+  {# See base.html: avoids htmx 4 constructable-stylesheet crash on iOS < 16.4. #}
+  <meta name="htmx-config" content='{"includeIndicatorCSS": false}'>
+  <script nonce="{{ request.csp_nonce }}" src="{% static 'js/htmx.min.js' %}" defer></script>
+  <script nonce="{{ request.csp_nonce }}" src="{% static 'js/alpine.min.js' %}" defer></script>
+  <script nonce="{{ request.csp_nonce }}" src="{% static 'js/page_loading_indicator.js' %}" defer></script>
+
+    <style nonce="{{ request.csp_nonce }}">
+        [x-cloak] { display: none !important; }
+        /* Custom styles matching app aesthetic */
+        .glass-panel {
+            background: rgba(255, 255, 255, 1);
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
+        }
+    </style>
+</head>
+<body class="bg-[#0b1120] text-slate-900 min-h-screen flex items-center justify-center p-4 antialiased">
+
+    {% include "components/page_loading_indicator.html" %}
+
+    {% include "components/toasts.html" %}
+    
+    <div class="w-full max-w-md">
+        <!-- Branding Header -->
+        <div class="text-center mb-8">
+            <div class="inline-flex items-center justify-center w-16 h-16 rounded-2xl {% if school_configuration.logo %}bg-white{% else %}bg-slate-900 ring-1 ring-sky-400/25{% endif %} shadow-lg mb-4 overflow-hidden">
+                {% if school_configuration.logo %}
+                    <img src="{{ school_configuration.logo.url }}" alt="{{ school_configuration.name }}" class="w-full h-full object-contain bg-white p-1">
+                {% else %}
+                    <img src="{% static 'img/sukora/sukora-mark.svg' %}" alt="SUKORA" class="w-11 h-11 object-contain">
+                {% endif %}
+            </div>
+            <h1 class="text-2xl font-bold text-white tracking-tight">{{ school_configuration.name }}</h1>
+            <p class="text-slate-400 text-sm font-medium tracking-wide mt-1 uppercase">Boarding & Campus Management</p>
+        </div>
+
+        <!-- Login Card -->
+        <div class="glass-panel rounded-2xl p-8 border border-slate-200/50">
+            
+            <div class="mb-6">
+                <h2 class="text-xl font-semibold text-slate-800">Sign in to your account</h2>
+                <p class="text-sm text-slate-500 mt-1">Enter your staff credentials to continue.</p>
+            </div>
+            
+            {% if form.errors %}
+            <div class="mb-6 p-4 rounded-lg bg-rose-50 border border-rose-200 flex items-start space-x-3">
+                <svg class="w-5 h-5 text-rose-500 mt-0.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                </svg>
+                <div class="text-sm text-rose-600 font-medium">
+                    Invalid username or password. Please try again.
+                </div>
+            </div>
+            {% endif %}
+            
+            <form method="POST" action="{% url 'core:login' %}" class="space-y-5">
+                {% csrf_token %}
+                
+                <div>
+                    <label for="{{ form.username.id_for_label }}" class="block text-sm font-medium text-slate-700 mb-1.5">Username</label>
+                    <div class="relative">
+                        <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                            <svg class="h-5 w-5 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+                            </svg>
+                        </div>
+                        <input type="text" name="{{ form.username.html_name }}" id="{{ form.username.id_for_label }}" 
+                               class="block w-full pl-10 pr-3 py-2.5 bg-slate-50/80 border border-slate-200 rounded-lg text-sm text-slate-900 focus:ring-2 focus:ring-sky-500/50 focus:border-sky-500 focus:bg-white transition-colors" 
+                               placeholder="Staff ID or Username" required autofocus>
+                    </div>
+                </div>
+                
+                <div>
+                    <div class="flex items-center justify-between mb-1.5">
+                        <label for="{{ form.password.id_for_label }}" class="block text-sm font-medium text-slate-700">Password</label>
+                        <span class="text-[10px] text-slate-500">Forgot your password? Contact your system administrator.</span>
+                    </div>
+                    <div class="relative" x-data="{ show: false }">
+                        <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                            <svg class="h-5 w-5 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+                            </svg>
+                        </div>
+                        <input :type="show ? 'text' : 'password'" name="{{ form.password.html_name }}" id="{{ form.password.id_for_label }}" 
+                               class="block w-full pl-10 pr-10 py-2.5 bg-slate-50/80 border border-slate-200 rounded-lg text-sm text-slate-900 focus:ring-2 focus:ring-sky-500/50 focus:border-sky-500 focus:bg-white transition-colors" 
+                               placeholder="••••••••" required>
+                        <button type="button" @click="show = !show" 
+                                aria-label="Toggle password visibility"
+                                :aria-pressed="show.toString()"
+                                class="absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 hover:text-slate-600">
+                            <svg x-show="!show" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                            </svg>
+                            <svg x-show="show" x-cloak class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" style="display: none;">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21" />
+                            </svg>
+                        </button>
+                    </div>
+                </div>
+                
+                <button type="submit" class="w-full flex justify-center py-2.5 px-4 border border-transparent rounded-lg shadow-sm text-sm font-medium text-white bg-[#0f172a] hover:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-slate-900 transition-colors">
+                    Sign in to Workspace
+                </button>
+            </form>
+        </div>
+        
+        <!-- Status Indicator -->
+        <div class="mt-8 flex items-center justify-center space-x-2 text-sm text-slate-400">
+            <span class="flex h-2 w-2 relative">
+                <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                <span class="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
+            </span>
+            <span>All systems operational</span>
+        </div>
+
+        {% if school_configuration.address or school_configuration.contact_number %}
+        <div class="mt-3 text-center text-xs text-slate-400">
+            {% if school_configuration.address %}<span>{{ school_configuration.address }}</span>{% endif %}
+            {% if school_configuration.address and school_configuration.contact_number %}<span aria-hidden="true"> · </span>{% endif %}
+            {% if school_configuration.contact_number %}<span>{{ school_configuration.contact_number }}</span>{% endif %}
+        </div>
+        {% endif %}
+
+        <div class="mt-5 flex items-center justify-center gap-2 text-xs text-slate-400">
+            <span class="font-semibold text-slate-300">SUKORA</span>
+            <span aria-hidden="true">·</span>
+            <span>Powered by</span>
+            <img src="{% static 'img/eden-creative-systems-mark.png' %}" alt="" class="h-8 w-8 rounded-full bg-white">
+            <span class="font-semibold text-slate-300">Eden Creative Systems</span>
+        </div>
+    </div>
+    
+</body>
+</html>

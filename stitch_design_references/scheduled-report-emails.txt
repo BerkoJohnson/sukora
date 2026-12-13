@@ -1,0 +1,16 @@
+SCREEN: Scheduled report email subscriptions
+WEB PAGE: /reports/scheduled-email/
+IMAGE: scheduled-report-emails.png
+PURPOSE: Choose a report, daily/weekly schedule, weekday, delivery time, and
+CSV/Excel format. Account email and saved subscription rows are blurred.
+
+FLOW: Configure schedule -> save for the signed-in staff account -> display
+next run and last result -> allow deactivation without deleting audit history.
+Delivery uses the user's current permissions and house scope.
+
+API: GET/POST /reports/scheduled-emails/ and POST
+/reports/scheduled-emails/<id>/deactivate/. A/S/H with advanced_reports.
+The API never accepts another recipient's email.
+
+ANDROID DESIGN: Show school-local delivery time, account destination (not an
+editable arbitrary email), frequency rules, and a clear saved/deactivated state.

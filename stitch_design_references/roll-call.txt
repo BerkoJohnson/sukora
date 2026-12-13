@@ -1,0 +1,21 @@
+SCREEN: Roll-call session detail
+WEB PAGE: /operations/roll-call/
+IMAGE: roll-call.png
+PURPOSE: Shows a past expired session. Its attendance entries are preserved
+and locked; student rows are blurred.
+
+KEEP: House/session selector, session type/date, total boarders, present rate,
+present/absent/on-exeat-or-infirmary/unmarked counts, follow-up count, roster,
+and locked/expired warning. A request-correction action is distinct from
+changing a live session.
+
+FLOW: Start session -> mark every entry -> review exceptions and totals ->
+complete. If closed/expired, show the locked state and use the correction
+request/review workflow instead of editing old marks.
+
+API: GET/POST /roll-call/sessions/; GET /roll-call/sessions/<id>/;
+POST entry updates, mark-all-present, complete, void, absence follow-up, and
+correction routes as documented.
+
+ROLES: A/S/H/T; H/T are limited to their assigned house. House tutors cannot
+approve exeats or use gate controls.

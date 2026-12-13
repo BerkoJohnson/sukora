@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+
+{% block title %}Open Dispute | SUKORA{% endblock %}
+
+{% block content %}
+<div class="mx-auto max-w-2xl space-y-4 p-4 sm:p-6">
+  <div>
+    <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Formal dispute</p>
+    <h1 class="mt-1 text-xl font-bold text-slate-900">Record a dispute for review</h1>
+    <p class="mt-1 text-sm text-slate-600">
+      Link the disputed pass or roll-call entry, record the account precisely,
+      and submit it to an independent decision maker.
+    </p>
+  </div>
+
+  <div class="rounded-xl border border-slate-200 bg-white p-5 text-sm text-slate-600">
+    Disputes are visible only within the student's house for Housemasters.
+    Headmaster/ADMIN and the Senior Housemaster can decide cases school-wide.
+    The person who raises a case cannot be its sole decision maker.
+  </div>
+
+  {% include "core/operations/partials/dispute_form.html" with form=form form_action=request.path %}
+</div>
+{% endblock %}

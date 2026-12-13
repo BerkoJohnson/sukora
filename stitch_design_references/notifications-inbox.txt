@@ -1,0 +1,17 @@
+SCREEN: Operational notifications inbox
+WEB PAGE: /notifications/
+IMAGE: notifications-inbox.png
+PURPOSE: Full notification list with title, read state, message, source/time,
+and an Open action. Individual notification text is blurred for privacy.
+
+FLOW: Open notification -> view its linked task -> optionally mark that item
+or a supported category read -> return to inbox with updated unread count.
+
+API: GET /notifications/ with optional unread/kind/page filters;
+POST /notifications/<id>/read/ and POST /notifications/read-all/ as needed.
+IDs may be namespaced by source.
+
+ANDROID DESIGN: Separate unread/read visually and announce new alerts accessibly.
+Use short, plain titles; keep private student detail behind the appropriate
+permission check. Do not invent push content or mark-all behavior not supported
+by the selected endpoint.

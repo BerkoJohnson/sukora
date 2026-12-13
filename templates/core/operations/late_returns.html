@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+
+{% block title %}Automatic Alerts | SUKORA{% endblock %}
+
+{% block content %}
+<div class="space-y-4">
+  <header class="flex flex-col gap-3 p-4 bg-white border shadow-xs rounded-xl border-slate-200 sm:flex-row sm:items-center sm:justify-between dark:border-slate-700/80 dark:bg-[#131b2e]">
+    <div>
+      <h1 class="text-base font-bold text-slate-900 dark:text-white">Automatic Alerts</h1>
+      <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">
+        The system opens these alerts when a student is late back or an approved pass has no clear gate return. Staff must investigate and record the result.
+      </p>
+    </div>
+    <div class="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50/60 dark:border-slate-800 dark:bg-[#0f172a]/60 p-1 text-xs font-semibold">
+      <a href="?status="
+         class="inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 transition {% if not status_filter %}bg-white text-slate-900 shadow-2xs border border-slate-200 dark:border-transparent dark:bg-slate-800 dark:text-white{% else %}text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white{% endif %}">
+        All
+      </a>
+      <a href="?status=open"
+         class="inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 transition {% if status_filter == 'open' %}bg-rose-50 border border-rose-200 text-rose-700 dark:bg-rose-950/80 dark:border-rose-800/80 dark:text-rose-300 shadow-2xs{% else %}text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white{% endif %}">
+        Open
+        {% if open_count > 0 %}
+          <span class="rounded-full bg-rose-600 px-1.5 py-0.2 text-[10px] font-bold text-white">{{ open_count }}</span>
+        {% endif %}
+      </a>
+    </div>
+  </header>
+
+  <section x-data="tablePagination(15)" class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs dark:border-slate-700/80 dark:bg-[#131b2e]">
+    <div class="flex items-center justify-between border-b border-slate-200 bg-slate-50/60 dark:border-slate-800 dark:bg-[#0f172a]/50 px-4 py-3">
+      <h2 class="text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">{% if status_filter == 'open' %}Alerts Needing Action{% else %}All Automatic Alerts{% endif %}</h2>
+      <span class="text-xs text-slate-500 dark:text-slate-400">{{ incidents|length }} total</span>
+    </div>
+    <div class="divide-y divide-slate-100 dark:divide-slate-800" id="late-return-list">
+      {% for incident in incidents %}
+      <button data-page-item type="button"
+         hx-get="{% url 'core:late_return_incident_resolve' incident.pk %}"
+         hx-target="#incident-modal-content"
+         hx-swap="innerHTML"
+         class="block w-full text-left px-4 py-3.5 transition hover:bg-slate-50/70 dark:hover:bg-slate-800/40 focus-visible:bg-slate-50 dark:focus-visible:bg-slate-800/60 focus-visible:outline-hidden sm:px-5">
+        <div class="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+          <div>
+            <p class="text-xs font-semibold text-slate-900 dark:text-white">{{ incident.student.full_name }} <span class="font-normal text-slate-400">· {{ incident.exeat.exeat_number }}</span></p>
+            <p class="mt-1 text-xs text-slate-600 dark:text-slate-300">
+              Expected {{ incident.expected_return|date:"d M Y, H:i" }}
+              {% if incident.actual_return %} · returned {{ incident.actual_return|date:"d M Y, H:i" }}{% endif %}
+              · <span class="font-semibold text-rose-600 dark:text-rose-400">{{ incident.delay_hours }}h late</span>
+            </p>
+            <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">{{ incident.summary }}</p>
+            <p class="mt-1 text-[11px] text-slate-400 dark:text-slate-500">Owner: {{ incident.owner_display }}</p>
+          </div>
+          <div class="shrink-0 text-left sm:text-right">
+            <span class="inline-flex rounded-full px-2.5 py-0.5 text-[10px] font-semibold {% if incident.status == 'open' %}bg-rose-50 text-rose-700 border border-rose-200 dark:bg-rose-950/80 dark:border-rose-800/80 dark:text-rose-300{% elif incident.status == 'investigating' %}bg-amber-50 text-amber-800 border border-amber-200 dark:bg-amber-950/80 dark:border-amber-800/80 dark:text-amber-300{% else %}bg-emerald-50 text-emerald-800 border border-emerald-200 dark:bg-emerald-950/80 dark:border-emerald-800/80 dark:text-emerald-300{% endif %}">{{ incident.get_status_display }}</span>
+            <p class="mt-1 text-[11px] text-slate-400">{{ incident.get_escalation_level_display }}</p>
+          </div>
+        </div>
+      </button>
+      {% empty %}
+      <div class="px-4 py-10 text-center sm:px-5">
+        <p class="text-xs font-semibold text-slate-800 dark:text-slate-200">No late-return incidents</p>
+        <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">There are no incidents matching this filter.</p>
+      </div>
+      {% endfor %}
+    </div>
+    {% include "core/partials/client_table_pagination.html" %}
+  </section>
+
+  <!-- Incident Investigation Modal Overlay -->
+  <dialog id="incident-dialog"
+          data-modal-light-dismiss
+          data-modal-open-on-swap="#incident-modal-content"
+          data-modal-close-on-event="incidentSaved"
+          data-modal-reload-on-event="incidentSaved"
+          aria-labelledby="late-return-modal-title"
+          class="w-[calc(100%-2rem)] max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl border border-slate-700/80 bg-[#131b2e] p-0 text-white shadow-2xl backdrop:bg-slate-950/85 backdrop:backdrop-blur-md">
+    <div id="incident-modal-content">
+      <!-- Modal loaded dynamically via HTMX -->
+    </div>
+  </dialog>
+</div>
+{% endblock %}

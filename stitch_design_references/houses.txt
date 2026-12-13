@@ -1,0 +1,19 @@
+SCREEN: Housing overview
+WEB PAGE: /houses/
+IMAGE: houses.png
+PURPOSE: Review boarding capacity, placement gaps, house health, dorms, and
+staff coverage. The captured page shows school-wide aggregate information.
+
+KEEP: Boarder total, authorized capacity and occupancy, placement gaps, houses
+to review, and a way to inspect each house. A house detail should lead to its
+dormitories, rooms, current occupancy, and staffing/placement issues.
+
+FLOW: Open housing -> identify a flagged house -> inspect dormitory/room detail
+-> review placement gaps or capacity exceptions -> take an allowed action.
+
+API: GET /houses/occupancy/ for administrators and senior housemasters.
+House and dormitory reference data is also available from /reference/.
+
+ANDROID DESIGN: Use a house list with clear occupancy and warning summaries.
+Show school-wide totals only to authorized roles. Keep room-level detail
+readable and avoid tiny table columns.

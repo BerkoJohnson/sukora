@@ -1,0 +1,18 @@
+SCREEN STATE: Start new roll call dialog
+WEB PAGE: /operations/roll-call/
+IMAGE: roll-call-new.png
+PURPOSE: Shows the non-destructive dialog for starting an attendance session.
+
+FIELDS OBSERVED: House, session type, inspection date, optional dormitory, and
+notes. The server reuses an existing matching in-progress session instead of
+creating a duplicate.
+
+FLOW: Choose the permitted house and session type -> confirm date/scope -> start
+-> open roster -> mark statuses -> resolve conflicts -> complete only when no
+student remains unmarked.
+
+API: POST /roll-call/sessions/ with house_id, session_type, inspection_date,
+optional dormitory_id and notes. GET session detail for the roster.
+
+ANDROID DESIGN: Use a full-screen or bottom-sheet form sized for a phone, make
+the selected house/date explicit, and offer a clear Cancel/Start action pair.

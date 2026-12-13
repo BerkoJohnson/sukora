@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+
+{% block title %}WhatsApp Parent Help Inbox{% endblock %}
+
+{% block content %}
+<div class="space-y-4">
+  <div class="flex flex-col gap-3 p-4 bg-white border shadow-xs rounded-xl border-slate-200 sm:flex-row sm:items-center sm:justify-between dark:border-slate-700/80 dark:bg-[#131b2e]">
+    <div>
+      <h1 class="text-base font-bold text-slate-900 dark:text-white">WhatsApp Parent Help Inbox</h1>
+      <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">Review automated pre-defined help conversations and reply to parents inside Meta's 24-hour customer service window.</p>
+    </div>
+    <div class="flex flex-wrap items-center gap-2">
+      {% if not whatsapp_enabled %}
+        <span class="rounded-full bg-amber-100 px-2.5 py-1 text-[11px] font-semibold text-amber-800 dark:bg-amber-900/40 dark:text-amber-300">WhatsApp Paused</span>
+      {% else %}
+        <span class="rounded-full bg-emerald-100 px-2.5 py-1 text-[11px] font-semibold text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300">WhatsApp Active</span>
+      {% endif %}
+      <a href="{% url 'core:configuration' %}" class="px-3 py-2 text-xs font-semibold border rounded-lg border-slate-300 text-slate-700 hover:bg-slate-50 dark:border-slate-700/80 dark:bg-slate-800/60 dark:text-slate-200 dark:hover:bg-slate-700/60 transition">Manage Help Topics</a>
+    </div>
+  </div>
+
+  <!-- Filter pills & search -->
+  <div class="flex flex-col gap-3 p-3 bg-slate-50/60 border border-slate-200 rounded-xl sm:flex-row sm:items-center sm:justify-between dark:border-slate-700/80 dark:bg-[#131b2e]">
+    <div class="flex flex-wrap items-center gap-1.5">
+      <a href="?filter=all{% if search_query %}&q={{ search_query|urlencode }}{% endif %}" class="px-3 py-1.5 rounded-lg text-xs font-semibold transition {% if active_filter == 'all' %}bg-slate-900 text-white dark:bg-sky-600{% else %}bg-white text-slate-600 border border-slate-200 hover:bg-slate-100 dark:bg-[#0f172a]/60 dark:border-slate-700/80 dark:text-slate-300 dark:hover:bg-slate-800{% endif %}">
+        All ({{ counts.total|default:0 }})
+      </a>
+      <a href="?filter=needs_reply{% if search_query %}&q={{ search_query|urlencode }}{% endif %}" class="px-3 py-1.5 rounded-lg text-xs font-semibold transition {% if active_filter == 'needs_reply' %}bg-amber-600 text-white{% else %}bg-white text-slate-600 border border-slate-200 hover:bg-slate-100 dark:bg-[#0f172a]/60 dark:border-slate-700/80 dark:text-slate-300 dark:hover:bg-slate-800{% endif %}">
+        Needs Reply ({{ counts.needs_reply|default:0 }})
+      </a>
+      <a href="?filter=verified{% if search_query %}&q={{ search_query|urlencode }}{% endif %}" class="px-3 py-1.5 rounded-lg text-xs font-semibold transition {% if active_filter == 'verified' %}bg-slate-900 text-white dark:bg-sky-600{% else %}bg-white text-slate-600 border border-slate-200 hover:bg-slate-100 dark:bg-[#0f172a]/60 dark:border-slate-700/80 dark:text-slate-300 dark:hover:bg-slate-800{% endif %}">
+        Verified Guardians ({{ counts.verified|default:0 }})
+      </a>
+      <a href="?filter=unrecognized{% if search_query %}&q={{ search_query|urlencode }}{% endif %}" class="px-3 py-1.5 rounded-lg text-xs font-semibold transition {% if active_filter == 'unrecognized' %}bg-slate-900 text-white dark:bg-sky-600{% else %}bg-white text-slate-600 border border-slate-200 hover:bg-slate-100 dark:bg-[#0f172a]/60 dark:border-slate-700/80 dark:text-slate-300 dark:hover:bg-slate-800{% endif %}">
+        Unrecognized ({{ counts.unrecognized|default:0 }})
+      </a>
+      <a href="?filter=resolved{% if search_query %}&q={{ search_query|urlencode }}{% endif %}" class="px-3 py-1.5 rounded-lg text-xs font-semibold transition {% if active_filter == 'resolved' %}bg-emerald-700 text-white{% else %}bg-white text-slate-600 border border-slate-200 hover:bg-slate-100 dark:bg-[#0f172a]/60 dark:border-slate-700/80 dark:text-slate-300 dark:hover:bg-slate-800{% endif %}">
+        Resolved ({{ counts.resolved|default:0 }})
+      </a>
+    </div>
+    <form method="get" action="{% url 'core:whatsapp_inbox' %}" class="flex items-center gap-2">
+      <input type="hidden" name="filter" value="{{ active_filter }}">
+      <input type="search" name="q" value="{{ search_query }}" placeholder="Search phone, parent, student..." class="w-full sm:w-64 px-3 py-2 text-xs bg-white border rounded-lg border-slate-300 text-slate-800 placeholder-slate-400 focus:border-brand-500 focus:outline-none dark:bg-[#0f172a]/60 dark:border-slate-700/80 dark:text-white dark:placeholder-slate-500">
+      <button type="submit" class="px-3 py-2 text-xs font-semibold text-white rounded-lg bg-slate-900 hover:bg-slate-800 dark:bg-[#0f172a] dark:border dark:border-slate-700/80 transition">Search</button>
+    </form>
+  </div>
+
+  <!-- Split Inbox Layout -->
+  <div class="grid grid-cols-1 gap-4 lg:grid-cols-12">
+    <!-- Conversation list -->
+    <div class="lg:col-span-4 bg-white border border-slate-200 rounded-xl shadow-xs overflow-hidden dark:border-slate-700/80 dark:bg-[#131b2e]">
+      <div class="border-b border-slate-200 bg-slate-50/80 px-4 py-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:border-slate-800 dark:bg-[#0f172a]/60 dark:text-slate-400">
+        Parent Conversations
+      </div>
+      <div x-data="{ activeId: '{{ selected_conversation.pk|default:'' }}' }" class="divide-y divide-slate-100 max-h-[640px] overflow-y-auto dark:divide-slate-800">
+        {% for item in conversations %}
+          <a href="?filter={{ active_filter }}&q={{ search_query|urlencode }}&conversation={{ item.pk }}"
+             hx-get="{% url 'core:whatsapp_inbox' %}?partial=thread&conversation={{ item.pk }}"
+             hx-target="#whatsapp-thread-panel"
+             hx-swap="innerHTML"
+             hx-push-url="?filter={{ active_filter }}&q={{ search_query|urlencode }}&conversation={{ item.pk }}"
+             @click="activeId = '{{ item.pk }}'"
+             :class="activeId === '{{ item.pk }}' ? 'bg-sky-50/70 border-l-4 border-sky-500 dark:bg-sky-900/20' : ''"
+             class="block px-4 py-3 transition hover:bg-slate-50 dark:hover:bg-slate-800/50 {% if selected_conversation and selected_conversation.pk == item.pk %}bg-sky-50/70 border-l-4 border-sky-500 dark:bg-sky-900/20{% endif %}">
+            <div class="flex items-center justify-between gap-2">
+              <p class="truncate text-xs font-bold text-slate-900 dark:text-white">{{ item.contact_label }}</p>
+              {% if item.needs_staff_reply and not item.is_resolved %}
+                <span class="shrink-0 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800 dark:bg-amber-900/40 dark:text-amber-300">Needs Reply</span>
+              {% elif item.is_resolved %}
+                <span class="shrink-0 rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300">Resolved</span>
+              {% endif %}
+            </div>
+            <div class="mt-0.5 flex items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+              <span>{{ item.phone_number }}</span>
+              {% if item.last_inbound_at %}<span>{{ item.last_inbound_at|date:"d M H:i" }}</span>{% endif %}
+            </div>
+            {% if item.last_message_preview %}
+              <p class="mt-1 truncate text-xs text-slate-600 dark:text-slate-300">{{ item.last_message_preview }}</p>
+            {% endif %}
+          </a>
+        {% empty %}
+          <div class="px-5 py-10 text-center">
+            <p class="text-sm font-semibold text-slate-700 dark:text-slate-200">No conversations yet</p>
+            <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">When parents message the school's WhatsApp number, threads and automated replies appear here.</p>
+          </div>
+        {% endfor %}
+      </div>
+      {% include "core/partials/pagination_controls.html" with pagination_page=conversations pagination_parameter="page" only %}
+    </div>
+
+    <!-- Thread detail -->
+    <div id="whatsapp-thread-panel" class="lg:col-span-8 bg-white border border-slate-200 rounded-xl shadow-xs overflow-hidden dark:border-slate-700/80 dark:bg-[#131b2e]">
+      {% include "core/whatsapp/partials/thread_detail.html" %}
+    </div>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,143 @@
+from django.conf import settings
+
+from platform_console.decorators import PLATFORM_ROLES
+from tenancy.models import InvoiceStatus, SupportTicket, TenantInvoice
+
+
+def platform_navigation(request):
+    if not getattr(request, "is_platform_console", False):
+        return {}
+
+    context = {
+        "platform_environment": (
+            "Development" if settings.DEBUG else "Production"
+        ),
+        "platform_navigation": [],
+        "platform_overdue_invoice_count": 0,
+        "platform_open_ticket_count": 0,
+        "platform_can_manage_support": False,
+    }
+    user = getattr(request, "user", None)
+    if not user or not user.is_authenticated:
+        return context
+
+    operator_roles = set(
+        user.groups.filter(name__in=PLATFORM_ROLES).values_list(
+            "name", flat=True
+        )
+    )
+    is_operator = user.is_superuser or bool(operator_roles)
+    if not is_operator:
+        return context
+
+    route_name = getattr(
+        getattr(request, "resolver_match", None), "url_name", None
+    )
+    context.update(
+        {
+            "platform_navigation": [
+                {
+                    "label": "Overview",
+                    "icon": "overview",
+                    "url": "platform_console:dashboard",
+                    "active": route_name == "dashboard",
+                },
+                {
+                    "label": "Schools",
+                    "icon": "schools",
+                    "url": "platform_console:tenant_list",
+                    "active": route_name in {"tenant_list", "tenant_detail"},
+                },
+                {
+                    "label": "Onboarding",
+                    "icon": "onboarding",
+                    "url": "platform_console:onboarding_pipeline",
+                    "active": route_name in {
+                        "onboarding_pipeline",
+                        "onboarding_new",
+                        "onboarding_wizard",
+                        "onboarding_start_provision",
+                        "onboarding_job_progress",
+                    },
+                },
+                {
+                    "label": "Billing",
+                    "icon": "billing",
+                    "url": "platform_console:billing",
+                    "active": route_name in {
+                        "billing",
+                        "billing_rate_cards",
+                        "billing_generate",
+                        "billing_invoice_detail",
+                        "billing_issue",
+                        "billing_mark_paid",
+                        "billing_cancel",
+                        "invoice_detail",
+                    },
+                },
+                {
+                    "label": "Support",
+                    "icon": "support",
+                    "url": "platform_console:support_tickets",
+                    "active": route_name in {
+                        "support_tickets",
+                        "support_ticket_detail",
+                        "support_access_tokens",
+                        "support_articles",
+                        "support_article_new",
+                        "support_article_edit",
+                    },
+                },
+                {
+                    "label": "Features",
+                    "icon": "platform",
+                    "url": "platform_console:feature_catalog",
+                    "active": route_name in {
+                        "feature_catalog",
+                        "feature_catalog_sync",
+                    },
+                },
+            ],
+            "platform_overdue_invoice_count": TenantInvoice.objects.filter(
+                status=InvoiceStatus.OVERDUE
+            ).count(),
+            "platform_open_ticket_count": SupportTicket.objects.exclude(
+                status__in={
+                    SupportTicket.Status.RESOLVED,
+                    SupportTicket.Status.CLOSED,
+                }
+            ).count(),
+            "platform_can_manage_support": (
+                user.is_superuser
+                or bool(operator_roles & {"platform_owner", "platform_support"})
+            ),
+        }
+    )
+
+    role_labels = {
+        "platform_owner": "Platform Owner",
+        "platform_billing": "Platform Billing",
+        "platform_support": "Platform Support",
+    }
+    operator_role = next(
+        (role for role in PLATFORM_ROLES if role in operator_roles), None
+    )
+    operator_name = user.get_full_name().strip() or user.get_username()
+    name_parts = operator_name.split()
+    initials = (
+        "".join(part[0] for part in name_parts[:2]).upper()
+        if name_parts
+        else user.get_username()[:2].upper()
+    )
+    context.update(
+        {
+            "platform_operator_name": operator_name,
+            "platform_operator_initials": initials or "OP",
+            "platform_operator_role": (
+                "Superuser"
+                if user.is_superuser
+                else role_labels.get(operator_role, "Platform Operator")
+            ),
+        }
+    )
+    return context

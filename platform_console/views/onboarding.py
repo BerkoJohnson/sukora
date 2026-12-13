@@ -1,0 +1,693 @@
+import hashlib
+import re
+
+from django.contrib import messages
+from django.core.exceptions import ValidationError
+from django.core.management import CommandError
+from django.db import transaction
+from django.http import HttpResponseForbidden
+from django.shortcuts import get_object_or_404, redirect, render
+from django.views.decorators.http import require_POST
+
+from platform_console.decorators import (
+    is_platform_owner,
+    platform_owner_write_required,
+    platform_required,
+)
+from platform_console.forms.onboarding import (
+    SHS_PROGRAMME_PRESETS,
+    OnboardingAdminForm,
+    OnboardingCalendarForm,
+    OnboardingDomainForm,
+    OnboardingFeaturesForm,
+    OnboardingIdentityForm,
+    OnboardingPlanForm,
+    OnboardingReadinessForm,
+    OnboardingRosterForm,
+    OnboardingStructureForm,
+    build_onboarding_structure_formsets,
+)
+from tenancy.models import OnboardingSession, OnboardingStatus
+from tenancy.services.jobs import create_platform_job
+from tenancy.services.onboarding import (
+    apply_onboarding_step,
+    process_onboarding_roster,
+    save_onboarding_step,
+)
+from tenancy.services.school_setup import summarize_tenant_roster
+
+
+_ROSTER_ROW_ERROR = re.compile(
+    r"^(?P<sheet>.+?), row \d+: (?P<message>.+)$"
+)
+_ROSTER_ERROR_PREVIEW_LIMIT = 5
+
+
+def _summarize_roster_errors(errors):
+    grouped_errors = {}
+    for error in errors:
+        match = _ROSTER_ROW_ERROR.match(error)
+        key = (
+            (match.group("sheet"), match.group("message"))
+            if match
+            else (None, error)
+        )
+        if key not in grouped_errors:
+            grouped_errors[key] = {"message": error, "count": 0}
+        grouped_errors[key]["count"] += 1
+
+    return {
+        "error_examples": list(grouped_errors.values())[
+            :_ROSTER_ERROR_PREVIEW_LIMIT
+        ],
+        "distinct_error_count": len(grouped_errors),
+        "error_count": len(errors),
+    }
+
+
+@platform_required
+def onboarding_pipeline(request):
+    sessions = OnboardingSession.objects.all()[:100]
+    context = {
+        "sessions": sessions,
+        "platform_page_heading": "Onboarding",
+        "show_console_shell": True,
+    }
+    return render(
+        request,
+        "platform_console/onboarding/pipeline.html",
+        context,
+    )
+
+
+@platform_owner_write_required
+def onboarding_wizard(request, session_id=None):
+    if session_id:
+        session = get_object_or_404(OnboardingSession, pk=session_id)
+    else:
+        if not is_platform_owner(request.user):
+            return HttpResponseForbidden("Platform owner access required.")
+        session = OnboardingSession.objects.create(
+            operator=request.user.get_username(),
+        )
+    if session.status == OnboardingStatus.COMPLETED:
+        messages.info(request, "This school setup is already complete.")
+        return redirect("platform_console:onboarding_pipeline")
+
+    try:
+        requested_step = int(request.GET.get("step", session.current_step))
+    except (TypeError, ValueError):
+        requested_step = session.current_step
+    step = min(10, max(1, min(requested_step, session.current_step)))
+    initial = session.step_data if step <= 4 else None
+    step_form = _step_form(
+        step,
+        initial=initial,
+        plan_tier=session.step_data.get("plan_tier", "free"),
+        billing_cycle=session.step_data.get("billing_cycle", "termly"),
+    )
+    structure_choices = (
+        _onboarding_structure_choices(
+            session,
+            initial=(session.step_data or {}).get("structure", {}),
+        )
+        if step == 8
+        else _empty_structure_choices()
+    )
+    structure_formsets = build_onboarding_structure_formsets(
+        initial=(session.step_data or {}).get("structure", {}),
+        house_choices=structure_choices["house_choices"],
+        dormitory_choices=structure_choices["dormitory_choices"],
+        programme_choices=structure_choices["programme_choices"],
+        class_programme_choices=structure_choices["class_programme_choices"],
+    )
+    roster_preview = None
+
+    if request.method == "POST":
+        try:
+            submitted_step = int(request.POST.get("step", step))
+        except (TypeError, ValueError):
+            submitted_step = step
+        if submitted_step > session.current_step:
+            messages.error(
+                request,
+                "Complete the current step before moving ahead.",
+            )
+            return redirect(
+                "platform_console:onboarding_wizard",
+                session_id=session.pk,
+            )
+        step = max(1, min(10, submitted_step))
+        step_form = _step_form(
+            step,
+            request.POST,
+            request.FILES,
+            plan_tier=session.step_data.get("plan_tier", "free"),
+            billing_cycle=session.step_data.get("billing_cycle", "termly"),
+        )
+
+        if step == 8:
+            structure_choices = _onboarding_structure_choices(
+                session,
+                data=request.POST,
+                initial=(session.step_data or {}).get("structure", {}),
+            )
+            structure_formsets = build_onboarding_structure_formsets(
+                data=request.POST,
+                initial=(session.step_data or {}).get("structure", {}),
+                house_choices=structure_choices["house_choices"],
+                dormitory_choices=structure_choices["dormitory_choices"],
+                programme_choices=structure_choices["programme_choices"],
+                class_programme_choices=structure_choices[
+                    "class_programme_choices"
+                ],
+            )
+            form_valid = step_form.is_valid()
+            formsets_valid = [
+                formset.is_valid()
+                for formset in structure_formsets.values()
+            ]
+            if form_valid and all(formsets_valid):
+                structure = {}
+                structure_keys = {
+                    "houses": "create_houses",
+                    "dormitories": "create_dormitories",
+                    "rooms": "create_rooms",
+                    "programmes": "create_programmes",
+                    "class_groups": "create_class_groups",
+                }
+                for key, selected_field in structure_keys.items():
+                    entries = [
+                        {
+                            field: value
+                            for field, value in entry.items()
+                            if field != "DELETE"
+                        }
+                        for entry in structure_formsets[key].cleaned_data
+                        if entry
+                        and not entry.get("DELETE")
+                        and any(
+                            value not in (None, "", False)
+                            for field, value in entry.items()
+                            if field != "DELETE"
+                        )
+                    ]
+                    if step_form.cleaned_data.get(selected_field) and not entries:
+                        step_form.add_error(
+                            selected_field,
+                            "Enter at least one record for this structure type.",
+                        )
+                    elif entries and not step_form.cleaned_data.get(selected_field):
+                        step_form.add_error(
+                            selected_field,
+                            "Select this structure type to create its records.",
+                        )
+                    structure[key] = entries
+
+                if not step_form.errors:
+                    values = dict(step_form.cleaned_data)
+                    values["structure"] = structure
+                    if _save_step(request, session, step, values):
+                        return redirect(
+                            "platform_console:onboarding_wizard",
+                            session_id=session.pk,
+                        )
+        elif step == 9:
+            if step_form.is_valid():
+                values = dict(step_form.cleaned_data)
+                uploaded_file = values.pop("roster_file", None)
+                intent = request.POST.get("intent")
+                if values.get("skip_roster") and uploaded_file is None:
+                    if _save_step(request, session, step, values):
+                        return redirect(
+                            "platform_console:onboarding_wizard",
+                            session_id=session.pk,
+                        )
+                elif uploaded_file is None:
+                    step_form.add_error(
+                        "roster_file",
+                        (
+                            "Re-select the roster file you previewed to confirm "
+                            "the import."
+                            if intent == "import"
+                            else "Upload a roster file or choose Skip roster."
+                        ),
+                    )
+                elif intent not in {"preview", "import"}:
+                    intent = "preview"
+
+                if uploaded_file is not None and intent in {"preview", "import"}:
+                    try:
+                        uploaded_file_digest = _uploaded_file_digest(uploaded_file)
+                        preview_digest = session.step_data.get(
+                            "roster_preview_sha256"
+                        )
+                        confirm_import = (
+                            intent == "import"
+                            and preview_digest == uploaded_file_digest
+                        )
+                        with transaction.atomic():
+                            validation, imported_count, import_errors = (
+                                process_onboarding_roster(
+                                    session,
+                                    uploaded_file,
+                                    commit=confirm_import,
+                                )
+                            )
+                            roster_preview = {
+                                "is_valid": validation.is_valid and not import_errors,
+                                "row_count": validation.row_count,
+                                "summary": summarize_tenant_roster(validation),
+                                "sample_rows": validation.sample_rows,
+                                "errors": import_errors,
+                                **_summarize_roster_errors(import_errors),
+                            }
+                            if confirm_import:
+                                if import_errors or imported_count == 0:
+                                    for error in import_errors or [
+                                        "No student records were imported."
+                                    ]:
+                                        messages.error(request, error)
+                                else:
+                                    values["roster_file_name"] = uploaded_file.name
+                                    values["roster_imported_count"] = imported_count
+                                    if _save_step(request, session, step, values):
+                                        messages.success(
+                                            request,
+                                            f"Imported {imported_count} student record(s).",
+                                        )
+                                        return redirect(
+                                            "platform_console:onboarding_wizard",
+                                            session_id=session.pk,
+                                        )
+                            else:
+                                if (
+                                    intent == "import"
+                                    and preview_digest != uploaded_file_digest
+                                ):
+                                    messages.error(
+                                        request,
+                                        "Preview this exact roster file before confirming its import.",
+                                    )
+                                preview_values = {
+                                    "roster_preview_sha256": (
+                                        uploaded_file_digest
+                                        if validation.is_valid and not import_errors
+                                        else ""
+                                    )
+                                }
+                                save_onboarding_step(
+                                    session,
+                                    step=step,
+                                    values=preview_values,
+                                    complete_step=False,
+                                )
+                    except (ValidationError, CommandError) as error:
+                        _show_step_error(request, step_form, error)
+            else:
+                _show_form_errors(request, step_form)
+        elif step_form and step_form.is_valid():
+            values = dict(step_form.cleaned_data)
+            if _save_step(request, session, step, values):
+                return redirect(
+                    "platform_console:onboarding_wizard",
+                    session_id=session.pk,
+                )
+        elif step_form:
+            _show_form_errors(request, step_form)
+
+    context = {
+        "session": session,
+        "step": step,
+        "step_form": step_form,
+        "structure_formsets": structure_formsets,
+        "structure_groups": (
+            _structure_groups(
+                step_form,
+                structure_formsets,
+                structure_choices,
+            )
+            if step == 8
+            else []
+        ),
+        "structure_options": {
+            "houses": structure_choices["house_names"],
+            "dormitories": [
+                {
+                    "house": house_name,
+                    "name": name,
+                    "gender": gender,
+                }
+                for house_name, name, gender in structure_choices["dormitories"]
+            ],
+            "programmes": [
+                {"name": name, "code": code}
+                for name, code in structure_choices["programmes"]
+                if name and code
+            ],
+        },
+        "persisted_house_names": [
+            name.lower() for name in structure_choices["persisted_house_names"]
+        ],
+        "roster_preview": roster_preview,
+        "quote_preview": (
+            __import__("tenancy.services.onboarding", fromlist=["preview_onboarding_quote"]).preview_onboarding_quote(
+                {
+                    **(session.step_data or {}),
+                    **(step_form.cleaned_data if getattr(step_form, "is_bound", False) and step_form.is_valid() else {}),
+                }
+            )
+            if step == 4
+            else None
+        ),
+        "platform_page_heading": "Onboarding",
+        "show_console_shell": True,
+    }
+    return render(
+        request,
+        "platform_console/onboarding/wizard.html",
+        context,
+    )
+
+
+def _structure_groups(step_form, formsets, choices):
+    definitions = (
+        ("houses", "Houses", "House", "create_houses", None),
+        ("dormitories", "Dormitories", "Dormitory", "create_dormitories", "houses"),
+        ("rooms", "Rooms", "Room", "create_rooms", "dormitories"),
+        ("programmes", "Programmes", "Programme", "create_programmes", None),
+        (
+            "class_groups",
+            "Class groups",
+            "Class group",
+            "create_class_groups",
+            "programmes",
+        ),
+    )
+    if step_form is None:
+        return []
+    return [
+        {
+            "key": key,
+            "label": label,
+            "singular": singular,
+            "formset": formsets[key],
+            "flag": step_form[flag_name],
+            "depends_on": parent_key,
+            "has_parent": (
+                True
+                if parent_key is None
+                else bool(choices[f"{parent_key}_available"])
+            ),
+        }
+        for key, label, singular, flag_name, parent_key in definitions
+    ]
+
+
+def _onboarding_structure_choices(session, *, data=None, initial=None):
+    initial = initial or {}
+    existing_houses = []
+    existing_dormitories = []
+    existing_programmes = []
+    if session.tenant_id:
+        from core.models import Dormitory, House, Programme
+
+        with session.tenant:
+            existing_houses = list(
+                House.objects.order_by("name").values_list("name", flat=True)
+            )
+            existing_dormitories = list(
+                Dormitory.objects.select_related("house")
+                .order_by("house__name", "name")
+                .values_list("house__name", "name", "gender")
+            )
+            existing_programmes = list(
+                Programme.objects.order_by("name").values_list("name", "code")
+            )
+
+    house_names = list(existing_houses)
+    dormitories = list(existing_dormitories)
+    programmes = list(existing_programmes)
+    for row in initial.get("houses", []):
+        house_names.append(row.get("name", ""))
+    for row in initial.get("dormitories", []):
+        dormitories.append(
+            (row.get("house_name", ""), row.get("name", ""), row.get("gender", ""))
+        )
+    for row in initial.get("programmes", []):
+        programmes.append((row.get("name", ""), row.get("code", "")))
+
+    for row in _posted_structure_rows(data, "houses", ("name",)):
+        house_names.append(row["name"])
+    for row in _posted_structure_rows(
+        data,
+        "dormitories",
+        ("house_name", "name", "gender"),
+    ):
+        dormitories.append(
+            (row["house_name"], row["name"], row["gender"])
+        )
+    for row in _posted_structure_rows(data, "programmes", ("name", "code")):
+        programmes.append((row["name"], row["code"]))
+
+    house_names = _unique_text_values(house_names)
+    dormitories = _unique_dormitory_values(dormitories)
+    programme_names = _unique_text_values(
+        [*SHS_PROGRAMME_PRESETS, *(name for name, _ in programmes)]
+    )
+    coded_programme_names = _unique_text_values(
+        name for name, code in programmes if name and code
+    )
+    return {
+        "house_choices": [(name, name) for name in house_names],
+        "dormitory_choices": [
+            (name, name)
+            for name in _unique_text_values(row[1] for row in dormitories)
+        ],
+        "programme_choices": [(name, name) for name in programme_names],
+        "class_programme_choices": [
+            (name, name) for name in coded_programme_names
+        ],
+        "house_names": house_names,
+        "dormitories": dormitories,
+        "programmes": programmes,
+        "persisted_house_names": existing_houses,
+        "houses_available": bool(house_names),
+        "dormitories_available": bool(dormitories),
+        "programmes_available": bool(coded_programme_names),
+    }
+
+
+def _empty_structure_choices():
+    return {
+        "house_choices": [],
+        "dormitory_choices": [],
+        "programme_choices": [(name, name) for name in SHS_PROGRAMME_PRESETS],
+        "class_programme_choices": [],
+        "house_names": [],
+        "dormitories": [],
+        "programmes": [],
+        "persisted_house_names": [],
+        "houses_available": False,
+        "dormitories_available": False,
+        "programmes_available": False,
+    }
+
+
+def _posted_structure_rows(data, prefix, fields):
+    if data is None:
+        return []
+    try:
+        total = min(20, max(0, int(data.get(f"{prefix}-TOTAL_FORMS", 0))))
+    except (TypeError, ValueError):
+        total = 0
+    rows = []
+    for index in range(total):
+        if str(data.get(f"{prefix}-{index}-DELETE", "")).lower() in {
+            "on",
+            "true",
+            "1",
+        }:
+            continue
+        values = {
+            field: str(data.get(f"{prefix}-{index}-{field}", "")).strip()
+            for field in fields
+        }
+        if values.get("DELETE") == "on":
+            continue
+        rows.append(values)
+    return rows
+
+
+def _unique_text_values(values):
+    found = {}
+    for value in values:
+        text = str(value or "").strip()
+        if text:
+            found.setdefault(text.casefold(), text)
+    return sorted(found.values(), key=str.casefold)
+
+
+def _unique_dormitory_values(values):
+    found = {}
+    for house_name, name, gender in values:
+        house_name = str(house_name or "").strip()
+        name = str(name or "").strip()
+        gender = str(gender or "").strip()
+        if house_name and name and gender:
+            found.setdefault(
+                (house_name.casefold(), name.casefold(), gender),
+                (house_name, name, gender),
+            )
+    return list(found.values())
+
+
+def _step_form(step, *args, **kwargs):
+    forms = {
+        1: OnboardingIdentityForm,
+        2: OnboardingDomainForm,
+        3: OnboardingPlanForm,
+        4: OnboardingFeaturesForm,
+        6: OnboardingAdminForm,
+        7: OnboardingCalendarForm,
+        8: OnboardingStructureForm,
+        9: OnboardingRosterForm,
+        10: OnboardingReadinessForm,
+    }
+    form_class = forms.get(step)
+    if form_class is None:
+        return None
+    plan_tier = kwargs.pop("plan_tier", "free")
+    billing_cycle = kwargs.pop("billing_cycle", "termly")
+    if step == 4:
+        kwargs["plan_tier"] = plan_tier
+        kwargs["billing_cycle"] = billing_cycle
+    return form_class(*args, **kwargs)
+
+
+def _save_step(request, session, step, values):
+    try:
+        with transaction.atomic():
+            if step in {6, 7, 8, 10}:
+                apply_onboarding_step(
+                    session,
+                    step=step,
+                    values=values,
+                    operator=request.user.get_username(),
+                )
+            save_onboarding_step(
+                session,
+                step=step,
+                values=_json_safe_values(values),
+            )
+            session.current_step = max(
+                session.current_step,
+                min(10, step + 1),
+            )
+            if step == 4:
+                if session.status == OnboardingStatus.DRAFT:
+                    session.status = OnboardingStatus.READY
+            elif 6 <= step <= 9:
+                session.status = OnboardingStatus.IN_PROGRESS
+            elif step == 10:
+                session.status = OnboardingStatus.COMPLETED
+            session.save(update_fields=["current_step", "status", "updated_at"])
+    except (ValidationError, CommandError) as error:
+        _show_step_error(request, None, error)
+        return False
+    messages.success(
+        request,
+        "Onboarding complete." if step == 10 else f"Onboarding step {step} saved.",
+    )
+    return True
+
+
+def _json_safe_values(values):
+    from decimal import Decimal
+
+    result = {}
+    for key, value in values.items():
+        if hasattr(value, "isoformat") and callable(value.isoformat):
+            result[key] = value.isoformat()
+        elif isinstance(value, Decimal):
+            result[key] = str(value)
+        else:
+            result[key] = value
+    return result
+
+
+def _uploaded_file_digest(uploaded_file):
+    digest = hashlib.sha256()
+    digest.update(str(uploaded_file.name).encode("utf-8"))
+    digest.update(b"\0")
+    digest.update(
+        str(getattr(uploaded_file, "content_type", "") or "").encode("utf-8")
+    )
+    digest.update(b"\0")
+    uploaded_file.seek(0)
+    for chunk in uploaded_file.chunks():
+        digest.update(chunk)
+    uploaded_file.seek(0)
+    return digest.hexdigest()
+
+
+def _show_form_errors(request, form):
+    for errors in form.errors.values():
+        for error in errors:
+            messages.error(request, error)
+
+
+def _show_step_error(request, form, error):
+    errors = error.messages if isinstance(error, ValidationError) else [str(error)]
+    for message in errors:
+        messages.error(request, message)
+        if form is not None:
+            form.add_error(None, message)
+
+
+@require_POST
+@platform_owner_write_required
+def onboarding_start_provision(request, session_id):
+    session = get_object_or_404(OnboardingSession, pk=session_id)
+    if session.completed_step < 4:
+        messages.error(
+            request,
+            "Complete steps 1-4 before queuing provisioning.",
+        )
+        return redirect(
+            "platform_console:onboarding_wizard",
+            session_id=session.pk,
+        )
+    required = ("school_name", "schema_name", "domain")
+    missing = [key for key in required if not str(session.step_data.get(key, "")).strip()]
+    if missing:
+        messages.error(
+            request,
+            "Missing required setup fields: " + ", ".join(missing),
+        )
+        return redirect("platform_console:onboarding_wizard", session_id=session.pk)
+
+    job = create_platform_job(
+        kind="onboarding.provision",
+        payload={"onboarding_session_id": session.pk},
+        tenant_schema=session.step_data["schema_name"],
+        operator=request.user.get_username(),
+    )
+    session.job = job
+    session.status = OnboardingStatus.PROVISIONING
+    session.current_step = 5
+    session.save(update_fields=["job", "status", "current_step", "updated_at"])
+    messages.success(request, "Provisioning job queued.")
+    return redirect("platform_console:onboarding_wizard", session_id=session.pk)
+
+
+@platform_required
+def onboarding_job_progress(request, session_id):
+    session = get_object_or_404(OnboardingSession, pk=session_id)
+    job = session.job
+    context = {"session": session, "job": job}
+    return render(
+        request,
+        "platform_console/onboarding/partials/job_progress.html",
+        context,
+    )

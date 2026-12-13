@@ -1,0 +1,86 @@
+{% if show_exeat_requests %}
+<section aria-labelledby="my-exeat-requests-title" class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs dark:border-slate-700/80 dark:bg-[#131b2e]">
+  <div class="flex flex-col gap-3 border-b border-slate-200 p-4 sm:flex-row sm:items-center sm:justify-between dark:border-slate-800">
+    <div class="flex items-start gap-3">
+      <span class="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-sky-50 text-sky-700 dark:bg-sky-950/50 dark:text-sky-300">
+        <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M8 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-3"/>
+          <path d="M16 3h5v5M10 14 21 3"/>
+          <path d="M8 8h4M8 12h2M8 16h3"/>
+        </svg>
+      </span>
+      <div>
+        <h2 id="my-exeat-requests-title" class="text-sm font-bold text-slate-900 dark:text-white">My Exeat Requests</h2>
+        <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">Track the approval status of requests you submitted for students.</p>
+      </div>
+    </div>
+    <div class="flex flex-wrap items-center gap-2">
+      <a href="{% url 'core:exeat_list' %}?status=mine"
+         class="inline-flex min-h-10 items-center rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800">
+        View my requests
+      </a>
+      {% if can_create_exeat %}
+      <a href="{% url 'core:exeat_create' %}"
+         hx-get="{% url 'core:exeat_create' %}"
+         hx-target="#requester-exeat-modal-content"
+         hx-swap="innerHTML"
+         class="inline-flex min-h-10 items-center gap-2 rounded-lg bg-slate-900 px-3 py-2 text-xs font-semibold text-white transition hover:bg-slate-800 dark:bg-sky-600 dark:hover:bg-sky-500">
+        <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 5v14M5 12h14"/>
+        </svg>
+        New Exeat
+      </a>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="overflow-x-auto">
+    <table class="w-full min-w-[36rem] text-left text-xs">
+      <caption class="sr-only">Recent Exeat requests created by you</caption>
+      <thead class="bg-slate-50 text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:bg-slate-900/50 dark:text-slate-400">
+        <tr>
+          <th scope="col" class="px-4 py-2.5">Request</th>
+          <th scope="col" class="px-4 py-2.5">Student</th>
+          <th scope="col" class="px-4 py-2.5">Submitted</th>
+          <th scope="col" class="px-4 py-2.5">Progress</th>
+          <th scope="col" class="px-4 py-2.5"><span class="sr-only">Action</span></th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+        {% for exeat in my_exeat_requests %}
+        <tr class="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
+          <td class="px-4 py-3 font-semibold text-slate-900 dark:text-white">
+            <a href="{% url 'core:exeat_detail' exeat.pk %}" class="hover:text-brand-700 hover:underline dark:hover:text-sky-300">{{ exeat.exeat_number }}</a>
+          </td>
+          <td class="px-4 py-3 text-slate-700 dark:text-slate-300">{{ exeat.student.full_name }}</td>
+          <td class="px-4 py-3 whitespace-nowrap text-slate-500 dark:text-slate-400">{{ exeat.created_at|date:"d M Y, H:i" }}</td>
+          <td class="px-4 py-3">
+            <span class="inline-flex rounded-full border border-slate-200 bg-slate-50 px-2 py-1 text-[10px] font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">{{ exeat.get_status_display }}</span>
+          </td>
+          <td class="px-4 py-3 text-right">
+            <a href="{% url 'core:exeat_detail' exeat.pk %}" class="font-semibold text-brand-700 hover:underline dark:text-sky-300">Track</a>
+          </td>
+        </tr>
+        {% empty %}
+        <tr>
+          <td colspan="5" class="px-4 py-8 text-center">
+            <p class="text-xs font-semibold text-slate-700 dark:text-slate-200">No Exeat requests submitted yet</p>
+            <p class="mt-1 text-[11px] text-slate-500 dark:text-slate-400">Requests you submit for students will appear here.</p>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+{% if can_create_exeat %}
+<dialog id="requester-exeat-dialog"
+        aria-labelledby="requester-exeat-modal-title"
+        data-modal-open-on-swap="#requester-exeat-modal-content"
+        data-modal-light-dismiss
+        class="m-auto max-h-[92dvh] w-[calc(100%-2rem)] max-w-3xl overflow-y-auto rounded-2xl border border-slate-700/80 bg-[#131b2e] p-0 text-white shadow-2xl backdrop:bg-slate-950/85 backdrop:backdrop-blur-md">
+  <div id="requester-exeat-modal-content" class="p-4 sm:p-5"></div>
+</dialog>
+{% endif %}
+{% endif %}

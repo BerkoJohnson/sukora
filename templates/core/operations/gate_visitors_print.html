@@ -1,0 +1,171 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Daily Campus Visitor Register · {{ today_date }}</title>
+  <link rel="stylesheet" href="{% static 'css/output.css' %}">
+  <style>
+    @media print {
+      @page {
+        size: A4 landscape;
+        margin: 10mm 8mm;
+      }
+      body {
+        background: white !important;
+        color: black !important;
+        font-size: 10px;
+      }
+      .no-print {
+        display: none !important;
+      }
+      table {
+        page-break-inside: auto;
+      }
+      tr {
+        page-break-inside: avoid;
+      }
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 font-sans p-6 print:p-0">
+
+  <!-- Screen-Only Toolbar -->
+  <div class="no-print max-w-6xl mx-auto mb-6 flex items-center justify-between bg-white border border-slate-200 rounded-xl p-4 shadow-sm">
+    <div>
+      <h1 class="text-sm font-bold text-slate-900">Campus Visitor & Visiting-Day Register</h1>
+      <p class="text-xs text-slate-500">A4 Landscape official physical log for security archive, audits, and emergency muster verification.</p>
+    </div>
+    <div class="flex items-center gap-2">
+      <button onclick="window.print()" class="inline-flex items-center gap-1.5 px-4 py-2 bg-slate-900 text-white rounded-lg text-xs font-semibold hover:bg-slate-800 transition">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/>
+        </svg>
+        <span>Print Register</span>
+      </button>
+      <button onclick="window.close()" class="px-3 py-2 border border-slate-200 text-slate-700 rounded-lg text-xs font-medium hover:bg-slate-50">
+        Close
+      </button>
+    </div>
+  </div>
+
+  <main class="max-w-6xl mx-auto bg-white border border-slate-200 print:border-none p-6 print:p-0 rounded-2xl shadow-xs print:shadow-none">
+    <!-- Header -->
+    <header class="border-b-2 border-slate-900 pb-3 mb-4 flex justify-between items-start">
+      <div>
+        <h1 class="text-base font-black uppercase tracking-wide text-slate-950">Daily Campus Visitor & Guest Register</h1>
+        <p class="text-xs font-bold text-slate-800">Security Gate Post · Date: {{ today_date|date:"l, d F Y" }}</p>
+      </div>
+      <div class="text-right text-[11px] space-y-0.5">
+        <div><span class="font-bold text-slate-900">Total Logged Today:</span> <span class="font-black text-slate-900">{{ visitors|length }}</span></div>
+        <div class="text-slate-500 text-[10px]">Printed: {{ printed_at|date:"d M Y, H:i" }} by {{ printed_by }}</div>
+      </div>
+    </header>
+
+    <!-- Table -->
+    <table class="w-full text-left text-[11px] border-collapse border border-slate-300">
+      <thead>
+        <tr class="bg-slate-100 border-b border-slate-300 text-slate-800 font-bold uppercase tracking-wider text-[10px]">
+          <th class="border border-slate-300 py-1.5 px-2 w-7 text-center">#</th>
+          <th class="border border-slate-300 py-1.5 px-2 w-48">Visitor Name & Contact</th>
+          <th class="border border-slate-300 py-1.5 px-2 w-28">Ghana Card / ID</th>
+          <th class="border border-slate-300 py-1.5 px-2 w-48">Relationship & Purpose</th>
+          <th class="border border-slate-300 py-1.5 px-2">Host / Student Visited</th>
+          <th class="border border-slate-300 py-1.5 px-2 w-16 text-center">Badge #</th>
+          <th class="border border-slate-300 py-1.5 px-2 w-24">In (Officer)</th>
+          <th class="border border-slate-300 py-1.5 px-2 w-24">Out (Officer)</th>
+          <th class="border border-slate-300 py-1.5 px-2 w-28 text-center">Visitor Sign</th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-slate-200">
+        {% for v in visitors %}
+        <tr class="leading-tight">
+          <td class="border border-slate-300 py-1.5 px-2 text-center font-mono text-[10px] text-slate-500">{{ forloop.counter }}</td>
+          <td class="border border-slate-300 py-1.5 px-2">
+            <span class="font-bold text-slate-900">{{ v.visitor_name }}</span>
+            <div class="text-[10px] text-slate-600 font-mono">{{ v.visitor_phone }}</div>
+          </td>
+          <td class="border border-slate-300 py-1.5 px-2 font-mono text-[10px]">
+            {{ v.visitor_id_number|default:"—" }}
+          </td>
+          <td class="border border-slate-300 py-1.5 px-2">
+            <span class="font-semibold text-slate-900">{{ v.purpose }}</span>
+            <div class="text-[10px] text-slate-500">({{ v.relationship }})</div>
+          </td>
+          <td class="border border-slate-300 py-1.5 px-2">
+            {% if v.student %}
+            <span class="font-bold text-slate-900">{{ v.student.full_name }}</span>
+            <span class="text-[10px] text-slate-600 font-mono">({{ v.student.admission_no }})</span>
+            {% if v.student.house %}
+            <div class="text-[10px] text-slate-500">{{ v.student.house.name }}</div>
+            {% endif %}
+            {% elif v.host_name %}
+            <span class="font-medium text-slate-900">{{ v.host_name }}</span>
+            {% else %}
+            <span class="text-slate-400 italic">Campus Visit</span>
+            {% endif %}
+          </td>
+          <td class="border border-slate-300 py-1.5 px-2 text-center font-mono font-bold text-slate-800">
+            {{ v.badge_number|default:"—" }}
+          </td>
+          <td class="border border-slate-300 py-1.5 px-2">
+            <div class="font-semibold text-slate-900">{{ v.checked_in_at|date:"H:i" }}</div>
+            <div class="text-[9px] text-slate-500 truncate">{{ v.logged_by_name_snapshot|default:"Officer" }}</div>
+          </td>
+          <td class="border border-slate-300 py-1.5 px-2">
+            {% if v.checked_out_at %}
+            <div class="font-semibold text-slate-900">{{ v.checked_out_at|date:"H:i" }}</div>
+            <div class="text-[9px] text-slate-500 truncate">{{ v.checked_out_by_name_snapshot|default:"Officer" }}</div>
+            {% else %}
+            <span class="font-bold text-emerald-700 uppercase text-[9px]">ON CAMPUS</span>
+            {% endif %}
+          </td>
+          <td class="border border-slate-300 py-1.5 px-2 text-center">
+            <!-- Blank line for physical signature -->
+            <div class="h-4 border-b border-dotted border-slate-300 mt-2"></div>
+          </td>
+        </tr>
+        {% empty %}
+        <tr>
+          <td colspan="9" class="py-6 text-center text-slate-500 italic border border-slate-300">
+            No visitor entries logged for this date.
+          </td>
+        </tr>
+        {% endfor %}
+
+        <!-- Extra blank rows for walk-ins on physical paper clipboards -->
+        {% for i in "12345" %}
+        <tr class="h-8 print:table-row">
+          <td class="border border-slate-300 py-1.5 px-2 text-center text-[10px] text-slate-400">{{ forloop.counter|add:visitors|length }}</td>
+          <td class="border border-slate-300 py-1.5 px-2"></td>
+          <td class="border border-slate-300 py-1.5 px-2"></td>
+          <td class="border border-slate-300 py-1.5 px-2"></td>
+          <td class="border border-slate-300 py-1.5 px-2"></td>
+          <td class="border border-slate-300 py-1.5 px-2"></td>
+          <td class="border border-slate-300 py-1.5 px-2"></td>
+          <td class="border border-slate-300 py-1.5 px-2"></td>
+          <td class="border border-slate-300 py-1.5 px-2"></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+
+    <!-- Footer Handover & Signatures -->
+    <footer class="mt-8 pt-4 border-t-2 border-slate-900 grid grid-cols-3 gap-6 text-[10px]">
+      <div>
+        <p class="font-bold uppercase text-slate-800">Shift Officer on Duty</p>
+        <p class="mt-6 border-b border-slate-400 pb-1 text-slate-600">Name & Signature: _______________________</p>
+      </div>
+      <div>
+        <p class="font-bold uppercase text-slate-800">Relieving / Reviewing Officer</p>
+        <p class="mt-6 border-b border-slate-400 pb-1 text-slate-600">Name & Signature: _______________________</p>
+      </div>
+      <div>
+        <p class="font-bold uppercase text-slate-800">Senior Housemaster / Admin Endorsement</p>
+        <p class="mt-6 border-b border-slate-400 pb-1 text-slate-600">Stamp & Signature: _______________________</p>
+      </div>
+    </footer>
+  </main>
+
+</body>
+</html>

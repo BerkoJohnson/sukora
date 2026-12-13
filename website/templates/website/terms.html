@@ -1,0 +1,82 @@
+{% extends "website/base_public.html" %}
+
+{% block content %}
+
+<section class="border-b border-eden-line bg-gradient-to-b from-eden-mist to-white">
+  <div class="site-wrap py-14 lg:py-16">
+    <p class="eyebrow">Terms</p>
+    <h1 class="mt-4 max-w-4xl text-3xl font-extrabold leading-tight tracking-tight sm:text-4xl">
+      Terms of Service
+    </h1>
+    <p class="mt-3 text-sm font-semibold text-eden-slate">Last updated: {{ last_updated }}</p>
+
+    <div class="mt-7 flex max-w-3xl items-start gap-3 rounded-xl border border-eden-line bg-white p-4">
+      <svg class="mt-0.5 h-5 w-5 shrink-0 text-eden-blueBright" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+        <path d="M10 2a8 8 0 1 0 0 16 8 8 0 0 0 0-16Zm1 11H9v-2h2v2Zm0-4H9V6h2v3Z"/>
+      </svg>
+      <p class="text-sm leading-relaxed text-eden-slate">{{ review_notice }}</p>
+    </div>
+  </div>
+</section>
+
+<div class="site-wrap py-14 lg:py-16">
+  <div class="grid gap-12 lg:grid-cols-12">
+
+    <article class="prose-site lg:col-span-8">
+      <p class="lede">{{ intro }}</p>
+
+      {% for section in sections %}
+        <section>
+          <h2 id="{{ section.heading|slugify }}" class="scroll-mt-24">{{ section.heading }}</h2>
+          <p>{{ section.body }}</p>
+        </section>
+      {% endfor %}
+
+      <h2 id="commitments-that-are-deliberately-not-made-here" class="scroll-mt-24">Commitments that are deliberately not made here</h2>
+      <p>
+        Rather than publish terms that have not been agreed with any school, the
+        following are stated only in a school's own written agreement:
+      </p>
+      <ul>
+        {% for item in withheld %}
+          <li>{{ item }}</li>
+        {% endfor %}
+      </ul>
+
+      <h2 id="getting-in-touch" class="scroll-mt-24">Getting in touch</h2>
+      <p>
+        Questions about these terms can be raised through the
+        <a href="{% url 'website:contact' %}" class="link">contact page</a>.
+      </p>
+    </article>
+
+    <aside class="lg:col-span-4">
+      <div class="sticky top-24 space-y-5">
+        <div class="card">
+          <h2 class="text-base font-bold">On this page</h2>
+          <ul class="mt-4 space-y-2.5">
+            {% for section in sections %}
+              {% include "website/partials/_toc_link.html" with slug=section.heading|slugify label=section.heading %}
+            {% endfor %}
+            {% include "website/partials/_toc_link.html" with slug="commitments-that-are-deliberately-not-made-here" label="Commitments that are deliberately not made here" %}
+            {% include "website/partials/_toc_link.html" with slug="getting-in-touch" label="Getting in touch" %}
+          </ul>
+        </div>
+
+        <div class="rounded-xl border border-eden-line bg-eden-mist p-6">
+          <h2 class="text-base font-bold">Contact</h2>
+          <ul class="mt-4 space-y-2.5 text-sm">
+            {% if site.phone_href %}<li><a href="{{ site.phone_href }}" class="link">{{ site.phone_display }}</a></li>{% endif %}
+            {% if site.email_href %}<li><a href="{{ site.email_href }}" class="link break-all">{{ site.email }}</a></li>{% endif %}
+          </ul>
+        </div>
+
+        <p class="text-sm text-eden-slate">
+          See also the <a href="{% url 'website:privacy' %}" class="link">Privacy Policy</a>.
+        </p>
+      </div>
+    </aside>
+  </div>
+</div>
+
+{% endblock %}

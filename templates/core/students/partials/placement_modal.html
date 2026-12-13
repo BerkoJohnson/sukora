@@ -1,0 +1,80 @@
+<div class="overflow-hidden rounded-2xl border border-slate-700/80 bg-[#131b2e] shadow-2xl text-left">
+  <header class="flex items-start justify-between gap-4 border-b border-slate-800 bg-[#0f172a]/60 px-6 py-5">
+    <div>
+      <p class="text-[10px] font-semibold uppercase tracking-wider text-sky-400">{{ house.name }} · Boarding Placement
+      </p>
+      <h2 id="placement-modal-title" class="mt-0.5 text-base font-bold text-white tracking-tight">{% if student.room %}Change room or bed placement{% else %}Assign a dormitory, room, and bed{% endif %}</h2>
+      <p class="mt-0.5 text-xs text-slate-400">
+        <span class="font-semibold text-slate-200">{{ student.full_name }}</span>
+        · <span class="font-mono text-slate-300">{{ student.admission_no }}</span>
+        {% if student.class_group %} · {{ student.class_group }}{% endif %}
+        · {{ student.get_gender_display }}
+        {% if student.room %}
+        · <span class="text-sky-300 font-medium">Currently: {{ student.dormitory.name }} · {{ student.room.name }}{% if student.bed_number %} (Bed {{ student.bed_number }}){% endif %}</span>
+        {% endif %}
+      </p>
+    </div>
+    <button type="button" data-modal-close
+      class="p-1 text-slate-400 hover:text-white rounded-lg transition" aria-label="Close modal" title="Close modal">
+      <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+      </svg>
+    </button>
+  </header>
+
+  <form method="post" hx-post="{% url 'core:house_student_assignment' student.pk %}"
+    hx-target="#placement-modal-content" hx-swap="innerHTML" class="space-y-4 p-6">
+    {% csrf_token %}
+    {% if form.non_field_errors %}
+    <div role="alert"
+      class="rounded-xl border border-rose-800/80 bg-rose-950/40 p-3.5 text-xs font-medium text-rose-200">
+      {{ form.non_field_errors }}
+    </div>
+    {% endif %}
+
+    <div class="rounded-xl border border-slate-800 bg-[#0f172a]/50 p-3.5 text-xs text-slate-300">
+      <span class="font-semibold text-sky-300">Bunk bed layout:</span> Dormitory rooms use double-decker beds. Slots 1
+      &amp; 2 form Bed 1 (Upper &amp; Lower), Slots 3 &amp; 4 form Bed 2, etc. Only free bunks within room capacity are
+      selectable.
+    </div>
+
+    {% include "core/students/partials/placement_form_fields.html" %}
+
+    <div class="flex flex-wrap items-center justify-between gap-2.5 border-t border-slate-800 pt-4 mt-2">
+      <div class="flex flex-wrap items-center gap-2">
+        {% if student.room %}
+        <button type="button" hx-get="{% url 'core:house_room_bed_allocation' house.pk student.room.pk %}"
+          hx-target="#placement-modal-content" hx-swap="innerHTML"
+          class="text-xs font-semibold text-sky-400 hover:text-sky-300 hover:underline">
+          Open room bunk map ({{ student.room.name }}) &rarr;
+        </button>
+        {% endif %}
+        {% if student.bed_number %}
+        <button type="submit" name="placement_action" value="vacate_bed" formnovalidate
+          class="rounded-xl border border-amber-800/70 bg-amber-950/40 px-3 py-1.5 text-xs font-semibold text-amber-300 hover:bg-amber-900/40 transition">
+          Vacate bed
+        </button>
+        {% endif %}
+        {% if student.room %}
+        <button type="submit" name="placement_action" value="vacate_room" formnovalidate
+          class="rounded-xl border border-rose-800/70 bg-rose-950/40 px-3 py-1.5 text-xs font-semibold text-rose-300 hover:bg-rose-900/40 transition">
+          Vacate room
+        </button>
+        {% endif %}
+      </div>
+      <div class="flex items-center gap-2.5">
+        <button type="button" data-modal-close
+          class="px-4 py-2 border border-slate-700/80 bg-slate-800/60 hover:bg-slate-800 text-slate-300 hover:text-white rounded-xl text-xs font-medium transition">
+          Cancel
+        </button>
+        <button type="submit"
+          class="px-4 py-2 bg-[#0f172a] hover:bg-slate-800 text-white rounded-xl text-xs font-semibold border border-slate-700/80 inline-flex items-center gap-1.5 shadow-sm transition">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
+          </svg>
+          <span>{% if student.room %}Update placement{% else %}Save placement{% endif %}</span>
+        </button>
+      </div>
+    </div>
+  </form>
+</div>

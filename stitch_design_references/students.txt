@@ -1,0 +1,25 @@
+SCREEN: Student registry
+WEB PAGE: /students/
+IMAGE: students.png
+PURPOSE: Search and manage student records. The visible table rows are blurred
+in the reference image to protect student information.
+
+KEEP: Search, useful filters, identity and residency summaries, class/programme,
+registration completeness, and record actions. Registry functions include
+registration, imports, cohort progression, student details, and ID cards.
+
+FLOW: Search or filter -> choose a student -> review allowed details -> open an
+allowed next action. For bulk import or progression, preview first and require
+an explicit confirmation before committing.
+
+API: GET /students/, GET /students/search/?q=, GET /students/<id>/,
+POST /students/register/, POST /students/<id>/edit/,
+POST /students/import/preview/ then /commit/,
+POST /students/progression/preview/ then /confirm/.
+
+ROLES: A/S see school-wide registry; H sees own-house records. Gate staff do
+not get the registry. A/S only for create/edit/import/progression actions.
+
+ANDROID DESIGN: Use a searchable list with a compact identity summary and a
+separate detail screen. Do not expose private student photos or guardian
+contacts outside the API's permitted staff scope.

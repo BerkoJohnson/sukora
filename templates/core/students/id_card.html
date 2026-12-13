@@ -1,0 +1,475 @@
+{% extends "base.html" %}
+
+{% block title %}Student ID Card - {{ student.full_name }}{% endblock %}
+
+{% block extra_head %}
+<style nonce="{{ request.csp_nonce }}">
+  .id-card-preview { --card-accent: #b45309; --card-ink: #172554; --card-pale: #eff3fb; }
+  .id-card-preview.layout-crest { --card-accent: #047857; --card-ink: #064e3b; --card-pale: #f0f8ef; }
+  .id-card-preview.layout-modern { --card-accent: #2563eb; --card-ink: #172554; --card-pale: #eff6ff; }
+  .id-card-preview.layout-heritage { --card-accent: #d4a84f; --card-ink: #632d3c; --card-pale: #fbf3e5; }
+  .id-card-preview.layout-ocean { --card-accent: #38a8dd; --card-ink: #123c65; --card-pale: #eaf6ff; }
+  .card-sheet {
+    box-sizing: border-box;
+    width: 340px;
+    height: 214px;
+    overflow: hidden;
+    border: 1px solid #cbd5e1;
+    border-radius: 12px;
+    background: white;
+    color: #0f172a;
+    box-shadow: 0 8px 24px rgb(15 23 42 / 12%);
+    position: relative;
+  }
+  .layout-crest .card-sheet { border-color: #d1e3d5; }
+  .layout-crest .card-front,
+  .layout-crest .card-back { border-radius: 8px; }
+  .crest-front-header {
+    position: absolute;
+    inset: 0 0 auto;
+    display: flex;
+    height: 48px;
+    align-items: center;
+    gap: 8px;
+    padding: 0 12px;
+    color: #123b27;
+    background: linear-gradient(135deg, #f5fbf5 0 72%, #d8eed7 72% 82%, #80bc71 82% 91%, #39854d 91%);
+  }
+  .layout-crest .card-school-logo {
+    width: 32px;
+    height: 32px;
+    flex: 0 0 32px;
+    border: 1px solid #d3e7d3;
+    border-radius: 50%;
+    padding: 2px;
+  }
+  .crest-front-copy { min-width: 0; flex: 1; }
+  .crest-front-title {
+    overflow: hidden;
+    font-size: 10px;
+    font-weight: 900;
+    line-height: 1.15;
+    text-overflow: ellipsis;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+  .crest-front-subtitle {
+    margin-top: 3px;
+    color: #477153;
+    font-size: 7px;
+    font-weight: 700;
+    letter-spacing: .16em;
+    text-transform: uppercase;
+  }
+  .crest-residency {
+    border-radius: 999px;
+    background: #e3f2df;
+    color: #24613b;
+    font-size: 7px;
+    font-weight: 800;
+    padding: 4px 7px;
+    text-transform: uppercase;
+  }
+  .crest-front-body {
+    position: absolute;
+    inset: 58px 12px 13px;
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+  }
+  .layout-crest .card-student-photo {
+    width: 76px;
+    height: 100px;
+    flex: 0 0 76px;
+    border: 2px solid white;
+    border-radius: 5px;
+    box-shadow: 0 1px 5px rgb(21 75 43 / 18%);
+  }
+  .crest-student-details { min-width: 0; flex: 1; padding-top: 1px; }
+  .crest-student-name {
+    overflow: hidden;
+    color: #102b1c;
+    font-size: 13px;
+    font-weight: 900;
+    line-height: 1.15;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .crest-programme {
+    margin-top: 4px;
+    color: #39834a;
+    font-size: 7px;
+    font-weight: 800;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+  }
+  .crest-student-fields {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px 10px;
+    margin-top: 13px;
+  }
+  .crest-student-fields dt {
+    color: #668271;
+    font-size: 6.5px;
+    font-weight: 800;
+    letter-spacing: .04em;
+    text-transform: uppercase;
+  }
+  .crest-student-fields dd {
+    overflow: hidden;
+    margin-top: 2px;
+    color: #193625;
+    font-size: 8px;
+    font-weight: 700;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .crest-front-footer {
+    position: absolute;
+    inset: auto 0 0;
+    height: 7px;
+    background: linear-gradient(135deg, #21643a 0 17%, #4d9959 17% 37%, #9bcd76 37% 56%, #e2f1d9 56% 76%, #39854d 76%);
+  }
+  .crest-back-panel {
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 68px;
+    overflow: hidden;
+    background-color: #419253;
+    background-image:
+      linear-gradient(135deg, transparent 50%, rgb(255 255 255 / 22%) 50%),
+      linear-gradient(45deg, #246b3c 25%, transparent 25% 75%, #8bc76e 75%);
+    background-size: 38px 38px, 46px 46px;
+  }
+  .crest-back-panel:after {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(90deg, transparent 75%, rgb(19 76 41 / 12%));
+    content: "";
+  }
+  .crest-back-logo {
+    position: absolute;
+    z-index: 1;
+    top: 50%;
+    left: 50%;
+    display: grid;
+    width: 46px;
+    height: 46px;
+    place-items: center;
+    border: 3px solid white;
+    border-radius: 50%;
+    background: #fff;
+    box-shadow: 0 2px 8px rgb(15 55 29 / 24%);
+    transform: translate(-50%, -50%);
+  }
+  .crest-back-logo span { color: #39854d; font-size: 7px; font-weight: 900; }
+  .crest-back-content {
+    position: absolute;
+    inset: 0 0 0 68px;
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 10px;
+  }
+  .crest-back-copy { min-width: 0; flex: 1; }
+  .crest-back-heading {
+    color: #173b25;
+    font-size: 8px;
+    font-weight: 900;
+    letter-spacing: .04em;
+    text-transform: uppercase;
+  }
+  .crest-back-description {
+    margin-top: 5px;
+    color: #50675a;
+    font-size: 6.5px;
+    line-height: 1.35;
+  }
+  .crest-back-return {
+    margin-top: 10px;
+    border-top: 1px solid #dce8dc;
+    padding-top: 6px;
+  }
+  .crest-back-return-label {
+    color: #6c8573;
+    font-size: 6px;
+    font-weight: 800;
+    letter-spacing: .06em;
+    text-transform: uppercase;
+  }
+  .crest-back-school {
+    margin-top: 3px;
+    color: #21482e;
+    font-size: 7px;
+    font-weight: 800;
+  }
+  .crest-back-address {
+    margin-top: 2px;
+    color: #50675a;
+    font-size: 6px;
+    line-height: 1.25;
+  }
+  .crest-back-phone { margin-top: 2px; color: #50675a; font-size: 6.5px; }
+  .crest-back-code { flex: 0 0 92px; text-align: center; }
+  .layout-crest .card-qr { width: 88px; height: 88px; }
+  .crest-back-caption {
+    margin-top: 3px;
+    color: #318147;
+    font-size: 6px;
+    font-weight: 900;
+    letter-spacing: .06em;
+    text-transform: uppercase;
+  }
+  .layout-modern .card-front { background: linear-gradient(145deg, var(--card-pale) 0%, white 55%); }
+  .card-brand { background: var(--card-ink); color: white; }
+  .card-accent { color: var(--card-accent); }
+  .layout-heritage .card-front {
+    border-color: #e6d3a6;
+    background: linear-gradient(145deg, #fffdf8 0%, var(--card-pale) 100%);
+  }
+  .layout-heritage .card-brand {
+    border-bottom: 3px solid var(--card-accent);
+    background: linear-gradient(105deg, #632d3c 0%, #824052 100%);
+  }
+  .layout-heritage .card-front:after {
+    content: "";
+    position: absolute;
+    right: -24px;
+    bottom: -34px;
+    width: 130px;
+    height: 66px;
+    background: var(--card-accent);
+    opacity: .14;
+    transform: rotate(-24deg);
+  }
+  .layout-heritage .card-back {
+    border-color: #e6d3a6;
+    background: linear-gradient(135deg, #fffdf8 0%, var(--card-pale) 100%);
+  }
+  .layout-heritage .card-back:before {
+    content: "";
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 5px;
+    background: linear-gradient(180deg, #632d3c 0 64%, var(--card-accent) 64%);
+  }
+  .layout-ocean .card-front {
+    border-color: #b8d9eb;
+    background: linear-gradient(145deg, var(--card-pale) 0%, white 62%);
+  }
+  .layout-ocean .card-brand {
+    border-bottom: 3px solid var(--card-accent);
+    background: linear-gradient(105deg, #123c65 0%, #1d5b82 100%);
+  }
+  .layout-ocean .card-front:after {
+    content: "";
+    position: absolute;
+    right: -45px;
+    bottom: -60px;
+    width: 190px;
+    height: 100px;
+    border-radius: 50%;
+    background: var(--card-accent);
+    opacity: .12;
+  }
+  .layout-ocean .card-back {
+    border-color: #b8d9eb;
+    border-left: 5px solid var(--card-accent);
+    background: linear-gradient(145deg, var(--card-pale) 0%, white 68%);
+  }
+  .card-school-logo {
+    display: grid;
+    width: 32px;
+    height: 32px;
+    flex: 0 0 32px;
+    place-items: center;
+    border: 1px dashed #94a3b8;
+    border-radius: 5px;
+    background: white;
+    color: #64748b;
+    font-size: 6px;
+    font-weight: 800;
+  }
+  .card-student-photo { width: 72px; height: 94px; object-fit: cover; border: 2px solid white; border-radius: 6px; }
+  .card-qr { width: 104px; height: 104px; object-fit: contain; }
+  .layout-modern .card-front:after {
+    content: "";
+    position: absolute;
+    right: -28px;
+    bottom: -46px;
+    width: 150px;
+    height: 100px;
+    background: var(--card-accent);
+    opacity: .08;
+    transform: rotate(-28deg);
+  }
+  @media print {
+    @page { size: 85.6mm 54mm; margin: 0; }
+    html, body { width: 85.6mm; margin: 0 !important; padding: 0 !important; background: white !important; }
+    body * { visibility: hidden !important; }
+    .card-print-area, .card-print-area * { visibility: visible !important; }
+    .card-print-area { position: absolute; left: 0; top: 0; }
+    .card-preview-grid { display: block !important; }
+    .card-sheet {
+      width: 85.6mm !important;
+      height: 54mm !important;
+      border: 0 !important;
+      border-radius: 0 !important;
+      box-shadow: none !important;
+      break-after: page;
+      page-break-after: always;
+      print-color-adjust: exact;
+      -webkit-print-color-adjust: exact;
+    }
+    .card-sheet:last-child { break-after: auto; page-break-after: auto; }
+  }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="mx-auto max-w-5xl space-y-5">
+  <header class="page-controls flex flex-wrap items-end justify-between gap-3">
+    <div>
+      <a href="{% url 'core:student_record' student.pk %}" class="text-xs font-medium text-brand-700 hover:text-brand-900">← Student Record</a>
+      <h1 class="mt-2 text-base font-bold text-slate-900">Student ID Card</h1>
+      <p class="mt-1 text-xs text-slate-500">Select a school-branded layout, then print both sides at CR80 card size.</p>
+    </div>
+    <form method="get" class="flex items-end gap-2">
+      <label class="text-xs font-semibold text-slate-700">
+        Layout
+        <select name="layout" class="mt-1 block rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs">
+          {% for value, label in layouts %}
+          <option value="{{ value }}" {% if selected_layout == value %}selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <button class="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="submit">Preview</button>
+      <button id="id-card-print-btn" class="rounded-lg bg-slate-900 px-3 py-2 text-xs font-semibold text-white hover:bg-slate-800" type="button">Print ID</button>
+    </form>
+  </header>
+  <form method="post" action="{% url 'core:student_rotate_public_token' student.pk %}" data-confirm-message="Replace the QR link? Previously printed cards will stop working." class="page-controls flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2">
+    {% csrf_token %}
+    <p class="text-xs text-amber-900">Replacing this QR invalidates every previously printed card for this student.</p>
+    <button class="rounded-md border border-amber-300 bg-white px-3 py-1.5 text-[11px] font-semibold text-amber-900 hover:bg-amber-100" type="submit">Replace QR link</button>
+  </form>
+
+  <main class="card-print-area id-card-preview layout-{{ selected_layout }}">
+    <div class="card-preview-grid flex flex-wrap items-start gap-5">
+      {% if selected_layout == "crest" %}
+      <section class="card-sheet card-front" aria-label="Student ID card front">
+        <header class="crest-front-header">
+          <div class="card-school-logo">
+            {% if school_configuration.logo %}<img src="{{ school_configuration.logo.url }}" alt="{{ school_configuration.name }} logo" class="w-full h-full object-contain">
+            {% else %}<span aria-label="School logo placeholder">LOGO</span>{% endif %}
+          </div>
+          <div class="crest-front-copy">
+            <p class="crest-front-title">{{ school_configuration.name }}</p>
+            <p class="crest-front-subtitle">Student Identity Card</p>
+          </div>
+          <span class="crest-residency">{{ student.get_residency_display }}</span>
+        </header>
+        <div class="crest-front-body">
+          {% if student.photo %}
+          <img class="card-student-photo" src="{% url 'core:student_photo' student.pk %}" alt="Student portrait">
+          {% else %}
+          <div class="card-student-photo flex items-center justify-center bg-slate-100 text-2xl font-bold text-slate-500">{{ student.full_name|slice:":1" }}</div>
+          {% endif %}
+          <div class="crest-student-details">
+            <p class="crest-student-name">{{ student.full_name }}</p>
+            <p class="crest-programme">{{ student.programme.name }}</p>
+            <dl class="crest-student-fields">
+              <div><dt>Admission No.</dt><dd>{{ student.admission_no }}</dd></div>
+              <div><dt>Index No.</dt><dd>{{ student.index_number }}</dd></div>
+              <div><dt>Class</dt><dd>{{ student.class_group.name|default:"—" }}</dd></div>
+              <div><dt>House</dt><dd>{{ student.house.name|default:"—" }}</dd></div>
+            </dl>
+          </div>
+        </div>
+        <div class="crest-front-footer" aria-hidden="true"></div>
+      </section>
+
+      <section class="card-sheet card-back" aria-label="Student ID card back">
+        <div class="crest-back-panel" aria-hidden="true">
+          <div class="crest-back-logo">
+            {% if school_configuration.logo %}<img src="{{ school_configuration.logo.url }}" alt="{{ school_configuration.name }} logo" class="w-full h-full rounded-full object-contain">
+            {% else %}<span>LOGO</span>{% endif %}
+          </div>
+        </div>
+        <div class="crest-back-content">
+          <div class="crest-back-copy">
+            <p class="crest-back-heading">Exeat pass verification</p>
+            <p class="crest-back-description">Scan this code to check the student's latest exeat request, approval and recorded gate movements.</p>
+            <div class="crest-back-return">
+              <p class="crest-back-return-label">If found, return to</p>
+              <p class="crest-back-school">{{ school_configuration.name }}</p>
+              {% if school_configuration.address %}<p class="crest-back-address">{{ school_configuration.address }}</p>{% endif %}
+              {% if school_configuration.contact_number %}<p class="crest-back-phone">{{ school_configuration.contact_number }}</p>{% endif %}
+            </div>
+          </div>
+          <div class="crest-back-code">
+            <img class="card-qr" src="{{ qr_code }}" alt="QR code for the public exeat verification page">
+            <p class="crest-back-caption">Scan to verify</p>
+          </div>
+        </div>
+      </section>
+      {% else %}
+      <section class="card-sheet card-front" aria-label="Student ID card front">
+        <div class="card-brand flex h-12 items-center gap-2 px-3">
+          <div class="card-school-logo">
+            {% if school_configuration.logo %}<img src="{{ school_configuration.logo.url }}" alt="{{ school_configuration.name }} logo" class="w-full h-full object-contain">
+            {% else %}<span aria-label="School logo placeholder">LOGO</span>{% endif %}
+          </div>
+          <div class="min-w-0 flex-1">
+            <p class="truncate text-[10px] font-black uppercase tracking-wide">{{ school_configuration.name }}</p>
+            <p class="mt-0.5 text-[8px] uppercase tracking-[.2em] text-white/75">Student Identity Card</p>
+          </div>
+          <span class="text-[8px] font-bold uppercase tracking-wide text-white/80">{{ student.get_residency_display }}</span>
+        </div>
+        <div class="relative flex gap-3 px-3 py-2">
+          <div class="min-w-0 flex-1">
+            <p class="truncate text-[14px] font-black leading-tight text-slate-900">{{ student.full_name }}</p>
+            <p class="mt-1 text-[8px] font-semibold uppercase tracking-wider card-accent">{{ student.programme.name }}</p>
+            <dl class="mt-2 grid grid-cols-2 gap-x-2 gap-y-1 text-[8px] leading-tight">
+              <div><dt class="font-bold uppercase text-slate-400">Admission No.</dt><dd class="mt-0.5 font-semibold">{{ student.admission_no }}</dd></div>
+              <div><dt class="font-bold uppercase text-slate-400">Index No.</dt><dd class="mt-0.5 font-semibold">{{ student.index_number }}</dd></div>
+              <div><dt class="font-bold uppercase text-slate-400">Class</dt><dd class="mt-0.5 font-semibold">{{ student.class_group.name|default:"—" }}</dd></div>
+              <div><dt class="font-bold uppercase text-slate-400">House</dt><dd class="mt-0.5 truncate font-semibold">{{ student.house.name|default:"—" }}</dd></div>
+            </dl>
+          </div>
+          {% if student.photo %}
+          <img class="card-student-photo relative z-10" src="{% url 'core:student_photo' student.pk %}" alt="Student portrait">
+          {% else %}
+          <div class="card-student-photo relative z-10 flex items-center justify-center bg-slate-100 text-2xl font-bold text-slate-500">{{ student.full_name|slice:":1" }}</div>
+          {% endif %}
+        </div>
+        <div class="absolute bottom-0 left-0 h-1 w-full bg-[var(--card-accent)]"></div>
+      </section>
+
+      <section class="card-sheet card-back flex items-center gap-3 p-3" aria-label="Student ID card back">
+        <div class="min-w-0 flex-1">
+          <p class="text-[9px] font-black uppercase tracking-wide text-slate-900">Exeat pass verification</p>
+          <p class="mt-1 text-[8px] leading-snug text-slate-600">Scan this code to check the student's latest exeat request, approval and recorded gate movements.</p>
+          <div class="mt-3 border-t border-slate-200 pt-2">
+            <p class="text-[7px] font-bold uppercase tracking-wider text-slate-400">If found, return to</p>
+            <p class="mt-0.5 text-[9px] font-bold text-slate-800">{{ school_configuration.name }}</p>
+            {% if school_configuration.address %}<p class="mt-0.5 text-[8px] leading-tight text-slate-600">{{ school_configuration.address }}</p>{% endif %}
+            {% if school_configuration.contact_number %}<p class="mt-0.5 text-[8px] text-slate-600">{{ school_configuration.contact_number }}</p>{% endif %}
+          </div>
+        </div>
+        <div class="shrink-0 text-center">
+          <img class="card-qr" src="{{ qr_code }}" alt="QR code for the public exeat verification page">
+          <p class="mt-0.5 text-[7px] font-bold uppercase tracking-wider card-accent">Scan to verify</p>
+        </div>
+      </section>
+      {% endif %}
+    </div>
+  </main>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script nonce="{{ request.csp_nonce }}">
+  document.getElementById('id-card-print-btn')?.addEventListener('click', () => window.print());
+</script>
+{% endblock %}

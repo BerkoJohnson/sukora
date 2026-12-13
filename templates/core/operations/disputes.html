@@ -1,0 +1,112 @@
+{% extends "base.html" %}
+
+{% block title %}Disputes | SUKORA{% endblock %}
+
+{% block content %}
+<div class="space-y-4">
+  <header class="flex flex-col gap-3 p-4 bg-white border shadow-xs rounded-xl border-slate-200 sm:flex-row sm:items-center sm:justify-between dark:border-slate-700/80 dark:bg-[#131b2e]">
+    <div>
+      <h1 class="text-base font-bold text-slate-900 dark:text-white">Disputes</h1>
+      <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">
+        Raise a concern when an exeat, gate record, attendance entry, or other student record may be wrong. A different person reviews the case and records the reason for the decision.
+      </p>
+    </div>
+    <div class="flex items-center gap-2">
+      <button type="button" data-modal-open="dispute-create-modal" class="px-3 py-2 text-xs font-semibold text-white rounded-lg bg-slate-900 hover:bg-slate-800 dark:bg-[#0f172a] dark:border dark:border-slate-700/80 shadow-xs transition">
+        Open a dispute
+      </button>
+    </div>
+  </header>
+
+  <!-- Filter Pills -->
+  <div class="flex flex-wrap items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50/60 dark:border-slate-800 dark:bg-[#0f172a]/50 p-1.5 text-xs">
+    <a href="?status="
+       class="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 font-semibold transition {% if not status_filter %}bg-white text-slate-900 shadow-2xs border border-slate-200 dark:border-transparent dark:bg-slate-800 dark:text-white{% else %}text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white{% endif %}">
+      All
+      <span class="rounded-full bg-slate-200 dark:bg-slate-700 px-1.5 py-0.2 text-[10px] font-bold text-slate-700 dark:text-slate-200">{{ total_count }}</span>
+    </a>
+    <a href="?status=open"
+       class="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 font-semibold transition {% if status_filter == 'open' %}bg-rose-50 border border-rose-200 text-rose-700 dark:bg-rose-950/80 dark:border-rose-800/80 dark:text-rose-300 shadow-2xs{% else %}text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white{% endif %}">
+      Open
+      {% if open_count > 0 %}
+        <span class="rounded-full bg-rose-600 px-1.5 py-0.2 text-[10px] font-bold text-white">{{ open_count }}</span>
+      {% else %}
+        <span class="rounded-full bg-slate-200 dark:bg-slate-800 px-1.5 py-0.2 text-[10px] text-slate-500 dark:text-slate-400">0</span>
+      {% endif %}
+    </a>
+    <a href="?status=under_review"
+       class="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 font-semibold transition {% if status_filter == 'under_review' %}bg-amber-50 border border-amber-200 text-amber-800 dark:bg-amber-950/80 dark:border-amber-800/80 dark:text-amber-300 shadow-2xs{% else %}text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white{% endif %}">
+      Under review
+      {% if under_review_count > 0 %}
+        <span class="rounded-full bg-amber-600 px-1.5 py-0.2 text-[10px] font-bold text-white">{{ under_review_count }}</span>
+      {% else %}
+        <span class="rounded-full bg-slate-200 dark:bg-slate-800 px-1.5 py-0.2 text-[10px] text-slate-500 dark:text-slate-400">0</span>
+      {% endif %}
+    </a>
+    <a href="?status=resolved"
+       class="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 font-semibold transition {% if status_filter == 'resolved' %}bg-emerald-50 border border-emerald-200 text-emerald-800 dark:bg-emerald-950/80 dark:border-emerald-800/80 dark:text-emerald-300 shadow-2xs{% else %}text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white{% endif %}">
+      Resolved
+      {% if resolved_count > 0 %}
+        <span class="rounded-full bg-emerald-700 px-1.5 py-0.2 text-[10px] font-bold text-white">{{ resolved_count }}</span>
+      {% else %}
+        <span class="rounded-full bg-slate-200 dark:bg-slate-800 px-1.5 py-0.2 text-[10px] text-slate-500 dark:text-slate-400">0</span>
+      {% endif %}
+    </a>
+  </div>
+
+  <section x-data="tablePagination(15)" class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs dark:border-slate-700/80 dark:bg-[#131b2e]">
+    <div class="flex items-center justify-between border-b border-slate-200 bg-slate-50/60 dark:border-slate-800 dark:bg-[#0f172a]/50 px-4 py-3">
+      <h2 class="text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">Disputes</h2>
+      <span class="text-xs text-slate-500 dark:text-slate-400">{{ disputes|length }} total</span>
+    </div>
+    <div class="divide-y divide-slate-100 dark:divide-slate-800">
+      {% for dispute in disputes %}
+      <a data-page-item href="{% url 'core:dispute_detail' dispute.pk %}" class="block px-4 py-3.5 transition hover:bg-slate-50/70 dark:hover:bg-slate-800/40 focus-visible:bg-slate-50 dark:focus-visible:bg-slate-800/60 focus-visible:outline-hidden sm:px-5">
+        <div class="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+          <div>
+            <p class="text-xs font-semibold text-slate-900 dark:text-white">{{ dispute.reference }} · {{ dispute.student.full_name }}</p>
+            <p class="mt-1 text-xs text-slate-600 dark:text-slate-300">{{ dispute.get_category_display }} · {{ dispute.details|truncatewords:30 }}</p>
+            <p class="mt-1 text-[11px] text-slate-400 dark:text-slate-500">
+              Raised by {{ dispute.raised_by.get_full_name|default:dispute.raised_by.username|default:"System" }}
+              · {{ dispute.created_at|date:"d M Y, H:i" }}
+              {% if dispute.assigned_to %} · assigned to {{ dispute.assigned_to.get_full_name|default:dispute.assigned_to.username }}{% endif %}
+            </p>
+          </div>
+          <span class="inline-flex shrink-0 rounded-full px-2.5 py-0.5 text-[10px] font-semibold {% if dispute.status == 'open' %}bg-rose-50 text-rose-700 border border-rose-200 dark:bg-rose-950/80 dark:border-rose-800/80 dark:text-rose-300{% elif dispute.status == 'under_review' %}bg-amber-50 text-amber-800 border border-amber-200 dark:bg-amber-950/80 dark:border-amber-800/80 dark:text-amber-300{% elif dispute.status == 'resolved' %}bg-emerald-50 text-emerald-800 border border-emerald-200 dark:bg-emerald-950/80 dark:border-emerald-800/80 dark:text-emerald-300{% else %}bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300{% endif %}">{{ dispute.get_status_display }}</span>
+        </div>
+      </a>
+      {% empty %}
+      <div class="px-4 py-10 text-center">
+        <p class="text-xs font-semibold text-slate-800 dark:text-slate-200">No dispute cases</p>
+        <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">No records match the selected status.</p>
+      </div>
+      {% endfor %}
+    </div>
+    {% include "core/partials/client_table_pagination.html" %}
+  </section>
+</div>
+
+<dialog id="dispute-create-modal"
+        aria-labelledby="dispute-create-title"
+        {% if open_dispute_modal %}data-modal-auto-open="true"{% endif %}
+        class="w-[calc(100%-2rem)] max-w-2xl max-h-[90vh] overflow-y-auto rounded-2xl border border-slate-700/80 bg-[#131b2e] p-0 text-white shadow-2xl backdrop:bg-slate-950/85 backdrop:backdrop-blur-md">
+  <div class="p-6">
+    <header class="mb-4 flex items-start justify-between gap-4 border-b border-slate-800 pb-3">
+      <div>
+        <p class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Dispute</p>
+          <h2 id="dispute-create-title" class="text-base font-bold text-white tracking-tight">Raise a dispute for review</h2>
+          <p class="mt-0.5 text-xs text-slate-400">Choose what is wrong, explain the concern, and add a supporting record if needed.</p>
+      </div>
+      <button type="button" data-modal-close aria-label="Close dispute form" class="p-1 text-slate-400 hover:text-white rounded-lg transition" title="Close modal">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+        </svg>
+      </button>
+    </header>
+    <div class="mb-4 rounded-xl border border-slate-800 bg-[#0f172a]/50 p-3.5 text-xs text-slate-300">
+      Disputes are visible within the student's house for Housemasters. Headmaster/ADMIN, Domestic Head, and the Senior Housemaster can review and decide cases school-wide.
+    </div>
+    {% include "core/operations/partials/dispute_form.html" with form=form form_action=dispute_modal_action modal_context=True %}
+  </div>
+</dialog>
+{% endblock %}

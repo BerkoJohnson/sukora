@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}Find Student - {{ school_configuration.name }}{% endblock %}
+
+{% block content %}
+<div class="space-y-4">
+  {% include "core/partials/connection_status.html" %}
+
+  <!-- Top Hero Header & Nav Tabs -->
+  {% include "core/operations/partials/gate_header_nav.html" with active_tab="find_student" %}
+
+  <!-- Role Scope Boundary Guidance Notice -->
+  <div class="rounded-xl border border-sky-200/80 bg-sky-50/70 p-3.5 flex items-start gap-3 shadow-2xs dark:border-sky-800 dark:bg-sky-950/40">
+    <div class="w-8 h-8 rounded-lg bg-sky-100 text-sky-700 dark:bg-sky-900/60 dark:text-sky-300 flex items-center justify-center shrink-0 mt-0.5">
+      <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+      </svg>
+    </div>
+    <div class="text-xs text-sky-950 dark:text-sky-200 leading-relaxed">
+      <p class="font-bold">Gate Officer Directory Scope</p>
+      <p class="text-sky-800/90 dark:text-sky-300/80 mt-0.5">
+        Gate accounts have access to basic school verification details: full name, house, dormitory, class group, programme, campus residency status, and assigned Housemaster/mistress name and phone contact. Gate officers cannot draft, approve, or reject exeat passes, or record conduct incidents.
+      </p>
+    </div>
+  </div>
+
+  <!-- Search Input Container -->
+  <div class="bg-white rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-700 dark:bg-slate-800">
+    <div class="max-w-3xl">
+      <label for="gate-student-search-input" class="block text-xs font-bold text-slate-800 dark:text-slate-200 mb-1.5">
+        Student Directory Quick Search
+      </label>
+      <div class="relative">
+        <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400 dark:text-slate-500">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
+          </svg>
+        </div>
+        <input type="text"
+               id="gate-student-search-input"
+               name="q"
+               value="{{ query }}"
+               placeholder="Search by student full name, admission number, or index number..."
+               autocomplete="off"
+               hx-get="{% url 'core:gate_find_student' %}"
+               hx-trigger="input changed delay:250ms, search"
+               hx-indicator="#gate-student-search-spinner"
+               hx-target="#gate-student-results"
+               class="w-full pl-9 pr-10 py-2.5 bg-slate-50 text-xs text-slate-900 placeholder-slate-400 rounded-xl border border-slate-300 focus:outline-none focus:bg-white focus:border-brand-500 focus:ring-2 focus:ring-brand-100 transition shadow-2xs dark:border-slate-600 dark:bg-slate-900 dark:text-white dark:placeholder-slate-500 dark:focus:border-sky-500">
+        <div id="gate-student-search-spinner" class="htmx-indicator absolute right-3 top-1/2 -translate-y-1/2">
+          <svg class="animate-spin h-4 w-4 text-brand-600 dark:text-sky-400" fill="none" viewBox="0 0 24 24">
+            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+          </svg>
+        </div>
+      </div>
+      <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-1.5">Type at least 2 characters to search across all enrolled active students.</p>
+    </div>
+  </div>
+
+  <!-- Search Results Area -->
+  <div id="gate-student-results">
+    {% include "core/operations/partials/gate_student_search_results.html" %}
+  </div>
+
+</div>
+{% endblock %}

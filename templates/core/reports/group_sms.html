@@ -1,0 +1,283 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}Guardian Group SMS - {{ school_configuration.name }}{% endblock %}
+
+{% block content %}
+<div class="mx-auto max-w-6xl space-y-6">
+  {% include "core/partials/connection_status.html" %}
+  <header class="rounded-2xl border border-sky-100 bg-gradient-to-r from-sky-50 via-white to-slate-100 p-5 text-slate-900 shadow-sm shadow-slate-200/60 sm:p-6 dark:border-slate-700 dark:from-slate-900 dark:via-slate-900 dark:to-slate-800 dark:text-slate-100 dark:shadow-slate-950/20">
+    <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <div>
+        <p class="text-[0.68rem] font-semibold uppercase tracking-[0.24em] text-sky-700 dark:text-sky-300">Guardian communication</p>
+        <h1 class="mt-2 text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-50 sm:text-3xl">Guardian Group SMS</h1>
+      </div>
+      <span class="inline-flex items-center rounded-full border border-sky-200 bg-sky-100 px-3 py-1 text-xs font-semibold text-sky-800 dark:border-slate-600 dark:bg-sky-900 dark:text-sky-300">Send • review • approve</span>
+    </div>
+    <p class="mt-3 max-w-3xl text-sm text-slate-600 dark:text-slate-300">Ordinary messages need approval from a different Headmaster account. The emergency broadcast below sends immediately and is reviewed afterwards.</p>
+  </header>
+
+  {% if pending_reviews %}
+    <section class="rounded-2xl border border-rose-200 bg-gradient-to-br from-rose-50 via-white to-orange-50 p-4 shadow-sm shadow-rose-100 sm:p-5">
+      <div class="flex items-center justify-between gap-3">
+        <div>
+          <h2 class="text-base font-bold text-rose-900">Awaiting 24-hour review</h2>
+          <p class="mt-1 text-sm text-rose-800">These broadcasts went out without a second approver. A senior account other than the sender must record the outcome.</p>
+        </div>
+        <span class="hidden rounded-full border border-rose-300 bg-rose-100 px-2.5 py-1 text-[0.65rem] font-semibold uppercase tracking-[0.14em] text-rose-800 sm:inline-flex">Action required</span>
+      </div>
+      <div x-data="tablePagination({{ pending_reviews|length }})" class="mt-4">
+        <div class="overflow-x-auto">
+        <table class="min-w-full text-left text-sm">
+          <thead class="border-b border-rose-200 text-xs uppercase tracking-[0.12em] text-rose-800">
+            <tr><th class="py-2 pr-4">Sent</th><th class="py-2 pr-4">Sender</th><th class="py-2 pr-4">Group</th><th class="py-2 pr-4">Reason given</th><th class="py-2 pr-4">Message</th><th class="py-2 pr-4">Recipients</th><th class="py-2">Review</th></tr>
+          </thead>
+          <tbody class="divide-y divide-rose-200">
+            {% for campaign in pending_reviews %}
+              <tr data-table-pagination-index="{{ forloop.counter0 }}" x-show="rowIsVisible({{ forloop.counter0 }})" class="align-top">
+                <td class="py-3 pr-4 whitespace-nowrap">
+                  {{ campaign.created_at|date:"Y-m-d H:i" }}
+                  {% if campaign.created_at < review_deadline %}<span class="block text-xs font-semibold text-rose-700">Review overdue</span>{% endif %}
+                </td>
+                <td class="py-3 pr-4">{{ campaign.created_by.get_full_name|default:campaign.created_by.username }}</td>
+                <td class="py-3 pr-4">{{ campaign.get_scope_display }}{% if campaign.form %}<span class="block text-xs font-semibold text-rose-700">Form {{ campaign.form }}</span>{% endif %}{% if campaign.house %}<span class="block text-xs text-rose-700">{{ campaign.house.name }}</span>{% endif %}</td>
+                <td class="max-w-xs py-3 pr-4 whitespace-pre-wrap">{{ campaign.emergency_reason }}</td>
+                <td class="max-w-md py-3 pr-4 whitespace-pre-wrap">{{ campaign.message }}</td>
+                <td class="py-3 pr-4">{{ campaign.recipient_count }}</td>
+                <td class="py-3">
+                  {% if campaign.created_by_id == user.id %}
+                    <span class="text-xs text-rose-700">You sent this — a different senior account has to review it.</span>
+                  {% else %}
+                    <form method="post" data-lock-submit class="flex min-w-52 flex-col gap-2">
+                      {% csrf_token %}
+                      <input type="hidden" name="campaign_id" value="{{ campaign.pk }}">
+                      <select name="review_outcome" required aria-label="Review outcome" class="rounded-lg border border-rose-300 bg-white px-2.5 py-2 text-xs shadow-sm focus:border-rose-400 focus:outline-none focus:ring-4 focus:ring-rose-100">
+                        {% for value, label in review_outcomes %}
+                          <option value="{{ value }}">{{ label }}</option>
+                        {% endfor %}
+                      </select>
+                      <input type="text" name="review_note" maxlength="240" aria-label="Review note" placeholder="What you found" class="rounded-lg border border-rose-300 bg-white px-2.5 py-2 text-xs shadow-sm focus:border-rose-400 focus:outline-none focus:ring-4 focus:ring-rose-100">
+                      <button type="submit" name="action" value="review" class="rounded-lg bg-rose-700 px-3 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-rose-800">Record review</button>
+                    </form>
+                  {% endif %}
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+        </div>
+        {% include "core/partials/client_table_pagination.html" %}
+      </div>
+    </section>
+  {% endif %}
+
+  {% if reviewed_broadcasts %}
+    <section class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm shadow-slate-100 sm:p-5">
+      <h2 class="text-base font-bold text-slate-900">Reviewed emergency broadcasts</h2>
+      <p class="mt-1 text-sm text-slate-600">Break-glass sends stay on this page after review so the school can see what was authorized and by whom.</p>
+      <ul class="mt-4 space-y-3">
+        {% for campaign in reviewed_broadcasts %}
+          <li class="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm shadow-sm">
+            <p class="font-semibold text-slate-900">
+              {{ campaign.created_at|date:"Y-m-d H:i" }} — {{ campaign.created_by.get_full_name|default:campaign.created_by.username }}
+              to {{ campaign.recipient_count }} guardians
+              <span class="ml-1 font-normal text-slate-600">({{ campaign.get_scope_display }}{% if campaign.form %} · Form {{ campaign.form }}{% endif %}{% if campaign.house %} · {{ campaign.house.name }}{% endif %})</span>
+            </p>
+            <p class="mt-1 text-slate-700"><span class="font-semibold">Reason:</span> {{ campaign.emergency_reason }}</p>
+            <p class="mt-1 text-slate-700"><span class="font-semibold">Outcome:</span> {{ campaign.get_review_outcome_display }} by {{ campaign.reviewed_by.get_full_name|default:campaign.reviewed_by.username }} on {{ campaign.reviewed_at|date:"Y-m-d H:i" }}</p>
+            {% if campaign.review_note %}<p class="mt-1 text-slate-700"><span class="font-semibold">Review note:</span> {{ campaign.review_note }}</p>{% endif %}
+          </li>
+        {% endfor %}
+      </ul>
+    </section>
+  {% endif %}
+
+  {% if sms_enabled %}
+  <div class="space-y-5" x-data="{ smsLane: '{{ active_lane }}' }">
+    <div role="tablist" aria-label="Guardian message lanes" aria-orientation="horizontal" class="flex flex-wrap gap-1 rounded-2xl border border-slate-200 bg-slate-100 p-1 shadow-inner shadow-slate-100">
+      <button id="lane-tab-campaign" type="button" role="tab" aria-controls="lane-panel-campaign"
+        :aria-selected="smsLane === 'campaign'" :tabindex="smsLane === 'campaign' ? 0 : -1"
+        @click="smsLane = 'campaign'"
+        @keydown.right.prevent="$refs.emergencyTab.focus(); smsLane = 'emergency'"
+        @keydown.home.prevent="$refs.campaignTab.focus(); smsLane = 'campaign'"
+        @keydown.end.prevent="$refs.emergencyTab.focus(); smsLane = 'emergency'"
+        :class="smsLane === 'campaign' ? 'border-brand-600 bg-white text-brand-700 shadow-sm' : 'border-transparent text-slate-500 hover:text-slate-700'"
+        x-ref="campaignTab" class="-mb-px rounded-xl border px-4 py-2.5 text-sm font-semibold transition">New campaign</button>
+      <button id="lane-tab-emergency" type="button" role="tab" aria-controls="lane-panel-emergency"
+        :aria-selected="smsLane === 'emergency'" :tabindex="smsLane === 'emergency' ? 0 : -1"
+        @click="smsLane = 'emergency'"
+        @keydown.left.prevent="$refs.campaignTab.focus(); smsLane = 'campaign'"
+        @keydown.home.prevent="$refs.campaignTab.focus(); smsLane = 'campaign'"
+        @keydown.end.prevent="$refs.emergencyTab.focus(); smsLane = 'emergency'"
+        :class="smsLane === 'emergency' ? 'border-rose-600 bg-white text-rose-700 shadow-sm' : 'border-transparent text-slate-500 hover:text-slate-700'"
+        x-ref="emergencyTab" class="-mb-px rounded-xl border px-4 py-2.5 text-sm font-semibold transition">Emergency broadcast</button>
+    </div>
+
+    <section id="lane-panel-campaign" role="tabpanel" aria-labelledby="lane-tab-campaign" x-show="smsLane === 'campaign'" class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm shadow-slate-100 sm:p-5">
+      <p class="text-sm text-slate-600">Preview who receives it, then submit for approval by a different Headmaster account.</p>
+      <form method="post" data-lock-submit class="mt-4 max-w-2xl space-y-4" data-dirty-form x-data="{ scope: '{{ form.initial_scope }}' }">
+        {% csrf_token %}
+        {% if form.non_field_errors %}<div class="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700" role="alert">{{ form.non_field_errors }}</div>{% endif %}
+        <div class="grid gap-4 sm:grid-cols-3">
+          <div>
+            <label for="{{ form.scope.id_for_label }}" class="mb-1.5 block text-sm font-semibold text-slate-800">{{ form.scope.label }}</label>
+            {{ form.scope }}
+            {% for error in form.scope.errors %}<p class="mt-1 text-xs text-rose-700">{{ error }}</p>{% endfor %}
+          </div>
+          <div>
+            <label for="{{ form.house.id_for_label }}" class="mb-1.5 block text-sm font-semibold text-slate-800">{{ form.house.label }}</label>
+            {{ form.house }}
+            {% for error in form.house.errors %}<p class="mt-1 text-xs text-rose-700">{{ error }}</p>{% endfor %}
+          </div>
+          <div>
+            <label for="{{ form.form.id_for_label }}" class="mb-1.5 block text-sm font-semibold text-slate-800">{{ form.form.label }}</label>
+            {{ form.form }}
+            {% for error in form.form.errors %}<p class="mt-1 text-xs text-rose-700">{{ error }}</p>{% endfor %}
+          </div>
+        </div>
+        <div>
+          <label for="{{ form.message.id_for_label }}" class="mb-1.5 block text-sm font-semibold text-slate-800">{{ form.message.label }}</label>
+          {{ form.message }}
+          <p class="mt-1 text-xs text-slate-500">Maximum 500 characters. Message text is retained with the approval record.</p>
+          {% for error in form.message.errors %}<p class="mt-1 text-xs text-rose-700">{{ error }}</p>{% endfor %}
+        </div>
+        <div class="flex flex-wrap items-center gap-3 pt-1">
+          <button type="button" data-save-draft data-draft-toast="true" class="rounded-lg border border-slate-300 bg-slate-50 px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-100">Save draft</button>
+          <button type="submit" name="action" value="preview" class="rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-800 transition hover:bg-slate-50">Preview recipients</button>
+          <button type="submit" name="action" value="submit" class="rounded-lg bg-brand-700 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-800">Submit for approval</button>
+        </div>
+        {% if estimated_recipients != None %}
+          <div class="rounded-xl border border-slate-200 bg-slate-50 p-4">
+            <p class="text-sm font-semibold text-slate-800">{{ recipient_group_label }}: {{ estimated_recipients }} unique guardian numbers. <span class="font-normal text-slate-600">Approval rechecks the group and monthly quota.</span></p>
+            {% if unreachable_students %}
+              <p class="mt-2 text-xs text-amber-800">{{ unreachable_students }} active student{{ unreachable_students|pluralize }} ha{{ unreachable_students|pluralize:"s,ve" }} no class group, so no form message reaches {{ unreachable_students|pluralize:"it,them" }}.</p>
+            {% endif %}
+            <ul class="mt-3 max-h-48 overflow-y-auto divide-y divide-slate-200 border-y border-slate-200 text-sm" aria-label="Recipient preview">
+              {% for name, masked_phone in preview_recipients %}
+                <li class="flex justify-between gap-4 py-2"><span>{{ name }}</span><span class="shrink-0 font-mono text-slate-500">{{ masked_phone }}</span></li>
+              {% endfor %}
+            </ul>
+          </div>
+        {% endif %}
+      </form>
+    </section>
+
+    <section id="lane-panel-emergency" role="tabpanel" aria-labelledby="lane-tab-emergency" x-show="smsLane === 'emergency'" class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm shadow-slate-100 sm:p-5">
+      <p class="text-sm text-slate-600">
+        Break-glass for an incident that cannot wait. Guardians are texted immediately, every senior
+        account is alerted with your reason, and a different senior account must review the decision
+        within 24 hours. Numbers on the opt-out register are still left out and the monthly quota
+        still applies.
+      </p>
+      <form method="post" data-lock-submit class="mt-4 max-w-2xl space-y-4" data-dirty-form x-data="{ scope: '{{ emergency_form.initial_scope }}' }" data-confirm-message="This emergency broadcast will be sent immediately and cannot be undone. Send it now?" data-confirm-title="Send Emergency Broadcast" data-confirm-button="Send Now">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="emergency_send">
+        {% if emergency_form.non_field_errors %}<div class="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700" role="alert">{{ emergency_form.non_field_errors }}</div>{% endif %}
+        <div class="grid gap-4 sm:grid-cols-3">
+          <div>
+            <label for="{{ emergency_form.scope.id_for_label }}" class="mb-1.5 block text-sm font-semibold text-slate-800">{{ emergency_form.scope.label }}</label>
+            {{ emergency_form.scope }}
+            {% for error in emergency_form.scope.errors %}<p class="mt-1 text-xs text-rose-700">{{ error }}</p>{% endfor %}
+          </div>
+          <div>
+            <label for="{{ emergency_form.house.id_for_label }}" class="mb-1.5 block text-sm font-semibold text-slate-800">{{ emergency_form.house.label }}</label>
+            {{ emergency_form.house }}
+            {% for error in emergency_form.house.errors %}<p class="mt-1 text-xs text-rose-700">{{ error }}</p>{% endfor %}
+          </div>
+          <div>
+            <label for="{{ emergency_form.form.id_for_label }}" class="mb-1.5 block text-sm font-semibold text-slate-800">{{ emergency_form.form.label }}</label>
+            {{ emergency_form.form }}
+            {% for error in emergency_form.form.errors %}<p class="mt-1 text-xs text-rose-700">{{ error }}</p>{% endfor %}
+          </div>
+        </div>
+        <div>
+          <label for="{{ emergency_form.message.id_for_label }}" class="mb-1.5 block text-sm font-semibold text-slate-800">{{ emergency_form.message.label }}</label>
+          {{ emergency_form.message }}
+          <p class="mt-1 text-xs text-slate-500">Maximum 500 characters.</p>
+          {% for error in emergency_form.message.errors %}<p class="mt-1 text-xs text-rose-700">{{ error }}</p>{% endfor %}
+        </div>
+        <div>
+          <label for="{{ emergency_form.reason.id_for_label }}" class="mb-1.5 block text-sm font-semibold text-slate-800">{{ emergency_form.reason.label }}</label>
+          {{ emergency_form.reason }}
+          <p class="mt-1 text-xs text-slate-500">Stored with the broadcast and shown to every senior account.</p>
+          {% for error in emergency_form.reason.errors %}<p class="mt-1 text-xs text-rose-700">{{ error }}</p>{% endfor %}
+        </div>
+        <div class="flex flex-wrap items-center gap-3 pt-1">
+          <button type="button" data-save-draft data-draft-toast="true" class="rounded-lg border border-rose-200 bg-rose-50 px-4 py-2.5 text-sm font-semibold text-rose-700 transition hover:bg-rose-100">Save draft</button>
+          <button type="submit" class="rounded-lg bg-rose-700 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-rose-800">Send to guardians now</button>
+          <p class="text-xs text-rose-700">This cannot be undone — there is no second approver in this path.</p>
+        </div>
+      </form>
+    </section>
+  </div>
+  {% else %}
+    <section class="rounded-2xl border border-amber-200 bg-gradient-to-r from-amber-50 to-orange-50 p-4 shadow-sm shadow-amber-100 sm:p-5">
+      <h2 class="text-base font-bold text-amber-900">SMS paused</h2>
+      <p class="mt-1 text-sm text-amber-800">
+        Guardian SMS dispatch is switched off for this school, so no new campaign
+        or emergency broadcast can be composed. Campaigns already waiting below
+        can still be approved or rejected, and broadcasts already sent can still
+        be reviewed.
+      </p>
+    </section>
+  {% endif %}
+
+  <section class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm shadow-slate-100 sm:p-5">
+    <div class="flex items-center justify-between gap-3">
+      <h2 class="text-base font-bold text-slate-900">Recent campaigns</h2>
+      <span class="rounded-full border border-slate-200 bg-slate-100 px-2.5 py-1 text-[0.65rem] font-semibold uppercase tracking-[0.14em] text-slate-600">History</span>
+    </div>
+    <div x-data="tablePagination({{ campaigns|length }})" class="mt-4">
+      <div class="overflow-x-auto">
+      <table class="min-w-full text-left text-sm">
+        <thead class="border-b border-slate-300 text-xs uppercase tracking-[0.12em] text-slate-500">
+          <tr><th class="py-2 pr-4">Submitted</th><th class="py-2 pr-4">Group</th><th class="py-2 pr-4">Message</th><th class="py-2 pr-4">Recipients</th><th class="py-2 pr-4">Status</th><th class="py-2">Decision</th></tr>
+        </thead>
+        <tbody class="divide-y divide-slate-200">
+          {% for campaign in campaigns %}
+            <tr data-table-pagination-index="{{ forloop.counter0 }}" x-show="rowIsVisible({{ forloop.counter0 }})" class="align-top">
+              <td class="py-3 pr-4 whitespace-nowrap">{{ campaign.created_at|date:"Y-m-d H:i" }}<span class="block text-xs text-slate-500">{{ campaign.created_by.get_full_name|default:campaign.created_by.username }}</span></td>
+              <td class="py-3 pr-4">{{ campaign.get_scope_display }}{% if campaign.form %}<span class="block text-xs font-semibold text-slate-600">Form {{ campaign.form }}</span>{% endif %}{% if campaign.house %}<span class="block text-xs text-slate-500">{{ campaign.house.name }}</span>{% endif %}</td>
+              <td class="max-w-md py-3 pr-4 whitespace-pre-wrap">{{ campaign.message }}</td>
+              <td class="py-3 pr-4">{{ campaign.recipient_count }}</td>
+              <td class="py-3 pr-4">{{ campaign.get_status_display }}{% if campaign.decision_note %}<span class="block text-xs text-slate-500">{{ campaign.decision_note }}</span>{% endif %}</td>
+              <td class="py-3">
+                {% if campaign.status == "pending" and campaign.created_by_id != user.id %}
+                  <form method="post" data-lock-submit class="flex min-w-48 flex-col gap-2" data-dirty-form data-dirty-message="You have unsaved approval details. Leave without submitting your decision?">
+                    {% csrf_token %}
+                    <input type="hidden" name="campaign_id" value="{{ campaign.pk }}">
+                    <input type="text" name="decision_note" maxlength="240" aria-label="Decision note" placeholder="Decision note" class="rounded-lg border border-slate-300 px-2.5 py-2 text-xs shadow-sm focus:border-brand-400 focus:outline-none focus:ring-4 focus:ring-brand-100">
+                    <div class="flex gap-2">
+                      <button type="submit" name="action" value="approve" class="rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:bg-emerald-800">Approve and queue</button>
+                      <button type="submit" name="action" value="reject" class="rounded-lg border border-rose-300 px-3 py-1.5 text-xs font-semibold text-rose-800 transition hover:bg-rose-50">Reject</button>
+                    </div>
+                  </form>
+                {% elif campaign.decided_by %}
+                  <span>{{ campaign.decided_by.get_full_name|default:campaign.decided_by.username }}</span>
+                  <span class="block text-xs text-slate-500">{{ campaign.decided_at|date:"Y-m-d H:i" }}</span>
+                {% else %}
+                  <span class="text-xs text-slate-500">Awaiting a different approver</span>
+                {% endif %}
+              </td>
+            </tr>
+          {% empty %}
+            <tr><td colspan="6" class="py-6 text-center text-slate-500">No group campaigns have been submitted.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      </div>
+      {% include "core/partials/client_table_pagination.html" %}
+    </div>
+  </section>
+
+  {% if can_view_sms_usage %}
+  <a href="{% url 'core:sms_usage' %}" class="inline-flex items-center text-sm font-semibold text-brand-700 transition hover:text-brand-900">Back to SMS delivery report</a>
+  {% else %}
+  <a href="{% url 'core:reports' %}" class="inline-flex items-center text-sm font-semibold text-brand-700 transition hover:text-brand-900">Back to reports</a>
+  {% endif %}
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+  <script nonce="{{ request.csp_nonce }}" src="{% static 'js/action_feedback.js' %}" defer></script>
+{% endblock %}

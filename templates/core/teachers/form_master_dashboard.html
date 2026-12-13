@@ -1,0 +1,502 @@
+{% extends "base.html" %}
+
+{% block title %}{% if class_group %}{{ class_group.name }} Form Master Workspace{% else %}Form Master Workspace{% endif %} | SUKORA{% endblock %}
+
+{% block content %}
+<div class="mx-auto w-full min-w-0 max-w-7xl space-y-6">
+  <header class="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-xs sm:flex-row sm:items-center sm:justify-between dark:border-slate-700/80 dark:bg-[#131b2e]">
+    <div>
+      <div class="flex items-center gap-2">
+        <span class="rounded-full bg-brand-50 px-2.5 py-0.5 text-[11px] font-semibold text-brand-700 dark:bg-sky-950/60 dark:text-sky-300">Form Master Dashboard</span>
+        {% if selected_year %}<span class="text-xs text-slate-500 dark:text-slate-400">{{ selected_year.name }}{% if active_term %} · {{ active_term.get_term_display }}{% endif %}</span>{% endif %}
+      </div>
+      <h1 class="mt-1 text-base font-bold text-slate-900 dark:text-white sm:text-lg">
+        {% if class_group %}{{ class_group.name }}{% if class_group.programme %} · {{ class_group.programme.name }}{% endif %}{% else %}My Form Master Classes{% endif %}
+      </h1>
+      <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+        {% if overview %}Form Master: {% if overview.form_master %}{{ overview.form_master.user.get_full_name|default:overview.form_master.user.username }}{% else %}Unassigned{% endif %} · {{ overview.students_count }} enrolled student{{ overview.students_count|pluralize }}{% else %}Mark daily class attendance and report student conduct for your assigned class.{% endif %}
+      </p>
+    </div>
+    <div class="flex flex-wrap items-center gap-2">
+      {% if class_group %}
+      {% if can_report_conduct %}
+      <button type="button" data-modal-open="form-master-conduct-dialog" class="min-h-11 rounded-lg bg-rose-600 px-3 py-2 text-xs font-semibold text-white transition hover:bg-rose-700">Report Class Conduct</button>
+      {% endif %}
+      <a href="{% url 'core:classroom_timetable' class_group.pk %}" class="px-3 py-2 text-xs font-semibold rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50 dark:border-slate-700/80 dark:bg-slate-800/60 dark:text-slate-200 transition">Full Class Timetable</a>
+      {% endif %}
+      {% if can_access_teaching_workspace %}
+        {% if active_workspace == 'teaching' or active_workspace == 'admin' %}
+        <a href="{% url 'core:teaching_hub' %}{% if selected_year %}?year={{ selected_year.pk }}{% endif %}" class="px-3 py-2 text-xs font-semibold rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50 dark:border-slate-700/80 dark:bg-slate-800/60 dark:text-slate-200 transition">&larr; Teaching Hub</a>
+        {% else %}
+        <form method="post" action="{% url 'core:switch_workspace' %}" class="m-0">
+          {% csrf_token %}
+          <input type="hidden" name="workspace" value="teaching">
+          <button type="submit" class="px-3 py-2 text-xs font-semibold rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50 dark:border-slate-700/80 dark:bg-slate-800/60 dark:text-slate-200 transition">&larr; Teaching Hub</button>
+        </form>
+        {% endif %}
+      {% endif %}
+    </div>
+  </header>
+
+  {% if managed_classes|length > 1 %}
+  <form method="get" class="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-end">
+    <input type="hidden" name="attendance_date" value="{{ attendance_date_iso }}">
+    <input type="hidden" name="period" value="{{ report_period }}">
+    {% if selected_year %}<input type="hidden" name="year" value="{{ selected_year.pk }}">{% endif %}
+    <div class="flex min-w-0 flex-col gap-1">
+      <label for="form-master-class-group" class="text-xs font-semibold text-slate-600 dark:text-slate-300">Class group</label>
+      <select id="form-master-class-group" name="class_group" class="min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-100 dark:border-slate-700 dark:bg-[#0f172a]/60 dark:text-white sm:min-w-56">
+        {% for cg in managed_classes %}
+        <option value="{{ cg.pk }}" {% if class_group and class_group.pk == cg.pk %}selected{% endif %}>{{ cg.name }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <button type="submit" class="min-h-11 rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800 dark:bg-brand-600 dark:hover:bg-brand-500">Open class</button>
+  </form>
+  {% endif %}
+
+  {% include "core/exeats/partials/requester_dashboard.html" %}
+
+  {% if class_group and overview and daily_sheet %}
+  <!-- KPI Strip -->
+  <section class="grid grid-cols-2 gap-3 sm:grid-cols-4">
+    <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-700/80 dark:bg-[#131b2e]">
+      <div class="text-[11px] font-semibold uppercase text-slate-500 dark:text-slate-400">Enrolled Students</div>
+      <div class="mt-2 text-lg font-bold text-slate-900 dark:text-white">{{ overview.students_count }}</div>
+      <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">{{ overview.class_attendance_sessions_count }} register session(s) saved</p>
+    </div>
+    <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-700/80 dark:bg-[#131b2e]">
+      <div class="text-[11px] font-semibold uppercase text-slate-500 dark:text-slate-400">Register ({{ daily_sheet.target_date|date:"d M" }})</div>
+      <div class="mt-2 text-lg font-bold {% if daily_sheet.is_marked %}text-emerald-600 dark:text-emerald-400{% else %}text-amber-600 dark:text-amber-400{% endif %}">{% if daily_sheet.is_marked %}Marked{% else %}Pending{% endif %}</div>
+      <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">{{ daily_sheet.present_count }} present · {{ daily_sheet.absent_count }} absent · {{ daily_sheet.late_count }} late</p>
+    </div>
+    <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-700/80 dark:bg-[#131b2e]">
+      <div class="text-[11px] font-semibold uppercase text-slate-500 dark:text-slate-400">Active Exeat / Sick Bay</div>
+      <div class="mt-2 text-lg font-bold text-sky-600 dark:text-sky-400">{{ daily_sheet.exeat_count }} / {{ daily_sheet.infirmary_count }}</div>
+      <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">On exeat vs. Infirmary</p>
+    </div>
+    <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-700/80 dark:bg-[#131b2e]">
+      <div class="text-[11px] font-semibold uppercase text-slate-500 dark:text-slate-400">Class Conduct Reports</div>
+      <div class="mt-2 text-lg font-bold text-slate-900 dark:text-white">{{ overview.class_conduct_reports|length }}</div>
+      <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">{{ overview.class_disciplinary_records|length }} official conduct log(s)</p>
+    </div>
+  </section>
+
+  <!-- Period Summary & Reports (Daily / Weekly / Monthly / Termly / Yearly) -->
+  <section class="rounded-xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-700/80 dark:bg-[#131b2e]">
+    <div class="flex flex-col gap-3 border-b border-slate-200 pb-3 sm:flex-row sm:items-center sm:justify-between dark:border-slate-800">
+      <div>
+        <h2 class="text-sm font-bold text-slate-900 dark:text-white">Classgroup Work Summary &amp; Report — {{ overview.period_report.label }}</h2>
+        <p class="text-[11px] text-slate-500 dark:text-slate-400">{{ overview.period_report.start_date|date:"d M Y" }} to {{ overview.period_report.end_date|date:"d M Y" }}</p>
+      </div>
+      <div class="flex flex-wrap gap-1.5" role="group" aria-label="Reporting timeframe">
+        {% for pkey, plabel in report_period_choices %}
+        <a href="?period={{ pkey }}&attendance_date={{ attendance_date_iso }}{% if managed_classes|length > 1 %}&class_group={{ class_group.pk }}{% endif %}{% if selected_year %}&year={{ selected_year.pk }}{% endif %}"
+           class="min-h-9 inline-flex items-center rounded-lg px-3 py-1.5 text-xs font-semibold transition {% if report_period == pkey %}bg-slate-900 text-white dark:bg-sky-600{% else %}border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-200{% endif %}">
+          {{ plabel }}
+        </a>
+        {% endfor %}
+      </div>
+    </div>
+    <div class="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6 text-xs">
+      <div class="rounded-lg border border-slate-200 bg-slate-50/70 p-3 dark:border-slate-700/80 dark:bg-[#0f172a]/50">
+        <div class="text-[10px] font-semibold uppercase text-slate-500 dark:text-slate-400">Registers Marked</div>
+        <div class="mt-1 text-base font-bold text-slate-900 dark:text-white">{{ overview.period_report.register_sessions_count }}</div>
+        <div class="text-[10px] text-slate-500 dark:text-slate-400">{{ overview.period_report.total_records }} student marks</div>
+      </div>
+      <div class="rounded-lg border border-slate-200 bg-slate-50/70 p-3 dark:border-slate-700/80 dark:bg-[#0f172a]/50">
+        <div class="text-[10px] font-semibold uppercase text-slate-500 dark:text-slate-400">Class Attendance</div>
+        <div class="mt-1 text-base font-bold text-emerald-600 dark:text-emerald-400">{% if overview.period_report.class_attendance_rate is not None %}{{ overview.period_report.class_attendance_rate }}%{% else %}—{% endif %}</div>
+        <div class="text-[10px] text-slate-500 dark:text-slate-400">{{ overview.period_report.present_count }}P · {{ overview.period_report.late_count }}L</div>
+      </div>
+      <div class="rounded-lg border border-slate-200 bg-slate-50/70 p-3 dark:border-slate-700/80 dark:bg-[#0f172a]/50">
+        <div class="text-[10px] font-semibold uppercase text-slate-500 dark:text-slate-400">Absences &amp; Excused</div>
+        <div class="mt-1 text-base font-bold text-rose-600 dark:text-rose-400">{{ overview.period_report.absent_count }} Absent</div>
+        <div class="text-[10px] text-slate-500 dark:text-slate-400">{{ overview.period_report.excused_count }} excused</div>
+      </div>
+      <div class="rounded-lg border border-slate-200 bg-slate-50/70 p-3 dark:border-slate-700/80 dark:bg-[#0f172a]/50">
+        <div class="text-[10px] font-semibold uppercase text-slate-500 dark:text-slate-400">Exeat / Sick Bay</div>
+        <div class="mt-1 text-base font-bold text-sky-600 dark:text-sky-400">{{ overview.period_report.exeat_count }} / {{ overview.period_report.infirmary_count }}</div>
+        <div class="text-[10px] text-slate-500 dark:text-slate-400">On Exeat vs. Sick Bay</div>
+      </div>
+      <div class="rounded-lg border border-slate-200 bg-slate-50/70 p-3 dark:border-slate-700/80 dark:bg-[#0f172a]/50">
+        <div class="text-[10px] font-semibold uppercase text-slate-500 dark:text-slate-400">Subject Lessons</div>
+        <div class="mt-1 text-base font-bold text-slate-900 dark:text-white">{{ overview.period_report.lesson_sessions_count }}</div>
+        <div class="text-[10px] text-slate-500 dark:text-slate-400">{% if overview.period_report.lesson_attendance_rate is not None %}{{ overview.period_report.lesson_attendance_rate }}% avg{% else %}No lessons{% endif %}</div>
+      </div>
+      <div class="rounded-lg border border-slate-200 bg-slate-50/70 p-3 dark:border-slate-700/80 dark:bg-[#0f172a]/50">
+        <div class="text-[10px] font-semibold uppercase text-slate-500 dark:text-slate-400">Conduct Logged</div>
+        <div class="mt-1 text-base font-bold text-slate-900 dark:text-white">{{ overview.period_report.conduct_reports_count }}</div>
+        <div class="text-[10px] text-slate-500 dark:text-slate-400">In selected period</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Main Workspace: Daily Register, Student Summary & Recent Conduct -->
+  <div class="grid gap-6 lg:grid-cols-3">
+    <div x-data="{ activeTab: 'attendance', selectTab(tab) { this.activeTab = tab; this.$nextTick(() => this.$refs[tab + 'Tab'].focus()); } }" class="min-w-0 space-y-3 lg:col-span-2">
+      <div role="tablist" aria-label="Form Master class sections" aria-orientation="horizontal" class="flex gap-1 rounded-lg border border-slate-200 bg-slate-100 p-1 dark:border-slate-700 dark:bg-[#0f172a]/60">
+        <button id="form-master-tab-attendance" x-ref="attendanceTab" type="button" role="tab" aria-controls="form-master-panel-attendance"
+          :aria-selected="activeTab === 'attendance'" :tabindex="activeTab === 'attendance' ? 0 : -1"
+          @click="activeTab = 'attendance'" @keydown.right.prevent="selectTab('students')" @keydown.left.prevent="selectTab('students')" @keydown.home.prevent="selectTab('attendance')" @keydown.end.prevent="selectTab('students')"
+          :class="activeTab === 'attendance' ? 'bg-white text-brand-700 shadow-sm dark:bg-slate-800 dark:text-sky-300' : 'text-slate-600 hover:bg-white/70 dark:text-slate-300 dark:hover:bg-slate-800/60'"
+          class="min-h-11 flex-1 rounded-md px-3 py-2 text-xs font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-500">Daily Attendance</button>
+        <button id="form-master-tab-students" x-ref="studentsTab" type="button" role="tab" aria-controls="form-master-panel-students"
+          :aria-selected="activeTab === 'students'" :tabindex="activeTab === 'students' ? 0 : -1"
+          @click="activeTab = 'students'" @keydown.right.prevent="selectTab('attendance')" @keydown.left.prevent="selectTab('attendance')" @keydown.home.prevent="selectTab('attendance')" @keydown.end.prevent="selectTab('students')"
+          :class="activeTab === 'students' ? 'bg-white text-brand-700 shadow-sm dark:bg-slate-800 dark:text-sky-300' : 'text-slate-600 hover:bg-white/70 dark:text-slate-300 dark:hover:bg-slate-800/60'"
+          class="min-h-11 flex-1 rounded-md px-3 py-2 text-xs font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-500">Student Summary</button>
+      </div>
+
+      <!-- Daily Class Attendance Register -->
+      <section id="form-master-panel-attendance" role="tabpanel" aria-labelledby="form-master-tab-attendance" tabindex="0" x-show="activeTab === 'attendance'" x-cloak class="min-w-0 w-full rounded-xl border border-slate-200 bg-white p-3 shadow-xs dark:border-slate-700/80 dark:bg-[#131b2e] sm:p-4">
+      <div class="flex flex-col gap-3 border-b border-slate-200 pb-3 dark:border-slate-800 sm:flex-row sm:items-center sm:justify-between">
+        <div class="min-w-0">
+          <h2 id="daily-attendance-title" class="text-sm font-bold text-slate-900 dark:text-white">Daily Class Attendance Register ({{ class_group.name }})</h2>
+          <p class="text-[11px] text-slate-500 dark:text-slate-400">Students currently out on an approved Exeat or in Sick Bay are automatically flagged.</p>
+        </div>
+        <form method="get" class="flex w-full flex-col gap-2 text-xs sm:w-auto sm:flex-row sm:items-end">
+          {% if managed_classes|length > 1 %}<input type="hidden" name="class_group" value="{{ class_group.pk }}">{% endif %}
+          <input type="hidden" name="period" value="{{ report_period }}">
+          {% if selected_year %}<input type="hidden" name="year" value="{{ selected_year.pk }}">{% endif %}
+          <label for="attendance-date" class="font-semibold text-slate-600 dark:text-slate-300">Attendance date</label>
+          <input id="attendance-date" type="date" name="attendance_date" value="{{ attendance_date_iso }}" class="min-h-11 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm text-slate-800 dark:border-slate-700 dark:bg-[#0f172a]/60 dark:text-white sm:w-auto">
+          <button type="submit" class="min-h-11 rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">Load Date</button>
+        </form>
+      </div>
+
+      <form method="post"
+        x-data="{
+          ...tablePagination({{ daily_sheet.rows|length }}),
+          searchQuery: '',
+          rowMatches(name, adm, idx) {
+            const q = this.searchQuery.trim().toLowerCase();
+            if (!q) return this.rowIsVisible(idx);
+            return name.toLowerCase().includes(q) || adm.toLowerCase().includes(q);
+          },
+          markRemainingPresent() {
+            this.$el.querySelectorAll('input[type=radio][value=Present]').forEach((radio) => {
+              if (radio.dataset.hasException !== '1') {
+                radio.checked = true;
+                radio.dispatchEvent(new Event('change', { bubbles: true }));
+              }
+            });
+          }
+        }"
+        class="mt-3 space-y-3 text-xs pb-16 sm:pb-0">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="save_class_attendance">
+        <input type="hidden" name="class_group" value="{{ class_group.pk }}">
+        <input type="hidden" name="attendance_date" value="{{ attendance_date_iso }}">
+        <input type="hidden" name="period" value="{{ report_period }}">
+        {% if selected_year %}<input type="hidden" name="year" value="{{ selected_year.pk }}">{% endif %}
+
+        {% if daily_sheet.rows %}
+        <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between rounded-lg border border-slate-200 bg-slate-50/70 p-2.5 dark:border-slate-800 dark:bg-[#0f172a]/50">
+          <input type="search" x-model="searchQuery" placeholder="Quick find student by name or admission no..." aria-label="Quick find student" class="min-h-10 w-full sm:max-w-xs rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-800 dark:border-slate-700 dark:bg-[#131b2e] dark:text-white">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="text-[11px] text-slate-500 dark:text-slate-400">{{ daily_sheet.present_count }}P · {{ daily_sheet.absent_count }}A · {{ daily_sheet.late_count }}L · {{ daily_sheet.exeat_count }}E · {{ daily_sheet.infirmary_count }}I</span>
+            <button type="button" @click="markRemainingPresent()" class="min-h-9 rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-1.5 text-[11px] font-semibold text-emerald-800 hover:bg-emerald-100 dark:border-emerald-800/60 dark:bg-emerald-950/50 dark:text-emerald-300 transition">
+              Mark Remaining Present
+            </button>
+          </div>
+        </div>
+        {% endif %}
+
+        <div role="region" aria-labelledby="daily-attendance-title" class="space-y-3">
+          {% for row in daily_sheet.rows %}
+          <div data-table-pagination-index="{{ forloop.counter0 }}"
+            x-show="rowMatches('{{ row.student.full_name|escapejs }}', '{{ row.student.admission_no|escapejs }}', {{ forloop.counter0 }})"
+            x-data="{ selected: '{{ row.status }}' }"
+            class="rounded-xl border border-slate-200 bg-slate-50/40 p-3 transition dark:border-slate-700/80 dark:bg-[#0f172a]/50 md:grid md:grid-cols-12 md:items-center md:gap-3">
+            <!-- Student & Live Exception -->
+            <div class="md:col-span-3 min-w-0 mb-2.5 md:mb-0">
+              <div class="flex flex-wrap items-center gap-1.5">
+                <span class="font-bold text-sm text-slate-900 dark:text-white">{{ row.student.full_name }}</span>
+                {% if row.is_on_exeat %}
+                <span class="inline-flex rounded-full bg-purple-100 px-2 py-0.5 text-[10px] font-semibold text-purple-800 dark:bg-purple-950/60 dark:text-purple-300">Out on Exeat</span>
+                {% elif row.is_in_infirmary %}
+                <span class="inline-flex rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-semibold text-sky-800 dark:bg-sky-950/60 dark:text-sky-300">In Sick Bay</span>
+                {% elif row.is_official_activity %}
+                <span class="inline-flex rounded-full bg-indigo-100 px-2 py-0.5 text-[10px] font-semibold text-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300">Official Activity</span>
+                {% else %}
+                <span title="No active Exeat or open Sick Bay visit." class="inline-flex rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">No active exception</span>
+                {% endif %}
+              </div>
+              <div class="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">{{ row.student.admission_no }} · {{ row.student.get_residency_display }}</div>
+            </div>
+
+            <!-- Single-Row Status Buttons (stacked on mobile, side-by-side on tablet and desktop) -->
+            <div class="md:col-span-6 mb-2.5 md:mb-0">
+              {% if row.has_exception %}
+              <div class="flex items-center gap-2 rounded-lg border border-slate-200 bg-white/70 px-3 py-2 text-xs text-slate-700 dark:border-slate-700 dark:bg-[#131b2e] dark:text-slate-300">
+                <input type="hidden" name="status_{{ row.student.pk }}" value="{{ row.status }}">
+                <span class="inline-flex items-center gap-1.5 font-bold {% if row.is_on_exeat %}text-purple-600 dark:text-purple-400{% elif row.is_in_infirmary %}text-sky-600 dark:text-sky-400{% else %}text-indigo-600 dark:text-indigo-400{% endif %}">
+                  {% if row.is_on_exeat %}
+                  <svg class="h-4 w-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M10 3H5v18h5M14 8l4 4-4 4m4-4H9"/></svg>
+                  {% elif row.is_in_infirmary %}
+                  <svg class="h-4 w-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" d="M12 4v16M4 12h16"/></svg>
+                  {% else %}
+                  <svg class="h-4 w-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3v4m0 10v4M3 12h4m10 0h4M5.6 5.6l2.8 2.8m7.2 7.2 2.8 2.8m0-12-2.8 2.8m-7.2 7.2-2.8 2.8"/></svg>
+                  {% endif %}
+                  <svg class="h-3.5 w-3.5 shrink-0 opacity-60" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
+                  Locked: {{ row.status }}
+                </span>
+                <span class="hidden sm:inline text-[11px] text-slate-500 dark:text-slate-400">(Cannot be overridden)</span>
+              </div>
+              {% else %}
+              <div role="radiogroup" aria-label="Attendance status for {{ row.student.full_name }}" class="grid grid-cols-1 gap-1.5 md:grid-cols-6 md:gap-1 lg:gap-1.5">
+                {% for val, label in class_attendance_statuses %}
+                <label
+                  :class="selected === '{{ val }}' ? ({% if val == 'Present' %}'bg-emerald-600 text-white border-emerald-600 shadow-2xs'{% elif val == 'Absent' %}'bg-rose-600 text-white border-rose-600 shadow-2xs'{% elif val == 'Late' %}'bg-amber-600 text-white border-amber-600 shadow-2xs'{% elif val == 'Excused' %}'bg-orange-600 text-white border-orange-600 shadow-2xs'{% elif val == 'OnExeat' %}'bg-purple-600 text-white border-purple-600 shadow-2xs'{% else %}'bg-sky-600 text-white border-sky-600 shadow-2xs'{% endif %}) : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50 dark:bg-[#131b2e] dark:text-slate-200 dark:border-slate-700'"
+                  class="flex min-h-10 md:min-h-9 min-w-0 cursor-pointer items-center justify-center gap-2 md:gap-1 lg:gap-1.5 rounded-lg border px-3 py-2 md:px-1 lg:px-2 md:py-1 text-xs md:text-[10px] font-semibold transition select-none">
+                  <input type="radio" name="status_{{ row.student.pk }}" value="{{ val }}"
+                    x-model="selected"
+                    data-has-exception="0"
+                    aria-label="{{ label }} for {{ row.student.full_name }}"
+                    {% if row.status == val %}checked{% endif %}
+                    class="sr-only">
+                  {% if val == 'Present' %}
+                  <svg aria-hidden="true" class="h-3.5 w-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><circle cx="12" cy="12" r="9"/><path stroke-linecap="round" stroke-linejoin="round" d="m8 12 2.5 2.5L16 9"/></svg>
+                  {% elif val == 'Absent' %}
+                  <svg aria-hidden="true" class="h-3.5 w-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><circle cx="12" cy="12" r="9"/><path stroke-linecap="round" d="m9 9 6 6m0-6-6 6"/></svg>
+                  {% elif val == 'Late' %}
+                  <svg aria-hidden="true" class="h-3.5 w-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><circle cx="12" cy="12" r="9"/><path stroke-linecap="round" stroke-linejoin="round" d="M12 7v5l3 3"/></svg>
+                  {% elif val == 'Excused' %}
+                  <svg aria-hidden="true" class="h-3.5 w-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/></svg>
+                  {% elif val == 'OnExeat' %}
+                  <svg aria-hidden="true" class="h-3.5 w-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M10 3H5v18h5M14 8l4 4-4 4m4-4H9"/></svg>
+                  {% else %}
+                  <svg aria-hidden="true" class="h-3.5 w-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><path stroke-linecap="round" d="M12 4v16M4 12h16"/></svg>
+                  {% endif %}
+                  <span class="min-w-0 truncate leading-tight">{% if val == 'Infirmary' %}Sick Bay{% elif val == 'OnExeat' %}Exeat{% else %}{{ label }}{% endif %}</span>
+                </label>
+                {% endfor %}
+              </div>
+              {% endif %}
+            </div>
+
+            <!-- Remarks -->
+            <div class="md:col-span-3">
+              <input type="text" name="remarks_{{ row.student.pk }}" value="{{ row.remarks }}" placeholder="Optional note" aria-label="Attendance remarks for {{ row.student.full_name }}" class="min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 dark:border-slate-700 dark:bg-[#131b2e] dark:text-white">
+            </div>
+          </div>
+          {% empty %}
+          <div class="rounded-lg border border-dashed border-slate-300 p-6 text-center text-slate-500 dark:border-slate-700">No enrolled students found in this class group.</div>
+          {% endfor %}
+        </div>
+
+        {% if daily_sheet.rows %}
+        <div x-show="!searchQuery.trim()">
+          {% include "core/partials/client_table_pagination.html" %}
+        </div>
+        <div class="sticky bottom-2 z-20 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between rounded-xl border border-slate-200 bg-white/95 p-3 shadow-lg backdrop-blur-xs dark:border-slate-700 dark:bg-[#131b2e]/95">
+          <input type="text" name="notes" value="{% if daily_sheet.session %}{{ daily_sheet.session.notes }}{% endif %}" placeholder="Daily register notes (optional)" aria-label="Daily register notes" class="min-h-11 min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 dark:border-slate-700 dark:bg-[#0f172a]/60 dark:text-white">
+          <button type="submit" class="min-h-11 w-full sm:w-auto px-5 py-2.5 text-xs font-semibold text-white rounded-lg bg-slate-900 hover:bg-slate-800 dark:bg-brand-600 dark:hover:bg-brand-500 transition">Save Daily Register</button>
+        </div>
+        {% endif %}
+      </form>
+      </section>
+
+      <!-- Enrolled Students Academic & Attendance Table -->
+      <section id="form-master-panel-students" role="tabpanel" aria-labelledby="form-master-tab-students" tabindex="0" x-show="activeTab === 'students'" x-cloak class="min-w-0 rounded-xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-700/80 dark:bg-[#131b2e]">
+        <h2 class="text-sm font-bold text-slate-900 dark:text-white border-b border-slate-200 pb-2 dark:border-slate-800">Enrolled Students: Class Register, Lesson Attendance &amp; SBA Averages</h2>
+        <div x-data="tablePagination({{ overview.student_summaries|length }})" class="mt-3">
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs">
+              <thead class="border-b border-slate-200 bg-slate-50 text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:border-slate-800 dark:bg-[#0f172a]/60 dark:text-slate-400">
+                <tr>
+                  <th class="px-3 py-2">Student</th>
+                  <th class="px-3 py-2">Admission No</th>
+                  <th class="px-3 py-2">Daily Class Rate</th>
+                  <th class="px-3 py-2">Lesson Attendance Rate</th>
+                  <th class="px-3 py-2">Subjects Assessed</th>
+                  <th class="px-3 py-2">Overall Average</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+                {% for row in overview.student_summaries %}
+                <tr data-table-pagination-index="{{ forloop.counter0 }}" x-show="rowIsVisible({{ forloop.counter0 }})" class="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
+                  <td class="px-3 py-2 font-bold text-slate-900 dark:text-white">{{ row.student.full_name }}</td>
+                  <td class="px-3 py-2 text-slate-500 dark:text-slate-400">{{ row.student.admission_no }}</td>
+                  <td class="px-3 py-2 font-semibold {% if row.class_attendance_rate >= 80 %}text-emerald-600 dark:text-emerald-400{% else %}text-amber-600 dark:text-amber-400{% endif %}">{{ row.class_attendance_rate }}%</td>
+                  <td class="px-3 py-2 font-semibold {% if row.attendance_rate >= 80 %}text-emerald-600 dark:text-emerald-400{% else %}text-amber-600 dark:text-amber-400{% endif %}">{{ row.attendance_rate }}%</td>
+                  <td class="px-3 py-2">{{ row.subjects_assessed }}</td>
+                  <td class="px-3 py-2 font-bold text-slate-900 dark:text-white">{{ row.average_score }}%</td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="6" class="px-3 py-6 text-center text-slate-500">No enrolled students in this class group.</td></tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+          {% include "core/partials/client_table_pagination.html" %}
+        </div>
+      </section>
+    </div>
+
+    <!-- Recent Class Conduct Feed -->
+    <section class="space-y-4 lg:col-span-1">
+      <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-700/80 dark:bg-[#131b2e]">
+        <h2 class="text-sm font-bold text-slate-900 dark:text-white border-b border-slate-200 pb-2 dark:border-slate-800">Recent Class Conduct Reports</h2>
+        <div class="mt-3 space-y-2 text-xs">
+          {% for rep in overview.class_conduct_reports %}
+          <a href="{% url 'core:teacher_incident_detail' rep.pk %}" class="block rounded-lg border border-slate-200 bg-slate-50/70 p-2.5 hover:border-brand-400 transition dark:border-slate-700 dark:bg-[#0f172a]/50">
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-bold text-slate-900 dark:text-white">{{ rep.student.full_name }}</span>
+              <span class="rounded-full bg-slate-200 px-2 py-0.5 text-[10px] font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-300">{{ rep.get_status_display }}</span>
+            </div>
+            <div class="mt-0.5 text-[11px] text-slate-600 dark:text-slate-300">{{ rep.offense }} · {{ rep.severity }}</div>
+          </a>
+          {% empty %}
+          <p class="text-slate-500 dark:text-slate-400">No conduct reports logged for {{ class_group.name }} yet.</p>
+          {% endfor %}
+        </div>
+      </div>
+    </section>
+  </div>
+
+  {% if can_report_conduct %}
+  <dialog id="form-master-conduct-dialog" aria-labelledby="form-master-conduct-title" data-modal-light-dismiss
+    class="max-h-[90vh] w-[calc(100%-2rem)] max-w-xl overflow-y-auto rounded-2xl border border-slate-700/80 bg-[#131b2e] p-6 text-slate-100 shadow-2xl backdrop:bg-slate-950/75 backdrop:backdrop-blur-xs">
+    <div class="flex items-start justify-between gap-3 border-b border-slate-800 pb-3">
+      <div>
+        <h2 id="form-master-conduct-title" class="text-base font-bold tracking-tight text-white">Report Class Student Conduct</h2>
+        <p class="mt-0.5 text-xs text-slate-400">Submit an incident for a student in {{ class_group.name }}.</p>
+      </div>
+      <button type="button" data-modal-close aria-label="Close conduct report dialog" class="rounded-lg p-1 text-slate-400 hover:text-white transition">
+        <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+    <form method="post" @submit="if (!$el.querySelector('[name=student]').value) { const search = $el.querySelector('#form-master-student-search'); search.setCustomValidity('Choose a student from the suggestions.'); search.reportValidity(); $event.preventDefault(); }" class="mt-4 space-y-3 text-xs">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="report_student_conduct">
+      <input type="hidden" name="class_group" value="{{ class_group.pk }}">
+      <input type="hidden" name="attendance_date" value="{{ attendance_date_iso }}">
+      <input type="hidden" name="period" value="{{ report_period }}">
+      {% if selected_year %}<input type="hidden" name="year" value="{{ selected_year.pk }}">{% endif %}
+      <div
+        x-data="{
+          searchQuery: '',
+          selectedStudentId: '',
+          activeStudentIndex: -1,
+          studentListOpen: false,
+          students: [],
+          init() {
+            this.students = Array.from(this.$el.querySelectorAll('[data-student-option]')).map((option) => ({
+              id: option.dataset.studentId,
+              label: option.textContent.trim()
+            }));
+          },
+          get filteredStudents() {
+            const query = this.searchQuery.trim().toLocaleLowerCase();
+            return this.students.filter((student) => student.label.toLocaleLowerCase().includes(query));
+          },
+          moveStudentHighlight(direction) {
+            const count = this.filteredStudents.length;
+            if (!count) return;
+            this.studentListOpen = true;
+            this.activeStudentIndex = this.activeStudentIndex < 0
+              ? (direction > 0 ? 0 : count - 1)
+              : (this.activeStudentIndex + direction + count) % count;
+            this.$nextTick(() => {
+              const option = this.$refs.studentOptions.querySelector(
+                '#form-master-student-option-' + this.activeStudentIndex
+              );
+              if (option) option.scrollIntoView({ block: 'nearest' });
+            });
+          },
+          chooseStudent(student) {
+            this.searchQuery = student.label;
+            this.selectedStudentId = student.id;
+            this.studentListOpen = false;
+            this.activeStudentIndex = -1;
+            this.$refs.studentSearch.setCustomValidity('');
+          },
+          handleStudentSearchKeydown(event) {
+            if (event.key === 'Enter' && this.studentListOpen && this.activeStudentIndex >= 0) {
+              event.preventDefault();
+              this.chooseStudent(this.filteredStudents[this.activeStudentIndex]);
+            }
+          }
+        }"
+        @click.outside="studentListOpen = false; activeStudentIndex = -1"
+        class="relative">
+        <label for="form-master-student-search" class="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-slate-400">Student</label>
+        <input id="form-master-student-search" x-ref="studentSearch" type="search" required autocomplete="off"
+          x-model="searchQuery"
+          @focus="studentListOpen = true"
+          @input="selectedStudentId = ''; activeStudentIndex = -1; studentListOpen = true; $refs.studentSearch.setCustomValidity('')"
+          @keydown.arrow-down.prevent="moveStudentHighlight(1)"
+          @keydown.arrow-up.prevent="moveStudentHighlight(-1)"
+          @keydown.enter="handleStudentSearchKeydown($event)"
+          @keydown.escape.stop="studentListOpen = false; activeStudentIndex = -1"
+          role="combobox" aria-autocomplete="list" aria-haspopup="listbox"
+          aria-controls="form-master-student-options"
+          :aria-expanded="studentListOpen && filteredStudents.length > 0"
+          :aria-activedescendant="studentListOpen && activeStudentIndex >= 0 ? 'form-master-student-option-' + activeStudentIndex : null"
+          placeholder="Search by student name or admission number"
+          class="min-h-11 w-full rounded-xl border border-slate-700/80 bg-[#0f172a]/60 px-3.5 py-2.5 text-xs text-white placeholder-slate-500 focus:border-sky-500 focus:ring-1 focus:ring-sky-500">
+        <input type="hidden" name="student" x-model="selectedStudentId">
+        <div class="hidden" aria-hidden="true">
+          {% for row in daily_sheet.rows %}
+          <span data-student-option data-student-id="{{ row.student.pk }}">{{ row.student.full_name }} ({{ row.student.admission_no }})</span>
+          {% endfor %}
+        </div>
+        <ul id="form-master-student-options" x-ref="studentOptions" role="listbox" x-show="studentListOpen && filteredStudents.length > 0" x-cloak
+          style="max-height: 14rem" class="absolute z-20 mt-1 max-h-56 w-full overflow-y-auto rounded-xl border border-slate-700 bg-[#0f172a] py-0 shadow-lg">
+          <template x-for="(student, index) in filteredStudents" :key="student.id">
+            <li :id="'form-master-student-option-' + index" role="option"
+              :aria-selected="student.id === selectedStudentId"
+              @mousemove="activeStudentIndex = index"
+              @click="chooseStudent(student)"
+              :class="activeStudentIndex === index ? 'bg-slate-700 text-white' : 'text-slate-200'"
+              class="flex min-h-11 cursor-pointer items-center px-3 py-2 text-xs">
+              <span x-text="student.label"></span>
+            </li>
+          </template>
+        </ul>
+        <p x-show="studentListOpen && filteredStudents.length === 0" x-cloak class="mt-1 text-xs text-slate-400">No matching students found.</p>
+      </div>
+      <div>
+        <label for="form-master-conduct-category" class="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-slate-400">Conduct Category</label>
+        <select id="form-master-conduct-category" name="code" required class="w-full rounded-xl border border-slate-700/80 bg-[#0f172a]/60 px-3.5 py-2.5 text-xs text-white focus:border-sky-500 focus:ring-1 focus:ring-sky-500">
+          {% for code in disciplinary_codes %}<option value="{{ code.pk }}">{{ code.name }} ({{ code.severity }})</option>{% endfor %}
+        </select>
+      </div>
+      <div>
+        <label for="form-master-conduct-description" class="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-slate-400">Observed Incident</label>
+        <textarea id="form-master-conduct-description" name="description" rows="3" required placeholder="Describe what happened in class or during form oversight..." class="w-full rounded-xl border border-slate-700/80 bg-[#0f172a]/60 px-3.5 py-2.5 text-xs text-white placeholder-slate-500 focus:border-sky-500 focus:ring-1 focus:ring-sky-500"></textarea>
+      </div>
+      <div>
+        <label for="form-master-conduct-action" class="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-slate-400">Immediate Action Taken (Optional)</label>
+        <input id="form-master-conduct-action" type="text" name="immediate_action" maxlength="200" placeholder="e.g., Counselled student &amp; seated near front" class="w-full rounded-xl border border-slate-700/80 bg-[#0f172a]/60 px-3.5 py-2.5 text-xs text-white placeholder-slate-500 focus:border-sky-500 focus:ring-1 focus:ring-sky-500">
+      </div>
+      <div class="flex items-center justify-end gap-2 border-t border-slate-800 pt-4 mt-2">
+        <button type="button" data-modal-close class="rounded-xl border border-slate-700/80 bg-slate-800/60 px-4 py-2 text-xs font-medium text-slate-300 hover:text-white transition">Cancel</button>
+        <button type="submit" class="min-h-10 rounded-xl bg-rose-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-rose-700">Submit Conduct Report</button>
+      </div>
+    </form>
+  </dialog>
+  {% endif %}
+
+  {% if overview.subject_allocations %}
+  <section class="rounded-xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-700/80 dark:bg-[#131b2e]">
+    <h2 class="text-sm font-bold text-slate-900 dark:text-white border-b border-slate-200 pb-2 dark:border-slate-800">Assigned Subject Teachers</h2>
+    <div class="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3 text-xs">
+      {% for tc in overview.subject_allocations %}
+      <div class="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 dark:border-slate-700 dark:bg-[#0f172a]/50">
+        <div class="font-bold text-slate-900 dark:text-white">{{ tc.subject.name }}</div>
+        <div class="text-slate-500 dark:text-slate-400">{{ tc.teacher.user.get_full_name|default:tc.teacher.user.username }}</div>
+      </div>
+      {% endfor %}
+    </div>
+  </section>
+  {% endif %}
+  {% else %}
+  <div class="rounded-xl border border-slate-200 bg-white p-8 text-center text-xs text-slate-500 dark:border-slate-700/80 dark:bg-[#131b2e] dark:text-slate-400">
+    No Form Master class group is currently assigned to your account for {{ selected_year.name }}. Contact the Academic Headmaster.
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

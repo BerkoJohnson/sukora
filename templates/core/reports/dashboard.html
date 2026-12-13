@@ -1,0 +1,170 @@
+{% extends "base.html" %}
+
+{% block title %}Reports &amp; Stats - {{ school_configuration.name }}{% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+  <!-- Page Header -->
+  <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+    <div>
+      <h1 class="text-2xl font-bold text-slate-900 dark:text-white">Reports &amp; Analytics</h1>
+      <p class="text-sm text-slate-500 dark:text-slate-400 mt-1">
+        {% if user_house_scope %}
+          House-scoped boarding operations and metrics for {{ user_house_scope.name }}.
+        {% elif is_boarding_only_viewer %}
+          School-wide boarding operations and housing registers across all houses.
+        {% else %}
+          Executive institutional metrics and detailed operational registers across the school.
+        {% endif %}
+      </p>
+    </div>
+    {% if metrics.current_term %}
+      <div class="inline-flex items-center px-3 py-1.5 bg-brand-50 border border-brand-200 text-brand-700 text-xs font-semibold rounded-lg dark:bg-sky-950/40 dark:border-sky-800 dark:text-sky-300">
+        Active Term: {{ metrics.current_term.academic_year.name }} - {{ metrics.current_term.get_term_display }}
+      </div>
+    {% endif %}
+  </div>
+
+  {% include "core/reports/partials/report_nav.html" with active_report="occupancy" %}
+
+  <!-- Interactive Categorized Report Hub -->
+  <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-700 dark:bg-slate-800"
+           x-data="{ activeCat: '{{ current_category_id|default:'housing' }}' }">
+    <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 border-b border-slate-100 pb-4 dark:border-slate-700">
+      <div>
+        <h2 class="text-sm font-bold text-slate-900 dark:text-white">Reporting Directory</h2>
+        <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Explore {{ total_available_reports }} operational register{{ total_available_reports|pluralize }} across {{ report_categories|length }} domain area{{ report_categories|length|pluralize }}</p>
+      </div>
+      <!-- Category Tabs -->
+      <div class="flex flex-wrap gap-1.5 text-xs font-semibold">
+        {% for cat in report_categories %}
+          <button type="button"
+                  @click="activeCat = '{{ cat.id }}'"
+                  :class="activeCat === '{{ cat.id }}' ? 'bg-slate-900 text-white dark:bg-sky-600' : 'bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-700 dark:text-slate-300 dark:hover:bg-slate-600'"
+                  class="rounded-lg px-3 py-1.5 transition">
+            {{ cat.name }}
+          </button>
+        {% endfor %}
+      </div>
+    </div>
+
+    <!-- Reports Grid for Active Category -->
+    <div class="mt-4">
+      {% for cat in report_categories %}
+        <div x-show="activeCat === '{{ cat.id }}'" class="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+          {% for r_code, r_title in cat.reports %}
+            <a href="?report={{ r_code }}"
+               class="flex items-center justify-between rounded-xl border p-3 transition text-xs font-semibold
+                      {% if report_type == r_code %}border-brand-500 bg-brand-50/70 text-brand-800 ring-2 ring-brand-500/20 dark:border-sky-500 dark:bg-sky-950/40 dark:text-sky-200{% else %}border-slate-200 text-slate-700 hover:border-slate-300 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-700/50{% endif %}">
+              <span class="flex items-center gap-2">
+                <span class="h-2 w-2 rounded-full {% if report_type == r_code %}bg-brand-600 dark:bg-sky-400 animate-pulse{% else %}bg-slate-300 dark:bg-slate-600{% endif %}"></span>
+                {{ r_title }}
+              </span>
+              <svg class="h-3.5 w-3.5 opacity-60" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
+            </a>
+          {% endfor %}
+        </div>
+      {% endfor %}
+    </div>
+  </section>
+
+  <!-- Filter & Print Action Bar -->
+  <section class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm dark:border-slate-700 dark:bg-slate-800">
+    <div class="flex flex-wrap items-end gap-3">
+      {% include "core/reports/partials/report_filter_bar.html" with filter_url_name="core:reports" filter_anchor="#report-results" filter_submit_label="View report" %}
+      <div class="ml-auto flex flex-wrap items-center gap-2">
+        {% if report_filters_valid %}
+          <a href="{% url 'core:reports_print' %}?{% if print_query %}{{ print_query }}{% else %}report=housing{% endif %}"
+             target="_blank" rel="noopener"
+             class="inline-flex items-center justify-center rounded-lg border border-brand-300 bg-brand-50 px-4 py-2 text-sm font-semibold text-brand-700 hover:bg-brand-100 dark:border-sky-800 dark:bg-sky-950/40 dark:text-sky-300 dark:hover:bg-sky-900/40">
+            Print / Save as PDF
+          </a>
+        {% else %}
+          <span aria-disabled="true" title="Correct the report filters before printing"
+                class="inline-flex items-center justify-center rounded-lg border border-slate-200 bg-slate-100 px-4 py-2 text-sm font-semibold text-slate-400 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-500">
+            Print / Save as PDF
+          </span>
+        {% endif %}
+      </div>
+    </div>
+  </section>
+
+  <!-- Report Summary Cards (Strictly Scoped to Selected Report) -->
+  <section aria-labelledby="report-summary-heading">
+    <div class="mb-3">
+      <h2 id="report-summary-heading" class="text-sm font-bold text-slate-900 dark:text-white">
+        {% if report.summary %}{{ report.title }} summary{% else %}Operational metrics{% endif %}
+      </h2>
+      <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">
+        {% if user_house_scope %}{{ user_house_scope.name }}{% elif is_boarding_only_viewer %}School-wide (Boarding){% else %}School-wide{% endif %}
+        {% if report.point_in_time %} · Current occupancy snapshot
+        {% else %}
+          · Total Boarders: {{ metrics.total_boarders }}
+          {% if selected_date_from %} · From {{ selected_date_from|date:"M d, Y" }}{% endif %}
+          {% if selected_date_to %} · To {{ selected_date_to|date:"M d, Y" }}{% endif %}
+          {% if selected_term %} · {{ selected_term }}{% endif %}
+        {% endif %}
+      </p>
+    </div>
+    {% if report.summary %}
+    <div class="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
+      {% for label, value in report.summary %}
+        <div class="flex min-w-0 items-center gap-2.5 rounded-lg border border-slate-200 bg-white p-3 shadow-sm dark:border-slate-700 dark:bg-slate-800">
+          {% if label == "Boarders" or label == "Placed boarders" or label == "Students" or label == "Staff listed" %}
+            <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600 dark:bg-indigo-950/50 dark:text-indigo-400">
+              <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 21v-2a4 4 0 00-4-4H6a4 4 0 00-4 4v2m16-10a4 4 0 010 8m-9-8a4 4 0 100-8 4 4 0 000 8zm10 0V3m-3 3h6"/></svg>
+            </span>
+          {% elif label == "Configured beds" or label == "Free beds" or label == "Vacant beds" or label == "Rooms" %}
+            <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-sky-50 text-sky-600 dark:bg-sky-950/50 dark:text-sky-400">
+              <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 21V5a2 2 0 012-2h14a2 2 0 012 2v16M3 8h18M7 12h.01M7 16h.01M12 12h.01M12 16h.01M17 12h.01M17 16h.01"/></svg>
+            </span>
+          {% elif label == "Awaiting dorm placement" or label == "Incomplete sessions" or label == "Students not yet marked" or label == "Rooms not assigned" or label == "Beds not assigned" or label == "Unplaced boarders" or label == "Pending review" or label == "Open" %}
+            <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-amber-50 text-amber-600 dark:bg-amber-950/50 dark:text-amber-400">
+              <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 2m6-2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+            </span>
+          {% elif label == "Occupied capacity" or label == "Room occupancy" or label == "Attendance overall" or label == "Completion" or label == "Correction rate" %}
+            <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600 dark:bg-emerald-950/50 dark:text-emerald-400">
+              <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 3v18h18M18 17V9m-5 8V5m-5 12v-4"/></svg>
+            </span>
+          {% elif label == "Over-capacity dormitories" or label == "Over-capacity rooms" or label == "Overdue" or label == "Critical" or label == "Currently overdue (still out)" %}
+            <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-rose-50 text-rose-600 dark:bg-rose-950/50 dark:text-rose-400">
+              <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+            </span>
+          {% else %}
+            <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-violet-50 text-violet-600 dark:bg-violet-950/50 dark:text-violet-400">
+              <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+            </span>
+          {% endif %}
+          <div class="min-w-0">
+            <p class="truncate text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">{{ label }}</p>
+            <p class="mt-0.5 text-lg font-bold leading-5 text-slate-900 dark:text-white">{{ value }}</p>
+          </div>
+        </div>
+      {% endfor %}
+    </div>
+    {% endif %}
+  </section>
+
+  <!-- Detailed Report Results Container -->
+  <section id="report-results" class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-800">
+    <div class="flex flex-col gap-2 border-b border-slate-200 bg-slate-50 px-5 py-4 sm:flex-row sm:items-center sm:justify-between dark:border-slate-700 dark:bg-slate-900/60">
+      <div>
+        <h2 class="text-sm font-bold text-slate-900 dark:text-white">{{ report.title }}</h2>
+        <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">
+          {% if user_house_scope %}{{ user_house_scope.name }}{% elif is_boarding_only_viewer %}School-wide (Boarding){% else %}School-wide{% endif %}
+          {% if report.point_in_time %} · Current occupancy snapshot
+          {% else %}
+            {% if selected_date_from %} · From {{ selected_date_from|date:"M d, Y" }}{% endif %}
+            {% if selected_date_to %} · To {{ selected_date_to|date:"M d, Y" }}{% endif %}
+            {% if selected_term %} · {{ selected_term }}{% endif %}
+          {% endif %}
+        </p>
+      </div>
+      <span class="text-xs font-semibold text-slate-600 dark:text-slate-300">{% if report.record_label %}{{ report.record_label }}{% else %}{{ report.record_count }} record{{ report.record_count|pluralize }}{% endif %}</span>
+    </div>
+    <div id="report-results-body">
+      {% include "core/reports/partials/report_results.html" %}
+    </div>
+  </section>
+</div>
+{% endblock %}

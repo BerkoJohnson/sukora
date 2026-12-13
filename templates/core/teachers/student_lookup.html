@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% block title %}Find Student | SUKORA{% endblock %}
+{% block content %}
+<div class="space-y-4">
+  <header class="relative overflow-hidden rounded-2xl border border-slate-200 bg-gradient-to-br from-white via-white to-slate-100 p-6 shadow-sm dark:border-slate-700 dark:from-slate-900 dark:via-slate-900 dark:to-slate-800">
+    <div class="flex items-center gap-2">
+      <a href="{% url 'core:dashboard' %}" class="inline-flex items-center gap-1 text-xs font-semibold text-brand-700 hover:underline dark:text-sky-300">
+        <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/>
+        </svg>
+        <span>Teacher workspace</span>
+      </a>
+      <span class="text-slate-300 dark:text-slate-600">/</span>
+      <span class="text-xs font-medium text-slate-500 dark:text-slate-400">Student Directory</span>
+    </div>
+    <h1 class="mt-2 text-2xl font-bold tracking-tight text-slate-900 dark:text-white sm:text-3xl">Find Student Directory</h1>
+    <p class="mt-1.5 max-w-2xl text-sm text-slate-600 dark:text-slate-300">
+      Look up active student details, verify current or past pass status, and contact the student's housemaster or mistress.
+    </p>
+  </header>
+  <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-700 dark:bg-slate-800" aria-label="Student search">
+    <form method="get" action="{% url 'core:teacher_student_lookup' %}" class="max-w-3xl">
+      <label for="teacher-student-query" class="mb-2 block text-xs font-semibold text-slate-700 dark:text-slate-200">
+        Student name, admission number, or index number
+      </label>
+      <div class="relative flex flex-wrap items-center gap-2">
+        <div class="relative min-w-0 flex-1">
+          <div class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-slate-400">
+            <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
+            </svg>
+          </div>
+          <input id="teacher-student-query" type="search" name="q" value="{{ query }}" autocomplete="off" placeholder="Type student name, admission no, or index..."
+                 hx-get="{% url 'core:teacher_student_lookup' %}" hx-trigger="input changed delay:250ms, search" hx-sync="this:replace" hx-target="#teacher-student-results" hx-indicator="#teacher-search-loading"
+                 hx-include="closest form"
+                 class="min-h-11 w-full rounded-xl border border-slate-300 bg-slate-50 pl-9 pr-3 py-2 text-sm text-slate-900 placeholder-slate-400 focus:border-brand-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-100 dark:border-slate-600 dark:bg-slate-900 dark:text-white dark:placeholder-slate-500 dark:focus:border-sky-500">
+        </div>
+        <button type="submit" class="inline-flex min-h-11 items-center rounded-xl bg-brand-700 px-5 py-2 text-sm font-bold text-white shadow-xs hover:bg-brand-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 active:scale-98 transition dark:bg-sky-700 dark:hover:bg-sky-600">
+          Search
+        </button>
+      </div>
+
+      <div class="mt-4 flex flex-wrap items-end gap-3">
+        <div class="min-w-[240px]">
+          <label for="teacher-student-at" class="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-200">Check at past date and time (optional, last 7 days)</label>
+          <input id="teacher-student-at" type="datetime-local" name="at" value="{{ at_value }}"
+                 hx-get="{% url 'core:teacher_student_lookup' %}" hx-trigger="change" hx-sync="this:replace" hx-target="#teacher-student-results" hx-indicator="#teacher-search-loading"
+                 hx-include="closest form"
+                 class="min-h-11 w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-800 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-100 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100">
+        </div>
+        {% if at_value %}
+        <a href="{% url 'core:teacher_student_lookup' %}?q={{ query|urlencode }}" class="inline-flex min-h-11 items-center text-xs font-semibold text-brand-700 hover:underline dark:text-sky-300">Clear time (check current)</a>
+        {% endif %}
+      </div>
+
+      <p id="teacher-search-loading" role="status" class="htmx-indicator mt-2 text-xs text-slate-500 dark:text-slate-400">Searching students…</p>
+      <p class="mt-2 text-xs text-slate-500 dark:text-slate-400">Read-only access to active students in your school. Pass records do not establish a student's physical location.</p>
+    </form>
+  </section>
+  <div id="teacher-student-results" aria-live="polite">
+    {% include "core/teachers/partials/student_results.html" %}
+  </div>
+  <dialog id="teacher-incident-dialog"
+          aria-labelledby="teacher-incident-modal-title"
+          data-modal-compact
+          data-modal-light-dismiss
+          data-modal-open-on-swap="#teacher-incident-modal-content"
+          class="max-h-[90dvh] w-[calc(100%-2rem)] max-w-lg overflow-y-auto rounded-2xl border border-slate-700/80 bg-[#131b2e] p-0 text-white shadow-2xl backdrop:bg-slate-950/75 backdrop:backdrop-blur-xs">
+    <div id="teacher-incident-modal-content"></div>
+  </dialog>
+</div>
+{% endblock %}

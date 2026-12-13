@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ report.title }} | {{ school_configuration.name }}</title>
+  <style nonce="{{ request.csp_nonce }}">
+    :root { color-scheme: light; font-family: Arial, sans-serif; color: #172033; }
+    body { margin: 0; background: #f1f5f9; }
+    .report { max-width: 1200px; margin: 32px auto; padding: 32px; background: #fff; }
+    .brand { display: flex; align-items: center; gap: 12px; margin-bottom: 20px; padding-bottom: 14px; border-bottom: 1px solid #cbd5e1; }
+    .brand-mark { display: grid; width: 44px; height: 44px; flex: none; place-items: center; border: 1px dashed #64748b; color: #475569; font-size: 9px; font-weight: 700; }
+    .brand-logo { width: 44px; height: 44px; flex: none; object-fit: contain; }
+    .brand-name { margin: 0; font-size: 16px; font-weight: 800; letter-spacing: .04em; }
+    .brand-details { margin: 3px 0 0; color: #64748b; font-size: 10px; }
+    .toolbar { display: flex; justify-content: flex-end; margin-bottom: 24px; }
+    button { border: 0; border-radius: 6px; background: #172033; color: #fff; padding: 10px 16px; font-weight: 700; cursor: pointer; }
+    h1 { margin: 0; font-size: 24px; }
+    .meta { margin: 8px 0 24px; color: #475569; font-size: 13px; line-height: 1.6; }
+    .summary { margin-bottom: 14px; font-size: 13px; font-weight: 700; }
+    .summary-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0 0 16px; }
+    .summary-item { border: 1px solid #cbd5e1; padding: 8px; }
+    .summary-item strong { display: block; margin-top: 4px; font-size: 16px; }
+    .highlights { margin: 0 0 18px; padding-left: 18px; color: #475569; font-size: 11px; }
+    h2 { margin: 22px 0 8px; font-size: 15px; }
+    table { width: 100%; border-collapse: collapse; font-size: 11px; }
+    th, td { border: 1px solid #cbd5e1; padding: 7px; text-align: left; vertical-align: top; }
+    th { background: #e2e8f0; font-size: 10px; text-transform: uppercase; }
+    tr { break-inside: avoid; }
+    .empty { padding: 24px; text-align: center; color: #64748b; }
+    .verdict { margin: 0 0 14px; padding: 10px 12px; border: 1px solid #c7d2fe; background: #eef2ff; font-size: 11px; }
+    .verdict strong { display: block; margin-bottom: 3px; font-size: 14px; }
+    .verdict span { margin-right: 14px; color: #475569; }
+    .num { text-align: right; }
+    tr.cohort-row td { background: #e2e8f0; font-weight: 700; }
+    tr.total-row td { background: #cbd5e1; font-weight: 700; }
+    .free-negative { color: #9f1239; font-weight: 700; }
+    .state { font-size: 10px; text-transform: uppercase; }
+    .room-detail { color: #475569; font-size: 10px; }
+    .attention { margin: 16px 0 0; padding: 10px 12px; border: 1px solid #fcd34d; background: #fffbeb; font-size: 11px; }
+    .attention h2 { margin: 0 0 6px; font-size: 12px; }
+    .attention ul { margin: 0; padding-left: 18px; }
+    @page { size: landscape; margin: 12mm; }
+    @media print {
+      body { background: #fff; }
+      .report { max-width: none; margin: 0; padding: 0; }
+      .no-print { display: none !important; }
+      table { font-size: 9px; }
+      th, td { padding: 5px; }
+    }
+  </style>
+</head>
+<body>
+  <main class="report">
+    <div class="toolbar no-print">
+      <button type="button" onclick="window.print()">Print / Save as PDF</button>
+    </div>
+    <header class="brand">
+      {% if school_configuration.logo %}
+        <img class="brand-logo" src="{{ school_configuration.logo.url }}" alt="{{ school_configuration.name }} logo">
+      {% else %}
+        <div class="brand-mark">LOGO</div>
+      {% endif %}
+      <div>
+        <p class="brand-name">{{ school_configuration.name }}</p>
+        {% if school_configuration.address or school_configuration.contact_number %}
+          <p class="brand-details">
+            {% if school_configuration.address %}{{ school_configuration.address }}{% endif %}
+            {% if school_configuration.address and school_configuration.contact_number %} · {% endif %}
+            {% if school_configuration.contact_number %}{{ school_configuration.contact_number }}{% endif %}
+          </p>
+        {% endif %}
+      </div>
+    </header>
+    <h1>{{ report.title }}</h1>
+    <p class="meta">
+      {% if report.ges_audience %}<strong>Target GES Officers:</strong> {{ report.ges_audience }}<br>{% endif %}
+      {% if report.ges_purpose %}<strong>Institutional Purpose:</strong> {{ report.ges_purpose }}<br>{% endif %}
+      <strong>Scope:</strong> {% if user_house_scope %}{{ user_house_scope.name }}{% else %}School-wide{% endif %}<br>
+      {% if report.point_in_time %}
+        <strong>Reporting period:</strong> Current occupancy snapshot<br>
+      {% else %}
+        <strong>From:</strong> {{ selected_date_from|date:"M d, Y"|default:"Beginning of records" }}
+        &nbsp; <strong>To:</strong> {{ selected_date_to|date:"M d, Y"|default:"Present" }}
+        {% if selected_term %}<br><strong>Academic term:</strong> {{ selected_term }}{% endif %}<br>
+      {% endif %}
+      <strong>Generated:</strong> {{ report_generated_at|date:"M d, Y H:i T" }}
+    </p>
+    <p class="summary">{% if report.record_label %}{{ report.record_label }}{% else %}{{ report.record_count }} record{{ report.record_count|pluralize }}{% endif %}</p>
+    {% if report.summary %}
+      <div class="summary-grid">
+        {% for label, value in report.summary %}
+          <div class="summary-item">{{ label }}<strong>{{ value }}</strong></div>
+        {% endfor %}
+      </div>
+    {% endif %}
+    {% if report.highlights %}
+      <ul class="highlights">{% for note in report.highlights %}<li>{{ note }}</li>{% endfor %}</ul>
+    {% endif %}
+    {% if report.verdict %}
+      <div class="verdict">
+        <strong>{{ report.verdict.headline }}</strong>
+        {% for note in report.verdict.notes %}<span>{{ note }}</span>{% endfor %}
+      </div>
+    {% endif %}
+    {% if report.cohort_groups %}
+      <table>
+        <thead>
+          <tr>
+            <th>House</th>
+            <th>Dormitory</th>
+            <th class="num">Beds</th>
+            <th class="num">Placed</th>
+            <th class="num">Free</th>
+            <th class="num">Fill</th>
+            <th>State</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for cohort in report.cohort_groups %}
+            <tr class="cohort-row">
+              <td>{{ cohort.label }}</td>
+              <td>{{ cohort.rows|length }} dormitor{{ cohort.rows|length|pluralize:"y,ies" }}</td>
+              <td class="num">{{ cohort.subtotal.capacity }}</td>
+              <td class="num">{{ cohort.subtotal.placed }}</td>
+              <td class="num">{% if cohort.subtotal.free > 0 %}+{% endif %}{{ cohort.subtotal.free }}</td>
+              <td class="num">{{ cohort.subtotal.occupancy_display }}</td>
+              <td>subtotal</td>
+            </tr>
+            {% for row in cohort.rows %}
+              <tr>
+                <td>{{ row.house }}</td>
+                <td>{{ row.dormitory }}</td>
+                <td class="num">{{ row.capacity }}</td>
+                <td class="num">{{ row.placed }}</td>
+                <td class="num{% if row.free < 0 %} free-negative{% endif %}">{% if row.free > 0 %}+{% endif %}{{ row.free }}</td>
+                <td class="num">{{ row.occupancy_display }}</td>
+                <td class="state">{{ row.state }}</td>
+              </tr>
+            {% endfor %}
+          {% endfor %}
+          <tr class="total-row">
+            <td>All houses</td>
+            <td>total</td>
+            <td class="num">{{ report.totals.capacity }}</td>
+            <td class="num">{{ report.totals.placed }}</td>
+            <td class="num">{% if report.totals.free > 0 %}+{% endif %}{{ report.totals.free }}</td>
+            <td class="num">{{ report.totals.occupancy_display }}</td>
+            <td></td>
+          </tr>
+        </tbody>
+      </table>
+      {% if report.visible_attention %}
+        <div class="attention">
+          <h2>Needing attention</h2>
+          <ul>
+            {% for item in report.visible_attention %}
+              <li>
+                <strong>{{ item.label }}:</strong> {{ item.detail }}
+                {% if item.students %}
+                  <ul>
+                    {% for student in item.students %}<li>{{ student.name }} · {{ student.house }} · {{ student.admission_no }}</li>{% endfor %}
+                  </ul>
+                {% endif %}
+              </li>
+            {% endfor %}
+          </ul>
+        </div>
+      {% endif %}
+    {% else %}
+    <table>
+      <thead>
+        <tr>{% for heading in report.headers %}<th>{{ heading }}</th>{% endfor %}</tr>
+      </thead>
+      <tbody>
+        {% for row in report.rows %}
+          <tr>{% for value in row %}<td>{{ value|default:"—" }}</td>{% endfor %}</tr>
+        {% empty %}
+          <tr><td class="empty" colspan="{{ report.headers|length }}">No records match this report and scope.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% endif %}
+    {% for section in report.sections %}
+      <h2>{{ section.title }}</h2>
+      <table>
+        <thead><tr>{% for heading in section.headers %}<th>{{ heading }}</th>{% endfor %}</tr></thead>
+        <tbody>
+          {% for row in section.rows %}
+            <tr>{% for value in row %}<td>{{ value|default:"—" }}</td>{% endfor %}</tr>
+          {% empty %}
+            <tr><td class="empty" colspan="{{ section.headers|length }}">No matching records.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    {% endfor %}
+  </main>
+</body>
+</html>

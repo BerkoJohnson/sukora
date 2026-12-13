@@ -1,0 +1,181 @@
+{% extends "base.html" %}
+
+{% block title %}SMS Opt-Out Register - {{ school_configuration.name }}{% endblock %}
+
+{% block content %}
+<div class="mx-auto max-w-6xl space-y-6">
+  <header class="rounded-xl border border-slate-200 bg-white p-4 shadow-xs sm:p-5 dark:border-slate-700/80 dark:bg-[#131b2e]">
+    <h1 class="text-base font-bold text-slate-900 dark:text-white sm:text-lg">SMS Opt-Out Register</h1>
+    <p class="mt-1 text-xs text-slate-600 dark:text-slate-300">
+      A guardian who asks the school to stop texting is recorded here. No message
+      is queued to a number on this register, including pass updates.
+    </p>
+  </header>
+
+  <section class="rounded-xl border border-slate-200 bg-white p-4 shadow-xs sm:p-5 dark:border-slate-700/80 dark:bg-[#131b2e]">
+    <h2 class="text-sm font-bold text-slate-900 dark:text-white">Record a request</h2>
+    <form method="post" class="mt-4 max-w-2xl space-y-4" data-dirty-form>
+      {% csrf_token %}
+      {% if form.non_field_errors %}
+        <div class="text-sm text-rose-700" role="alert">{{ form.non_field_errors }}</div>
+      {% endif %}
+      <div class="grid gap-4 sm:grid-cols-2">
+        <div id="guardian-picker" class="space-y-2">
+          <label for="guardian-search" class="mb-1 block text-sm font-semibold text-slate-800">Search guardian</label>
+          <input id="guardian-search" type="text" autocomplete="off" placeholder="Type a guardian name or phone number" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-500" />
+          <div id="guardian-select-wrapper" class="hidden">
+            <label for="{{ form.guardian.id_for_label }}" class="sr-only">Guardian</label>
+            {{ form.guardian }}
+            {% for error in form.guardian.errors %}<p class="mt-1 text-xs text-rose-700">{{ error }}</p>{% endfor %}
+          </div>
+        </div>
+        <div id="guardian-selected-panel" class="hidden rounded-lg border border-emerald-200 bg-emerald-50 p-3">
+          <p class="text-xs font-semibold uppercase tracking-wide text-emerald-800">Selected guardian</p>
+          <div class="mt-2 flex items-center justify-between gap-3">
+            <p id="guardian-selected-name" class="text-sm font-semibold text-slate-900"></p>
+            <button type="button" id="guardian-change-button" class="rounded-md border border-emerald-300 bg-white px-3 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100">Change</button>
+          </div>
+        </div>
+        <div class="space-y-2">
+          <label for="{{ form.phone_number.id_for_label }}" class="mb-1 block text-sm font-semibold text-slate-800">Phone number</label>
+          {{ form.phone_number }}
+          {% for error in form.phone_number.errors %}<p class="mt-1 text-xs text-rose-700">{{ error }}</p>{% endfor %}
+        </div>
+      </div>
+      <div class="grid gap-4 sm:grid-cols-1">
+        <div>
+          <label for="{{ form.reason.id_for_label }}" class="mb-1 block text-sm font-semibold text-slate-800">Reason</label>
+          {{ form.reason }}
+          {% for error in form.reason.errors %}<p class="mt-1 text-xs text-rose-700">{{ error }}</p>{% endfor %}
+        </div>
+      </div>
+      <p class="text-xs text-slate-500">
+        Search by guardian name or phone number, then select the matching record.
+        The direct phone-number field remains available for legacy entries while the
+        guardian-based workflow is the preferred path.
+      </p>
+      <div class="flex flex-wrap items-center gap-3">
+        <button type="button" data-save-draft data-draft-toast="true" class="rounded-md border border-slate-300 bg-slate-50 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100">Save draft</button>
+        <button type="submit" name="action" value="record" class="rounded-md bg-brand-700 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-800">Add to register</button>
+      </div>
+    </form>
+  </section>
+
+  <section class="rounded-xl border border-slate-200 bg-white p-4 shadow-xs sm:p-5 dark:border-slate-700/80 dark:bg-[#131b2e]">
+    <h2 class="text-sm font-bold text-slate-900 dark:text-white">Register</h2>
+    <div x-data="tablePagination({{ entries|length }})" class="mt-3">
+      <div class="overflow-x-auto">
+      <table class="min-w-full text-left text-xs">
+        <thead class="border-b border-slate-200 bg-slate-50 text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:border-slate-800 dark:bg-[#0f172a]/60 dark:text-slate-400">
+          <tr>
+            <th class="px-3 py-2.5">Number</th>
+            <th class="px-3 py-2.5">Why</th>
+            <th class="px-3 py-2.5">Recorded by</th>
+            <th class="px-3 py-2.5">Recorded</th>
+            <th class="px-3 py-2.5">Status</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+          {% for entry in entries %}
+            <tr data-table-pagination-index="{{ forloop.counter0 }}" x-show="rowIsVisible({{ forloop.counter0 }})" class="align-top hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
+              <td class="px-3 py-2.5 font-mono text-slate-900 dark:text-white">{{ entry.phone_number }}</td>
+              <td class="max-w-md px-3 py-2.5 whitespace-pre-wrap text-slate-700 dark:text-slate-300">{{ entry.reason }}</td>
+              <td class="px-3 py-2.5 text-slate-700 dark:text-slate-300">{{ entry.recorded_by.get_full_name|default:entry.recorded_by.username|default:"-" }}</td>
+              <td class="px-3 py-2.5 whitespace-nowrap text-slate-600 dark:text-slate-400">{{ entry.created_at|date:"Y-m-d H:i" }}</td>
+              <td class="px-3 py-2.5">
+                {% if entry.active %}
+                  <form method="post" data-confirm-message="Restore SMS consent for {{ entry.phone_number }}?" data-confirm-title="Restore SMS Consent">
+                    {% csrf_token %}
+                    <input type="hidden" name="opt_out_id" value="{{ entry.pk }}">
+                    <button type="submit" name="action" value="revoke" class="rounded-md border border-emerald-300 px-3 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-50 dark:border-emerald-700 dark:text-emerald-300">Restore consent</button>
+                  </form>
+                {% else %}
+                  <span class="text-emerald-700 dark:text-emerald-400">Consent restored</span>
+                  <span class="block text-xs text-slate-500 dark:text-slate-400">{{ entry.revoked_by.get_full_name|default:entry.revoked_by.username|default:"" }} {{ entry.revoked_at|date:"Y-m-d H:i" }}</span>
+                {% endif %}
+              </td>
+            </tr>
+          {% empty %}
+            <tr><td colspan="5" class="px-3 py-6 text-center text-slate-500 dark:text-slate-400">Nobody has opted out of SMS yet.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      </div>
+      {% include "core/partials/client_table_pagination.html" %}
+    </div>
+  </section>
+
+  <a href="{% url 'core:sms_usage' %}" class="inline-flex text-xs font-semibold text-brand-700 hover:text-brand-900 dark:text-sky-400">&larr; Back to SMS delivery report</a>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script nonce="{{ request.csp_nonce }}">
+  document.addEventListener('DOMContentLoaded', function () {
+    const guardianSelect = document.getElementById('id_guardian');
+    const guardianSelectWrapper = document.getElementById('guardian-select-wrapper');
+    const guardianPicker = document.getElementById('guardian-picker');
+    const guardianSelectedPanel = document.getElementById('guardian-selected-panel');
+    const guardianSelectedName = document.getElementById('guardian-selected-name');
+    const guardianChangeButton = document.getElementById('guardian-change-button');
+    const searchInput = document.getElementById('guardian-search');
+    if (!guardianSelect || !guardianSelectWrapper || !guardianPicker || !guardianSelectedPanel || !guardianSelectedName || !searchInput || !guardianChangeButton) return;
+
+    const options = Array.from(guardianSelect.options);
+    const applyFilter = () => {
+      const query = searchInput.value.trim().toLowerCase();
+      let visibleCount = 0;
+      options.forEach(function (option) {
+        const optionText = (option.textContent || '').toLowerCase();
+        const show = !query || option.value === '' || optionText.includes(query);
+        option.hidden = !show;
+        if (show && option.value !== '') visibleCount += 1;
+      });
+      guardianSelect.size = Math.min(Math.max(visibleCount + 1, 5), 12);
+    };
+
+    const updateSelectedState = () => {
+      const selectedOption = guardianSelect.options[guardianSelect.selectedIndex];
+      const hasSelection = Boolean(guardianSelect.value);
+      const searchHasText = Boolean(searchInput.value.trim());
+
+      if (hasSelection && selectedOption) {
+        guardianSelectWrapper.classList.add('hidden');
+        guardianSelectedPanel.classList.remove('hidden');
+        guardianSelectedName.textContent = selectedOption.textContent.trim();
+        searchInput.value = '';
+      } else if (searchHasText) {
+        guardianSelectWrapper.classList.remove('hidden');
+        guardianSelectedPanel.classList.add('hidden');
+      } else {
+        guardianSelectWrapper.classList.add('hidden');
+        guardianSelectedPanel.classList.add('hidden');
+        searchInput.value = '';
+      }
+    };
+
+    searchInput.addEventListener('input', function () {
+      const query = searchInput.value.trim();
+      applyFilter();
+      if (query.length > 0) {
+        guardianSelectWrapper.classList.remove('hidden');
+        guardianSelectedPanel.classList.add('hidden');
+      } else if (!guardianSelect.value) {
+        guardianSelectWrapper.classList.add('hidden');
+        guardianSelectedPanel.classList.add('hidden');
+      }
+    });
+    guardianSelect.addEventListener('change', updateSelectedState);
+    guardianChangeButton.addEventListener('click', function () {
+      guardianSelect.value = '';
+      updateSelectedState();
+      searchInput.value = '';
+      guardianSelectWrapper.classList.remove('hidden');
+      guardianSelect.focus();
+      applyFilter();
+    });
+    applyFilter();
+    updateSelectedState();
+  });
+</script>
+{% endblock %}

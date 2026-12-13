@@ -1,0 +1,366 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}Visitor Register · {{ school_configuration.name }}{% endblock %}
+
+{% block content %}
+<div class="space-y-4" x-data="{
+  selectedStudentId: '',
+  selectedStudentLabel: '',
+  visitorName: '',
+  visitorPhone: '',
+  relationship: 'Parent/Guardian',
+  selectVisitorStudent(id, name, adm, house, guardianName, guardianPhone) {
+    this.selectedStudentId = id;
+    this.selectedStudentLabel = name + ' (' + adm + (house ? ' · ' + house : '') + ')';
+    if (this.relationship === 'Parent/Guardian') {
+      if (!this.visitorName.trim() && guardianName) {
+        this.visitorName = guardianName;
+      }
+      if (!this.visitorPhone.trim() && guardianPhone) {
+        this.visitorPhone = guardianPhone;
+      }
+    }
+    const resultsEl = document.getElementById('visitor-student-search-results');
+    if (resultsEl) resultsEl.innerHTML = '';
+  },
+  clearVisitorStudent() {
+    this.selectedStudentId = '';
+    this.selectedStudentLabel = '';
+  }
+}">
+  {% include "core/partials/connection_status.html" %}
+
+  <!-- Top Hero Header & Nav Tabs -->
+  {% include "core/operations/partials/gate_header_nav.html" with active_tab="visitors" %}
+
+  <!-- Quick Metrics & Actions Bar -->
+  <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+    <div class="bg-white dark:bg-[#131b2e] border border-slate-200 dark:border-slate-700/80 rounded-xl p-4 shadow-xs">
+      <div class="flex items-center justify-between">
+        <span class="text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">On Campus Now</span>
+        <span class="inline-flex h-2.5 w-2.5 rounded-full bg-emerald-500 animate-pulse"></span>
+      </div>
+      <div class="mt-1 flex items-baseline gap-2">
+        <span class="text-2xl font-bold text-emerald-600 dark:text-emerald-400">{{ on_campus_count }}</span>
+        <span class="text-xs text-slate-500 dark:text-slate-400">visitors</span>
+        {% if overstay_count %}
+        <span class="ml-auto inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-700 border border-rose-200 dark:bg-rose-950/60 dark:text-rose-300 dark:border-rose-800">
+          {{ overstay_count }} overstay
+        </span>
+        {% endif %}
+      </div>
+    </div>
+
+    <div class="bg-white dark:bg-[#131b2e] border border-slate-200 dark:border-slate-700/80 rounded-xl p-4 shadow-xs">
+      <div class="flex items-center justify-between">
+        <span class="text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Checked Out Today</span>
+        <svg class="w-4 h-4 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
+        </svg>
+      </div>
+      <div class="mt-1 flex items-baseline gap-2">
+        <span class="text-2xl font-bold text-slate-700 dark:text-slate-200">{{ checked_out_count }}</span>
+        <span class="text-xs text-slate-500 dark:text-slate-400">visitors</span>
+      </div>
+    </div>
+
+    <div class="bg-white dark:bg-[#131b2e] border border-slate-200 dark:border-slate-700/80 rounded-xl p-4 shadow-xs">
+      <div class="flex items-center justify-between">
+        <span class="text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Total Logged Today</span>
+        <svg class="w-4 h-4 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z" />
+        </svg>
+      </div>
+      <div class="mt-1 flex items-baseline gap-2">
+        <span class="text-2xl font-bold text-slate-900 dark:text-white">{{ total_today_count }}</span>
+        <span class="text-xs text-slate-500 dark:text-slate-400">{{ today_date|date:"d M Y" }}</span>
+      </div>
+    </div>
+
+    <div class="flex flex-col justify-center gap-2">
+      <button type="button" data-modal-open="gate-visitor-checkin-dialog" class="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs rounded-lg dark:bg-[#0f172a] dark:border dark:border-slate-700/80 shadow-xs transition">
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z" />
+        </svg>
+        <span>Check In New Visitor</span>
+      </button>
+
+      <a href="{% url 'core:gate_visitors_print' %}" target="_blank" class="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 bg-white dark:bg-slate-800/60 border border-slate-300 dark:border-slate-700/80 hover:bg-slate-50 dark:hover:bg-slate-700/60 text-slate-700 dark:text-slate-200 font-semibold text-xs rounded-lg shadow-xs transition">
+        <svg class="w-3.5 h-3.5 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
+        </svg>
+        <span>Print Today's Register</span>
+      </a>
+
+      {% if on_campus_count > 0 %}
+      <form method="post" action="{% url 'core:gate_visitor_bulk_checkout' %}" data-confirm-message="Check out all {{ on_campus_count }} visitor(s) currently marked on campus?">
+        {% csrf_token %}
+        <input type="hidden" name="next" value="{{ request.get_full_path }}">
+        <button type="submit" class="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 bg-amber-600 hover:bg-amber-700 text-white font-semibold text-xs rounded-lg shadow-xs transition">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
+          </svg>
+          <span>Check Out Remaining ({{ on_campus_count }})</span>
+        </button>
+      </form>
+      {% endif %}
+    </div>
+  </div>
+
+  <!-- Search & View Filter Tabs -->
+  <div class="bg-white dark:bg-[#131b2e] border border-slate-200 dark:border-slate-700/80 rounded-xl p-3 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-3">
+    <!-- Filter Tabs -->
+    <div class="flex items-center gap-1.5 text-xs font-medium">
+      <a href="?tab=on_campus{% if search_query %}&q={{ search_query }}{% endif %}" class="px-3 py-1.5 rounded-lg border transition {% if current_tab == 'on_campus' %}bg-white border-brand-300 text-brand-700 dark:bg-slate-800 dark:border-slate-600 dark:text-white shadow-2xs font-semibold{% else %}border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-50 dark:hover:bg-slate-800/50{% endif %}">
+        On Campus ({{ on_campus_count }})
+      </a>
+      <a href="?tab=checked_out{% if search_query %}&q={{ search_query }}{% endif %}" class="px-3 py-1.5 rounded-lg border transition {% if current_tab == 'checked_out' %}bg-white border-brand-300 text-brand-700 dark:bg-slate-800 dark:border-slate-600 dark:text-white shadow-2xs font-semibold{% else %}border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-50 dark:hover:bg-slate-800/50{% endif %}">
+        Checked Out ({{ checked_out_count }})
+      </a>
+      <a href="?tab=all_today{% if search_query %}&q={{ search_query }}{% endif %}" class="px-3 py-1.5 rounded-lg border transition {% if current_tab == 'all_today' %}bg-white border-brand-300 text-brand-700 dark:bg-slate-800 dark:border-slate-600 dark:text-white shadow-2xs font-semibold{% else %}border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-50 dark:hover:bg-slate-800/50{% endif %}">
+        All Today ({{ total_today_count }})
+      </a>
+    </div>
+
+    <!-- Search Bar -->
+    <form method="get" class="flex items-center gap-2 max-w-md w-full">
+      <input type="hidden" name="tab" value="{{ current_tab }}">
+      <div class="relative flex-1">
+        <label for="visitor-search-input" class="sr-only">Search visitor register</label>
+        <input id="visitor-search-input" type="text" name="q" value="{{ search_query }}" placeholder="Search by name, phone, Ghana Card, student, badge..." class="w-full px-3 py-2 text-xs bg-white border rounded-lg border-slate-300 text-slate-800 placeholder-slate-400 focus:border-brand-500 dark:bg-[#0f172a]/60 dark:border-slate-700/80 dark:text-white dark:placeholder-slate-500">
+      </div>
+      <button type="submit" class="px-3 py-2 text-xs font-semibold text-white rounded-lg bg-slate-900 hover:bg-slate-800 dark:bg-[#0f172a] dark:border dark:border-slate-700/80 shadow-xs transition">
+        Filter
+      </button>
+      {% if search_query %}
+      <a href="?tab={{ current_tab }}" class="px-2 py-1.5 text-xs text-rose-600 hover:text-rose-700 font-medium">Clear</a>
+      {% endif %}
+    </form>
+  </div>
+
+  <!-- Visitors List Table -->
+  <div x-data="tablePagination({{ visitors|length }})" class="bg-white dark:bg-[#131b2e] border border-slate-200 dark:border-slate-700/80 rounded-xl overflow-hidden shadow-xs">
+    <div class="overflow-x-auto">
+      <table class="w-full text-left text-xs border-collapse">
+        <thead class="bg-slate-50 text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:bg-[#0f172a]/60 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800">
+          <tr>
+            <th class="py-3 px-4">Visitor & ID</th>
+            <th class="py-3 px-4">Purpose & Relationship</th>
+            <th class="py-3 px-4">Student / Host Visited</th>
+            <th class="py-3 px-4">Badge / Gate</th>
+            <th class="py-3 px-4">Time In</th>
+            <th class="py-3 px-4">Time Out</th>
+            <th class="py-3 px-4 text-right">Status / Action</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100 dark:divide-slate-800/80">
+          {% for visitor in visitors %}
+          <tr data-table-pagination-index="{{ forloop.counter0 }}" x-show="rowIsVisible({{ forloop.counter0 }})" class="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition">
+            <td class="py-3 px-4">
+              <div class="font-bold text-slate-900 dark:text-white">{{ visitor.visitor_name }}</div>
+              <div class="text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-1.5 mt-0.5">
+                <span>{{ visitor.visitor_phone }}</span>
+                {% if visitor.visitor_id_number %}
+                <span>·</span>
+                <span class="font-mono">{{ visitor.visitor_id_number }}</span>
+                {% endif %}
+              </div>
+            </td>
+            <td class="py-3 px-4">
+              <div class="font-medium text-slate-800 dark:text-slate-200">{{ visitor.purpose }}</div>
+              <div class="inline-flex mt-1 items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
+                {{ visitor.relationship }}
+              </div>
+            </td>
+            <td class="py-3 px-4">
+              {% if visitor.student %}
+              <div class="font-semibold text-brand-700 dark:text-brand-400">{{ visitor.student.full_name }}</div>
+              <div class="text-[11px] text-slate-500 dark:text-slate-400">
+                {{ visitor.student.admission_no }}{% if visitor.student.house %} · {{ visitor.student.house.name }}{% endif %}
+              </div>
+              {% elif visitor.host_name %}
+              <div class="font-medium text-slate-800 dark:text-slate-200">{{ visitor.host_name }}</div>
+              <div class="text-[10px] text-slate-400">Staff / Department</div>
+              {% else %}
+              <span class="text-slate-400 italic">Campus Visit</span>
+              {% endif %}
+            </td>
+            <td class="py-3 px-4">
+              {% if visitor.badge_number %}
+              <span class="inline-flex items-center px-2 py-0.5 rounded font-mono font-bold text-xs bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
+                {{ visitor.badge_number }}
+              </span>
+              {% else %}
+              <span class="text-slate-400">—</span>
+              {% endif %}
+              <div class="text-[10px] text-slate-400 mt-0.5">{{ visitor.gate_station }}</div>
+            </td>
+            <td class="py-3 px-4">
+              <div class="font-medium text-slate-800 dark:text-slate-200">
+                {% if visitor.is_overnight %}
+                  {{ visitor.checked_in_at|date:"d M, H:i" }}
+                {% else %}
+                  {{ visitor.checked_in_at|date:"H:i" }}
+                {% endif %}
+              </div>
+              <div class="text-[10px] text-slate-400" title="{{ visitor.logged_by_name_snapshot }}">By {{ visitor.logged_by_name_snapshot|truncatechars:14 }}</div>
+            </td>
+            <td class="py-3 px-4">
+              {% if visitor.checked_out_at %}
+              <div class="font-medium text-slate-800 dark:text-slate-200">{{ visitor.checked_out_at|date:"H:i" }}</div>
+              <div class="text-[10px] text-slate-400" title="{{ visitor.checked_out_by_name_snapshot }}">By {{ visitor.checked_out_by_name_snapshot|default:"Officer"|truncatechars:14 }}</div>
+              {% else %}
+              <div class="flex flex-wrap items-center gap-1">
+                <span class="text-emerald-600 dark:text-emerald-400 font-semibold text-[11px]">Still on campus</span>
+                {% if visitor.is_overnight %}
+                <span class="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-bold bg-rose-100 text-rose-800 border border-rose-200 dark:bg-rose-950/60 dark:text-rose-300 dark:border-rose-800 uppercase">Overnight</span>
+                {% endif %}
+                {% if visitor.is_overstay %}
+                <span class="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-bold bg-amber-100 text-amber-800 border border-amber-200 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800 uppercase">Overstay ({{ visitor.duration_hours }}h)</span>
+                {% endif %}
+              </div>
+              {% endif %}
+            </td>
+            <td class="py-3 px-4 text-right">
+              {% if visitor.is_on_campus %}
+              <form method="post" action="{% url 'core:gate_visitor_checkout' visitor.pk %}" class="inline">
+                {% csrf_token %}
+                <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                <button type="submit" class="inline-flex items-center gap-1 px-2.5 py-1 bg-amber-500 hover:bg-amber-600 active:bg-amber-700 text-white font-semibold text-xs rounded-lg shadow-2xs transition">
+                  <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
+                  </svg>
+                  <span>Check Out</span>
+                </button>
+              </form>
+              {% else %}
+              <span class="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-700">
+                CHECKED OUT
+              </span>
+              {% endif %}
+            </td>
+          </tr>
+          {% empty %}
+          <tr>
+            <td colspan="7" class="py-12 text-center text-slate-500 dark:text-slate-400">
+              <svg class="w-12 h-12 mx-auto text-slate-300 dark:text-slate-700 mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z" />
+              </svg>
+              <p class="font-medium">No visitor logs found for today.</p>
+              <p class="text-xs text-slate-400 mt-1">Use "Check In New Visitor" above to register parents, vendors, or official guests.</p>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% include "core/partials/client_table_pagination.html" %}
+  </div>
+
+  <!-- Check In Modal -->
+  <dialog id="gate-visitor-checkin-dialog" aria-labelledby="gate-visitor-checkin-title" data-modal-light-dismiss
+    class="w-[calc(100%-2rem)] max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl border border-slate-700/80 bg-[#131b2e] p-6 text-white shadow-2xl backdrop:bg-slate-950/85 backdrop:backdrop-blur-md">
+    <div class="text-left">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+        <div>
+          <h2 id="gate-visitor-checkin-title" class="text-base font-bold text-white tracking-tight">Gate Visitor Check-In</h2>
+          <p class="text-xs text-slate-400 mt-0.5">Record guest entry for visiting days, meetings, or deliveries.</p>
+        </div>
+        <button type="button" data-modal-close class="p-1 text-slate-400 hover:text-white rounded-lg transition" title="Close modal">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <form method="post" action="{% url 'core:gate_visitors' %}" class="mt-4 space-y-4">
+        {% csrf_token %}
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+          <div class="sm:col-span-2">
+            <label for="visitor-student-search" class="block text-xs font-semibold text-slate-300 mb-1.5">Student Being Visited (Optional Lookup)</label>
+            <input type="hidden" name="student_id" :value="selectedStudentId">
+            <div x-show="!selectedStudentId" class="relative">
+              <input id="visitor-student-search" type="text"
+                     name="q"
+                     autocomplete="off"
+                     placeholder="Search student name or admission # to link &amp; auto-fill guardian..."
+                     hx-get="{% url 'core:student_search' %}?mode=visitor"
+                     hx-trigger="input changed delay:250ms"
+                     hx-target="#visitor-student-search-results"
+                     class="w-full text-xs px-3.5 py-2.5 bg-[#0f172a]/60 border border-slate-700/80 rounded-xl text-white placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-sky-500 focus:border-sky-500 transition">
+              <div id="visitor-student-search-results"></div>
+            </div>
+            <div x-show="selectedStudentId" x-cloak class="flex items-center justify-between gap-2 px-3.5 py-2.5 bg-emerald-950/40 border border-emerald-800/80 rounded-xl text-xs">
+              <span class="font-semibold text-emerald-300" x-text="selectedStudentLabel"></span>
+              <button type="button" @click="clearVisitorStudent()" class="text-xs font-semibold text-rose-400 hover:text-rose-300">Remove</button>
+            </div>
+          </div>
+
+          <div class="sm:col-span-2">
+            <label for="visitor-full-name" class="block text-xs font-semibold text-slate-300 mb-1.5">Visitor Full Name <span class="text-rose-400">*</span></label>
+            <input id="visitor-full-name" type="text" name="visitor_name" x-model="visitorName" required placeholder="e.g. Kwame Mensah" class="w-full text-xs px-3.5 py-2.5 bg-[#0f172a]/60 border border-slate-700/80 rounded-xl text-white placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-sky-500 focus:border-sky-500 transition">
+          </div>
+
+          <div>
+            <label for="visitor-phone" class="block text-xs font-semibold text-slate-300 mb-1.5">Phone Number <span class="text-rose-400">*</span></label>
+            <input id="visitor-phone" type="tel" name="visitor_phone" x-model="visitorPhone" required placeholder="e.g. 0244123456" class="w-full text-xs px-3.5 py-2.5 bg-[#0f172a]/60 border border-slate-700/80 rounded-xl text-white placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-sky-500 focus:border-sky-500 transition">
+          </div>
+
+          <div>
+            <label for="visitor-id-number" class="block text-xs font-semibold text-slate-300 mb-1.5">Ghana Card / ID #</label>
+            <input id="visitor-id-number" type="text" name="visitor_id_number" placeholder="GHA-123456789-0" class="w-full text-xs px-3.5 py-2.5 bg-[#0f172a]/60 border border-slate-700/80 rounded-xl text-white placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-sky-500 focus:border-sky-500 transition">
+          </div>
+
+          <div>
+            <label for="visitor-relationship" class="block text-xs font-semibold text-slate-300 mb-1.5">Relationship</label>
+            <select id="visitor-relationship" name="relationship" x-model="relationship" class="w-full text-xs px-3.5 py-2.5 bg-[#0f172a]/60 border border-slate-700/80 rounded-xl text-white focus:outline-none focus:ring-1 focus:ring-sky-500 focus:border-sky-500 transition">
+              {% for val, label in relationships %}
+              <option value="{{ val }}" {% if val == 'Parent/Guardian' %}selected{% endif %} class="bg-slate-900 text-white">{{ label }}</option>
+              {% endfor %}
+            </select>
+          </div>
+
+          <div>
+            <label for="visitor-badge-number" class="block text-xs font-semibold text-slate-300 mb-1.5">Visitor Badge / Tag #</label>
+            <input id="visitor-badge-number" type="text" name="badge_number" placeholder="e.g. TAG-08" class="w-full text-xs px-3.5 py-2.5 bg-[#0f172a]/60 border border-slate-700/80 rounded-xl text-white placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-sky-500 focus:border-sky-500 transition">
+          </div>
+
+          <div class="sm:col-span-2">
+            <label for="visitor-purpose" class="block text-xs font-semibold text-slate-300 mb-1.5">Purpose of Visit <span class="text-rose-400">*</span></label>
+            <input id="visitor-purpose" type="text" name="purpose" required placeholder="e.g. Visiting Day / Provision drop-off / Meeting Housemaster" class="w-full text-xs px-3.5 py-2.5 bg-[#0f172a]/60 border border-slate-700/80 rounded-xl text-white placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-sky-500 focus:border-sky-500 transition">
+          </div>
+
+          <div>
+            <label for="visitor-host-name" class="block text-xs font-semibold text-slate-300 mb-1.5">Host Staff / Department</label>
+            <input id="visitor-host-name" type="text" name="host_name" placeholder="e.g. Senior Housemaster / Bursar" class="w-full text-xs px-3.5 py-2.5 bg-[#0f172a]/60 border border-slate-700/80 rounded-xl text-white placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-sky-500 focus:border-sky-500 transition">
+          </div>
+
+          <div>
+            <label for="visitor-gate-station" class="block text-xs font-semibold text-slate-300 mb-1.5">Gate Station</label>
+            <input id="visitor-gate-station" type="text" name="gate_station" value="Main Gate" class="w-full text-xs px-3.5 py-2.5 bg-[#0f172a]/60 border border-slate-700/80 rounded-xl text-white placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-sky-500 focus:border-sky-500 transition">
+          </div>
+
+          <div class="sm:col-span-2">
+            <label for="visitor-notes" class="block text-xs font-semibold text-slate-300 mb-1.5">Notes / Additional Details</label>
+            <textarea id="visitor-notes" name="notes" rows="2" placeholder="Vehicle reg #, item description, remarks..." class="w-full text-xs px-3.5 py-2.5 bg-[#0f172a]/60 border border-slate-700/80 rounded-xl text-white placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-sky-500 focus:border-sky-500 transition"></textarea>
+          </div>
+        </div>
+
+        <div class="flex items-center justify-end gap-2.5 pt-4 mt-2 border-t border-slate-800">
+          <button type="button" data-modal-close class="px-4 py-2 text-xs font-medium text-slate-300 hover:text-white bg-slate-800/60 hover:bg-slate-800 border border-slate-700/80 rounded-xl transition">
+            Cancel
+          </button>
+          <button type="submit" class="px-4 py-2 text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-600 rounded-xl transition shadow-sm border border-emerald-600/50 inline-flex items-center gap-1.5">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/>
+            </svg>
+            <span>Confirm Check-In</span>
+          </button>
+        </div>
+      </form>
+    </div>
+  </dialog>
+</div>
+{% endblock %}

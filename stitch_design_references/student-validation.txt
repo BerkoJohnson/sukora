@@ -1,0 +1,12 @@
+SCREEN STATE: Empty student form validation
+WEB PAGE: /students/new/
+IMAGE: student-validation.png
+PURPOSE: Shows the browser's required-field prompt after an empty save attempt.
+No student record was created.
+
+DESIGN: Replace the desktop/browser tooltip with an accessible Android form
+error: identify the missing field, keep valid entered values, move focus to the
+first issue, and allow correction. Don't treat this screenshot as an app toast.
+
+API: POST /students/register/ returns field errors in the documented error
+envelope. Explain the problem in plain words and preserve the request ID.

@@ -1,0 +1,731 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}Pass {{ exeat.exeat_number }} | SUKORA{% endblock %}
+
+{% block content %}
+<div class="max-w-4xl mx-auto space-y-5">
+
+    <!-- Top Command Actions -->
+    <header class="space-y-3 pb-4 border-b border-slate-200/80 print:hidden">
+        <nav aria-label="Breadcrumb" class="flex flex-wrap items-center gap-2 text-[11px] text-slate-400">
+            <a href="{% url 'core:dashboard' %}" class="hover:text-slate-600 transition">Dashboard</a>
+            <span aria-hidden="true">/</span>
+            <a href="{% url 'core:exeat_list' %}" class="hover:text-slate-600 transition">Exeat Register</a>
+            <span aria-hidden="true">/</span>
+            <span aria-current="page" class="text-slate-600 font-medium font-mono">{{ exeat.exeat_number }}</span>
+        </nav>
+        <div class="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3">
+            <div>
+                <p class="text-[10px] font-bold uppercase tracking-[0.16em] text-brand-700">Exeat register</p>
+                <h1 class="text-xl sm:text-2xl font-extrabold tracking-tight text-slate-900">Exeat request</h1>
+                <p class="text-xs sm:text-sm text-slate-500 mt-1">Review the student, leave plan, approval, and gate activity in one place.</p>
+            </div>
+            {% if exeat.status != 'Approved' %}
+            <a href="{% url 'core:exeat_list' %}"
+               class="self-start sm:self-auto px-3 py-2 border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 rounded-lg text-xs font-medium transition shadow-2xs">
+                ← Back to Register
+            </a>
+            {% endif %}
+        </div>
+    </header>
+
+    <!-- =========================================================== -->
+    <!-- STEP-2 DECISION RIBBON (Two-Step Workflow: Review actions)  -->
+    <!-- =========================================================== -->
+    {% if exeat.status == 'Pending' and can_approve_exeat %}
+    <div x-data="{ showReject: false }"
+         class="bg-amber-50/80 dark:!bg-amber-950 border border-amber-200 rounded-2xl shadow-2xs p-4 sm:p-5 flex flex-col sm:flex-row sm:items-start gap-4">
+        <div class="w-11 h-11 shrink-0 rounded-xl bg-amber-500 text-white flex items-center justify-center shadow-xs">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/>
+            </svg>
+        </div>
+        <div class="flex-1 space-y-3">
+            <div>
+                <div class="inline-flex items-center gap-1.5 px-2 py-0.5 text-[10px] font-bold rounded-full bg-amber-100 text-amber-700 border border-amber-200 mb-1.5">
+                    <span class="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse"></span>
+                    AWAITING YOUR DECISION — Step 2 of 2
+                </div>
+                <h3 class="text-sm font-extrabold text-amber-900 tracking-tight">This request needs your sign-off</h3>
+                <p class="text-[11px] text-amber-800/90 mt-0.5">
+                    {% if user_profile.role == 'MEDICAL' %}
+                    You are receiving this because you are the Medical/Infirmary Lead and this is a medical pass.
+                    {% else %}
+                    You are receiving this because you are the Senior Housemaster, or the Housemaster for <strong>{{ exeat.student.house.name }}</strong>.
+                    {% endif %}
+                    Verify the student details, reason & dates and then Approve (creates gate log) or Reject (captures reason).
+                </p>
+                {% if exeat_policy.missing_guardian_consent %}
+                <p class="text-[11px] font-semibold text-amber-900 dark:text-amber-200 bg-amber-100/80 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-700/60 rounded-lg px-2.5 py-1.5 mt-2">
+                    Guardian consent is required for {{ exeat.category.name|default:exeat.get_exeat_type_display }} leave before ordinary approval. Record consent below or use Emergency Override if urgent.
+                </p>
+                {% endif %}
+            </div>
+
+            <!-- Approve + Cancel quick action buttons -->
+            <div class="flex flex-wrap items-center gap-2 pt-1">
+                {% if exeat.exeat_type == 'Emergency' %}
+                {% if user_profile.role == 'ADMIN' or user_profile.role == 'DOMESTIC_HEAD' or user_profile.role == 'SENIOR_HOUSEMASTER' %}
+                <a href="{% url 'core:exeat_override' exeat.id %}"
+                   class="min-h-11 px-3.5 py-1.5 bg-rose-600 hover:bg-rose-500 text-white rounded-lg text-xs font-bold inline-flex items-center gap-1.5 transition shadow-xs">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a1 1 0 00.86 1.5h18.64a1 1 0 00.86-1.5L12.71 3.86a1 1 0 00-2.42 0z"/>
+                    </svg>
+                    Authorize emergency
+                </a>
+                {% endif %}
+                {% else %}
+                <form method="post" action="{% url 'core:exeat_action' exeat.id 'approve' %}">
+                    {% csrf_token %}
+                    <button type="submit"
+                            class="min-h-11 px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-xs font-bold inline-flex items-center gap-1.5 transition shadow-xs">
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/>
+                        </svg>
+                        Approve & Issue Gate Pass
+                    </button>
+                </form>
+                {% endif %}
+                <button type="button" 
+                        @click="showReject = !showReject"
+                        class="px-3.5 py-1.5 bg-rose-600 hover:bg-rose-500 text-white rounded-lg text-xs font-bold inline-flex items-center gap-1.5 transition shadow-xs">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+                    </svg>
+                    Reject with Reason
+                </button>
+                <form method="post" action="{% url 'core:exeat_action' exeat.id 'cancel' %}">
+                    {% csrf_token %}
+                    <button type="submit" 
+                            class="px-3 py-1.5 border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 rounded-lg text-xs font-medium transition">
+                        Cancel Request
+                    </button>
+                </form>
+                <a href="{% url 'core:exeat_reschedule' exeat.pk %}"
+                   class="px-3 py-1.5 border border-sky-200 bg-sky-50 text-sky-800 rounded-lg text-xs font-medium transition hover:bg-sky-100">
+                    Reschedule
+                </a>
+                {% if exeat.exeat_type == 'Emergency' %}
+                {% if user_profile.role == 'ADMIN' or user_profile.role == 'DOMESTIC_HEAD' or user_profile.role == 'SENIOR_HOUSEMASTER' %}
+                <a href="{% url 'core:exeat_override' exeat.pk %}"
+                   class="px-3 py-1.5 border border-rose-200 bg-white text-rose-700 rounded-lg text-xs font-medium transition hover:bg-rose-50">
+                    Emergency Override
+                </a>
+                {% endif %}
+                {% elif exeat.exeat_type == 'Medical' %}
+                {% if user_profile.role == 'ADMIN' or user_profile.role == 'DOMESTIC_HEAD' or user_profile.role == 'SENIOR_HOUSEMASTER' or user_profile.role == 'MEDICAL' %}
+                <a href="{% url 'core:exeat_override' exeat.pk %}"
+                   class="px-3 py-1.5 border border-rose-200 bg-white text-rose-700 rounded-lg text-xs font-medium transition hover:bg-rose-50">
+                    Emergency Override
+                </a>
+                {% endif %}
+                {% endif %}
+            </div>
+
+            <!-- Inline rejection form (collapsed by default) -->
+            <form method="post" action="{% url 'core:exeat_action' exeat.id 'reject' %}"
+                  x-show="showReject" x-cloak
+                  x-transition:enter="transition ease-out duration-150"
+                  x-transition:enter-start="opacity-0 -translate-y-1"
+                  x-transition:enter-end="opacity-100 translate-y-0"
+                  class="mt-2 p-3 bg-white rounded-xl border border-rose-200 space-y-2 shadow-xs">
+                {% csrf_token %}
+                <label class="block text-2xs font-bold text-rose-800 mb-0.5">Reason for Rejection <span class="text-rose-500">*</span></label>
+                <textarea name="approval_remarks" rows="3" required
+                    placeholder="e.g. Midterm restriction active — no weekend town exeats permitted / Insufficient guardian confirmation / Reschedule to after assessment week..."
+                    class="w-full px-3 py-2 text-xs rounded-lg border border-rose-200 focus:outline-none focus:ring-1 focus:ring-rose-500 bg-white text-slate-800 placeholder-rose-300 transition"></textarea>
+                <div class="flex justify-end gap-2 pt-0.5">
+                    <button type="button" @click="showReject = false" 
+                            class="px-3 py-1.5 text-xs font-medium text-slate-600 hover:text-slate-900 rounded-lg transition">
+                        Never mind
+                    </button>
+                    <button type="submit" 
+                            class="px-3.5 py-1.5 bg-rose-600 hover:bg-rose-500 text-white rounded-lg text-xs font-bold transition shadow-xs">
+                        Confirm Rejection
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+    {% elif exeat.status == 'Pending' %}
+    <!-- PENDING but user is NOT the approver — informational banner only -->
+    <div class="bg-amber-50/60 border border-amber-200 rounded-2xl shadow-2xs p-4 sm:p-5 flex flex-col sm:flex-row sm:items-start gap-4">
+        <div class="w-10 h-10 shrink-0 rounded-xl bg-amber-100 text-amber-600 flex items-center justify-center border border-amber-200">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/>
+            </svg>
+        </div>
+        <div class="flex-1">
+            <div class="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-bold rounded-full bg-amber-100 text-amber-700 border border-amber-200 mb-1.5">
+                REQUEST SUBMITTED
+            </div>
+            <h3 class="text-sm font-bold text-amber-900 tracking-tight">Waiting for Housemaster review</h3>
+            <p class="text-[11px] text-amber-800/90 mt-0.5">
+                This request is pending sign-off by the assigned Housemaster for <strong>{{ exeat.student.house.name|default:"Unassigned House" }}</strong> and the Senior Housemaster.
+                No gate pass is valid, and the student <strong>cannot depart</strong> until this request is Approved.
+                {% if exeat.created_by %}<br>Requested by <strong>{{ exeat.created_by.get_full_name|default:exeat.created_by.username }}</strong> · {{ exeat.created_at|date:"d M Y, H:i" }}{% endif %}
+            </p>
+        </div>
+    </div>
+    {% elif exeat.status == 'Rejected' %}
+    <div class="bg-rose-50/80 border border-rose-200 rounded-2xl shadow-2xs p-4 sm:p-5 flex flex-col sm:flex-row sm:items-start gap-4">
+        <div class="w-10 h-10 shrink-0 rounded-xl bg-rose-500 text-white flex items-center justify-center shadow-xs">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2m7-2a9 9 0 11-18 0 9 9 0 0118 0z"/>
+            </svg>
+        </div>
+        <div class="flex-1">
+            <div class="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-bold rounded-full bg-rose-100 text-rose-700 border border-rose-200 mb-1.5">REQUEST REJECTED</div>
+            <h3 class="text-sm font-bold text-rose-900 tracking-tight">Leave request was not approved</h3>
+            {% if exeat.approval_remarks %}
+            <p class="text-[11px] text-rose-800/90 mt-1 p-2.5 rounded-lg bg-white border border-rose-200/70 font-medium">
+                <span class="uppercase tracking-wide text-rose-500 text-[10px] font-bold block mb-0.5">Reason given:</span>
+                {{ exeat.approval_remarks|linebreaksbr }}
+            </p>
+            {% endif %}
+        </div>
+    </div>
+    {% elif exeat.status == 'Cancelled' %}
+    <div class="bg-slate-100 border border-slate-200 rounded-2xl shadow-2xs p-4 sm:p-5 flex flex-col sm:flex-row sm:items-start gap-4">
+        <div class="w-10 h-10 shrink-0 rounded-xl bg-slate-500 text-white flex items-center justify-center shadow-xs">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636"/>
+            </svg>
+        </div>
+        <div class="flex-1">
+            <div class="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-bold rounded-full bg-slate-200 text-slate-700 border border-slate-300 mb-1.5">VOID · CANCELLED</div>
+            <h3 class="text-sm font-bold text-slate-900 tracking-tight">This pass has been withdrawn</h3>
+            <p class="text-[11px] text-slate-600 mt-0.5">
+                Cancelled passes are invalid for gate departure. The student must submit a new request if leave is still needed.
+            </p>
+        </div>
+    </div>
+    {% elif exeat.status == 'Approved' %}
+    <div class="{% if exeat.current_state == 'OVERDUE (Student Out)' or exeat.current_state == 'OVERDUE (Reconciled)' %}bg-rose-50/80 border-rose-200 dark:bg-rose-950/40 dark:border-rose-800/80{% elif exeat.current_state == 'Pass Unresolved' or exeat.current_state == 'Departure Not Recorded' %}bg-amber-50/80 border-amber-200 dark:bg-amber-950/40 dark:border-amber-800/80{% elif exeat.current_state == 'Active (Student Out)' or exeat.current_state == 'Student Out (Reconciled)' %}bg-blue-50/80 border-blue-200 dark:bg-sky-950/40 dark:border-sky-800/80{% else %}bg-emerald-50/80 border-emerald-200 dark:bg-emerald-950/40 dark:border-emerald-800/80{% endif %} border rounded-2xl shadow-2xs p-4 sm:p-5 flex flex-col sm:flex-row sm:items-start gap-4 print:hidden">
+        <div class="w-10 h-10 shrink-0 rounded-xl {% if exeat.current_state == 'OVERDUE (Student Out)' or exeat.current_state == 'OVERDUE (Reconciled)' %}bg-rose-600{% elif exeat.current_state == 'Pass Unresolved' or exeat.current_state == 'Departure Not Recorded' %}bg-amber-500{% elif exeat.current_state == 'Active (Student Out)' or exeat.current_state == 'Student Out (Reconciled)' %}bg-blue-600{% else %}bg-emerald-500{% endif %} text-white flex items-center justify-center shadow-xs">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>
+            </svg>
+        </div>
+        <div class="flex-1">
+            <div class="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-bold rounded-full {% if exeat.current_state == 'OVERDUE (Student Out)' or exeat.current_state == 'OVERDUE (Reconciled)' %}bg-rose-100 text-rose-700 border-rose-200 dark:bg-rose-950/60 dark:text-rose-200 dark:border-rose-800{% elif exeat.current_state == 'Pass Unresolved' or exeat.current_state == 'Departure Not Recorded' %}bg-amber-100 text-amber-700 border-amber-200 dark:bg-amber-950/60 dark:text-amber-200 dark:border-amber-800{% elif exeat.current_state == 'Active (Student Out)' or exeat.current_state == 'Student Out (Reconciled)' %}bg-blue-100 text-blue-700 border-blue-200 dark:bg-sky-950/60 dark:text-sky-200 dark:border-sky-800{% else %}bg-emerald-100 text-emerald-700 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-200 dark:border-emerald-800{% endif %} border mb-1.5">
+                {% if exeat.current_state == 'OVERDUE (Student Out)' or exeat.current_state == 'OVERDUE (Reconciled)' %}PASS OVERDUE{% elif exeat.current_state == 'Pass Unresolved' %}MOVEMENT UNRESOLVED{% elif exeat.current_state == 'Departure Not Recorded' %}DEPARTURE NOT RECORDED{% elif exeat.current_state == 'Returned' or exeat.current_state == 'Returned (Reconciled)' %}PASS COMPLETED{% elif exeat.current_state == 'Active (Student Out)' or exeat.current_state == 'Student Out (Reconciled)' %}STUDENT OUT{% else %}PASS ISSUED · VALID{% endif %}
+            </div>
+            <h3 class="text-sm font-bold {% if exeat.current_state == 'OVERDUE (Student Out)' or exeat.current_state == 'OVERDUE (Reconciled)' %}text-rose-900 dark:text-rose-100{% elif exeat.current_state == 'Pass Unresolved' or exeat.current_state == 'Departure Not Recorded' %}text-amber-900 dark:text-amber-100{% elif exeat.current_state == 'Active (Student Out)' or exeat.current_state == 'Student Out (Reconciled)' %}text-blue-900 dark:text-sky-100{% else %}text-emerald-900 dark:text-emerald-200{% endif %} tracking-tight">
+                Status: {{ exeat.current_state }}
+            </h3>
+            <p class="text-[11px] {% if exeat.current_state == 'OVERDUE (Student Out)' or exeat.current_state == 'OVERDUE (Reconciled)' %}text-rose-800/90 dark:text-rose-200{% elif exeat.current_state == 'Pass Unresolved' or exeat.current_state == 'Departure Not Recorded' %}text-amber-800/90 dark:text-amber-200/90{% elif exeat.current_state == 'Active (Student Out)' or exeat.current_state == 'Student Out (Reconciled)' %}text-blue-800/90 dark:text-sky-200{% else %}text-emerald-800/90 dark:text-emerald-200{% endif %} mt-0.5">
+                Gate log entry created. <strong>Approved by {{ exeat.approver_display|default:"Senior Housemaster" }}</strong>{% if exeat.approved_by and exeat.approved_by.is_senior_housemaster %} (Senior Housemaster){% endif %}{% if exeat.is_emergency_override %} · emergency override{% endif %}.
+            </p>
+            {% if can_approve_exeat and not exeat.movement.actual_departure and not exeat.reconciliation %}
+            <p class="text-[11px] text-slate-600 dark:text-slate-300 mt-1">
+                If a parent or guardian calls to withdraw consent before departure, cancel this pass below before gate checkout.
+            </p>
+            {% endif %}
+            <div class="flex flex-wrap items-center gap-2 pt-2">
+                {% if can_approve_exeat and current_time >= exeat.expected_departure and not exeat.movement.actual_departure and not exeat.reconciliation %}
+                <a href="{% url 'core:exeat_reconcile' exeat.pk %}" class="px-3 py-1.5 bg-orange-50 hover:bg-orange-100 text-orange-800 rounded-lg text-xs font-semibold border border-orange-200">
+                    Reconcile Missing Movement
+                </a>
+                {% endif %}
+                {% if can_approve_exeat and not exeat.movement.actual_departure and not exeat.reconciliation %}
+                <a href="{% url 'core:exeat_reschedule' exeat.pk %}" class="px-3 py-1.5 bg-sky-50 hover:bg-sky-100 text-sky-800 rounded-lg text-xs font-semibold border border-sky-200">
+                    Reschedule
+                </a>
+                <form method="post" action="{% url 'core:exeat_action' exeat.pk 'cancel' %}" data-confirm-message="Cancel this approved pass? The student will not be allowed to depart on it.">
+                    {% csrf_token %}
+                    <button type="submit" class="px-3 py-1.5 border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-800 dark:border-rose-700/60 dark:bg-rose-950/50 dark:hover:bg-rose-900/60 dark:text-rose-200 rounded-lg text-xs font-semibold transition">
+                        Cancel Pass
+                    </button>
+                </form>
+                {% endif %}
+                <button type="button"
+                        onclick="window.print()"
+                        class="px-3 py-1.5 bg-[#0f172a] hover:bg-slate-800 text-white rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition shadow-sm">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/>
+                    </svg>
+                    <span>Print Pass Slip</span>
+                </button>
+                <a href="{% url 'core:exeat_list' %}"
+                   class="px-3 py-1.5 border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 rounded-lg text-xs font-medium transition shadow-2xs">
+                    ← Back to Register
+                </a>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+
+    {% if exeat.status == 'Pending' %}
+    <section class="bg-white border border-slate-200/90 rounded-2xl shadow-2xs p-4 print:hidden" aria-labelledby="policy-heading">
+        <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
+            <div>
+                <p class="text-[10px] font-bold uppercase tracking-[0.14em] text-slate-500">Academic policy</p>
+                <h2 id="policy-heading" class="text-sm font-bold text-slate-900 mt-0.5">
+                    {{ exeat.category.name|default:exeat.get_exeat_type_display }}
+                </h2>
+            </div>
+            {% if exeat_policy %}
+            <span class="self-start px-2.5 py-1 rounded-full text-[10px] font-bold border
+                {% if exeat_policy.status == 'blocked' %}bg-rose-50 text-rose-700 border-rose-200
+                {% elif exeat_policy.status == 'exception_required' %}bg-amber-50 text-amber-700 border-amber-200
+                {% elif exeat_policy.status == 'allowed_with_override' %}bg-emerald-50 text-emerald-700 border-emerald-200
+                {% else %}bg-sky-50 text-sky-700 border-sky-200{% endif %}">
+                {{ exeat_policy.status|title }}
+            </span>
+            {% endif %}
+        </div>
+
+        {% if exeat_policy %}
+        <p class="mt-2 text-xs text-slate-600">{{ exeat_policy.reason }}</p>
+        {% if exeat_policy.conflicts %}
+        <div class="mt-3 flex flex-wrap gap-2">
+            {% for conflict in exeat_policy.conflicts %}
+            <span class="px-2 py-1 rounded-lg bg-slate-100 text-[10px] font-semibold text-slate-700 border border-slate-200">
+                {{ conflict.name }} · {{ conflict.start_date }} to {{ conflict.end_date }}
+            </span>
+            {% endfor %}
+        </div>
+        {% endif %}
+        {% if exeat_policy.missing_guardian_consent %}
+        <div class="mt-3 rounded-lg border border-amber-200 bg-amber-50 dark:border-amber-700/60 dark:bg-amber-950/40 px-3 py-2 text-xs font-semibold text-amber-900 dark:text-amber-200">
+            Guardian consent required: ordinary approval is blocked until the guardian consents (or an authorized emergency override is recorded).
+        </div>
+        {% elif exeat_policy.guardian_consent_waived_channels_disabled %}
+        <div class="mt-3 rounded-lg border border-slate-200 bg-slate-50 dark:border-slate-700/80 dark:bg-slate-800/60 px-3 py-2 text-xs text-slate-700 dark:text-slate-300">
+            Online guardian consent unavailable (SMS disabled / guardian not opted in to WhatsApp): ordinary approval is not blocked. You may still record verbal phone consent below.
+        </div>
+        {% endif %}
+        {% endif %}
+
+        {% if exeat_confirmations %}
+        <div class="mt-3 space-y-2">
+            {% for confirmation in exeat_confirmations %}
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
+                <div>
+                    <div class="text-xs font-bold text-slate-800">{{ confirmation.confirmation_type|title }} confirmation</div>
+                    <div class="text-[10px] text-slate-500">{{ confirmation.get_status_display }}</div>
+                </div>
+                {% if exeat.status == 'Pending' and user_profile.role == 'TEACHER' and confirmation.status == 'pending' %}
+                <form method="post" action="{% url 'core:exeat_confirmation' exeat.pk %}" class="flex flex-wrap items-center gap-2">
+                    {% csrf_token %}
+                    <input type="hidden" name="confirmation_type" value="{{ confirmation.confirmation_type }}">
+                    <input type="text" name="notes" maxlength="500" placeholder="Confirmation note" class="px-2 py-1.5 text-xs rounded-lg border border-slate-200 bg-white">
+                    <button type="submit" name="status" value="confirmed" class="px-2.5 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-bold">Confirm</button>
+                    <button type="submit" name="status" value="declined" class="px-2.5 py-1.5 rounded-lg bg-rose-600 text-white text-xs font-bold">Decline</button>
+                </form>
+                {% endif %}
+            </div>
+            {% endfor %}
+        </div>
+        {% endif %}
+
+        {% if exeat_policy.status == 'exception_required' and can_approve_exeat %}
+        <form method="post" action="{% url 'core:exeat_action' exeat.id 'approve' %}" class="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3">
+            {% csrf_token %}
+            <label class="block text-xs font-bold text-amber-900 mb-1">Authorized exception reason <span class="text-rose-600">*</span></label>
+            <textarea name="policy_override_reason" rows="2" required placeholder="Record why the restricted-period exception is authorized..." class="w-full px-3 py-2 text-xs rounded-lg border border-amber-200 bg-white"></textarea>
+            <button type="submit" class="mt-2 px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-bold">Approve with exception</button>
+        </form>
+        {% endif %}
+    </section>
+    {% endif %}
+
+    <!-- Official Printable Exeat Pass Slip -->
+    <div class="bg-white border border-slate-200/90 rounded-2xl shadow-sm p-4 sm:p-6 space-y-4 print:border-none print:shadow-none">
+        <header class="text-center border-b border-slate-200/80 pb-4">
+            {% if school_configuration.logo %}
+            <img src="{{ school_configuration.logo.url }}" alt="{{ school_configuration.name }} logo" class="w-9 h-9 mx-auto object-contain mb-1.5">
+            {% else %}
+            <div class="w-9 h-9 mx-auto rounded-lg border border-dashed border-slate-400 bg-slate-50 text-slate-500 flex items-center justify-center text-[9px] font-bold tracking-wide mb-1.5">
+                LOGO
+            </div>
+            {% endif %}
+            <h2 class="text-sm font-extrabold text-slate-900 tracking-wide uppercase">
+                {{ school_configuration.name }}
+            </h2>
+            <p class="text-xs text-slate-500 font-medium">
+                Student Exeat Pass
+            </p>
+            {% if school_configuration.address or school_configuration.contact_number %}
+            <p class="mt-1 text-[10px] text-slate-500">
+                {% if school_configuration.address %}{{ school_configuration.address }}{% endif %}
+                {% if school_configuration.address and school_configuration.contact_number %} · {% endif %}
+                {% if school_configuration.contact_number %}{{ school_configuration.contact_number }}{% endif %}
+            </p>
+            {% endif %}
+            <div class="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-2 text-left">
+                <div class="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
+                    <div class="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Pass number</div>
+                    <div class="mt-0.5 break-all font-mono text-xs font-bold text-slate-900">{{ exeat.exeat_number }}</div>
+                </div>
+                <div class="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
+                    <div class="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Pass status</div>
+                    <div class="mt-0.5 text-xs font-bold text-slate-900">{{ exeat.current_state }}</div>
+                </div>
+            </div>
+        </header>
+
+        <section aria-labelledby="student-details-heading" class="space-y-2">
+            <h2 id="student-details-heading" class="text-sm font-bold text-slate-900">Student details</h2>
+            <div class="rounded-lg border border-slate-200 bg-slate-50 p-3">
+                <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    <div>
+                        <span class="text-[10px] text-slate-500 font-semibold uppercase">Student</span>
+                        <div class="text-base font-bold text-slate-900">{{ exeat.student.full_name }}</div>
+                        <div class="mt-0.5 text-xs text-slate-600">
+                            Admission no. <strong class="font-mono text-slate-800">{{ exeat.student.admission_no }}</strong>
+                            {% if exeat.student.class_group %}
+                                · Class <strong>{{ exeat.student.class_group.name }}</strong>
+                            {% endif %}
+                        </div>
+                    </div>
+                    <div>
+                        <span class="text-[10px] text-slate-500 font-semibold uppercase">House / dormitory</span>
+                        <div class="text-sm font-semibold text-slate-900">
+                            {{ exeat.student.house.name|default:"Unassigned house" }}
+                            <span class="text-slate-600">/ {{ exeat.student.dormitory.name|default:"Not allocated" }}</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section aria-labelledby="leave-plan-heading" class="space-y-2">
+            <h2 id="leave-plan-heading" class="text-sm font-bold text-slate-900">Leave plan</h2>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <div class="rounded-lg border border-slate-200 bg-slate-50 p-3">
+                    <div class="text-[10px] font-semibold uppercase text-slate-500">Expected departure</div>
+                    <div class="mt-0.5 text-sm font-bold text-slate-900">{{ exeat.expected_departure|date:"d M Y, H:i" }}</div>
+                </div>
+                <div class="rounded-lg border border-slate-200 bg-slate-50 p-3">
+                    <div class="text-[10px] font-semibold uppercase text-slate-500">Expected return</div>
+                    <div class="mt-0.5 text-sm font-bold text-slate-900">{{ exeat.expected_return|date:"d M Y, H:i" }}</div>
+                </div>
+            </div>
+            <dl class="grid grid-cols-1 gap-2 text-xs sm:grid-cols-2">
+                <div class="rounded-lg border border-slate-200 px-3 py-2">
+                    <dt class="text-[10px] font-semibold uppercase text-slate-500">Destination</dt>
+                    <dd class="mt-0.5 font-semibold text-slate-900">{{ exeat.destination }}</dd>
+                </div>
+                <div class="rounded-lg border border-slate-200 px-3 py-2">
+                    <dt class="text-[10px] font-semibold uppercase text-slate-500">Leave category</dt>
+                    <dd class="mt-0.5 font-semibold text-slate-900">{{ exeat.category.name|default:exeat.get_exeat_type_display }}</dd>
+                </div>
+                <div class="sm:col-span-2">
+                    <dt class="text-[10px] font-semibold uppercase text-slate-500">Reason</dt>
+                    <dd class="mt-0.5 text-slate-800">{{ exeat.reason }}</dd>
+                </div>
+                {% if exeat.approval_remarks %}
+                <div class="sm:col-span-2">
+                    <dt class="text-[10px] font-semibold uppercase text-slate-500">Conditions / remarks</dt>
+                    <dd class="mt-0.5 font-medium text-amber-800">{{ exeat.approval_remarks }}</dd>
+                </div>
+                {% endif %}
+            </dl>
+        </section>
+
+        <section aria-labelledby="gate-activity-heading" class="space-y-2">
+            <h2 id="gate-activity-heading" class="text-sm font-bold text-slate-900">Gate activity</h2>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                <div class="p-3 rounded-lg border border-slate-200">
+                    <div class="text-[10px] text-slate-500 font-semibold uppercase">Actual departure</div>
+                    {% if exeat.movement and exeat.movement.actual_departure %}
+                        <div class="font-semibold text-slate-900">{{ exeat.movement.actual_departure|date:"d M Y, H:i" }}</div>
+                        <div class="text-[10px] text-slate-500">Recorded by {{ exeat.movement.departure_recorded_by|default:"Gate security" }}</div>
+                    {% else %}
+                        <div class="text-slate-500">Not recorded</div>
+                    {% endif %}
+                </div>
+                <div class="p-3 rounded-lg border border-slate-200">
+                    <div class="text-[10px] text-slate-500 font-semibold uppercase">Actual return</div>
+                    {% if exeat.movement and exeat.movement.actual_return %}
+                        <div class="font-semibold text-slate-900">{{ exeat.movement.actual_return|date:"d M Y, H:i" }}</div>
+                        <div class="text-[10px] text-slate-500">Recorded by {{ exeat.movement.return_recorded_by|default:"Gate security" }}</div>
+                    {% else %}
+                        <div class="text-slate-500">Not recorded</div>
+                    {% endif %}
+                </div>
+            </div>
+
+            {% if exeat.reconciliation %}
+            <div class="bg-orange-50 border border-orange-200 rounded-lg p-3 space-y-1.5 text-xs">
+                <h3 class="font-bold text-orange-900">Movement reconciliation</h3>
+                <p class="font-semibold text-orange-900">{{ exeat.reconciliation.get_outcome_display }}</p>
+                {% if exeat.reconciliation.actual_departure %}
+                <p>Best-known departure: {{ exeat.reconciliation.actual_departure|date:"d M Y, H:i" }}</p>
+                {% endif %}
+                {% if exeat.reconciliation.actual_return %}
+                <p>Best-known return: {{ exeat.reconciliation.actual_return|date:"d M Y, H:i" }}</p>
+                {% endif %}
+                <p class="whitespace-pre-line">{{ exeat.reconciliation.reason }}</p>
+                <p class="text-orange-800">
+                    Reconciled by
+                    {% if exeat.reconciliation.reconciled_by %}
+                        {{ exeat.reconciliation.reconciled_by.get_full_name|default:exeat.reconciliation.reconciled_by.username }}
+                    {% else %}
+                        Unknown
+                    {% endif %}
+                    at {{ exeat.reconciliation.created_at|date:"d M Y, H:i" }}.
+                    {% if exeat.reconciliation.return_recorded_by %}
+                    Return logged by {{ exeat.reconciliation.return_recorded_by.get_full_name|default:exeat.reconciliation.return_recorded_by.username }}.
+                    {% endif %}
+                </p>
+            </div>
+            {% endif %}
+        </section>
+
+        <footer class="pt-4 border-t border-slate-200 grid grid-cols-2 gap-6 text-center text-xs">
+            <div>
+                <div class="min-h-10 border-b border-dashed border-slate-300 flex items-end justify-center pb-1">
+                    <span class="font-serif italic text-slate-800 font-bold">
+                        {{ exeat.approver_display|default:"Senior Housemaster" }}
+                    </span>
+                </div>
+                <div class="text-[10px] text-slate-600 font-semibold mt-1">Authorizing housemaster</div>
+            </div>
+            <div>
+                <div class="min-h-10 border-b border-dashed border-slate-300 flex items-end justify-center pb-1">
+                    <span class="text-[10px] text-slate-500 italic">Gate security signature / stamp</span>
+                </div>
+                <div class="text-[10px] text-slate-600 font-semibold mt-1">Gate officer</div>
+            </div>
+        </footer>
+    </div>
+
+    <!-- ===================================================== -->
+    <!-- AUDIT & REQUEST METADATA FOOTER  (Two-step workflow) -->
+    <!-- ===================================================== -->
+    <div class="bg-white border border-slate-200/90 rounded-xl p-4 shadow-2xs text-[11px] text-slate-600 space-y-3 print:hidden">
+        <div class="flex items-center justify-between pb-2 border-b border-slate-100">
+            <h4 class="font-bold text-slate-800 text-2xs uppercase tracking-wide">Request & Audit Information</h4>
+            <span class="text-slate-400 font-mono">{{ exeat.id }}</span>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+                <div class="text-slate-400 uppercase tracking-wider font-semibold text-[10px] mb-0.5">Requested By</div>
+                <div class="font-bold text-slate-800">
+                    {% if exeat.created_by %}
+                        {{ exeat.created_by.get_full_name|default:exeat.created_by.username }}
+                    {% else %}
+                        Unknown
+                    {% endif %}
+                </div>
+                <div class="text-slate-500">Submitted {{ exeat.created_at|date:"d M Y, H:i" }}</div>
+            </div>
+            <div>
+                <div class="text-slate-400 uppercase tracking-wider font-semibold text-[10px] mb-0.5">Last Updated</div>
+                <div class="font-bold text-slate-800">{{ exeat.updated_at|date:"d M Y, H:i" }}</div>
+                <div class="text-slate-500">Academic Term: {{ exeat.academic_term|default:"Not Assigned" }}</div>
+            </div>
+            <div>
+                <div class="text-slate-400 uppercase tracking-wider font-semibold text-[10px] mb-0.5">Approval Status</div>
+                <div class="font-bold text-slate-800">{{ exeat.get_status_display }}</div>
+                {% if exeat.status == 'Approved' %}
+                <div class="text-slate-500">Signed off by <strong>{{ exeat.approver_display }}</strong>{% if exeat.approved_by and exeat.approved_by.is_senior_housemaster %} (Senior HM){% endif %}</div>
+                {% elif exeat.status == 'Rejected' %}
+                <div class="text-slate-500">Rejected by <strong>{{ exeat.decision_actor_display }}</strong></div>
+                {% elif exeat.status == 'Cancelled' %}
+                <div class="text-slate-500">Cancelled by <strong>{{ exeat.decision_actor_display }}</strong></div>
+                {% elif exeat.status == 'Pending' %}
+                <div class="text-amber-600 font-medium">Awaiting housemaster sign-off</div>
+                {% endif %}
+            </div>
+        </div>
+        <div class="border-t border-slate-100 pt-3">
+            <div class="text-slate-400 uppercase tracking-wider font-semibold text-[10px] mb-1">Guardian Consent</div>
+            <p class="text-[10px] text-slate-500 mb-1">Consent is recorded separately; it does not approve or issue the pass.</p>
+            {% if exeat.guardian_decision_token_hash and not online_consent_channel_available %}
+                <span class="inline-flex items-center gap-1 rounded-md border border-amber-200 bg-amber-50 px-2 py-1 text-[10px] font-semibold text-amber-800">
+                    <span class="h-1.5 w-1.5 rounded-full bg-amber-500"></span>
+                    SMS &amp; WhatsApp unavailable — online consent link inactive
+                </span>
+            {% else %}
+                {% include "core/exeats/partials/guardian_answer.html" %}
+            {% endif %}
+            {% if exeat.guardian_decision and exeat.guardian_decided_at %}
+                {% if exeat.guardian_decision_channel == 'phone_call' %}
+                <div class="text-slate-600 mt-1 text-xs">
+                    Recorded via phone call by <strong>{{ exeat.guardian_decision_recorded_by_name_snapshot|default:"Housemaster" }}</strong> on {{ exeat.guardian_decided_at|date:"d M Y, H:i" }}{% if exeat.guardian_decision_phone %} · {{ exeat.guardian_decision_phone }}{% endif %}
+                </div>
+                {% if exeat.guardian_decision_notes %}
+                <div class="mt-1 text-[11px] text-slate-600 bg-slate-50 border border-slate-200 rounded-md p-2">
+                    <span class="font-semibold text-slate-700">Notes:</span> {{ exeat.guardian_decision_notes }}
+                </div>
+                {% endif %}
+                {% else %}
+                <div class="text-slate-500 mt-1 text-xs">Responded online {{ exeat.guardian_decided_at|date:"d M Y, H:i" }}{% if exeat.guardian_decision_phone %} · {{ exeat.guardian_decision_phone }}{% endif %}</div>
+                {% endif %}
+            {% elif exeat.guardian_decision_token_hash %}
+                {% if latest_requested_sms %}
+                    {% if latest_requested_sms.status == 'sent' or latest_requested_sms.status == 'delivered' %}
+                    <div class="text-slate-600 dark:text-slate-400 mt-1 text-xs flex items-center gap-1.5">
+                        <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0"></span>
+                        <span>Consent link SMS delivered to <strong>{{ latest_requested_sms.phone_number }}</strong>{% if latest_requested_sms.sent_at %} ({{ latest_requested_sms.sent_at|date:"d M, H:i" }}){% endif %}</span>
+                    </div>
+                    {% elif latest_requested_sms.status == 'queued' or latest_requested_sms.status == 'processing' %}
+                    <div class="text-slate-600 dark:text-slate-400 mt-1 text-xs flex items-center gap-1.5">
+                        <span class="w-1.5 h-1.5 rounded-full bg-sky-500 shrink-0 animate-pulse"></span>
+                        <span>Consent link SMS queued for dispatch to <strong>{{ latest_requested_sms.phone_number }}</strong></span>
+                    </div>
+                    {% elif latest_requested_sms.status == 'failed' %}
+                    <div class="text-rose-700 dark:text-rose-300 mt-1 text-xs flex items-center gap-1.5">
+                        <span class="w-1.5 h-1.5 rounded-full bg-rose-500 shrink-0"></span>
+                        <span>Primary SMS to {{ latest_requested_sms.phone_number }} failed{% if latest_requested_sms.last_error %}: {{ latest_requested_sms.last_error|truncatechars:50 }}{% endif %}</span>
+                    </div>
+                    {% endif %}
+                {% endif %}
+                {% if latest_requested_whatsapp %}
+                    {% if latest_requested_whatsapp.status == 'sent' or latest_requested_whatsapp.status == 'delivered' or latest_requested_whatsapp.status == 'read' %}
+                    <div class="text-slate-600 dark:text-slate-400 mt-1 text-xs flex items-center gap-1.5">
+                        <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0"></span>
+                        <span>Consent link WhatsApp delivered to <strong>{{ latest_requested_whatsapp.phone_number }}</strong>{% if latest_requested_whatsapp.sent_at %} ({{ latest_requested_whatsapp.sent_at|date:"d M, H:i" }}){% endif %}</span>
+                    </div>
+                    {% elif latest_requested_whatsapp.status == 'queued' or latest_requested_whatsapp.status == 'processing' %}
+                    <div class="text-slate-600 dark:text-slate-400 mt-1 text-xs flex items-center gap-1.5">
+                        <span class="w-1.5 h-1.5 rounded-full bg-sky-500 shrink-0 animate-pulse"></span>
+                        <span>Consent link WhatsApp queued for dispatch to <strong>{{ latest_requested_whatsapp.phone_number }}</strong></span>
+                    </div>
+                    {% elif latest_requested_whatsapp.status == 'failed' %}
+                    <div class="text-rose-700 dark:text-rose-300 mt-1 text-xs flex items-center gap-1.5">
+                        <span class="w-1.5 h-1.5 rounded-full bg-rose-500 shrink-0"></span>
+                        <span>WhatsApp consent notice to {{ latest_requested_whatsapp.phone_number }} failed{% if latest_requested_whatsapp.last_error %}: {{ latest_requested_whatsapp.last_error|truncatechars:50 }}{% endif %}</span>
+                    </div>
+                    {% endif %}
+                {% endif %}
+                {% if not latest_requested_sms and not latest_requested_whatsapp and exeat.guardian_decision_phone %}
+                    <div class="text-slate-500 dark:text-slate-400 mt-1 text-xs">
+                        Consent link generated for {{ exeat.guardian_decision_phone }} (dispatch not confirmed).
+                    </div>
+                {% endif %}
+
+                {% if fallback_requested_sms %}
+                <div class="text-slate-600 dark:text-slate-400 mt-0.5 text-2xs flex items-center gap-1.5 pl-3">
+                    <span class="w-1 h-1 rounded-full bg-amber-500 shrink-0"></span>
+                    <span>Secondary guardian fallback ({{ fallback_requested_sms.phone_number }}): {{ fallback_requested_sms.get_status_display }}</span>
+                </div>
+                {% endif %}
+            {% endif %}
+
+            {% if exeat.status == 'Pending' %}
+                {% if not exeat.guardian_decision and not exeat.guardian_decision_token_hash %}
+                    {% if online_consent_channel_available %}
+                <div class="mt-2 p-2.5 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-700/60 text-amber-900 dark:text-amber-200 text-xs flex items-start gap-2">
+                    <svg class="w-4 h-4 text-amber-600 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/>
+                    </svg>
+                    <div>
+                        <span class="font-bold">No online consent link active.</span>
+                        <span class="block text-[11px] text-amber-800 dark:text-amber-200/90 mt-0.5">No link was dispatched or token is unavailable. Issue a fresh consent link or call the guardian directly to log verbal consent below.</span>
+                    </div>
+                </div>
+                    {% else %}
+                <div class="mt-2 p-2.5 rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 text-slate-700 dark:text-slate-300 text-xs flex items-start gap-2">
+                    <svg class="w-4 h-4 text-slate-500 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                    </svg>
+                    <div>
+                        <span class="font-bold">No online consent channel active.</span>
+                        <span class="block text-[11px] text-slate-600 dark:text-slate-400 mt-0.5">SMS is disabled and no opted-in WhatsApp guardian is available. Ordinary approval is not blocked; you may still call the guardian to log verbal consent below.</span>
+                    </div>
+                </div>
+                    {% endif %}
+                {% endif %}
+
+                {% if not exeat.guardian_decision and can_manage_guardian_consent or exeat.guardian_decision and can_update_guardian_decision %}
+                <div class="mt-2">
+                    <div class="flex flex-wrap items-center gap-2">
+                        <button type="button" data-modal-open="guardian-phone-consent-dialog" class="inline-flex items-center gap-1.5 px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-white rounded-lg text-xs font-semibold shadow-2xs transition">
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z"/>
+                            </svg>
+                            <span>{% if exeat.guardian_decision %}Update Guardian Decision (Phone){% else %}Record Verbal / Phone Consent{% endif %}</span>
+                        </button>
+                        {% if not exeat.guardian_decision %}
+                        {% if online_consent_channel_available %}
+                        <form method="post" action="{% url 'core:exeat_reissue_guardian_link' exeat.pk %}">
+                            {% csrf_token %}
+                            <button type="submit" class="inline-flex items-center gap-1.5 px-3 py-1.5 border border-sky-200 dark:border-sky-700/60 bg-sky-50 hover:bg-sky-100 dark:bg-sky-950/50 dark:hover:bg-sky-900/60 text-sky-800 dark:text-sky-200 rounded-lg text-xs font-semibold shadow-2xs transition">
+                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+                                </svg>
+                                <span>{% if exeat.guardian_decision_token_hash %}Resend Consent Link{% else %}Issue Consent Link{% endif %}</span>
+                            </button>
+                        </form>
+                        {% else %}
+                        <span class="inline-flex items-center gap-1.5 px-3 py-1.5 border border-slate-300 bg-slate-100 text-slate-500 rounded-lg text-xs font-semibold">
+                            Online consent link unavailable (SMS/WhatsApp off)
+                        </span>
+                        {% endif %}
+                        {% endif %}
+                    </div>
+
+                    <!-- Phone Consent Modal -->
+                    <dialog id="guardian-phone-consent-dialog" aria-label="Guardian phone consent" data-modal-light-dismiss data-modal-compact
+                            class="w-[calc(100%-2rem)] max-w-md max-h-[90vh] overflow-y-auto rounded-2xl border border-slate-700/80 bg-[#131b2e] p-6 text-white shadow-2xl backdrop:bg-slate-950/85 backdrop:backdrop-blur-md">
+                        <div class="text-left">
+                            <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+                                <div>
+                                    <h3 class="text-base font-bold text-white tracking-tight">{% if exeat.guardian_decision %}Update Guardian Phone Consent{% else %}Record Guardian Phone Consent{% endif %}</h3>
+                                    <p class="text-xs text-slate-400 mt-0.5">Direct verbal verification of exeat authorization</p>
+                                </div>
+                                <button type="button" data-modal-close class="p-1 text-slate-400 hover:text-white rounded-lg transition" title="Close modal">
+                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+                                    </svg>
+                                </button>
+                            </div>
+                            <p class="text-xs text-slate-400 mt-3 mb-4">
+                                Call the student's guardian directly (e.g. at <strong class="text-slate-200">{% if exeat.guardian_decision_phone %}{{ exeat.guardian_decision_phone }}{% elif exeat.student.guardian and exeat.student.guardian.phone_number %}{{ exeat.student.guardian.phone_number }}{% elif exeat.student.secondary_guardian and exeat.student.secondary_guardian.phone_number %}{{ exeat.student.secondary_guardian.phone_number }}{% else %}contact on file{% endif %}</strong>) and log their verbal confirmation.
+                                {% if exeat.guardian_decision %} Updating the recorded answer ({{ exeat.get_guardian_decision_display }}) requires call notes and is logged in the audit trail.{% endif %}
+                            </p>
+                            <form method="post" action="{% url 'core:exeat_record_guardian_decision' exeat.pk %}" class="space-y-4">
+                                {% csrf_token %}
+                                <div>
+                                    <label class="block text-xs font-semibold text-slate-300 mb-1.5">Guardian Contact Phone <span class="text-rose-400">*</span></label>
+                                    <input type="tel" name="phone_number" required value="{% if exeat.guardian_decision_phone %}{{ exeat.guardian_decision_phone }}{% elif exeat.student.guardian and exeat.student.guardian.phone_number %}{{ exeat.student.guardian.phone_number }}{% elif exeat.student.secondary_guardian and exeat.student.secondary_guardian.phone_number %}{{ exeat.student.secondary_guardian.phone_number }}{% endif %}" class="w-full text-xs px-3.5 py-2.5 border border-slate-700/80 bg-[#0f172a]/60 text-white placeholder-slate-500 rounded-xl focus:ring-1 focus:ring-sky-500 focus:border-sky-500 focus:outline-none transition">
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-semibold text-slate-300 mb-1.5">Decision <span class="text-rose-400">*</span></label>
+                                    <div class="grid grid-cols-2 gap-2.5">
+                                        <label class="flex items-center gap-2.5 p-2.5 border border-emerald-800/80 bg-emerald-950/40 rounded-xl cursor-pointer">
+                                            <input type="radio" name="decision" value="approved" {% if not exeat.guardian_decision or exeat.guardian_decision == 'rejected' %}checked{% endif %} class="text-emerald-500 focus:ring-emerald-500">
+                                            <span class="text-xs font-bold text-emerald-300">Consented</span>
+                                        </label>
+                                        <label class="flex items-center gap-2.5 p-2.5 border border-rose-800/80 bg-rose-950/40 rounded-xl cursor-pointer">
+                                            <input type="radio" name="decision" value="rejected" {% if exeat.guardian_decision == 'approved' %}checked{% endif %} class="text-rose-500 focus:ring-rose-500">
+                                            <span class="text-xs font-bold text-rose-300">Declined</span>
+                                        </label>
+                                    </div>
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-semibold text-slate-300 mb-1.5">Notes / Call Summary{% if exeat.guardian_decision %} <span class="text-rose-400">* (required to update)</span>{% endif %}</label>
+                                    <textarea name="notes" rows="2" {% if exeat.guardian_decision %}required{% endif %} placeholder="{% if exeat.guardian_decision %}Explain why the earlier guardian response is being updated...{% else %}Spoke with parent; confirmed permission...{% endif %}" class="w-full text-xs px-3.5 py-2.5 border border-slate-700/80 bg-[#0f172a]/60 text-white placeholder-slate-500 rounded-xl focus:ring-1 focus:ring-sky-500 focus:border-sky-500 focus:outline-none transition"></textarea>
+                                </div>
+                                <div class="flex justify-end items-center gap-2.5 pt-4 border-t border-slate-800">
+                                    <button type="button" data-modal-close class="px-4 py-2 text-xs font-medium text-slate-300 hover:text-white bg-slate-800/60 hover:bg-slate-800 border border-slate-700/80 rounded-xl transition">Cancel</button>
+                                    <button type="submit" class="px-4 py-2 bg-[#0f172a] hover:bg-slate-800 text-white rounded-xl text-xs font-semibold border border-slate-700/80 inline-flex items-center gap-1.5 shadow-sm transition">
+                                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/>
+                                        </svg>
+                                        <span>{% if exeat.guardian_decision %}Update Consent{% else %}Save Consent{% endif %}</span>
+                                    </button>
+                                </div>
+                            </form>
+                        </div>
+                    </dialog>
+                </div>
+                {% endif %}
+            {% endif %}
+        </div>
+        {% if exeat.approval_remarks and exeat.status == 'Approved' %}
+        <div class="mt-1 pt-2 border-t border-slate-100">
+            <div class="text-slate-400 uppercase tracking-wider font-semibold text-[10px] mb-1">Housemaster Conditions</div>
+            <div class="text-slate-700 font-medium bg-amber-50/70 border border-amber-100 rounded-lg p-2.5">{{ exeat.approval_remarks|linebreaksbr }}</div>
+        </div>
+        {% endif %}
+    </div>
+
+</div>
+{% endblock %}

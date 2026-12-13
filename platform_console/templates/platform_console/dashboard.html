@@ -1,0 +1,206 @@
+{% extends "platform_console/base.html" %}
+
+{% block title %}Overview · Platform Console{% endblock %}
+
+{% block content %}
+  <section class="mb-4 overflow-hidden rounded-2xl border border-violet-200/80 bg-gradient-to-br from-white via-white to-violet-50 p-5 shadow-sm shadow-violet-950/5 ring-1 ring-violet-100 sm:p-6 dark:border-slate-700 dark:from-slate-800 dark:via-slate-800 dark:to-slate-900 dark:ring-slate-700">
+    <div class="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
+      <div>
+        <p class="text-[11px] font-semibold uppercase tracking-[0.18em] text-violet-700 dark:text-violet-300">Eden Operations · School network</p>
+        <h2 class="mt-2 text-2xl font-bold tracking-tight text-slate-950 dark:text-white sm:text-3xl">Platform overview</h2>
+        <p class="mt-1.5 max-w-2xl text-sm text-slate-600 dark:text-slate-300">A clear view of schools, website addresses, plans, and recent activity.</p>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <span class="inline-flex items-center gap-2 rounded-xl border border-violet-200 bg-white/80 px-3 py-2 text-xs font-semibold text-violet-900 dark:border-violet-800 dark:bg-slate-800 dark:text-violet-200">
+          <span class="h-2 w-2 rounded-full bg-violet-500" aria-hidden="true"></span>
+          {{ platform_environment }} live
+        </span>
+        <span class="rounded-xl border border-slate-200 bg-white/80 px-3 py-2 text-xs font-medium text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">Admin workspace</span>
+      </div>
+    </div>
+  </section>
+
+  <section aria-label="Platform operational metrics" class="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4 xl:gap-4">
+    <article class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm shadow-slate-200/40 dark:border-slate-700 dark:bg-slate-800/90 dark:shadow-slate-950/20">
+      <div class="flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+          <span class="flex h-7 w-7 items-center justify-center rounded-lg bg-violet-50 text-violet-700 dark:bg-violet-500/10 dark:text-violet-300">
+            <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M3 21h18M5 21V7l7-4 7 4v14M9 9h1m4 0h1m-6 4h1m4 0h1m-5 8v-5h4v5"/></svg>
+          </span>
+          <h2 class="text-sm font-semibold text-slate-800 dark:text-slate-100">Schools</h2>
+        </div>
+        <span class="rounded-full border border-slate-200 bg-slate-50 px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-600 dark:border-slate-600 dark:bg-slate-700 dark:text-slate-200">Total</span>
+      </div>
+      <div class="mt-3 flex items-end justify-between gap-2">
+        <p class="text-2xl font-bold leading-none tracking-tight text-slate-900 dark:text-white">{{ total_tenant_count }}</p>
+        <p class="text-[11px] text-slate-500 dark:text-slate-300">registered schools</p>
+      </div>
+      <div class="mt-3 grid grid-cols-2 border-t border-slate-100 pt-2.5 text-xs dark:border-slate-700">
+        <p><strong class="text-emerald-700 dark:text-emerald-300">{{ active_tenant_count }}</strong> <span class="text-slate-500 dark:text-slate-400">active</span></p>
+        <p class="border-l border-slate-100 pl-3 dark:border-slate-700"><strong class="text-slate-700 dark:text-slate-200">{{ inactive_tenant_count }}</strong> <span class="text-slate-500 dark:text-slate-400">inactive</span></p>
+      </div>
+    </article>
+
+    <article class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm shadow-slate-200/40 dark:border-slate-700 dark:bg-slate-800/90 dark:shadow-slate-950/20">
+      <div class="flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+          <span class="flex h-7 w-7 items-center justify-center rounded-lg bg-sky-50 text-sky-700 dark:bg-sky-500/10 dark:text-sky-300">
+            <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M12 21s8-4 8-11V5l-8-3-8 3v5c0 7 8 11 8 11zm-3-9l2 2 4-4"/></svg>
+          </span>
+          <h2 class="text-sm font-semibold text-slate-800 dark:text-slate-100">Website Addresses</h2>
+        </div>
+        <span class="text-lg font-bold leading-none text-sky-700 dark:text-sky-300">{{ verified_domain_count }}</span>
+      </div>
+      <p class="mt-3 text-[11px] text-slate-500 dark:text-slate-400">Confirmed school website addresses</p>
+      <div class="mt-3 flex items-center justify-between border-t border-slate-100 pt-2.5 text-xs dark:border-slate-700">
+        <span class="text-slate-500 dark:text-slate-400">Awaiting verification</span>
+        <strong class="{% if unverified_domain_count %}text-amber-700 dark:text-amber-300{% else %}text-slate-700 dark:text-slate-200{% endif %}">{{ unverified_domain_count }}</strong>
+      </div>
+    </article>
+
+    <article class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm shadow-slate-200/40 dark:border-slate-700 dark:bg-slate-800/90 dark:shadow-slate-950/20">
+      <div class="flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+          <span class="flex h-7 w-7 items-center justify-center rounded-lg bg-indigo-50 text-indigo-700 dark:bg-indigo-500/10 dark:text-indigo-300">
+            <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M4 5h16v14H4zM8 9h8m-8 4h5m5 5v-2"/></svg>
+          </span>
+          <h2 class="text-sm font-semibold text-slate-800 dark:text-slate-100">School Plans</h2>
+        </div>
+        <span class="text-lg font-bold leading-none text-indigo-700 dark:text-indigo-300">{{ paid_subscription_count }}</span>
+      </div>
+      <p class="mt-3 text-[11px] text-slate-500 dark:text-slate-400">Schools with paid plans</p>
+      <div class="mt-3 flex items-center justify-between border-t border-slate-100 pt-2.5 text-xs dark:border-slate-700">
+        <span class="text-slate-500 dark:text-slate-400">Free / trial plans</span>
+        <strong class="text-slate-700 dark:text-slate-200">{{ free_subscription_count }}</strong>
+      </div>
+    </article>
+
+    <article class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm shadow-slate-200/40 dark:border-slate-700 dark:bg-slate-800/90 dark:shadow-slate-950/20">
+      <div class="flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+          <span class="flex h-7 w-7 items-center justify-center rounded-lg bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-300">
+            <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M12 8v4l3 2m6-2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+          </span>
+          <h2 class="text-sm font-semibold text-slate-800 dark:text-slate-100">Billing &amp; Payments</h2>
+        </div>
+        <span class="text-lg font-bold leading-none text-slate-900 dark:text-white">{{ open_invoice_count }}</span>
+      </div>
+      <p class="mt-3 text-[11px] text-slate-500 dark:text-slate-400">Unpaid invoices</p>
+      <div class="mt-3 flex items-center justify-between border-t border-slate-100 pt-2.5 text-xs dark:border-slate-700">
+        <span class="text-slate-500 dark:text-slate-400">Overdue invoices</span>
+        <strong class="{% if platform_overdue_invoice_count %}text-rose-700 dark:text-rose-300{% else %}text-slate-700 dark:text-slate-200{% endif %}">{{ platform_overdue_invoice_count }}</strong>
+      </div>
+      <div class="mt-2 flex flex-wrap gap-x-2 gap-y-1 text-[10px] text-slate-500 dark:text-slate-400">
+        {% for amount in outstanding_amount_by_currency %}
+          <span>{{ amount.currency }} {{ amount.total|floatformat:2 }} outstanding</span>
+        {% empty %}
+          <span>No outstanding balance</span>
+        {% endfor %}
+      </div>
+    </article>
+  </section>
+
+  <section aria-label="Platform registers and activity" class="grid grid-cols-1 items-start gap-4 xl:grid-cols-3">
+    <article class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm shadow-slate-200/40 ring-1 ring-slate-200/70 xl:col-span-2 dark:border-slate-700 dark:bg-slate-800/90 dark:ring-slate-700">
+      <div class="flex items-center justify-between gap-3 border-b border-slate-200/80 bg-slate-50/80 px-4 py-4 sm:px-5 dark:border-slate-700 dark:bg-slate-800/70">
+        <div>
+          <h2 class="text-base font-bold tracking-tight text-slate-900 dark:text-slate-100">Registered Schools</h2>
+          <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">Latest schools using Eden</p>
+        </div>
+        <span class="rounded-full border border-violet-200 bg-violet-50 px-2.5 py-1 text-xs font-semibold text-violet-800 dark:border-violet-800 dark:bg-violet-950/50 dark:text-violet-200">{{ total_tenant_count }} total</span>
+      </div>
+      {% if recent_tenants %}
+        <div class="overflow-x-auto">
+          <table class="min-w-full divide-y divide-slate-100 text-left text-xs dark:divide-slate-700">
+            <caption class="sr-only">Recent registered schools with their domain, plan, and status</caption>
+            <thead class="bg-white text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:bg-slate-800/80 dark:text-slate-400">
+              <tr>
+                <th scope="col" class="px-4 py-3 sm:px-5">School</th>
+                <th scope="col" class="px-4 py-3">Website address</th>
+                <th scope="col" class="px-4 py-3">Plan</th>
+                <th scope="col" class="px-4 py-3 sm:pr-5">Status</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100 dark:divide-slate-700">
+              {% for row in recent_tenants %}
+                <tr class="transition hover:bg-slate-50/80 dark:hover:bg-slate-700/40">
+                  <th scope="row" class="max-w-56 px-4 py-3.5 font-semibold text-slate-800 sm:px-5 dark:text-slate-100">
+                    <span class="block truncate">{{ row.tenant.name }}</span>
+                    <span class="mt-0.5 block truncate font-normal text-[10px] text-slate-500 dark:text-slate-400">{{ row.tenant.schema_name }}</span>
+                  </th>
+                  <td class="whitespace-nowrap px-4 py-3.5 text-slate-600 dark:text-slate-300">{{ row.domain|default:"No domain" }}</td>
+                  <td class="whitespace-nowrap px-4 py-3.5 text-slate-600 dark:text-slate-300">{{ row.plan }}</td>
+                  <td class="whitespace-nowrap px-4 py-3.5 sm:pr-5">
+                    {% if row.tenant.is_active %}
+                      <span class="rounded-full bg-emerald-50 px-2 py-1 text-[10px] font-semibold text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300">Active</span>
+                    {% else %}
+                      <span class="rounded-full bg-slate-100 px-2 py-1 text-[10px] font-semibold text-slate-600 dark:bg-slate-700 dark:text-slate-300">Inactive</span>
+                    {% endif %}
+                  </td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% else %}
+        <div class="px-5 py-10 text-center">
+          <span class="mx-auto flex h-10 w-10 items-center justify-center rounded-xl bg-violet-50 text-violet-600 dark:bg-violet-500/10 dark:text-violet-300" aria-hidden="true">
+            <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M3 21h18M5 21V7l7-4 7 4v14"/></svg>
+          </span>
+          <p class="mt-3 text-sm font-semibold text-slate-800 dark:text-slate-100">No schools registered yet</p>
+          <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">New schools will appear here after setup.</p>
+        </div>
+      {% endif %}
+    </article>
+
+    <div class="space-y-4 xl:col-span-1">
+      <article class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm shadow-slate-200/40 ring-1 ring-slate-200/70 dark:border-slate-700 dark:bg-slate-800/90 dark:ring-slate-700">
+        <div class="flex items-center justify-between gap-3 border-b border-slate-200/80 bg-slate-50/80 px-4 py-4 dark:border-slate-700 dark:bg-slate-800/70">
+          <div>
+            <h2 class="text-base font-bold tracking-tight text-slate-900 dark:text-slate-100">New School Enquiries</h2>
+            <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">Recent demo requests</p>
+          </div>
+          <span class="rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-800 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">{{ pending_demo_request_count }} new</span>
+        </div>
+        {% if recent_demo_requests %}
+          <ul class="divide-y divide-slate-100 dark:divide-slate-700">
+            {% for enquiry in recent_demo_requests %}
+              <li class="flex items-center justify-between gap-3 px-4 py-3.5">
+                <div class="min-w-0">
+                  <p class="truncate text-xs font-semibold text-slate-800 dark:text-slate-100">{{ enquiry.school_name }}</p>
+                  <p class="mt-1 truncate text-[10px] text-slate-500 dark:text-slate-400">{{ enquiry.region }} · {{ enquiry.created_at|date:"M j, Y" }}</p>
+                </div>
+                <span class="shrink-0 rounded-full bg-slate-100 px-2 py-1 text-[9px] font-semibold text-slate-600 dark:bg-slate-700 dark:text-slate-300">{{ enquiry.get_status_display }}</span>
+              </li>
+            {% endfor %}
+          </ul>
+        {% else %}
+          <p class="px-4 py-7 text-center text-xs text-slate-500 dark:text-slate-400">No demo enquiries are waiting for follow-up.</p>
+        {% endif %}
+      </article>
+
+      <article class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm shadow-slate-200/40 ring-1 ring-slate-200/70 dark:border-slate-700 dark:bg-slate-800/90 dark:ring-slate-700">
+        <div class="border-b border-slate-200/80 bg-slate-50/80 px-4 py-4 dark:border-slate-700 dark:bg-slate-800/70">
+          <h2 class="text-base font-bold tracking-tight text-slate-900 dark:text-slate-100">Recent Changes</h2>
+          <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">Latest updates across the network</p>
+        </div>
+        {% if recent_audit_events %}
+          <ul class="divide-y divide-slate-100 dark:divide-slate-700">
+            {% for event in recent_audit_events %}
+              <li class="px-4 py-3.5">
+                <div class="flex items-start justify-between gap-3">
+                  <div class="min-w-0">
+                    <p class="mt-1 break-words text-[11px] leading-relaxed text-slate-600 dark:text-slate-300">{{ event.detail }}</p>
+                  </div>
+                  <time datetime="{{ event.timestamp|date:'c' }}" class="shrink-0 text-[10px] text-slate-500 dark:text-slate-400">{{ event.timestamp|date:"M j, H:i" }}</time>
+                </div>
+              </li>
+            {% endfor %}
+          </ul>
+        {% else %}
+          <p class="px-4 py-7 text-center text-xs text-slate-500 dark:text-slate-400">No platform activity has been recorded yet.</p>
+        {% endif %}
+      </article>
+    </div>
+  </section>
+{% endblock %}

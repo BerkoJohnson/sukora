@@ -1,0 +1,17 @@
+SCREEN STATE: Add staff member dialog
+WEB PAGE: /configuration/ (People tab)
+IMAGE: configuration-add-staff.png
+PURPOSE: Non-destructive empty form for adding a staff account.
+
+FIELDS: Login name, first name, last name, email, phone, school role, password,
+and account active checkbox. The web form has Save and Cancel.
+
+FLOW: Enter account details -> choose role/house assignment when applicable
+-> set initial password -> review -> save -> show success and the new role.
+Never display the password after saving.
+
+API: POST /configuration/staff/; administrator-only. API replies never include
+a password or hash. Invalid role/house and username conflicts need plain errors.
+
+ANDROID DESIGN: Use secure password entry, show/hide control, minimum-password
+guidance from policy, and a clear Cancel action.

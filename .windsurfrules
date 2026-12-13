@@ -1,0 +1,20 @@
+# Windsurf / Cascade Project Rules
+
+Refer to `AGENTS.md` for full project conventions. Mandatory rules:
+
+1. **Pre-Implementation Approval**:
+   - Provide an enhanced prompt and ordered implementation plan with exact files listed.
+   - Wait for explicit user confirmation before writing or editing code.
+
+2. **Strict Plan-Bounded Scope Constraint**:
+   - Modify ONLY the specific files listed in the approved plan.
+   - Zero scope creep. If any file outside the plan needs edits, pause and request confirmation first.
+
+3. **Post-Implementation Git Checkpoint**:
+   - Run verification checks (`python manage.py check`, `npm run test:js`, relevant Django tests).
+   - NEVER commit or push automatically.
+   - Always pause and ask the user to choose:
+     - Option 1: Review Only (leave uncommitted)
+     - Option 2: Commit Only (commit locally without pushing)
+     - Option 3: Commit and Push (commit and push to active branch)
+   - Wait for the user's choice before staging, committing, or pushing.

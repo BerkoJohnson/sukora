@@ -1,0 +1,293 @@
+<div id="gate-verification-result" class="p-4">
+  {% if matches %}
+    <div class="rounded-xl border border-amber-200 dark:border-amber-800 bg-amber-50/50 dark:bg-amber-950/20 p-4">
+      <div class="flex items-start gap-3">
+        <div class="w-9 h-9 rounded-full bg-amber-100 dark:bg-amber-900/60 text-amber-700 dark:text-amber-300 flex items-center justify-center shrink-0">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/>
+          </svg>
+        </div>
+        <div>
+          <p class="text-sm font-bold text-amber-900 dark:text-amber-200">Multiple approved passes matched "{{ query }}"</p>
+          <p class="text-xs text-amber-800/80 dark:text-amber-300/80 mt-0.5">Select the pass the student is presenting. The terminal will not choose one automatically.</p>
+        </div>
+      </div>
+
+      <div class="mt-3 space-y-2">
+        {% for match in matches %}
+          <button type="button"
+                  hx-get="{% url 'core:gate_verify_pass' %}?q={{ match.exeat_number|urlencode }}"
+                  hx-target="#gate-verification-result"
+                  hx-swap="innerHTML"
+                  class="w-full text-left rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-3 hover:border-brand-400 dark:hover:border-brand-500 hover:bg-brand-50/30 dark:hover:bg-slate-750 transition shadow-xs cursor-pointer">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div class="flex items-center gap-2 flex-wrap">
+                <span class="font-bold text-slate-900 dark:text-white text-sm">{{ match.student.full_name }}</span>
+                <span class="font-mono text-[10px] text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-900 px-1.5 py-0.5 rounded border border-slate-200 dark:border-slate-700">{{ match.student.admission_no }}</span>
+                {% if match.movement.is_currently_out %}
+                  <span class="px-2 py-0.5 text-[10px] font-bold rounded-full bg-sky-100 text-sky-800 dark:bg-sky-950/60 dark:text-sky-300 border border-sky-300 dark:border-sky-800">Student Currently Out</span>
+                {% else %}
+                  <span class="px-2 py-0.5 text-[10px] font-bold rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800">{{ match.status }}</span>
+                {% endif %}
+              </div>
+              <span class="text-[10px] font-bold text-brand-700 dark:text-brand-300">Select this pass &rarr;</span>
+            </div>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">
+              Pass <strong class="font-mono text-slate-700 dark:text-slate-200">{{ match.exeat_number }}</strong>
+              · {{ match.get_exeat_type_display }}
+              · {{ match.expected_departure|date:"M d, H:i" }} to {{ match.expected_return|date:"M d, H:i" }}
+              {% if match.destination %}· {{ match.destination }}{% endif %}
+            </p>
+          </button>
+        {% endfor %}
+      </div>
+    </div>
+  {% elif exeat %}
+    <div class="rounded-xl border p-4 transition
+      {% if exeat.movement.is_overdue %}bg-rose-50/50 dark:bg-rose-950/20 border-rose-200 dark:border-rose-800
+      {% elif exeat.status == 'Approved' %}bg-slate-50/70 dark:bg-slate-850 border-slate-200 dark:border-slate-700
+      {% else %}bg-amber-50/50 dark:bg-amber-950/20 border-amber-200 dark:border-amber-800{% endif %}">
+      
+      {% if is_last_exeat_reveal %}
+        <div class="mb-3 p-2.5 rounded-lg bg-sky-50 dark:bg-sky-950/40 border border-sky-200 dark:border-sky-800 text-xs text-sky-900 dark:text-sky-200 flex items-start gap-2">
+          <svg class="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+          </svg>
+          <div>
+            <span class="font-bold">Last Exeat Record (Scanned Pass Status):</span>
+            <span class="block text-sky-800/80 dark:text-sky-300/80 mt-0.5">
+              This student has no new active pass awaiting exit. Revealing the last recorded exeat pass and movement status.
+            </span>
+          </div>
+        </div>
+      {% elif is_repeat_scan %}
+        <div class="mb-3 p-2.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-xs text-emerald-900 dark:text-emerald-200 flex items-start gap-2">
+          <svg class="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>
+          </svg>
+          <div>
+            <span class="font-bold">Pass Status Verified:</span>
+            <span class="block text-emerald-800/80 dark:text-emerald-300/80 mt-0.5">
+              Current movement state for this student is displayed below.
+            </span>
+          </div>
+        </div>
+      {% endif %}
+
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div class="flex items-center gap-3">
+          {% if exeat.student.photo %}
+          <img src="{% url 'core:student_photo' exeat.student.pk %}" 
+               alt="{{ exeat.student.full_name }}" 
+               decoding="async"
+               class="w-12 h-12 rounded-full object-cover border-2 border-white dark:border-slate-700 shadow-xs shrink-0">
+          {% else %}
+          <div class="w-10 h-10 rounded-full flex items-center justify-center font-bold text-sm shrink-0
+            {% if exeat.movement.is_overdue %}bg-rose-200 dark:bg-rose-900/60 text-rose-800 dark:text-rose-200
+            {% elif exeat.status == 'Approved' %}bg-brand-100 dark:bg-brand-900/60 text-brand-800 dark:text-brand-200
+            {% else %}bg-amber-200 dark:bg-amber-900/60 text-amber-800 dark:text-amber-200{% endif %}">
+            {{ exeat.student.full_name|slice:":1" }}
+          </div>
+          {% endif %}
+          <div>
+            <div class="flex items-center gap-2 flex-wrap">
+              <span class="font-bold text-slate-900 dark:text-white text-sm">{{ exeat.student.full_name }}</span>
+              <span class="font-mono text-xs text-slate-500 dark:text-slate-400 bg-white dark:bg-slate-800 px-1.5 py-0.5 rounded border border-slate-200 dark:border-slate-700">
+                {{ exeat.student.admission_no }}
+              </span>
+              {% if is_last_exeat_reveal %}
+                <span class="px-2 py-0.5 text-[10px] font-bold rounded-full bg-slate-200 dark:bg-slate-700 text-slate-800 dark:text-slate-200 border border-slate-300 dark:border-slate-600">
+                  Last Exeat ({{ exeat.status }})
+                </span>
+              {% elif exeat.status == 'Approved' %}
+                <span class="px-2 py-0.5 text-[10px] font-bold rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800">
+                  Approved Pass
+                </span>
+              {% else %}
+                <span class="px-2 py-0.5 text-[10px] font-bold rounded-full bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 border border-amber-300 dark:border-amber-800">
+                  {{ exeat.status }}
+                </span>
+              {% endif %}
+            </div>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              <span>{{ exeat.student.house.name }}</span>
+              {% if exeat.student.dormitory %} · <span>{{ exeat.student.dormitory.name }}</span>{% endif %}
+              · Pass: <strong class="font-mono text-slate-700 dark:text-slate-200">{{ exeat.exeat_number }}</strong>
+            </p>
+          </div>
+        </div>
+
+        <!-- Overdue Warning Badge -->
+        {% if exeat.movement.is_overdue %}
+          <div class="inline-flex items-center gap-1.5 px-3 py-1 bg-rose-600 text-white rounded-lg text-xs font-bold animate-pulse">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/>
+            </svg>
+            <span>OVERDUE RETURN</span>
+          </div>
+        {% endif %}
+      </div>
+
+      <!-- Pass Trip Details Strip -->
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-3 pt-3 border-t border-slate-200/80 dark:border-slate-700/80 text-xs">
+        <div>
+          <span class="text-xs text-slate-500 dark:text-slate-400 uppercase font-bold block">Leave Category</span>
+          <span class="font-semibold text-slate-700 dark:text-slate-200">{{ exeat.get_exeat_type_display }}</span>
+        </div>
+        <div>
+          <span class="text-xs text-slate-500 dark:text-slate-400 uppercase font-bold block">Destination</span>
+          <span class="font-semibold text-slate-700 dark:text-slate-200 truncate block">{{ exeat.destination }}</span>
+        </div>
+        <div>
+          <span class="text-xs text-slate-500 dark:text-slate-400 uppercase font-bold block">Scheduled Depart</span>
+          <span class="font-semibold text-slate-700 dark:text-slate-200">{{ exeat.expected_departure|date:"M d, H:i" }}</span>
+        </div>
+        <div>
+          <span class="text-xs text-slate-500 dark:text-slate-400 uppercase font-bold block">Expected Return</span>
+          <span class="font-semibold text-slate-700 dark:text-slate-200">{{ exeat.expected_return|date:"M d, H:i" }}</span>
+        </div>
+      </div>
+
+      <div class="mt-2.5 pt-2 border-t border-slate-200/60 dark:border-slate-700/60 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div class="flex flex-wrap items-center gap-2">
+          {% if exeat.student.guardian %}
+            <span class="text-[10px] uppercase font-bold text-slate-500 dark:text-slate-400">Guardian Contact:</span>
+            <span class="font-semibold text-slate-800 dark:text-slate-100">{{ exeat.student.guardian.full_name }}</span>
+            {% if exeat.student.guardian.phone_number %}
+              <span class="font-mono text-slate-500 dark:text-slate-400 text-2xs">({{ exeat.student.guardian.phone_number }})</span>
+            {% endif %}
+          {% else %}
+            <span class="text-[10px] uppercase font-bold text-slate-500 dark:text-slate-400">Guardian Consent:</span>
+          {% endif %}
+          {% if exeat.guardian_decision == 'approved' %}
+            <span class="px-2 py-0.5 rounded-md border border-emerald-200 bg-emerald-50 text-[10px] font-semibold text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-300">
+              Guardian consented{% if exeat.guardian_decision_channel == 'phone_call' %} (Phone){% endif %}
+            </span>
+          {% elif exeat.guardian_decision == 'rejected' and exeat.is_emergency_override %}
+            <span class="px-2 py-0.5 rounded-md border border-rose-200 bg-rose-50 text-[10px] font-semibold text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-300">
+              Emergency override (Guardian declined)
+            </span>
+          {% elif exeat.guardian_decision == 'rejected' %}
+            <span class="px-2 py-0.5 rounded-md border border-rose-200 bg-rose-50 text-[10px] font-semibold text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-300">
+              Guardian declined consent
+            </span>
+          {% elif exeat.status == 'Approved' %}
+            <span class="px-2 py-0.5 rounded-md border border-slate-200 bg-slate-100 text-[10px] font-medium text-slate-600 dark:border-slate-600 dark:bg-slate-700 dark:text-slate-300">
+              No guardian response recorded
+            </span>
+          {% endif %}
+        </div>
+        {% if exeat.student.guardian and exeat.student.guardian.phone_number %}
+          <a href="tel:{{ exeat.student.guardian.phone_number }}"
+             class="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sky-700 dark:text-sky-300 hover:text-sky-900 dark:hover:text-sky-200 font-semibold text-2xs shadow-2xs transition">
+            <svg class="w-3 h-3 text-sky-600 dark:text-sky-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z"/>
+            </svg>
+            <span>Call Guardian</span>
+          </a>
+        {% endif %}
+      </div>
+
+      <!-- Gate Action Execution Section -->
+      <div class="mt-4 pt-3 border-t border-slate-200/80 dark:border-slate-700/80 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <div class="text-xs text-slate-500 dark:text-slate-400">
+          {% if exeat.reconciliation and exeat.reconciliation.outcome == 'unused' %}
+            <span>Pass declared unused. No gate movement permitted.</span>
+          {% elif exeat.reconciliation and exeat.reconciliation.actual_return %}
+            <span>Returned to campus at: <strong class="text-emerald-700 dark:text-emerald-400">{{ exeat.reconciliation.actual_return|date:"M d, H:i" }}</strong> (Reconciled)</span>
+          {% elif exeat.movement.actual_departure and not exeat.movement.actual_return %}
+            <span>Exited campus at: <strong class="text-slate-800 dark:text-slate-100">{{ exeat.movement.actual_departure|date:"M d, H:i" }}</strong> (Recorded by {{ exeat.movement.departure_recorded_by|default:"Gate" }})</span>
+          {% elif exeat.movement.actual_return %}
+            <span>Returned to campus at: <strong class="text-emerald-700 dark:text-emerald-400">{{ exeat.movement.actual_return|date:"M d, H:i" }}</strong> (Completed by {{ exeat.movement.return_recorded_by|default:"Gate" }})</span>
+          {% else %}
+            <span>Pass issued. Student awaiting gate exit logging.</span>
+          {% endif %}
+        </div>
+
+        <div class="flex items-center gap-2">
+          {% if is_last_exeat_reveal %}
+            <span class="px-3 py-1.5 bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 font-semibold rounded-lg text-xs border border-slate-200 dark:border-slate-600">
+              {% if exeat.movement.actual_return %}
+                Last Exeat: Returned & Completed
+              {% elif exeat.movement.actual_departure %}
+                Last Exeat: Departed / Currently Out
+              {% else %}
+                Last Exeat: {{ exeat.status }}
+              {% endif %}
+            </span>
+          {% elif exeat.status == 'Approved' and can_log_gate %}
+            {% if exeat.reconciliation and exeat.reconciliation.outcome == 'unused' %}
+              <span class="px-2.5 py-1 bg-slate-100 dark:bg-slate-700 text-slate-500 dark:text-slate-400 font-semibold rounded-lg text-xs">
+                Pass Unused
+              </span>
+            {% elif exeat.reconciliation and exeat.reconciliation.outcome == 'returned' %}
+              <span class="px-2.5 py-1 bg-slate-100 dark:bg-slate-700 text-slate-500 dark:text-slate-400 font-semibold rounded-lg text-xs">
+                Pass Expired / Returned
+              </span>
+            {% elif exeat.reconciliation and exeat.reconciliation.outcome == 'student_out' and not exeat.reconciliation.actual_return %}
+              <!-- One Click Log Return -->
+              <form method="post" action="{% url 'core:gate_terminal_action' exeat.id 'return' %}">
+                {% csrf_token %}
+                <button type="submit" 
+                        class="inline-flex min-h-11 items-center justify-center gap-1.5 px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-lg text-sm transition shadow-xs cursor-pointer">
+                  <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 16l-4-4m0 0l4-4m-4 4h14m-5 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h7a3 3 0 013 3v1"/>
+                  </svg>
+                  <span>Log Return (Enter Campus)</span>
+                </button>
+              </form>
+            {% elif not exeat.reconciliation and not exeat.movement.actual_departure %}
+              <!-- One Click Log Exit -->
+              <form method="post" action="{% url 'core:gate_terminal_action' exeat.id 'departure' %}">
+                {% csrf_token %}
+                <button type="submit" 
+                        class="inline-flex min-h-11 items-center justify-center gap-1.5 px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-lg text-sm transition shadow-xs cursor-pointer">
+                  <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"/>
+                  </svg>
+                  <span>Log Departure (Exit Gate)</span>
+                </button>
+              </form>
+            {% elif not exeat.reconciliation and not exeat.movement.actual_return %}
+              <!-- One Click Log Return -->
+              <form method="post" action="{% url 'core:gate_terminal_action' exeat.id 'return' %}">
+                {% csrf_token %}
+                <button type="submit" 
+                        class="inline-flex min-h-11 items-center justify-center gap-1.5 px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-lg text-sm transition shadow-xs cursor-pointer">
+                  <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 16l-4-4m0 0l4-4m-4 4h14m-5 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h7a3 3 0 013 3v1"/>
+                  </svg>
+                  <span>Log Return (Enter Campus)</span>
+                </button>
+              </form>
+            {% else %}
+              <span class="px-2.5 py-1 bg-slate-100 dark:bg-slate-700 text-slate-500 dark:text-slate-400 font-semibold rounded-lg text-xs">
+                Pass Expired / Returned
+              </span>
+            {% endif %}
+          {% elif exeat.status == 'Approved' %}
+            <span class="text-xs text-amber-700 dark:text-amber-300">Active gate-duty assignment required to log movement.</span>
+          {% else %}
+            <span class="text-xs text-rose-600 dark:text-rose-400 font-medium">
+              Cannot log movement: Pass is {{ exeat.status }}.
+            </span>
+          {% endif %}
+        </div>
+      </div>
+
+    </div>
+  {% elif query_too_short %}
+    <div class="p-6 text-center text-slate-400 dark:text-slate-500 bg-slate-50/50 dark:bg-slate-850/50 rounded-xl border border-dashed border-slate-200 dark:border-slate-700">
+      <p class="text-xs font-semibold text-slate-700 dark:text-slate-300">Type at least 2 characters</p>
+      <p class="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">Scan a full pass number or enter at least two characters of an admission number.</p>
+    </div>
+  {% elif query %}
+    <div class="p-6 text-center text-slate-400 dark:text-slate-500 bg-slate-50/50 dark:bg-slate-850/50 rounded-xl border border-dashed border-slate-200 dark:border-slate-700">
+      <svg class="w-8 h-8 mx-auto mb-2 text-slate-300 dark:text-slate-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
+      </svg>
+      <p class="text-xs font-semibold text-slate-700 dark:text-slate-300">No approved pass found</p>
+      <p class="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">Could not find a current approved pass for "{{ query }}". If the student has a pending pass, scan its exact pass number to see why it cannot be used.</p>
+    </div>
+  {% endif %}
+</div>

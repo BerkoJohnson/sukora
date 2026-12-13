@@ -1,0 +1,13 @@
+SCREEN STATE: Empty exeat form validation
+WEB PAGE: /exeats/new/
+IMAGE: exeat-validation.png
+PURPOSE: Shows browser-required selection feedback after an empty submit.
+Nothing was created.
+
+DESIGN: Use field-level Android errors for missing student/category/destination/
+reason and invalid times. Preserve entered values and explain school-time
+constraints and the approval step in simple language. This is not a success
+toast and not a server-generated error response.
+
+API: POST /exeats/ returns validation errors and conflicts in the standard API
+error envelope. Show server messages without converting an error into success.

@@ -1,0 +1,201 @@
+{% extends "base.html" %}
+
+{% block title %}Subscription & Billing{% endblock %}
+
+{% block content %}
+<main class="mx-auto max-w-6xl space-y-6 p-4 sm:p-6">
+  <header class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-700 dark:bg-slate-800">
+    <p class="text-xs font-semibold uppercase tracking-widest text-teal-700 dark:text-teal-300">School Account</p>
+    <h1 class="mt-1 text-2xl font-bold text-slate-900 dark:text-white">Subscription, Capacity &amp; Messaging Billing</h1>
+    <p class="mt-1 text-sm text-slate-500 dark:text-slate-400">View your active SUKORA plan, capacity thresholds, entitled vs configured feature groups, prepaid SMS wallet, WhatsApp charges, and invoices.</p>
+  </header>
+
+  {% if single_school_mode %}
+    <div class="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
+      Multi-tenant commercial billing is managed on cloud SaaS deployments (<code class="rounded bg-slate-100 px-1.5 py-0.5 dark:bg-slate-900">TENANCY_ENABLED=True</code>).
+    </div>
+  {% elif billing %}
+    {% if billing.student_capacity.status in 'warning,critical,blocked' or billing.staff_capacity.status in 'warning,critical,blocked' %}
+      <section class="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-200" role="alert">
+        <strong>Capacity Notice:</strong>
+        {% if billing.student_capacity.status != 'ok' and billing.student_capacity.limit %}
+          Students at {{ billing.student_capacity.percent }}% ({{ billing.student_capacity.current }} / {{ billing.student_capacity.limit }}).
+        {% endif %}
+        {% if billing.staff_capacity.status != 'ok' and billing.staff_capacity.limit %}
+          Staff logins at {{ billing.staff_capacity.percent }}% ({{ billing.staff_capacity.current }} / {{ billing.staff_capacity.limit }}).
+        {% endif %}
+        Contact SUKORA Support to add a +100 student capacity block (GH₵200/term) or upgrade your plan.
+      </section>
+    {% endif %}
+
+    <div class="grid gap-4 lg:grid-cols-3">
+      <section class="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-700 dark:bg-slate-800">
+        <h2 class="text-sm font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Active Subscription</h2>
+        {% if billing.subscription %}
+          <p class="mt-2 text-2xl font-bold text-slate-900 dark:text-white">{{ billing.subscription.get_plan_tier_display }}</p>
+          <dl class="mt-4 space-y-2 text-sm">
+            <div class="flex justify-between"><dt class="text-slate-500">Billing cycle</dt><dd class="font-medium text-slate-900 dark:text-slate-100">{{ billing.subscription.get_billing_cycle_display }}</dd></div>
+            <div class="flex justify-between"><dt class="text-slate-500">Lifecycle status</dt><dd class="font-semibold text-teal-700 dark:text-teal-300">{{ billing.subscription.get_lifecycle_status_display }}</dd></div>
+            <div class="flex justify-between"><dt class="text-slate-500">Term dates</dt><dd class="text-slate-800 dark:text-slate-200">{{ billing.subscription.subscription_start|date:"M j, Y"|default:"—" }} – {{ billing.subscription.subscription_end|date:"M j, Y"|default:"—" }}</dd></div>
+            <div class="flex justify-between"><dt class="text-slate-500">Next renewal</dt><dd class="text-slate-800 dark:text-slate-200">{{ billing.subscription.next_renewal_date|date:"M j, Y"|default:"—" }}</dd></div>
+            {% if billing.subscription.grace_ends_at %}
+              <div class="flex justify-between"><dt class="text-slate-500">Grace ends</dt><dd class="font-medium text-amber-700 dark:text-amber-300">{{ billing.subscription.grace_ends_at|date:"M j, Y" }}</dd></div>
+            {% endif %}
+            <div class="flex justify-between"><dt class="text-slate-500">Priority support</dt><dd class="text-slate-800 dark:text-slate-200">{% if billing.subscription.priority_support_enabled or billing.subscription.plan_tier == 'premium' %}Enabled{% else %}Standard{% endif %}</dd></div>
+            <div class="flex justify-between border-t border-slate-100 pt-2 dark:border-slate-700"><dt class="text-slate-500">Outstanding balance</dt><dd class="font-bold text-slate-900 dark:text-white">GH₵ {{ billing.outstanding_balance|floatformat:2 }}</dd></div>
+          </dl>
+        {% endif %}
+      </section>
+
+      <section class="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-700 dark:bg-slate-800">
+        <h2 class="text-sm font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Student &amp; Staff Capacity</h2>
+        <div class="mt-3 space-y-4 text-sm">
+          <div>
+            <div class="flex justify-between font-medium">
+              <span>Active Students</span>
+              <span>{{ billing.student_capacity.current }} / {{ billing.student_capacity.limit|default:"Unlimited" }}</span>
+            </div>
+            <p class="mt-1 text-xs text-slate-500">Base: {{ billing.student_capacity.base_limit|default:"Unlimited" }} · Additional: +{{ billing.student_capacity.additional_limit|default:0 }} ({{ billing.student_capacity.extra_blocks }} blocks) · Remaining: {{ billing.student_capacity.remaining|default:"∞" }}</p>
+          </div>
+          <div>
+            <div class="flex justify-between font-medium">
+              <span>Active Staff Logins</span>
+              <span>{{ billing.staff_capacity.current }} / {{ billing.staff_capacity.limit|default:"Unlimited" }}</span>
+            </div>
+            <p class="mt-1 text-xs text-slate-500">Base: {{ billing.staff_capacity.base_limit|default:"Unlimited" }} · Additional: +{{ billing.staff_capacity.additional_limit|default:0 }} · Remaining: {{ billing.staff_capacity.remaining|default:"∞" }}</p>
+          </div>
+          {% if billing.capacity_exceptions %}
+            <div class="rounded-lg bg-slate-50 p-2 text-xs text-slate-600 dark:bg-slate-900 dark:text-slate-300">
+              Active exceptions:
+              {% for exc in billing.capacity_exceptions %}
+                +{{ exc.extra_allowance }} {{ exc.get_dimension_display }} until {{ exc.ends_at|date:"M j, Y" }}{% if not forloop.last %}; {% endif %}
+              {% endfor %}
+            </div>
+          {% endif %}
+        </div>
+      </section>
+
+      <section class="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-700 dark:bg-slate-800">
+        <h2 class="text-sm font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Messaging Balances</h2>
+        <div class="mt-3 space-y-3 text-sm">
+          <div>
+            <p class="text-xs text-slate-500">Prepaid SMS Wallet</p>
+            <p class="text-2xl font-bold text-slate-900 dark:text-white">GH₵ {{ billing.sms_balance_amount|floatformat:2 }}</p>
+            <p class="text-xs text-slate-500">{{ billing.sms_balance }} prepaid segments remaining @ GH₵ {{ billing.sms_unit_price|floatformat:4 }}/segment</p>
+            <p class="mt-1 text-xs text-slate-500">Total Purchased: {{ billing.sms_total_purchased }} segs · Used: {{ billing.sms_total_used }} segs</p>
+          </div>
+          <div class="border-t border-slate-100 pt-3 dark:border-slate-700">
+            <p class="text-xs text-slate-500">WhatsApp Pay-As-You-Go (Unbilled)</p>
+            <p class="text-lg font-semibold text-slate-900 dark:text-white">GH₵ {{ billing.whatsapp_pending_total|floatformat:2 }}</p>
+            {% if billing.whatsapp_pending_pricing_count %}
+              <p class="text-xs text-amber-700 dark:text-amber-300">{{ billing.whatsapp_pending_pricing_count }} charge(s) pending FX/rate reconciliation</p>
+            {% endif %}
+            {% if billing.whatsapp_by_category %}
+              <ul class="mt-1.5 space-y-0.5 text-xs text-slate-500">
+                {% for row in billing.whatsapp_by_category %}
+                  <li>{{ row.category|title }}: {{ row.count }} msgs (GH₵ {{ row.total|floatformat:2 }})</li>
+                {% endfor %}
+              </ul>
+            {% endif %}
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <section class="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-700 dark:bg-slate-800">
+      <h2 class="text-base font-bold text-slate-900 dark:text-white">Core Features Always Included</h2>
+      <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">Included across all active tiers: {{ billing.core_included|join:", " }}</p>
+    </section>
+
+    <section class="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-700 dark:bg-slate-800">
+      <h2 class="text-base font-bold text-slate-900 dark:text-white">Feature Entitlements vs Operational Configuration</h2>
+      <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">Entitlement grants module access; operational setup activates live workflows.</p>
+      <div class="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        {% for row in billing.feature_matrix %}
+          <div class="rounded-lg border border-slate-200 p-3 dark:border-slate-700">
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-semibold text-slate-900 dark:text-white">{{ row.name }}</span>
+              <span class="rounded-full px-2 py-0.5 text-[11px] font-semibold {% if row.entitled %}bg-emerald-50 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300{% else %}bg-slate-100 text-slate-600 dark:bg-slate-700 dark:text-slate-300{% endif %}">
+                {{ row.source_label }}
+              </span>
+            </div>
+            <p class="mt-2 text-xs {% if row.configured %}text-teal-700 dark:text-teal-300{% else %}text-amber-700 dark:text-amber-300{% endif %}">
+              Config: {{ row.config_note }}
+            </p>
+          </div>
+        {% endfor %}
+      </div>
+    </section>
+
+    <div class="grid gap-6 lg:grid-cols-2">
+      <section class="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-700 dark:bg-slate-800">
+        <h2 class="text-base font-bold text-slate-900 dark:text-white">Prepaid SMS Ledger</h2>
+        <div class="mt-3 overflow-x-auto">
+          <table class="min-w-full text-left text-xs">
+            <thead class="border-b border-slate-200 text-slate-500 dark:border-slate-700">
+              <tr><th class="py-2 pr-3">Date</th><th class="py-2 pr-3">Type</th><th class="py-2 pr-3">Segs</th><th class="py-2 pr-3">Amount</th><th class="py-2">Balance</th></tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100 dark:divide-slate-700">
+              {% for tx in billing.sms_transactions %}
+                <tr>
+                  <td class="py-2 pr-3 text-slate-500">{{ tx.created_at|date:"M j, H:i" }}</td>
+                  <td class="py-2 pr-3 font-medium">{{ tx.tx_type }} ({{ tx.encoding|default:"—" }})</td>
+                  <td class="py-2 pr-3">{{ tx.segments }}</td>
+                  <td class="py-2 pr-3">GH₵ {{ tx.amount|floatformat:2 }}</td>
+                  <td class="py-2 font-semibold">GH₵ {{ tx.balance_amount_after|floatformat:2 }}</td>
+                </tr>
+              {% empty %}
+                <tr><td colspan="5" class="py-6 text-center text-slate-500">No SMS wallet transactions yet.</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-700 dark:bg-slate-800">
+        <h2 class="text-base font-bold text-slate-900 dark:text-white">Invoices &amp; Payment History</h2>
+        <div class="mt-3 overflow-x-auto">
+          <table class="min-w-full text-left text-xs">
+            <thead class="border-b border-slate-200 text-slate-500 dark:border-slate-700">
+              <tr><th class="py-2 pr-3">Invoice</th><th class="py-2 pr-3">Period</th><th class="py-2 pr-3">Total</th><th class="py-2 pr-3">Balance Due</th><th class="py-2">Status</th></tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100 dark:divide-slate-700">
+              {% for invoice in billing.invoices %}
+                <tr>
+                  <td class="py-2 pr-3 font-semibold text-slate-900 dark:text-white">{{ invoice.invoice_number }}</td>
+                  <td class="py-2 pr-3 text-slate-500">{{ invoice.billing_period_start|date:"M j" }}–{{ invoice.billing_period_end|date:"M j, Y" }}</td>
+                  <td class="py-2 pr-3">{{ invoice.currency }} {{ invoice.total_amount|floatformat:2 }}</td>
+                  <td class="py-2 pr-3 font-medium">{{ invoice.currency }} {{ invoice.balance_due|floatformat:2 }}</td>
+                  <td class="py-2">{{ invoice.get_status_display }}</td>
+                </tr>
+              {% empty %}
+                <tr><td colspan="5" class="py-6 text-center text-slate-500">No invoices issued yet.</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        {% if billing.payment_history %}
+          <h3 class="mt-5 text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Payment History</h3>
+          <div class="mt-2 overflow-x-auto">
+            <table class="min-w-full text-left text-xs">
+              <thead class="border-b border-slate-200 text-slate-500 dark:border-slate-700">
+                <tr><th class="py-1.5 pr-3">Date</th><th class="py-1.5 pr-3">Invoice</th><th class="py-1.5 pr-3">Amount</th><th class="py-1.5">Method / Status</th></tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100 dark:divide-slate-700">
+                {% for payment in billing.payment_history %}
+                  <tr>
+                    <td class="py-1.5 pr-3 text-slate-500">{{ payment.paid_at|date:"M j, Y"|default:payment.created_at|date:"M j, Y" }}</td>
+                    <td class="py-1.5 pr-3 font-medium">{{ payment.invoice.invoice_number|default:"—" }}</td>
+                    <td class="py-1.5 pr-3">{{ payment.currency }} {{ payment.amount|floatformat:2 }}</td>
+                    <td class="py-1.5">{{ payment.get_method_display }} · {{ payment.get_status_display }}</td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        {% endif %}
+      </section>
+    </div>
+  {% endif %}
+</main>
+{% endblock %}

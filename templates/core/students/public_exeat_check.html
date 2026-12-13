@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <title>Exeat Verification - {{ school_configuration.name }}</title>
+  <style nonce="{{ request.csp_nonce }}">
+    :root { color-scheme: light; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; color: #0f172a; background: #f1f5f9; }
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 24px 14px; }
+    main { width: min(100%, 560px); margin: 0 auto; }
+    header, section { border: 1px solid #e2e8f0; border-radius: 14px; background: white; box-shadow: 0 4px 16px rgb(15 23 42 / 6%); }
+    header { display: flex; align-items: center; gap: 12px; padding: 16px; }
+    .logo-placeholder { display: grid; width: 48px; height: 48px; flex: none; place-items: center; border: 1px dashed #94a3b8; border-radius: 8px; color: #64748b; font-size: 9px; font-weight: 800; }
+    .school-logo { width: 48px; height: 48px; flex: none; object-fit: contain; }
+    header h1 { margin: 0; font-size: 16px; }
+    header p { margin: 4px 0 0; color: #64748b; font-size: 11px; }
+    section { margin-top: 14px; padding: 16px; }
+    .badge { display: inline-block; margin-top: 12px; border-radius: 999px; padding: 6px 10px; background: #f1f5f9; color: #334155; font-size: 11px; font-weight: 800; }
+    .badge.authorized { background: #dcfce7; color: #166534; }
+    .badge.unauthorized { background: #fee2e2; color: #991b1b; }
+    .empty { color: #475569; font-size: 13px; line-height: 1.55; }
+    .report-form { display: grid; gap: 10px; margin-top: 16px; }
+    .report-form label { font-size: 13px; font-weight: 700; }
+    .report-form textarea { width: 100%; min-height: 96px; border: 1px solid #cbd5e1; border-radius: 8px; padding: 10px; font: inherit; }
+    .report-form button { justify-self: start; border: 0; border-radius: 8px; background: #1e3a8a; color: white; padding: 10px 14px; font: inherit; font-weight: 700; cursor: pointer; }
+    .success { border-radius: 8px; padding: 10px; background: #dcfce7; color: #166534; font-size: 13px; }
+    .error { color: #b91c1c; font-size: 12px; }
+    footer { padding: 16px 8px; color: #64748b; text-align: center; font-size: 10px; }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    {% if school_configuration.logo %}
+      <img class="school-logo" src="{{ school_configuration.logo.url }}" alt="{{ school_configuration.name }} logo">
+    {% else %}
+      <div class="logo-placeholder" aria-label="School logo placeholder">LOGO</div>
+    {% endif %}
+    <div>
+      <h1>{{ school_configuration.name }}</h1>
+      <p>Student ID · Exeat check{% if school_configuration.address %} · {{ school_configuration.address }}{% endif %}{% if school_configuration.contact_number %} · {{ school_configuration.contact_number }}{% endif %}</p>
+    </div>
+  </header>
+
+  <section>
+    <h2 style="margin:0;font-size:16px">QR code recognized</h2>
+    {% if movement_authorized %}
+      <span class="badge authorized">Authorized movement</span>
+      <p class="empty">
+        An approved exeat is active and departure has been recorded at the school gate.
+        The student has not yet been recorded as returned.
+      </p>
+    {% elif approved_exeat_active %}
+      <span class="badge unauthorized">Departure not verified</span>
+      <p class="empty">An approved exeat is active, but gate departure has not been recorded. The student's presence outside campus is not verified by school records.</p>
+      </p>
+    {% else %}
+      <span class="badge unauthorized">No active authorization found</span>
+      <p class="empty">No active approved exeat is recorded. Treat this movement as not authorized and contact school authorities.</p>
+    {% endif %}
+  </section>
+
+  <section>
+    <h2 style="margin:0;font-size:14px">Report a concern</h2>
+    {% if report_submitted %}
+      <p class="success" role="status">Your report has been sent to school staff for review. Thank you for notifying the school.</p>
+    {% else %}
+      <p class="empty">If this movement concerns you, submit a report for school staff to review.</p>
+      <form class="report-form" method="post" action="">
+        {% csrf_token %}
+        <label for="{{ report_form.details.id_for_label }}">{{ report_form.details.label }}</label>
+        {{ report_form.details }}
+        {% if report_form.details.help_text %}<small>{{ report_form.details.help_text }}</small>{% endif %}
+        {% for error in report_form.details.errors %}<span class="error">{{ error }}</span>{% endfor %}
+        <button type="submit">Send report to school staff</button>
+      </form>
+    {% endif %}
+  </section>
+  <footer>This public check does not identify the student or display exeat details. It is not a substitute for direct staff verification.</footer>
+</main>
+</body>
+</html>

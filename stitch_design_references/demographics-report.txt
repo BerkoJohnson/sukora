@@ -1,0 +1,11 @@
+SCREEN: Boarding demographics report
+WEB PAGE: /reports/demographics/
+IMAGE: demographics-report.png
+PURPOSE: Point-in-time distributions of boarding data.
+
+DESIGN: Group the API-provided categories into readable charts/cards and a
+supporting list. Clearly state the point-in-time scope and show pagination
+where records are listed. Avoid unsupported demographic categories.
+
+API: GET /reports/demographics/ with pagination. Access is for A/S/H and
+housemasters receive only their assigned house's data.

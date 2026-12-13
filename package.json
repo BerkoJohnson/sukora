@@ -1,0 +1,16 @@
+{
+  "devDependencies": {
+    "tailwindcss": "^3.4.19"
+  },
+  "scripts": {
+    "dev": "tailwindcss -i ./static/src/input.css -o ./static/css/output.css --watch",
+    "build": "tailwindcss -i ./static/src/input.css -o ./static/css/output.css --minify",
+    "dev:site": "tailwindcss -c ./tailwind.site.config.js -i ./static/src/site.css -o ./static/css/site.css --watch",
+    "build:site": "tailwindcss -c ./tailwind.site.config.js -i ./static/src/site.css -o ./static/css/site.css --minify",
+    "test:js": "node --test static/js/*.test.mjs"
+  },
+  "dependencies": {
+    "ecc-universal": "^2.2.3",
+    "html5-qrcode": "^2.3.8"
+  }
+}

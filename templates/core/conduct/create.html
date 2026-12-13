@@ -1,0 +1,287 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}Record Incident | SUKORA{% endblock %}
+
+{% block content %}
+<div x-data="{
+    selectedStudent: {% if selected_student %}{
+        id: '{{ selected_student.id }}',
+        name: '{{ selected_student.full_name|escapejs }}',
+        admission_no: '{{ selected_student.admission_no }}',
+        house: '{{ selected_student.house.name|default:""|escapejs }}',
+        dorm: '{{ selected_student.dormitory.name|default:""|escapejs }}',
+        classGroup: '{{ selected_student.class_group.name|default:""|escapejs }}',
+        gender: '{{ selected_student.gender }}',
+        guardian: '{{ selected_student.guardian.full_name|default:""|escapejs }}',
+        phone: '{{ selected_student.guardian.phone_number|default:""|escapejs }}'
+    }{% else %}null{% endif %},
+    searchQuery: '',
+    selectStudent(id, name, admission_no, house, dorm, classGroup, gender, guardian, phone) {
+        this.selectedStudent = { id, name, admission_no, house, dorm, classGroup, gender, guardian, phone };
+        this.searchQuery = '';
+        const resultsEl = document.getElementById('student-search-results');
+        if (resultsEl) resultsEl.innerHTML = '';
+    },
+    clearStudent() {
+        this.selectedStudent = null;
+    },
+    setQuickTemplate(text, defaultAction = '') {
+        const input = document.getElementById('id_offense');
+        const actionInput = document.getElementById('id_action_taken');
+        if (input) {
+            input.value = text;
+            input.focus();
+        }
+        if (actionInput && defaultAction && !actionInput.value.trim()) {
+            actionInput.value = defaultAction;
+        }
+    }
+}" class="max-w-6xl mx-auto space-y-4">
+
+    <!-- Top Command Breadcrumb Header -->
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-1 border-b border-slate-200/80">
+        <div>
+            <div class="flex items-center gap-2 text-2xs text-slate-400">
+                <a href="{% url 'core:dashboard' %}" class="hover:text-slate-600 transition">Dashboard</a>
+                <span>/</span>
+                <a href="{% url 'core:conduct_list' %}" class="hover:text-slate-600 transition">Conduct &amp; Logs</a>
+                <span>/</span>
+                <span class="text-slate-600 font-medium">Record Incident</span>
+            </div>
+            <h1 class="text-lg font-bold text-slate-900 tracking-tight mt-0.5">Record Student Conduct Infraction</h1>
+            <p class="text-2xs text-slate-500">Log behavioral infractions, severity classification, and housemaster sanction actions</p>
+        </div>
+
+        <div class="flex items-center gap-2">
+            <a href="{% url 'core:conduct_list' %}" 
+               class="px-3 py-1.5 border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 rounded-lg text-xs font-medium transition shadow-2xs">
+                Cancel
+            </a>
+            <button type="button"
+                    data-save-draft data-draft-toast="true"
+                    class="px-3 py-1.5 border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 rounded-lg text-xs font-semibold transition shadow-2xs">
+                Save draft
+            </button>
+            <button type="submit" 
+                    form="incident-form" 
+                    class="px-3.5 py-1.5 bg-[#0f172a] hover:bg-slate-800 text-white rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition shadow-sm cursor-pointer">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/>
+                </svg>
+                <span>Save Incident Record</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- Global Form Error Alert -->
+    {% if form.errors %}
+    <div class="p-3.5 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-800 flex items-start gap-3 shadow-2xs">
+        <svg class="w-5 h-5 text-rose-500 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/>
+        </svg>
+        <div>
+            <div class="font-bold text-rose-900">Please correct the following errors:</div>
+            <ul class="list-disc list-inside mt-1 space-y-0.5 text-2xs text-rose-700">
+                {% for field in form %}
+                    {% for error in field.errors %}
+                        <li><strong>{{ field.label }}:</strong> {{ error }}</li>
+                    {% endfor %}
+                {% endfor %}
+                {% for error in form.non_field_errors %}
+                    <li>{{ error }}</li>
+                {% endfor %}
+            </ul>
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- Main Creation Form -->
+    <form id="incident-form" method="post" action="{% url 'core:incident_create' %}" data-dirty-form>
+        {% csrf_token %}
+        <input type="hidden" name="student" id="id_student" :value="selectedStudent ? selectedStudent.id : ''">
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+
+            <!-- LEFT 2 COLUMNS: Student & Incident Infraction Details -->
+            <div class="lg:col-span-2 space-y-4">
+
+                <!-- 1. Student Selection Card -->
+                <div class="bg-white border border-slate-200/90 rounded-xl p-4 shadow-2xs">
+                    <div class="flex items-center justify-between pb-3 border-b border-slate-100">
+                        <div>
+                            <h2 class="font-bold text-slate-900 text-xs tracking-tight">1. Student Identification</h2>
+                            <p class="text-[11px] text-slate-400">Search and select the student involved in the incident</p>
+                        </div>
+                    </div>
+
+                    <div class="mt-3.5 space-y-3">
+                        
+                        <!-- Search Student (Hidden when student is selected) -->
+                        <div x-show="!selectedStudent" class="relative">
+                            <label class="block text-2xs font-semibold text-slate-700 mb-1">
+                                Search Student by Name or Admission No. <span class="text-rose-500">*</span>
+                            </label>
+                            <div class="relative">
+                                <input type="text" 
+                                       x-model="searchQuery"
+                                       name="q"
+                                       placeholder="Type student name (e.g. Kwame) or admission number..." 
+                                       hx-get="{% url 'core:student_search' %}"
+                                       hx-trigger="input changed delay:250ms"
+                                       hx-target="#student-search-results"
+                                       class="w-full pl-9 pr-4 py-2 bg-slate-50/80 text-xs rounded-lg border border-slate-200 focus:outline-none focus:bg-white focus:ring-1 focus:ring-brand-500 transition shadow-2xs">
+                                <svg class="w-4 h-4 text-slate-400 absolute left-3 top-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
+                                </svg>
+                            </div>
+                            
+                            <!-- HTMX Results Dropdown Target -->
+                            <div id="student-search-results"></div>
+                        </div>
+
+                        <!-- Selected Student Snapshot Card -->
+                        <div x-show="selectedStudent" x-cloak class="p-3 bg-slate-50 border border-slate-200 rounded-lg flex items-center justify-between gap-3">
+                            <div class="flex items-center gap-3 overflow-hidden">
+                                <div class="w-10 h-10 rounded-full bg-gradient-to-tr from-amber-600 to-rose-600 text-white font-bold flex items-center justify-center text-sm shadow-xs shrink-0"
+                                     x-text="selectedStudent ? selectedStudent.name.charAt(0) : 'S'">
+                                </div>
+                                <div class="overflow-hidden">
+                                    <div class="flex items-center gap-2">
+                                        <span class="font-bold text-slate-900 text-xs truncate" x-text="selectedStudent ? selectedStudent.name : ''"></span>
+                                        <span class="px-1.5 py-0.2 rounded text-[9px] font-bold bg-slate-200 text-slate-700" x-text="selectedStudent ? selectedStudent.gender.toUpperCase() : ''"></span>
+                                    </div>
+                                    <div class="text-2xs text-slate-500 flex flex-wrap items-center gap-2 mt-0.5">
+                                        <span class="font-mono" x-text="'No: ' + (selectedStudent ? selectedStudent.admission_no : '')"></span>
+                                        <span>•</span>
+                                        <span x-text="selectedStudent ? selectedStudent.classGroup : ''"></span>
+                                        <span>•</span>
+                                        <span class="text-slate-700 font-medium" x-text="selectedStudent ? selectedStudent.house + ' · ' + selectedStudent.dorm : ''"></span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <button type="button" 
+                                    @click="clearStudent()" 
+                                    class="px-2.5 py-1 text-2xs font-medium text-rose-600 hover:text-rose-800 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded transition shrink-0 cursor-pointer">
+                                Change Student
+                            </button>
+                        </div>
+
+                    </div>
+                </div>
+
+                <!-- 2. Incident & Infraction Details Card -->
+                <div class="bg-white border border-slate-200/90 rounded-xl p-4 shadow-2xs">
+                    <div class="pb-3 border-b border-slate-100">
+                        <h2 class="font-bold text-slate-900 text-xs tracking-tight">2. Incident Infraction & Sanctions</h2>
+                        <p class="text-[11px] text-slate-400">Classify the violation, assign severity, and record penalty actions</p>
+                    </div>
+
+                    <div class="mt-3.5 space-y-3.5">
+                        
+                        <!-- Quick-Select Conduct Categories -->
+                        <div>
+                            <label class="block text-[10px] font-semibold uppercase tracking-wider text-slate-400 mb-1.5">
+                                Quick conduct categories (click to fill)
+                            </label>
+                            <div class="flex flex-wrap gap-1.5">
+                                {% for code in disciplinary_codes %}
+                                <button type="button" 
+                                        @click="setQuickTemplate('{{ code.name|escapejs }}', '{{ code.default_action|default:''|escapejs }}')"
+                                        class="px-2 py-1 bg-slate-100 hover:bg-brand-50 hover:text-brand-700 hover:border-brand-200 border border-slate-200 text-slate-700 rounded-md text-2xs font-medium transition cursor-pointer">
+                                    {{ code.name }}
+                                </button>
+                                {% empty %}
+                                <span class="text-[11px] text-slate-400">No conduct categories are active yet.</span>
+                                {% endfor %}
+                            </div>
+                        </div>
+
+                        <!-- Offense Title & Severity Level -->
+                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                            <div class="sm:col-span-2">
+                                <label class="block text-2xs font-semibold text-slate-700 mb-1">
+                                    Offense / Infraction Title <span class="text-rose-500">*</span>
+                                </label>
+                                {{ form.offense }}
+                            </div>
+
+                            <div>
+                                <label class="block text-2xs font-semibold text-slate-700 mb-1">
+                                    Severity Level <span class="text-rose-500">*</span>
+                                </label>
+                                {{ form.severity }}
+                            </div>
+                        </div>
+
+                        <!-- Action Taken / Sanction Penalty -->
+                        <div>
+                            <label class="block text-2xs font-semibold text-slate-700 mb-1">
+                                Action Taken / Sanction Imposed <span class="text-rose-500">*</span>
+                            </label>
+                            {{ form.action_taken }}
+                            <span class="text-[10px] text-slate-400 mt-0.5 block">e.g. Gating for 1 weekend, compound clearing duty, caution letter</span>
+                        </div>
+
+                        <!-- Detailed Description / Incident Notes -->
+                        <div>
+                            <label class="block text-2xs font-semibold text-slate-700 mb-1">
+                                Incident Notes & Observations
+                            </label>
+                            {{ form.description }}
+                        </div>
+
+                    </div>
+                </div>
+
+            </div>
+
+            <!-- RIGHT 1 COLUMN: Housemaster Sign-off & Policy Guidelines -->
+            <div class="space-y-4">
+
+                <!-- 4. Disciplinary Code Sanctions Reference -->
+                <div class="bg-gradient-to-br from-slate-900 to-slate-800 text-slate-200 rounded-xl p-4 shadow-sm border border-slate-700/80">
+                    <div class="flex items-center gap-2 mb-2">
+                        <svg class="w-4 h-4 text-amber-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/>
+                        </svg>
+                        <h3 class="font-bold text-white text-xs">GES Code of Conduct Guide</h3>
+                    </div>
+                    
+                    <ul class="space-y-2 text-2xs text-slate-300">
+                        {% for code in disciplinary_codes %}
+                        <li class="flex items-start gap-2">
+                            <span class="mt-1.5 h-2 w-2 rounded-full {% if code.severity == 'Minor' %}bg-sky-400{% elif code.severity == 'Major' %}bg-amber-400{% else %}bg-rose-400{% endif %}"></span>
+                            <div class="min-w-0">
+                                <div class="flex items-center justify-between gap-2">
+                                    <strong class="text-slate-100">{{ code.name }}</strong>
+                                    <span class="rounded-full border border-slate-600 bg-slate-800 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-slate-200">{{ code.severity }}</span>
+                                </div>
+                                {% if code.default_action %}
+                                <p class="mt-1 text-slate-300">{{ code.default_action }}</p>
+                                {% elif code.description %}
+                                <p class="mt-1 text-slate-300">{{ code.description }}</p>
+                                {% endif %}
+                            </div>
+                        </li>
+                        {% empty %}
+                        <li class="text-slate-300">No active conduct categories are configured yet.</li>
+                        {% endfor %}
+                    </ul>
+
+                    <div class="mt-4 pt-3 border-t border-slate-700">
+                        <button type="submit" 
+                                class="w-full py-2 bg-brand-600 hover:bg-brand-500 text-white rounded-lg text-xs font-semibold transition text-center shadow-xs cursor-pointer">
+                            Confirm & Record Incident
+                        </button>
+                    </div>
+                </div>
+
+            </div>
+
+        </div>
+    </form>
+
+</div>
+{% endblock %}

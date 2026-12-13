@@ -1,0 +1,19 @@
+SCREEN: Register student
+WEB PAGE: /students/new/
+IMAGE: student-registration.png
+PURPOSE: Enter student details and optional parent/guardian contacts. The
+captured form is empty; it contains no student data.
+
+FIELDS: Admission number, index number, full name, gender, date of birth,
+programme, class group, residency, house, dormitory, room, enrollment status,
+optional portrait, and optional primary/second guardian contacts.
+
+FLOW: Enter identity -> select academic/residency details -> choose dependent
+placement options -> optionally add guardian contacts/photo -> review -> save.
+Keep Save draft separate from final Save Student.
+
+API: POST /students/register/; GET /students/registration-options/?type=...
+The server validates identifiers, active calendar, placement, guardian phone,
+and upload size. Use multipart only for a photo.
+
+ROLES: A/S can register; H cannot. Never imply success until the API confirms.

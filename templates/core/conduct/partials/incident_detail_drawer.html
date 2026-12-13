@@ -1,0 +1,229 @@
+{% load static %}
+<!-- Full incident detail (loaded into the register modal via HTMX) -->
+<div class="flex flex-col max-h-[90vh] overflow-hidden">
+
+    <!-- Header -->
+    <div class="shrink-0 px-5 py-4 border-b border-slate-800 bg-[#0f172a]/70">
+        <div class="flex items-start justify-between gap-3">
+            <div class="min-w-0">
+                <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Incident record</div>
+                <h3 class="text-sm font-bold text-white tracking-tight mt-0.5">{{ record.offense }}</h3>
+                <div class="flex flex-wrap items-center gap-1.5 mt-2">
+                    {% if record.severity == 'Critical' %}
+                        <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-2xs font-semibold bg-rose-950/60 text-rose-300 border border-rose-800">
+                            <span class="w-1.5 h-1.5 rounded-full bg-rose-400"></span> Critical Infraction
+                        </span>
+                    {% elif record.severity == 'Major' %}
+                        <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-2xs font-semibold bg-amber-950/60 text-amber-300 border border-amber-800">
+                            <span class="w-1.5 h-1.5 rounded-full bg-amber-400"></span> Major Offense
+                        </span>
+                    {% else %}
+                        <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-2xs font-semibold bg-sky-950/60 text-sky-300 border border-sky-800">
+                            <span class="w-1.5 h-1.5 rounded-full bg-sky-400"></span> Minor Offense
+                        </span>
+                    {% endif %}
+                    {% if record.is_corrected %}
+                    <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-2xs font-semibold bg-sky-950/60 text-sky-300 border border-sky-800">
+                        Corrected
+                    </span>
+                    {% endif %}
+                </div>
+            </div>
+            <button type="button"
+                    data-modal-close
+                    aria-label="Close incident detail"
+                    class="shrink-0 p-1.5 text-slate-400 hover:text-white hover:bg-slate-800 rounded-lg transition"
+                    title="Close">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+                </svg>
+            </button>
+        </div>
+    </div>
+
+    <!-- Body -->
+    <div class="flex-1 min-h-0 overflow-y-auto px-5 py-4 space-y-5 text-xs">
+
+        <!-- Student -->
+        <div class="rounded-xl border border-slate-700/80 bg-[#0f172a]/60 p-3.5">
+            <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-400 mb-1.5">Student</div>
+            <div class="flex items-center gap-1.5">
+                {% if can_view_student_records %}
+                <a href="{% url 'core:student_record' record.student.pk %}" class="font-semibold text-white hover:text-sky-300 transition">{{ record.student.full_name }}</a>
+                {% else %}
+                <span class="font-semibold text-white">{{ record.student.full_name }}</span>
+                {% endif %}
+                <span class="text-2xs font-bold {% if record.student.gender == 'male' %}text-sky-400{% else %}text-pink-400{% endif %}">
+                    {% if record.student.gender == 'male' %}M{% else %}F{% endif %}
+                </span>
+            </div>
+            <div class="text-2xs text-slate-400 mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                <span class="font-mono text-slate-300">{{ record.student.admission_no }}</span>
+                <span class="text-slate-600">•</span>
+                <span>{{ record.student.class_group.name|default:"Unassigned" }}</span>
+            </div>
+            <div class="text-2xs text-slate-400 mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                <span class="inline-flex items-center gap-1.5">
+                    <span class="w-2 h-2 rounded-full bg-slate-500"></span>
+                    {{ record.student.house.name|default:"No House" }}
+                </span>
+                <span class="text-slate-600">•</span>
+                <span>{{ record.student.dormitory.name|default:"Day Student" }}</span>
+            </div>
+        </div>
+
+        <!-- Description -->
+        <div>
+            <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-400 mb-1">Description</div>
+            <div class="whitespace-pre-line text-slate-200 leading-relaxed">{{ record.description|default:"No description recorded." }}</div>
+        </div>
+
+        <!-- Sanction -->
+        <div>
+            <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-400 mb-1">Action taken / Sanction</div>
+            <div class="text-slate-100 font-medium whitespace-pre-line">{{ record.action_taken }}</div>
+        </div>
+
+        <!-- Audit meta -->
+        <div class="rounded-xl border border-slate-700/80 bg-[#0f172a]/60 divide-y divide-slate-800">
+            <div class="grid grid-cols-2 gap-3 p-3">
+                <div>
+                    <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Logged by</div>
+                    <div class="text-slate-100 font-medium mt-0.5">{{ record.logged_by_display }}</div>
+                </div>
+                <div>
+                    <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Academic term</div>
+                    <div class="text-slate-100 font-medium mt-0.5">{{ record.academic_term.get_term_display|default:"Active Term" }}</div>
+                </div>
+                <div>
+                    <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Recorded at</div>
+                    <div class="text-slate-100 font-medium mt-0.5">{{ record.created_at|date:"d M Y, H:i" }}</div>
+                </div>
+                <div>
+                    <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Record ID</div>
+                    <div class="text-slate-400 font-mono text-2xs mt-0.5 break-all">{{ record.id }}</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Related roll call -->
+        {% if record.roll_call_entry %}
+        <div class="rounded-xl border border-slate-700/80 bg-[#0f172a]/60 p-3.5">
+            <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-400 mb-1.5">Source · Roll call</div>
+            <div class="grid grid-cols-2 gap-3">
+                <div>
+                    <div class="text-slate-100 font-medium">{{ record.roll_call_entry.session.get_session_type_display }}</div>
+                    <div class="text-2xs text-slate-400 mt-0.5">{{ record.roll_call_entry.session.date|date:"d M Y" }}</div>
+                </div>
+                <div>
+                    <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Entry status</div>
+                    <div class="text-slate-100 font-medium mt-0.5">{{ record.roll_call_entry.get_status_display }}</div>
+                </div>
+            </div>
+        </div>
+        {% endif %}
+
+        <!-- Related teacher report -->
+        {% if record.teacher_incident_report %}
+        <div class="rounded-xl border border-emerald-800/70 bg-emerald-950/35 p-3.5 space-y-2">
+            <div class="text-[10px] font-semibold uppercase tracking-wider text-emerald-300">Source · Teacher Incident Referral</div>
+            <div class="grid grid-cols-2 gap-3">
+                <div>
+                    <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Reported By</div>
+                    <div class="text-slate-100 font-medium mt-0.5">{{ record.teacher_incident_report.reported_by_name_snapshot|default:record.teacher_incident_report.reported_by.get_full_name|default:"Teacher" }}</div>
+                </div>
+                <div>
+                    <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Report Status</div>
+                    <div class="text-slate-100 font-medium mt-0.5">{{ record.teacher_incident_report.get_status_display }}</div>
+                </div>
+            </div>
+            {% if record.teacher_incident_report.immediate_action %}
+            <div>
+                <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Immediate Classroom Action</div>
+                <div class="text-slate-200 text-2xs mt-0.5">{{ record.teacher_incident_report.immediate_action }}</div>
+            </div>
+            {% endif %}
+        </div>
+        {% endif %}
+
+        <!-- Student Conduct History / Repeat Offender Context -->
+        {% if prior_records %}
+        <div class="rounded-xl border border-slate-700/80 bg-[#0f172a]/60 p-3.5 space-y-2">
+            <div class="flex items-center justify-between">
+                <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Other Disciplinary Records</div>
+                <span class="text-2xs font-bold text-amber-300 bg-amber-950/60 border border-amber-800 px-1.5 py-0.2 rounded-full">
+                    {{ prior_records|length }} record{{ prior_records|length|pluralize }}
+                </span>
+            </div>
+            <div class="divide-y divide-slate-800 text-2xs">
+                {% for prior in prior_records %}
+                <div class="py-1.5 flex items-center justify-between gap-2">
+                    <div class="min-w-0">
+                        <div class="font-medium text-white truncate">{{ prior.offense }}</div>
+                        <div class="text-[10px] text-slate-400">{{ prior.created_at|date:"d M Y" }} · {{ prior.severity }}</div>
+                    </div>
+                    <button type="button"
+                            hx-get="{% url 'core:incident_detail' prior.pk %}"
+                            hx-target="#incident-detail-panel"
+                            hx-swap="innerHTML"
+                            hx-indicator="#incident-detail-loading"
+                            class="text-sky-400 hover:text-sky-300 font-medium text-[11px] shrink-0 cursor-pointer">
+                        View
+                    </button>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+        {% endif %}
+
+        <!-- Correction trail -->
+        {% if record.is_corrected or record.correction_note %}
+        <div class="rounded-xl border border-sky-800/70 bg-sky-950/35 p-3.5 space-y-2">
+            <div class="text-[10px] font-semibold uppercase tracking-wider text-sky-300">Correction</div>
+            <div class="grid grid-cols-2 gap-3">
+                <div>
+                    <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Corrected at</div>
+                    <div class="text-slate-100 font-medium mt-0.5">{{ record.corrected_at|date:"d M Y, H:i"|default:"—" }}</div>
+                </div>
+                <div>
+                    <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Corrected by</div>
+                    <div class="text-slate-100 font-medium mt-0.5">{{ record.corrected_by_display }}</div>
+                </div>
+            </div>
+            {% if record.correction_note %}
+            <div>
+                <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-400 mb-1">Note</div>
+                <div class="whitespace-pre-line text-slate-200">{{ record.correction_note }}</div>
+            </div>
+            {% endif %}
+        </div>
+        {% endif %}
+    </div>
+
+    <!-- Footer actions -->
+    <div class="shrink-0 px-5 py-3.5 border-t border-slate-800 bg-[#0f172a]/70 flex flex-wrap items-center gap-2">
+        <a href="{% url 'core:incident_create' %}?student_id={{ record.student.id }}"
+           class="inline-flex items-center gap-1.5 px-3 py-1.5 bg-sky-600 hover:bg-sky-500 text-white font-semibold rounded-lg text-xs transition shadow-sm">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/>
+            </svg>
+            Add New Infraction
+        </a>
+        <a href="{% url 'core:exeat_create' %}?student_id={{ record.student.id }}"
+           class="inline-flex items-center gap-1.5 px-3 py-1.5 border border-slate-700/80 bg-slate-800/70 hover:bg-slate-800 text-slate-200 hover:text-white font-medium rounded-lg text-xs transition">
+            <svg class="w-3.5 h-3.5 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/>
+            </svg>
+            Issue Exeat Pass
+        </a>
+        {% if can_view_student_records %}
+        <a href="{% url 'core:student_record' record.student.pk %}"
+           class="inline-flex items-center gap-1.5 px-3 py-1.5 border border-slate-700/80 bg-slate-800/70 hover:bg-slate-800 text-slate-200 hover:text-white font-medium rounded-lg text-xs transition">
+            <svg class="w-3.5 h-3.5 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/>
+            </svg>
+            Student Record
+        </a>
+        {% endif %}
+    </div>
+</div>

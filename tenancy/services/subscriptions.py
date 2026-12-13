@@ -1,0 +1,425 @@
+from datetime import date
+from decimal import Decimal
+
+from tenancy.feature_defaults import PLAN_DEFAULTS
+from tenancy.models import (
+    BillingCycle,
+    PlanTier,
+    Tenant,
+    TenantFeatureEntitlement,
+    TenantSubscription,
+)
+from tenancy.services.audit import record_platform_event
+
+
+SMS_PACKAGES = {
+    10: (307, Decimal("0.03257")),
+    20: (649, Decimal("0.03082")),
+    50: (1694, Decimal("0.02952")),
+    100: (3508, Decimal("0.02851")),
+    200: (7246, Decimal("0.02760")),
+    500: (19083, Decimal("0.02620")),
+    1000: (39062, Decimal("0.02560")),
+    2000: (81300, Decimal("0.02460")),
+    3000: (125000, Decimal("0.02400")),
+    5000: (208333, Decimal("0.02400")),
+}
+
+PRIORITY_SUPPORT_TERMLY_PRICE = Decimal("300.00")
+EXTRA_STUDENT_BLOCK_TERMLY_PRICE = Decimal("200.00")
+EXTRA_STUDENT_BLOCK_SIZE = 100
+ANNUAL_DISCOUNT_RATE = Decimal("0.05")
+
+TIER_RATE_DEFAULTS = {
+    PlanTier.FREE: {
+        "base_fee": Decimal("0.00"),
+        "rate_per_student_month": Decimal("0.00"),
+        "is_pilot_flat_fee": False,
+        "pilot_flat_amount": Decimal("0.00"),
+        "include_hosting_fee": False,
+        "sms_cost_basis": Decimal("0.00000"),
+        "sms_margin_percent": Decimal("30.00"),
+        "rate_per_sms": Decimal("0.0000"),
+    },
+    PlanTier.STARTER: {
+        "base_fee": Decimal("900.00"),
+        "rate_per_student_month": Decimal("0.00"),
+        "is_pilot_flat_fee": False,
+        "pilot_flat_amount": Decimal("0.00"),
+        "include_hosting_fee": False,
+        "sms_cost_basis": Decimal("0.03080"),
+        "sms_margin_percent": Decimal("30.00"),
+        "rate_per_sms": Decimal("0.0400"),
+    },
+    PlanTier.STANDARD: {
+        "base_fee": Decimal("2500.00"),
+        "rate_per_student_month": Decimal("0.00"),
+        "is_pilot_flat_fee": False,
+        "pilot_flat_amount": Decimal("0.00"),
+        "include_hosting_fee": False,
+        "sms_cost_basis": Decimal("0.03080"),
+        "sms_margin_percent": Decimal("30.00"),
+        "rate_per_sms": Decimal("0.0400"),
+    },
+    PlanTier.PREMIUM: {
+        "base_fee": Decimal("4500.00"),
+        "rate_per_student_month": Decimal("0.00"),
+        "is_pilot_flat_fee": False,
+        "pilot_flat_amount": Decimal("0.00"),
+        "include_hosting_fee": False,
+        "sms_cost_basis": Decimal("0.03080"),
+        "sms_margin_percent": Decimal("30.00"),
+        "rate_per_sms": Decimal("0.0400"),
+    },
+    PlanTier.PILOT: {
+        "base_fee": Decimal("2500.00"),
+        "rate_per_student_month": Decimal("0.00"),
+        "is_pilot_flat_fee": True,
+        "pilot_flat_amount": Decimal("2500.00"),
+        "include_hosting_fee": False,
+        "sms_cost_basis": Decimal("0.03080"),
+        "sms_margin_percent": Decimal("30.00"),
+        "rate_per_sms": Decimal("0.0400"),
+    },
+    PlanTier.ENTERPRISE: {
+        "base_fee": Decimal("0.00"),
+        "rate_per_student_month": Decimal("0.00"),
+        "is_pilot_flat_fee": False,
+        "pilot_flat_amount": Decimal("0.00"),
+        "include_hosting_fee": False,
+        "sms_cost_basis": Decimal("0.03080"),
+        "sms_margin_percent": Decimal("30.00"),
+        "rate_per_sms": Decimal("0.0400"),
+    },
+}
+
+
+PUBLISHED_PACKAGE_PRICES = {
+    PlanTier.STARTER: {
+        BillingCycle.TERMLY: Decimal("900.00"),
+        BillingCycle.MONTHLY: Decimal("350.00"),
+        BillingCycle.ANNUALLY: Decimal("2565.00"),
+    },
+    PlanTier.STANDARD: {
+        BillingCycle.TERMLY: Decimal("2500.00"),
+        BillingCycle.MONTHLY: Decimal("950.00"),
+        BillingCycle.ANNUALLY: Decimal("7125.00"),
+    },
+    PlanTier.PREMIUM: {
+        BillingCycle.TERMLY: Decimal("4500.00"),
+        BillingCycle.MONTHLY: Decimal("1700.00"),
+        BillingCycle.ANNUALLY: Decimal("12825.00"),
+    },
+}
+
+
+ADD_ON_PRICES_PER_TERM = {
+    "student_identity": {
+        PlanTier.STARTER: Decimal("150.00"),
+    },
+    "boarding_management": {
+        PlanTier.STARTER: Decimal("300.00"),
+        PlanTier.STANDARD: Decimal("300.00"),
+    },
+    "movement_safety": {
+        PlanTier.STARTER: Decimal("300.00"),
+        PlanTier.STANDARD: Decimal("300.00"),
+    },
+    "student_welfare": {
+        PlanTier.STARTER: Decimal("200.00"),
+        PlanTier.STANDARD: Decimal("200.00"),
+    },
+    "guardian_communication": {
+        PlanTier.STARTER: Decimal("300.00"),
+        PlanTier.STANDARD: Decimal("300.00"),
+    },
+    "insights_reporting": {
+        PlanTier.STARTER: Decimal("350.00"),
+        PlanTier.STANDARD: Decimal("350.00"),
+    },
+}
+
+
+def get_package_price(plan_tier: str, billing_cycle: str) -> Decimal | None:
+    """Resolve package price from SubscriptionPackageConfig or fallback catalog."""
+    from tenancy.models import SubscriptionPackageConfig
+
+    pkg = SubscriptionPackageConfig.objects.filter(
+        plan_tier=plan_tier, is_active=True
+    ).first()
+    if pkg is not None:
+        if billing_cycle == BillingCycle.MONTHLY:
+            return pkg.monthly_price
+        if billing_cycle == BillingCycle.TERMLY:
+            return pkg.termly_price
+        if billing_cycle == BillingCycle.ANNUALLY:
+            return pkg.annual_price
+    return PUBLISHED_PACKAGE_PRICES.get(plan_tier, {}).get(billing_cycle)
+
+
+def get_addon_termly_price(feature_key: str, plan_tier: str) -> Decimal | None:
+    """Resolve termly add-on price from FeatureGroupPrice or fallback table."""
+    from tenancy.models import FeatureGroupPrice
+
+    row = (
+        FeatureGroupPrice.objects.select_related("feature_group")
+        .filter(feature_group__key=feature_key, plan_tier=plan_tier)
+        .first()
+    )
+    if row is not None:
+        if row.is_included:
+            return None
+        return row.termly_price
+    return ADD_ON_PRICES_PER_TERM.get(feature_key, {}).get(plan_tier)
+
+
+def get_or_create_subscription(tenant: Tenant) -> TenantSubscription:
+    subscription = getattr(tenant, "subscription", None)
+    if subscription is None:
+        subscription, _ = TenantSubscription.objects.get_or_create(
+            tenant=tenant,
+            defaults={"plan_tier": PlanTier.FREE},
+        )
+    return subscription
+
+
+def update_subscription(
+    tenant: Tenant,
+    *,
+    operator: str,
+    plan_tier: str | None = None,
+    apply_plan_defaults: bool = False,
+    billing_cycle: str | None = None,
+    feature_overrides: dict[str, int | bool | None] | None = None,
+    base_fee: Decimal | None = None,
+    rate_per_student_month: Decimal | None = None,
+    infra_cost_basis_monthly: Decimal | None = None,
+    infra_margin_percent: Decimal | None = None,
+    include_hosting_fee: bool | None = None,
+    sms_package: int | None = None,
+    sms_cost_basis: Decimal | None = None,
+    sms_margin_percent: Decimal | None = None,
+    rate_per_sms: Decimal | None = None,
+    currency: str | None = None,
+    extra_student_blocks: int | None = None,
+    priority_support_enabled: bool | None = None,
+    subscription_start: date | None = None,
+    subscription_end: date | None = None,
+    next_renewal_date: date | None = None,
+    custom_base_price: Decimal | None = None,
+    custom_student_capacity: int | None = None,
+    custom_staff_capacity: int | None = None,
+    enterprise_contract_ref: str | None = None,
+) -> TenantSubscription:
+    subscription = get_or_create_subscription(tenant)
+    changes = {}
+
+    if plan_tier:
+        old_plan = subscription.plan_tier
+        subscription.plan_tier = plan_tier
+        changes["plan_tier"] = {"old": old_plan, "new": plan_tier}
+        if plan_tier in TIER_RATE_DEFAULTS:
+            defaults = TIER_RATE_DEFAULTS[plan_tier]
+            for field, value in defaults.items():
+                setattr(subscription, field, value)
+        if plan_tier == PlanTier.PREMIUM:
+            subscription.priority_support_enabled = True
+        elif old_plan == PlanTier.PREMIUM and priority_support_enabled is None:
+            subscription.priority_support_enabled = False
+            features = dict(subscription.features or {})
+            features["priority_support"] = False
+            subscription.features = features
+        if apply_plan_defaults:
+            plan_key = plan_tier if plan_tier in PLAN_DEFAULTS else "free"
+            subscription.features = dict(PLAN_DEFAULTS[plan_key])
+            changes["features_reset"] = plan_key
+            from tenancy.services.features import _sync_canonical_entitlement_record
+            from tenancy.entitlements import CANONICAL_FEATURE_GROUPS
+
+            for group_key in CANONICAL_FEATURE_GROUPS:
+                _sync_canonical_entitlement_record(
+                    tenant,
+                    group_key,
+                    bool(subscription.features.get(group_key, False)),
+                    source=(
+                        TenantFeatureEntitlement.Source.ENTERPRISE
+                        if plan_tier == PlanTier.ENTERPRISE
+                        else TenantFeatureEntitlement.Source.PACKAGE
+                    ),
+                    operator=operator,
+                    grant_reason=f"Plan tier defaults ({plan_tier})",
+                )
+
+    if billing_cycle is not None:
+        if billing_cycle not in BillingCycle.values:
+            raise ValueError(f"Unsupported billing cycle: {billing_cycle}")
+        if subscription.billing_cycle != billing_cycle:
+            changes["billing_cycle"] = {
+                "old": subscription.billing_cycle,
+                "new": billing_cycle,
+            }
+            subscription.billing_cycle = billing_cycle
+
+    if extra_student_blocks is not None:
+        if extra_student_blocks < 0:
+            raise ValueError("extra_student_blocks cannot be negative.")
+        effective_cycle = subscription.billing_cycle
+        if extra_student_blocks and effective_cycle == BillingCycle.MONTHLY:
+            raise ValueError(
+                "Additional student capacity blocks are termly or annual only."
+            )
+        changes["extra_student_blocks"] = {
+            "old": subscription.extra_student_blocks,
+            "new": extra_student_blocks,
+        }
+        subscription.extra_student_blocks = extra_student_blocks
+
+    if priority_support_enabled is not None:
+        effective_support = (
+            True
+            if subscription.plan_tier == PlanTier.PREMIUM
+            else bool(priority_support_enabled)
+        )
+        if (
+            effective_support
+            and subscription.plan_tier in {PlanTier.STARTER, PlanTier.STANDARD}
+            and subscription.billing_cycle == BillingCycle.MONTHLY
+        ):
+            raise ValueError("Recurring priority support is termly or annual only.")
+        if subscription.priority_support_enabled != effective_support:
+            changes["priority_support_enabled"] = {
+                "old": subscription.priority_support_enabled,
+                "new": effective_support,
+            }
+            subscription.priority_support_enabled = effective_support
+        features = dict(subscription.features or {})
+        features["priority_support"] = effective_support
+        subscription.features = features
+
+    if subscription_start is not None:
+        subscription.subscription_start = subscription_start
+        changes["subscription_start"] = subscription_start.isoformat()
+    if subscription_end is not None:
+        subscription.subscription_end = subscription_end
+        changes["subscription_end"] = subscription_end.isoformat()
+    if next_renewal_date is not None:
+        subscription.next_renewal_date = next_renewal_date
+        changes["next_renewal_date"] = next_renewal_date.isoformat()
+    if custom_base_price is not None:
+        if custom_base_price < 0:
+            raise ValueError("custom_base_price cannot be negative.")
+        subscription.custom_base_price = custom_base_price
+        changes["custom_base_price"] = str(custom_base_price)
+    if custom_student_capacity is not None:
+        if custom_student_capacity < 0:
+            raise ValueError("custom_student_capacity cannot be negative.")
+        subscription.custom_student_capacity = custom_student_capacity
+        changes["custom_student_capacity"] = custom_student_capacity
+    if custom_staff_capacity is not None:
+        if custom_staff_capacity < 0:
+            raise ValueError("custom_staff_capacity cannot be negative.")
+        subscription.custom_staff_capacity = custom_staff_capacity
+        changes["custom_staff_capacity"] = custom_staff_capacity
+    if enterprise_contract_ref is not None:
+        subscription.enterprise_contract_ref = enterprise_contract_ref.strip()
+        changes["enterprise_contract_ref"] = subscription.enterprise_contract_ref
+
+    if getattr(subscription, "billing_cycle", BillingCycle.TERMLY) == BillingCycle.MONTHLY:
+        if (getattr(subscription, "extra_student_blocks", 0) or 0) > 0:
+            raise ValueError(
+                "Additional student capacity blocks are termly or annual only."
+            )
+        if (
+            getattr(subscription, "priority_support_enabled", False)
+            and subscription.plan_tier in {PlanTier.STARTER, PlanTier.STANDARD}
+        ):
+            raise ValueError("Recurring priority support is termly or annual only.")
+        if getattr(tenant, "pk", None) and TenantFeatureEntitlement.objects.filter(
+            tenant=tenant,
+            source=TenantFeatureEntitlement.Source.PAID_ADDON,
+            is_active=True,
+            revoked_at__isnull=True,
+        ).exists():
+            raise ValueError(
+                "Optional paid feature groups are termly or annual only until monthly pricing is approved."
+            )
+
+    if feature_overrides:
+        allowed_features = set(PLAN_DEFAULTS["free"])
+        unknown_features = set(feature_overrides) - allowed_features
+        if unknown_features:
+            raise ValueError(
+                "Unsupported subscription feature override(s): "
+                + ", ".join(sorted(unknown_features))
+            )
+        features = dict(subscription.features or {})
+        applied_overrides = {}
+        for key, value in feature_overrides.items():
+            if value is None:
+                continue
+            if key.startswith("max_") and int(value) < 0:
+                raise ValueError(f"{key} cannot be negative.")
+            if features.get(key) != value:
+                features[key] = value
+                applied_overrides[key] = value
+        if applied_overrides:
+            subscription.features = features
+            changes["feature_overrides"] = applied_overrides
+
+    decimal_updates = (
+        ("base_fee", base_fee),
+        ("rate_per_student_month", rate_per_student_month),
+        ("infra_cost_basis_monthly", infra_cost_basis_monthly),
+        ("infra_margin_percent", infra_margin_percent),
+        ("sms_cost_basis", sms_cost_basis),
+        ("sms_margin_percent", sms_margin_percent),
+        ("rate_per_sms", rate_per_sms),
+    )
+    for field, value in decimal_updates:
+        if value is not None:
+            if value < 0:
+                raise ValueError(f"{field} cannot be negative.")
+            changes[field] = {"old": str(getattr(subscription, field)), "new": str(value)}
+            setattr(subscription, field, value)
+
+    if include_hosting_fee is not None:
+        subscription.include_hosting_fee = include_hosting_fee
+        changes["include_hosting_fee"] = include_hosting_fee
+
+    if sms_package is not None:
+        credits, unit_cost = SMS_PACKAGES[sms_package]
+        subscription.sms_cost_basis = unit_cost
+        subscription.rate_per_sms = round(
+            unit_cost * (Decimal("1.0") + subscription.sms_margin_percent / Decimal("100")),
+            4,
+        )
+        changes["sms_package"] = {
+            "package_price": sms_package,
+            "credits": credits,
+            "unit_cost": str(unit_cost),
+        }
+
+    if sms_margin_percent is not None:
+        subscription.rate_per_sms = round(
+            subscription.sms_cost_basis
+            * (Decimal("1.0") + subscription.sms_margin_percent / Decimal("100")),
+            4,
+        )
+
+    if currency is not None:
+        currency = currency.strip().upper()
+        if len(currency) != 3:
+            raise ValueError("Currency must be a 3-letter ISO 4217 code.")
+        subscription.currency = currency
+        changes["currency"] = currency
+
+    if changes:
+        subscription.save()
+        record_platform_event(
+            action="subscription_update",
+            tenant_schema=tenant.schema_name,
+            detail=f"Subscription updated for '{tenant.schema_name}'.",
+            operator=operator,
+            metadata={"changes": changes},
+        )
+    return subscription

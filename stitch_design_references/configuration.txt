@@ -1,0 +1,16 @@
+SCREEN: School calendar configuration
+WEB PAGE: /configuration/ (School Calendar tab)
+IMAGE: configuration.png
+PURPOSE: Configure academic years, calendar periods, and leave categories.
+
+KEEP: Current/active markers, date ranges, period type, leave category
+availability, and separate add/edit/remove actions. Explain that changing the
+active calendar affects term-scoped workflows.
+
+API: Admin-only configuration endpoints in ..\\docs\\API.md, including
+/configuration/years/<id>/activate/, /configuration/terms/<id>/activate/, and
+/configuration/entities/<entity>/.
+
+ANDROID DESIGN: This is infrequent setup, not a daily home-screen destination.
+Use clear forms, date pickers, destructive-action confirmation, and visible
+active-period status.

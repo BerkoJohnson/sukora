@@ -1,0 +1,234 @@
+<!-- TOP COMMAND BAR: NOTIFICATION CENTER DROPDOWN -->
+<div class="relative" x-data="{ notifOpen: false }">
+    
+    <!-- Notification Bell Button matching design image -->
+    <button type="button" 
+            @click="notifOpen = !notifOpen"
+            @click.outside="notifOpen = false"
+            @keydown.escape.window="notifOpen = false"
+            class="relative w-11 h-11 flex items-center justify-center text-slate-500 hover:text-slate-800 bg-slate-100 hover:bg-slate-200/80 rounded-lg transition-colors cursor-pointer focus:outline-none"
+            title="Operational Alerts & Notifications"
+            aria-label="View notifications"
+            :aria-expanded="notifOpen">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" 
+                  d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"/>
+        </svg>
+
+        <!-- Red Badge Counter -->
+        {% if notification_count > 0 %}
+        <span class="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 bg-rose-500 text-white font-bold text-[10px] rounded-full flex items-center justify-center shadow-xs ring-2 ring-white select-none animate-pulse">
+            {{ notification_count }}
+        </span>
+        {% endif %}
+    </button>
+
+    <!-- Notification Flyout Dropdown -->
+    <div x-show="notifOpen" 
+         x-cloak
+         x-transition:enter="transition ease-out duration-150"
+         x-transition:enter-start="opacity-0 translate-y-1 scale-95"
+         x-transition:enter-end="opacity-100 translate-y-0 scale-100"
+         x-transition:leave="transition ease-in duration-100"
+         x-transition:leave-start="opacity-100 translate-y-0 scale-100"
+         x-transition:leave-end="opacity-0 translate-y-1 scale-95"
+         class="absolute right-0 mt-2 w-[calc(100vw-1.25rem)] max-w-80 sm:w-96 bg-white rounded-xl shadow-2xl border border-slate-200/90 overflow-hidden z-50 text-left">
+        
+        <!-- Header -->
+        <div class="px-4 py-3 bg-slate-50/90 border-b border-slate-200/80 flex items-center justify-between">
+            <div class="flex items-center gap-2">
+                <span class="font-bold text-slate-900 text-xs tracking-tight">Active Alerts</span>
+                {% if notification_count > 0 %}
+                <span class="px-1.5 py-0.5 text-[10px] font-bold rounded-full bg-rose-100 text-rose-700 border border-rose-200">
+                    {{ notification_count }} new
+                </span>
+                {% endif %}
+            </div>
+            
+            <div class="flex items-center gap-2">
+                <button type="button" 
+                        @click="window.location.reload()" 
+                        class="text-[11px] text-slate-500 hover:text-slate-800 transition font-medium cursor-pointer"
+                        title="Refresh alerts">
+                    Refresh
+                </button>
+                <a href="{% url 'core:notifications' %}" 
+                   @click="notifOpen = false"
+                   class="text-[11px] text-slate-500 hover:text-slate-800 transition font-medium">
+                    Inbox
+                </a>
+            </div>
+        </div>
+
+        {% if overdue_count > 0 or pending_exeat_count > 0 or critical_incident_count > 0 or unassigned_placement_count > 0 %}
+        <!-- Quick Summary Chips -->
+        <div class="px-3 py-2 bg-white border-b border-slate-100 flex items-center gap-1.5 overflow-x-auto text-[10px]">
+            {% if overdue_count > 0 %}
+            <a href="{% if user_profile.role == 'GATE_OFFICER' %}{% url 'core:gate_dashboard' %}{% else %}{% url 'core:exeat_list' %}{% endif %}" 
+               class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-rose-50 text-rose-700 border border-rose-200 font-semibold hover:bg-rose-100 transition whitespace-nowrap">
+                <span class="w-1.5 h-1.5 rounded-full bg-rose-500"></span>
+                {{ overdue_count }} Overdue Exeat{{ overdue_count|pluralize }}
+            </a>
+            {% endif %}
+
+            {% if pending_exeat_count > 0 and user_profile.role != 'GATE_OFFICER' %}
+            <a href="{% url 'core:exeat_list' %}?status=approvals" 
+               title="Requests in your jurisdiction that require your sign-off"
+               class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-50 text-amber-700 border border-amber-200 font-semibold hover:bg-amber-100 transition whitespace-nowrap">
+                <span class="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse"></span>
+                {{ pending_exeat_count }} Pending Your Approval
+            </a>
+            {% endif %}
+
+            {% if unassigned_placement_count > 0 and can_manage_placement %}
+            <a href="{{ placement_target_url|default:'/students/house/?placement=unplaced' }}"
+               title="Boarders awaiting room or bed assignment"
+               class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-50 text-amber-800 border border-amber-200 font-semibold hover:bg-amber-100 transition whitespace-nowrap">
+                <span class="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse"></span>
+                {{ unassigned_placement_count }} Unassigned Placement{{ unassigned_placement_count|pluralize }}
+            </a>
+            {% endif %}
+
+            {% if critical_incident_count > 0 and user_profile.role != 'GATE_OFFICER' %}
+            <a href="{% url 'core:conduct_list' %}?severity=Critical" 
+               class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-red-50 text-red-700 border border-red-200 font-semibold hover:bg-red-100 transition whitespace-nowrap">
+                <span class="w-1.5 h-1.5 rounded-full bg-red-600"></span>
+                {{ critical_incident_count }} Critical
+            </a>
+            {% endif %}
+
+            {% if notification_count == 0 %}
+            <span class="text-slate-400 text-2xs px-1">All campus movement logs current</span>
+            {% endif %}
+        </div>
+        {% endif %}
+
+        <!-- Alert Items List -->
+        <div class="max-h-80 overflow-y-auto divide-y divide-slate-100">
+            {% if notifications %}
+                {% for item in notifications %}
+                {% if item.read_url %}
+                <form method="post" action="{{ item.read_url }}">
+                    {% csrf_token %}
+                    <button type="submit" @click="notifOpen = false"
+                            class="flex w-full items-start gap-3 p-3 text-left hover:bg-slate-50 transition group">
+                {% else %}
+                <a href="{{ item.url }}" @click="notifOpen = false"
+                   class="flex items-start gap-3 p-3 hover:bg-slate-50 transition group">
+                {% endif %}
+                    
+                    <!-- Category Indicator Dot / Icon -->
+                    <div class="mt-0.5 shrink-0">
+                        {% if item.category == 'overdue' %}
+                        <div class="w-7 h-7 rounded-lg bg-rose-100 text-rose-600 flex items-center justify-center border border-rose-200">
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/>
+                            </svg>
+                        </div>
+                        {% elif item.category == 'pending' or item.category == 'roll_call_expired' %}
+                        <div class="w-7 h-7 rounded-lg bg-amber-100 text-amber-600 flex items-center justify-center border border-amber-200">
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                            </svg>
+                        </div>
+                        {% elif item.category == 'placement' %}
+                        <div class="w-7 h-7 rounded-lg bg-amber-100 text-amber-700 flex items-center justify-center border border-amber-200">
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/>
+                            </svg>
+                        </div>
+                        {% elif item.category == 'staff_alert' %}
+                        <div class="w-7 h-7 rounded-lg bg-sky-100 text-sky-600 flex items-center justify-center border border-sky-200">
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"/>
+                            </svg>
+                        </div>
+                        {% else %}
+                        <div class="w-7 h-7 rounded-lg bg-red-100 text-red-600 flex items-center justify-center border border-red-200">
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20.618 5.984A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/>
+                            </svg>
+                        </div>
+                        {% endif %}
+                    </div>
+
+                    <!-- Content -->
+                    <div class="flex-1 min-w-0">
+                        <div class="flex items-start justify-between gap-1">
+                            <span class="text-[10px] font-semibold uppercase tracking-wider 
+                                min-w-0
+                                {% if item.category == 'overdue' %}text-rose-600
+                                {% elif item.category == 'placement' %}text-amber-700
+                                {% elif item.category == 'pending' or item.category == 'roll_call_expired' %}text-amber-600
+                                {% elif item.category == 'staff_alert' %}text-sky-600
+                                {% else %}text-red-600{% endif %}">
+                                {{ item.category_label }}
+                            </span>
+                            <span class="shrink-0 text-[10px] text-slate-400 font-medium">{{ item.time_ago }}</span>
+                        </div>
+                        <div title="{{ item.title }}" class="font-bold text-slate-900 text-xs whitespace-normal break-words mt-0.5 group-hover:text-brand-600 transition">
+                            {{ item.title }}
+                        </div>
+                        <div title="{{ item.subtitle }}" class="text-[11px] text-slate-500 whitespace-normal break-words mt-0.5">
+                            {{ item.subtitle }}
+                        </div>
+                    </div>
+
+                    <!-- Arrow Chevron -->
+                    <div class="mt-1 text-slate-300 group-hover:text-slate-600 transition">
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/>
+                        </svg>
+                    </div>
+
+                {% if item.read_url %}
+                    </button>
+                </form>
+                {% else %}
+                </a>
+                {% endif %}
+                {% endfor %}
+            {% else %}
+                <!-- Empty State -->
+                <div class="py-8 px-4 text-center">
+                    <div class="w-10 h-10 mx-auto rounded-full bg-slate-100 text-slate-400 flex items-center justify-center mb-2">
+                        <svg class="w-5 h-5 text-emerald-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                        </svg>
+                    </div>
+                    <div class="font-semibold text-slate-800 text-xs">All Clear</div>
+                    <p class="text-2xs text-slate-400 mt-0.5">No overdue students or pending approvals right now.</p>
+                </div>
+            {% endif %}
+        </div>
+
+        <!-- Footer -->
+        {% if user_profile.role != 'GATE_OFFICER' and active_workspace == 'admin' or user_profile.role != 'GATE_OFFICER' and active_workspace == 'domestic_head' or user_profile.role != 'GATE_OFFICER' and active_workspace == 'boarding' or user_profile.role != 'GATE_OFFICER' and active_workspace == 'medical' %}
+        <div class="p-2.5 bg-slate-50/90 border-t border-slate-200/80 flex items-center justify-between text-2xs">
+            {% if can_access_gate or can_approve_exeat %}
+            <a href="{% url 'core:exeat_list' %}" 
+               @click="notifOpen = false"
+               class="text-slate-600 hover:text-slate-900 font-medium flex items-center gap-1 transition">
+                <span>Gate Movement Log</span>
+                <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3"/>
+                </svg>
+            </a>
+            {% endif %}
+
+            {% if active_workspace != 'medical' and can_view_conduct or active_workspace != 'medical' and user.is_superuser %}
+            <a href="{% url 'core:conduct_list' %}" 
+               @click="notifOpen = false"
+               class="text-slate-600 hover:text-slate-900 font-medium flex items-center gap-1 transition">
+                <span>Conduct &amp; Logs</span>
+                <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3"/>
+                </svg>
+            </a>
+            {% endif %}
+        </div>
+        {% endif %}
+
+    </div>
+
+</div>

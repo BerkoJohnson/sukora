@@ -1,0 +1,296 @@
+<!-- FLOATING TOAST NOTIFICATION CONTAINER -->
+<div id="toast-container" 
+     class="fixed top-16 right-5 z-[100] flex flex-col gap-2.5 max-w-md w-full pointer-events-none px-4 sm:px-0"
+     aria-live="polite"
+    aria-atomic="false"
+    aria-relevant="additions text">
+
+    {% if messages %}
+        {% for message in messages %}
+        <div x-data="{
+                show: false,
+                paused: false,
+                progress: 100,
+                duration: 4500,
+                interval: null,
+                init() {
+                    // Slight delay for smooth enter transition
+                    this.$nextTick(() => { this.show = true; });
+                    const step = 50;
+                    this.interval = setInterval(() => {
+                        if (!this.paused && this.show) {
+                            this.progress -= (step / this.duration) * 100;
+                            if (this.progress <= 0) {
+                                this.dismiss();
+                            }
+                        }
+                    }, step);
+                },
+                dismiss() {
+                    this.show = false;
+                    clearInterval(this.interval);
+                    setTimeout(() => { this.$el.remove(); }, 300);
+                }
+             }"
+             x-show="show"
+             x-cloak
+             @mouseenter="paused = true"
+             @mouseleave="paused = false"
+             x-transition:enter="transform ease-out duration-300 transition"
+             x-transition:enter-start="translate-y-2 opacity-0 sm:translate-y-0 sm:translate-x-4 scale-95"
+             x-transition:enter-end="translate-y-0 opacity-100 sm:translate-x-0 scale-100"
+             x-transition:leave="transition ease-in duration-200"
+             x-transition:leave-start="opacity-100 scale-100"
+             x-transition:leave-end="opacity-0 scale-95 translate-x-2"
+             role="{% if message.tags == 'error' or 'error' in message.tags %}alert{% else %}status{% endif %}"
+             class="pointer-events-auto relative overflow-hidden w-full bg-white/95 backdrop-blur-md rounded-xl shadow-xl border 
+                    {% if message.tags == 'error' or 'error' in message.tags %}
+                        border-rose-200/90 shadow-rose-500/5
+                    {% elif message.tags == 'warning' or 'warning' in message.tags %}
+                        border-amber-200/90 shadow-amber-500/5
+                    {% elif message.tags == 'info' or 'info' in message.tags %}
+                        border-sky-200/90 shadow-sky-500/5
+                    {% else %}
+                        border-emerald-200/90 shadow-emerald-500/5
+                    {% endif %}
+                    p-3.5 transition-all">
+
+            <div class="flex items-start gap-3">
+                
+                <!-- Status Icon Badge -->
+                <div class="shrink-0 mt-0.5">
+                    {% if message.tags == 'error' or 'error' in message.tags %}
+                        <div class="w-7 h-7 rounded-lg bg-rose-100 text-rose-600 flex items-center justify-center border border-rose-200 shadow-2xs">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/>
+                            </svg>
+                        </div>
+
+                    {% elif message.tags == 'warning' or 'warning' in message.tags %}
+                        <div class="w-7 h-7 rounded-lg bg-amber-100 text-amber-600 flex items-center justify-center border border-amber-200 shadow-2xs">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                            </svg>
+                        </div>
+                    {% elif message.tags == 'info' or 'info' in message.tags %}
+                        <div class="w-7 h-7 rounded-lg bg-sky-100 text-sky-600 flex items-center justify-center border border-sky-200 shadow-2xs">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                            </svg>
+                        </div>
+                    {% else %}
+                        <div class="w-7 h-7 rounded-lg bg-emerald-100 text-emerald-600 flex items-center justify-center border border-emerald-200 shadow-2xs">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/>
+                            </svg>
+                        </div>
+                    {% endif %}
+                </div>
+
+                <!-- Message Body -->
+                <div class="flex-1 min-w-0 pr-1">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="text-[10px] font-bold uppercase tracking-wider
+                            {% if message.tags == 'error' or 'error' in message.tags %}text-rose-600
+                            {% elif message.tags == 'warning' or 'warning' in message.tags %}text-amber-600
+                            {% elif message.tags == 'info' or 'info' in message.tags %}text-sky-600
+                            {% else %}text-emerald-700{% endif %}">
+                            {% if message.tags == 'error' or 'error' in message.tags %}Attention
+                            {% elif message.tags == 'warning' or 'warning' in message.tags %}Notice
+                            {% elif message.tags == 'info' or 'info' in message.tags %}Update
+                            {% else %}Success{% endif %}
+                        </span>
+                    </div>
+                    <div class="text-xs font-medium text-slate-800 mt-0.5 leading-snug break-words">
+                        {{ message }}
+                    </div>
+                </div>
+
+                <!-- Close Button -->
+                <button type="button" 
+                        @click="dismiss()"
+                        class="shrink-0 p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition cursor-pointer"
+                        title="Dismiss notification"
+                        aria-label="Dismiss">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M6 18L18 6M6 6l12 12"/>
+                    </svg>
+                </button>
+
+            </div>
+
+            <!-- Auto-dismiss Progress Bar -->
+            <div class="absolute bottom-0 left-0 right-0 h-0.5 bg-slate-100">
+                <div class="h-full transition-all duration-75 
+                    {% if message.tags == 'error' or 'error' in message.tags %}bg-rose-500
+                    {% elif message.tags == 'warning' or 'warning' in message.tags %}bg-amber-500
+                    {% elif message.tags == 'info' or 'info' in message.tags %}bg-sky-500
+                    {% else %}bg-emerald-500{% endif %}"
+                    :style="`width: ${progress}%`">
+                </div>
+
+            </div>
+
+        </div>
+        {% endfor %}
+    {% endif %}
+
+</div>
+
+<script nonce="{{ request.csp_nonce }}">
+  document.body.addEventListener("showToast", (event) => {
+    const container = document.getElementById("toast-container");
+    if (!container || !event.detail?.message) return;
+
+    const level = event.detail.level || "success";
+    const metaByLevel = {
+      error: {
+        border: "border-rose-200/90 shadow-rose-500/5",
+        badge: "bg-rose-100 text-rose-600 border-rose-200",
+        labelClass: "text-rose-600",
+        bar: "bg-rose-500",
+        label: "Attention",
+        iconPath: "M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z",
+      },
+      warning: {
+        border: "border-amber-200/90 shadow-amber-500/5",
+        badge: "bg-amber-100 text-amber-600 border-amber-200",
+        labelClass: "text-amber-600",
+        bar: "bg-amber-500",
+        label: "Notice",
+        iconPath: "M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z",
+      },
+      info: {
+        border: "border-sky-200/90 shadow-sky-500/5",
+        badge: "bg-sky-100 text-sky-600 border-sky-200",
+        labelClass: "text-sky-600",
+        bar: "bg-sky-500",
+        label: "Update",
+        iconPath: "M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z",
+      },
+      success: {
+        border: "border-emerald-200/90 shadow-emerald-500/5",
+        badge: "bg-emerald-100 text-emerald-600 border-emerald-200",
+        labelClass: "text-emerald-700",
+        bar: "bg-emerald-500",
+        label: "Success",
+        iconPath: "M5 13l4 4L19 7",
+      },
+    };
+    const cfg = metaByLevel[level] || metaByLevel.success;
+    const ns = "http://www.w3.org/2000/svg";
+
+    const toast = document.createElement("div");
+    toast.className = `pointer-events-auto relative overflow-hidden w-full bg-white/95 backdrop-blur-md rounded-xl shadow-xl border ${cfg.border} p-3.5 transition-all`;
+    toast.setAttribute("role", level === "error" ? "alert" : "status");
+
+    const row = document.createElement("div");
+    row.className = "flex items-start gap-3";
+
+    const badgeWrap = document.createElement("div");
+    badgeWrap.className = "shrink-0 mt-0.5";
+    const badge = document.createElement("div");
+    badge.className = `w-7 h-7 rounded-lg ${cfg.badge} flex items-center justify-center border shadow-2xs`;
+    const iconSvg = document.createElementNS(ns, "svg");
+    iconSvg.setAttribute("class", "w-4 h-4");
+    iconSvg.setAttribute("fill", "none");
+    iconSvg.setAttribute("stroke", "currentColor");
+    iconSvg.setAttribute("viewBox", "0 0 24 24");
+    const iconPath = document.createElementNS(ns, "path");
+    iconPath.setAttribute("stroke-linecap", "round");
+    iconPath.setAttribute("stroke-linejoin", "round");
+    iconPath.setAttribute("stroke-width", level === "success" ? "2.5" : "2");
+    iconPath.setAttribute("d", cfg.iconPath);
+    iconSvg.appendChild(iconPath);
+    badge.appendChild(iconSvg);
+    badgeWrap.appendChild(badge);
+
+    const body = document.createElement("div");
+    body.className = "flex-1 min-w-0 pr-1";
+    const titleSpan = document.createElement("span");
+    titleSpan.className = `block text-[10px] font-bold uppercase tracking-wider ${cfg.labelClass}`;
+    titleSpan.textContent = cfg.label;
+    const messageEl = document.createElement("div");
+    messageEl.className = "text-xs font-medium text-slate-800 mt-0.5 leading-snug break-words";
+    messageEl.textContent = event.detail.message;
+    body.append(titleSpan, messageEl);
+
+    const dismiss = document.createElement("button");
+    dismiss.type = "button";
+    dismiss.className = "shrink-0 p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition cursor-pointer";
+    dismiss.setAttribute("aria-label", "Dismiss");
+    dismiss.setAttribute("title", "Dismiss notification");
+    const closeSvg = document.createElementNS(ns, "svg");
+    closeSvg.setAttribute("class", "w-3.5 h-3.5");
+    closeSvg.setAttribute("fill", "none");
+    closeSvg.setAttribute("stroke", "currentColor");
+    closeSvg.setAttribute("viewBox", "0 0 24 24");
+    const closePath = document.createElementNS(ns, "path");
+    closePath.setAttribute("stroke-linecap", "round");
+    closePath.setAttribute("stroke-linejoin", "round");
+    closePath.setAttribute("stroke-width", "2.5");
+    closePath.setAttribute("d", "M6 18L18 6M6 6l12 12");
+    closeSvg.appendChild(closePath);
+    dismiss.appendChild(closeSvg);
+
+    row.append(badgeWrap, body, dismiss);
+
+    const progressTrack = document.createElement("div");
+    progressTrack.className = "absolute bottom-0 left-0 right-0 h-0.5 bg-slate-100";
+    const progressBar = document.createElement("div");
+    progressBar.className = `h-full transition-all duration-75 ${cfg.bar}`;
+    progressBar.style.width = "100%";
+    progressTrack.appendChild(progressBar);
+
+    toast.append(row, progressTrack);
+    container.appendChild(toast);
+
+    let progress = 100;
+    let paused = false;
+    const duration = 4500;
+    const step = 50;
+    const removeToast = () => {
+      window.clearInterval(interval);
+      toast.remove();
+    };
+    const interval = window.setInterval(() => {
+      if (!paused) {
+        progress -= (step / duration) * 100;
+        progressBar.style.width = `${Math.max(0, progress)}%`;
+        if (progress <= 0) removeToast();
+      }
+    }, step);
+    dismiss.addEventListener("click", removeToast);
+    toast.addEventListener("mouseenter", () => { paused = true; });
+    toast.addEventListener("mouseleave", () => { paused = false; });
+  });
+
+  document.body.addEventListener("htmx:response:error", (event) => {
+    const source = event.detail?.ctx?.sourceElement;
+    const customMessage = source && source.getAttribute
+      ? source.getAttribute("data-error-message")
+      : null;
+    document.body.dispatchEvent(new CustomEvent("showToast", {
+      detail: {
+        level: "error",
+        message: customMessage || "An error occurred while communicating with the server. Please try again.",
+      },
+    }));
+  });
+
+  document.body.addEventListener("htmx:error", (event) => {
+    const error = event.detail?.error;
+    if (
+      error?.name === "AbortError" ||
+      event.detail?.ctx?.request?.signal?.aborted === true
+    ) {
+      return;
+    }
+    document.body.dispatchEvent(new CustomEvent("showToast", {
+      detail: {
+        level: "error",
+        message: "Network error. Please check your connection and try again.",
+      },
+    }));
+  });
+</script>

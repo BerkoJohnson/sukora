@@ -1,0 +1,416 @@
+{% if request.htmx and not dashboard_preview %}
+<span id="exeat-total-count" hx-swap-oob="true" class="px-2 py-0.5 text-[10px] font-bold rounded-full bg-slate-100 text-slate-600 border border-slate-200 dark:bg-slate-800 dark:border-slate-700/80 dark:text-slate-300">
+    {{ total_count }} Total
+</span>
+{% endif %}
+
+<div class="min-h-[340px] overflow-x-auto pb-16 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-brand-600 dark:focus-visible:outline-sky-400" role="region" aria-label="Exeat register table; scroll horizontally to view all columns" tabindex="0">
+
+    <table class="w-full min-w-[760px] text-left">
+        <caption class="sr-only">
+            {% if dashboard_preview %}Recent student exeat and gate activity{% else %}Student exeat and gate register{% endif %}
+        </caption>
+
+        <thead class="border-b border-slate-200 bg-slate-50 text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:border-slate-800 dark:bg-[#0f172a]/60 dark:text-slate-400">
+
+            <tr>
+
+                <th scope="col" class="whitespace-nowrap px-4 py-3 font-semibold">Pass</th>
+                <th scope="col" class="whitespace-nowrap px-4 py-3 font-semibold">Student</th>
+                <th scope="col" class="whitespace-nowrap px-4 py-3 font-semibold">Category</th>
+                <th scope="col" class="whitespace-nowrap px-4 py-3 font-semibold">Departure</th>
+                <th scope="col" class="whitespace-nowrap px-4 py-3 font-semibold">Return</th>
+                <th scope="col" class="whitespace-nowrap px-4 py-3 font-semibold">State</th>
+                <th scope="col" class="px-4 py-3"><span class="sr-only">Actions</span></th>
+
+            </tr>
+
+        </thead>
+
+        <tbody class="divide-y divide-slate-100 text-xs dark:divide-slate-800">
+
+            {% for exeat in exeats %}
+
+            <tr class="transition hover:bg-slate-50/70 focus-within:bg-slate-50/70 motion-reduce:transition-none dark:hover:bg-slate-800/40 dark:focus-within:bg-slate-800/40">
+
+                <td class="whitespace-nowrap px-4 py-3">
+
+                    <div class="font-medium text-slate-800 dark:text-slate-100">
+                        {{ exeat.exeat_number }}
+                    </div>
+
+                    <div class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                        {{ exeat.academic_term }}
+                    </div>
+
+                </td>
+
+
+                <td class="px-4 py-3">
+
+                    <div class="font-medium text-slate-900 dark:text-slate-100">
+                        {% if can_view_student_records %}
+                        <a href="{% url 'core:student_record' exeat.student.pk %}" class="hover:text-brand-700 dark:hover:text-brand-300">{{ exeat.student.full_name }}</a>
+                        {% else %}
+                        {{ exeat.student.full_name }}
+                        {% endif %}
+                    </div>
+
+                    <div class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                        {{ exeat.student.admission_no }}
+                    </div>
+
+                </td>
+
+
+                <td class="whitespace-nowrap px-4 py-3 text-sm text-slate-700 dark:text-slate-200">
+                    {{ exeat.category.name|default:exeat.get_exeat_type_display }}
+                </td>
+
+
+                <td class="whitespace-nowrap px-4 py-3">
+
+                    <div class="text-sm text-slate-800 dark:text-slate-100">
+                        {{ exeat.expected_departure|date:"d M Y" }}
+                    </div>
+
+                    <div class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                        {{ exeat.expected_departure|date:"H:i" }}
+                    </div>
+
+                </td>
+
+
+                <td class="whitespace-nowrap px-4 py-3">
+
+                    <div class="text-sm text-slate-800 dark:text-slate-100">
+                        {{ exeat.expected_return|date:"d M Y" }}
+                    </div>
+
+                    <div class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                        {{ exeat.expected_return|date:"H:i" }}
+                    </div>
+
+                </td>
+
+
+                <td class="whitespace-nowrap px-4 py-3">
+
+                    {% if exeat.movement.actual_departure and not exeat.movement.actual_return and exeat.expected_return <= current_time %}
+
+                        <span class="inline-flex rounded-md bg-red-50 px-2 py-1 text-xs font-semibold text-red-800 ring-1 ring-inset ring-red-200 dark:bg-red-500/10 dark:text-red-300 dark:ring-red-500/30">
+                            Overdue
+                        </span>
+
+                    {% elif exeat.current_state == "OVERDUE (Reconciled)" %}
+
+                        <span class="inline-flex rounded-md bg-red-50 px-2 py-1 text-xs font-semibold text-red-800 ring-1 ring-inset ring-red-200 dark:bg-red-500/10 dark:text-red-300 dark:ring-red-500/30">
+                            Overdue (Reconciled)
+                        </span>
+
+                    {% elif exeat.current_state == "Active (Student Out)" %}
+
+                        <span class="inline-flex rounded-md bg-blue-50 px-2 py-1 text-xs font-semibold text-blue-800 ring-1 ring-inset ring-blue-200 dark:bg-blue-500/10 dark:text-blue-300 dark:ring-blue-500/30">
+                            Student Out
+                        </span>
+
+                    {% elif exeat.current_state == "Student Out (Reconciled)" %}
+
+                        <span class="inline-flex rounded-md bg-blue-50 px-2 py-1 text-xs font-semibold text-blue-800 ring-1 ring-inset ring-blue-200 dark:bg-blue-500/10 dark:text-blue-300 dark:ring-blue-500/30">
+                            Student Out (Reconciled)
+                        </span>
+
+                    {% elif exeat.current_state == "Pass Unresolved" %}
+
+                        <span class="inline-flex rounded-md bg-orange-50 px-2 py-1 text-xs font-semibold text-orange-900 ring-1 ring-inset ring-orange-200 dark:bg-orange-500/10 dark:text-orange-300 dark:ring-orange-500/30">
+                            Pass Unresolved
+                        </span>
+
+                    {% elif exeat.current_state == "Departure Not Recorded" %}
+
+                        <span class="inline-flex rounded-md bg-amber-50 px-2 py-1 text-xs font-semibold text-amber-900 ring-1 ring-inset ring-amber-200 dark:bg-amber-500/10 dark:text-amber-300 dark:ring-amber-500/30">
+                            Departure Not Recorded
+                        </span>
+
+                    {% elif exeat.status == "Pending" %}
+
+                        <span class="inline-flex rounded-md bg-amber-50 px-2 py-1 text-xs font-semibold text-amber-800 ring-1 ring-inset ring-amber-200 dark:bg-amber-500/10 dark:text-amber-300 dark:ring-amber-500/30">
+                            Pending
+                        </span>
+
+                    {% elif exeat.current_state == "Returned" %}
+
+                        <span class="inline-flex rounded-md bg-emerald-50 px-2 py-1 text-xs font-semibold text-emerald-800 ring-1 ring-inset ring-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-300 dark:ring-emerald-500/30">
+                            Returned
+                        </span>
+
+                    {% elif exeat.current_state == "Returned (Reconciled)" %}
+
+                        <span class="inline-flex rounded-md bg-emerald-50 px-2 py-1 text-xs font-semibold text-emerald-800 ring-1 ring-inset ring-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-300 dark:ring-emerald-500/30">
+                            Returned (Reconciled)
+                        </span>
+
+                    {% elif exeat.current_state == "Pass Unused" %}
+
+                        <span class="inline-flex rounded-md bg-slate-100 px-2 py-1 text-xs font-semibold text-slate-700 ring-1 ring-inset ring-slate-200 dark:bg-slate-700 dark:text-slate-200 dark:ring-slate-600">
+                            Pass Unused
+                        </span>
+
+                    {% else %}
+
+                        <span class="inline-flex rounded-md bg-slate-100 px-2 py-1 text-xs font-semibold text-slate-700 ring-1 ring-inset ring-slate-200 dark:bg-slate-700 dark:text-slate-200 dark:ring-slate-600">
+                            {{ exeat.current_state }}
+                        </span>
+
+                    {% endif %}
+
+                    {% if exeat.status == "Pending" or exeat.guardian_decision %}
+                    <div class="mt-1">
+                        {% include "core/exeats/partials/guardian_answer.html" with compact=True %}
+                    </div>
+                    {% endif %}
+
+                </td>
+
+
+                <td class="px-3 py-2 text-right relative" x-data="{
+                    menuOpen: false,
+                    rejectOpen: false,
+                    menuStyle: {},
+                    toggleMenu(button) {
+                        this.menuOpen = !this.menuOpen;
+                        this.rejectOpen = false;
+                        if (this.menuOpen) {
+                            this.$nextTick(() => {
+                                const buttonRect = button.getBoundingClientRect();
+                                const menuRect = this.$refs.actionMenu.getBoundingClientRect();
+                                const dropUp = window.innerHeight - buttonRect.bottom < menuRect.height + 8;
+                                const top = dropUp
+                                    ? Math.max(8, buttonRect.top - menuRect.height - 6)
+                                    : Math.min(buttonRect.bottom + 6, window.innerHeight - menuRect.height - 8);
+                                const left = Math.max(8, Math.min(
+                                    buttonRect.right - menuRect.width,
+                                    window.innerWidth - menuRect.width - 8
+                                ));
+                                this.menuStyle = { top: `${top}px`, left: `${left}px` };
+                            });
+                        }
+                    }
+                }" 
+                @scroll.window="if (!rejectOpen) { menuOpen = false }"
+                @keydown.escape.window="menuOpen = false; rejectOpen = false"
+                :class="menuOpen ? 'z-50' : ''">
+                    <div class="inline-block relative text-left">
+                        <button @click="toggleMenu($el)"
+                                @click.outside="menuOpen = false; rejectOpen = false"
+                                type="button"
+                                class="p-1 text-slate-400 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200 rounded hover:bg-slate-100 dark:hover:bg-slate-800 transition focus:outline-none"
+                                title="Actions">
+                            •••
+                        </button>
+
+                        <!-- Dropdown Menu -->
+                        <div x-show="menuOpen" 
+                             x-cloak
+                             @click.outside="menuOpen = false; rejectOpen = false"
+                             x-transition:enter="transition ease-out duration-100"
+                             x-transition:enter-start="transform opacity-0 scale-95"
+                             x-transition:enter-end="transform opacity-100 scale-100"
+                             x-transition:leave="transition ease-in duration-75"
+                             x-transition:leave-start="transform opacity-100 scale-100"
+                             x-transition:leave-end="transform opacity-0 scale-95"
+                             x-ref="actionMenu"
+                             :style="menuStyle"
+                             class="fixed w-60 bg-white dark:bg-[#131b2e] rounded-lg shadow-xl border border-slate-200 dark:border-slate-700/80 py-1 z-50 text-left">
+                            
+                            <div class="px-3 py-1.5 border-b border-slate-100 dark:border-slate-800 text-[10px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-400">
+                                Pass {{ exeat.exeat_number }}
+                            </div>
+
+                            <!-- View / Print Pass Slip -->
+                            <a href="{% url 'core:exeat_detail' exeat.pk %}" 
+                               class="flex items-center gap-2 px-3 py-1.5 text-xs text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800/60 hover:text-brand-600 dark:hover:text-white transition">
+                                <svg class="w-3.5 h-3.5 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/>
+                                </svg>
+                                <span>View Pass Slip</span>
+                            </a>
+
+                            <!-- Gate Actions -->
+                            {% if can_log_gate and exeat.status == 'Approved' %}
+                                {% if exeat.reconciliation.outcome == 'student_out' and not exeat.reconciliation.actual_return %}
+                                    <form method="post" action="{% url 'core:exeat_action' exeat.pk 'return' %}">
+                                        {% csrf_token %}
+                                        <button type="submit" class="w-full flex items-center gap-2 px-3 py-1.5 text-xs text-emerald-700 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 transition text-left font-medium">
+                                            <span>Log Gate Return</span>
+                                        </button>
+                                    </form>
+                                {% elif not exeat.reconciliation and not exeat.movement.actual_departure %}
+                                    {% if exeat.expected_departure <= current_time %}
+                                    <form method="post" action="{% url 'core:exeat_action' exeat.pk 'departure' %}">
+                                        {% csrf_token %}
+                                        <button type="submit" class="w-full flex items-center gap-2 px-3 py-1.5 text-xs text-sky-700 dark:text-sky-300 hover:bg-sky-50 dark:hover:bg-sky-950/40 transition text-left">
+                                            <svg class="w-3.5 h-3.5 text-sky-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"/>
+                                            </svg>
+                                            <span>Log Gate Departure</span>
+                                        </button>
+                                    </form>
+                                    {% else %}
+                                    <div class="px-3 py-1.5 text-xs text-slate-400">
+                                        Departure available {{ exeat.expected_departure|date:"d M, H:i" }}
+                                    </div>
+                                    {% endif %}
+                                {% elif not exeat.reconciliation and exeat.movement.actual_departure and not exeat.movement.actual_return %}
+                                    <form method="post" action="{% url 'core:exeat_action' exeat.pk 'return' %}">
+                                        {% csrf_token %}
+                                        <button type="submit" class="w-full flex items-center gap-2 px-3 py-1.5 text-xs text-emerald-700 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 transition text-left font-medium">
+                                            <svg class="w-3.5 h-3.5 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/>
+                                            </svg>
+                                            <span>Log Gate Return</span>
+                                        </button>
+                                    </form>
+                                {% endif %}
+                            {% endif %}
+
+                            {% if exeat.user_can_approve_exeat and exeat.status == 'Approved' and exeat.expected_departure <= current_time and not exeat.movement.actual_departure and not exeat.reconciliation %}
+                                <a href="{% url 'core:exeat_reconcile' exeat.pk %}" class="flex items-center gap-2 px-3 py-1.5 text-xs text-orange-700 dark:text-orange-300 hover:bg-orange-50 dark:hover:bg-orange-950/40 transition">
+                                    <span>Reconcile Missing Movement</span>
+                                </a>
+                            {% endif %}
+
+                            <!-- Housemaster Status Actions -->
+                            {% if exeat.user_can_approve_exeat and exeat.status == 'Pending' %}
+                                {% if exeat.exeat_type == 'Emergency' %}
+                                    {% if user_profile.role == 'ADMIN' or user_profile.role == 'DOMESTIC_HEAD' or user_profile.role == 'SENIOR_HOUSEMASTER' %}
+                                    <a href="{% url 'core:exeat_override' exeat.pk %}" class="flex items-center gap-2 px-3 py-1.5 text-xs text-rose-700 dark:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition font-medium">
+                                        <svg class="w-3.5 h-3.5 text-rose-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a1 1 0 00.86 1.5h18.64a1 1 0 00.86-1.5L12.71 3.86a1 1 0 00-2.42 0z"/>
+                                        </svg>
+                                        <span>Authorize Emergency</span>
+                                    </a>
+                                    {% endif %}
+                                {% elif exeat.guardian_decision == 'rejected' %}
+                                    <a href="{% url 'core:exeat_detail' exeat.pk %}" class="flex items-center gap-2 px-3 py-1.5 text-xs text-rose-700 dark:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition font-medium">
+                                        <svg class="w-3.5 h-3.5 text-rose-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/>
+                                        </svg>
+                                        <span>Guardian Declined — Review</span>
+                                    </a>
+                                {% else %}
+                                    <form method="post" action="{% url 'core:exeat_action' exeat.pk 'approve' %}">
+                                        {% csrf_token %}
+                                        <button type="submit" class="w-full flex items-center gap-2 px-3 py-1.5 text-xs text-emerald-700 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 transition text-left font-medium">
+                                            <svg class="w-3.5 h-3.5 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                                            </svg>
+                                            <span>Approve Pass</span>
+                                        </button>
+                                    </form>
+                                {% endif %}
+                                <button type="button"
+                                        @click.stop="rejectOpen = !rejectOpen"
+                                        class="w-full flex items-center gap-2 px-3 py-1.5 text-xs text-rose-700 dark:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition text-left">
+                                    <svg class="w-3.5 h-3.5 text-rose-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2m7-2a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                                    </svg>
+                                    <span>Reject Request</span>
+                                </button>
+                                <form x-show="rejectOpen"
+                                      x-cloak
+                                      @click.stop
+                                      method="post"
+                                      action="{% url 'core:exeat_action' exeat.pk 'reject' %}"
+                                      class="px-3 py-2 border-t border-slate-100 dark:border-slate-800 bg-rose-50/50 dark:bg-rose-950/20 space-y-1.5">
+                                    {% csrf_token %}
+                                    <label class="block text-[10px] font-bold text-rose-800 dark:text-rose-200">Reason for Rejection *</label>
+                                    <textarea name="approval_remarks"
+                                              rows="2"
+                                              required
+                                              placeholder="Enter reason..."
+                                              class="w-full px-2 py-1 text-xs rounded border border-rose-200 dark:border-rose-700 bg-white dark:bg-[#0f172a]/60 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-rose-500"></textarea>
+                                    <div class="flex justify-end gap-1.5">
+                                        <button type="button" @click.stop="rejectOpen = false" class="px-2 py-1 text-[10px] font-medium text-slate-600 dark:text-slate-300 hover:text-slate-900">Back</button>
+                                        <button type="submit" class="px-2.5 py-1 bg-rose-600 hover:bg-rose-500 text-white rounded text-[10px] font-bold">Confirm Reject</button>
+                                    </div>
+                                </form>
+                            {% endif %}
+
+                            <div class="my-1 border-t border-slate-100 dark:border-slate-800"></div>
+
+                            <!-- Cancel Pass -->
+                            {% if exeat.user_can_approve_exeat and exeat.status == 'Pending' or exeat.user_can_approve_exeat and exeat.status == 'Approved' %}
+                                {% if not exeat.movement.actual_departure and not exeat.movement.actual_return and not exeat.reconciliation %}
+                                <form method="post" action="{% url 'core:exeat_action' exeat.pk 'cancel' %}" 
+                                      data-confirm-message="Are you sure you want to cancel this exeat pass?">
+                                    {% csrf_token %}
+                                    <button type="submit" class="w-full flex items-center gap-2 px-3 py-1.5 text-xs text-slate-500 hover:text-rose-600 hover:bg-rose-50 transition text-left">
+                                        <svg class="w-3.5 h-3.5 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636"/>
+                                        </svg>
+                                        <span>Cancel Pass</span>
+                                    </button>
+                                </form>
+                                {% endif %}
+                            {% endif %}
+
+                        </div>
+                    </div>
+                </td>
+
+            </tr>
+
+            {% empty %}
+
+            <tr>
+                <td colspan="7" class="px-6 py-12 text-center text-slate-500 dark:text-slate-400">
+                    <div class="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-slate-100 text-slate-400 dark:bg-slate-800 dark:text-slate-400">
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+                        </svg>
+                    </div>
+                    <div class="text-sm font-medium text-slate-800 dark:text-white">No matching exeat records found</div>
+                    <p class="mx-auto mt-1 max-w-sm text-xs text-slate-500 dark:text-slate-400">
+                        {% if query or selected_type or selected_status or selected_house %}
+                            No exeat records match the selected filters. Try clearing some criteria.
+                        {% else %}
+                            There are currently no exeat passes logged in this session.
+                        {% endif %}
+                    </p>
+                </td>
+            </tr>
+
+            {% endfor %}
+
+        </tbody>
+
+    </table>
+
+</div>
+
+{% if not dashboard_preview %}
+{% include "core/partials/pagination_controls.html" with pagination_page=exeats_page pagination_query=pagination_query pagination_parameter="page" pagination_target="#exeat-table" %}
+{% endif %}
+
+<!-- Table Record Counter Footer -->
+<div class="flex flex-col items-start justify-between gap-2 border-t border-slate-200 bg-slate-50/60 px-4 py-3 text-xs text-slate-600 sm:flex-row sm:items-center dark:border-slate-800 dark:bg-[#0f172a]/50 dark:text-slate-400">
+    <div class="flex items-center gap-2">
+        {% if dashboard_preview %}
+        <span>Showing the latest <strong>{{ exeats|length }}</strong> of <strong>{{ total_count }}</strong> matching records</span>
+        {% else %}
+        <span>Showing <strong>{{ exeats|length }}</strong> of <strong>{{ total_count }}</strong> records</span>
+        {% endif %}
+    </div>
+    {% if dashboard_preview %}
+    <a href="{% url 'core:exeat_list' %}" class="font-semibold text-brand-700 hover:text-brand-800 hover:underline dark:text-sky-300 dark:hover:text-sky-200">
+        View Complete Exeat Register →
+    </a>
+    {% elif active_filters_count %}
+    <div class="flex items-center gap-1.5">
+        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-brand-50 text-brand-700 font-medium">
+            <span>{{ active_filters_count }} active filter{{ active_filters_count|pluralize }}</span>
+        </span>
+    </div>
+    {% endif %}
+</div>

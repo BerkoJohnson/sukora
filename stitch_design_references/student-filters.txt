@@ -1,0 +1,15 @@
+SCREEN STATE: Student filters expanded
+WEB PAGE: /students/
+IMAGE: student-filters.png
+PURPOSE: Shows the registry's available filter choices without selecting any.
+
+FILTERS: Residency, gender, enrollment status, placement status, house,
+dormitory, room, programme, and class. Search begins at two characters.
+
+API: GET /students/ with q, house_id, dormitory_id, class_group_id,
+programme_id, status, residency, gender, and other documented filters.
+GET /students/options/ provides filter choices.
+
+ANDROID DESIGN: Put common filters in a clear filter sheet with selected-filter
+chips and Reset/Apply actions. Keep related choices dependent (house before
+dormitory and room). Do not add filters that the API does not support.

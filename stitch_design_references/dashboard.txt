@@ -1,0 +1,20 @@
+SCREEN: Campus dashboard
+WEB PAGE: /
+IMAGE: dashboard.png
+PURPOSE: Start-of-shift overview with school-wide student, housing, leave,
+gate, and care indicators. This screenshot is the System Administrator view.
+
+KEEP: A short welcome and clear, scannable summary cards; movement and care
+counts; recent leave/gate activity; quick access to New Exeat, Gate Movement,
+search, and notifications. Use the API's role-scoped dashboard data, not
+hard-coded sections.
+
+FLOW: Open home -> notice an item needing attention -> open its related task ->
+review the details -> complete or hand off the action -> show the updated state.
+
+API: GET /dashboard/, GET /meta/, GET /notifications/, GET /search/?q=.
+Only show fields and actions returned for this user's role and feature flags.
+
+ANDROID DESIGN: Make the first screen useful without scrolling through a large
+desktop dashboard. Put urgent items before summary metrics. Use compact cards,
+clear labels, and tap targets; don't show every metric to every role.

@@ -1,0 +1,291 @@
+<div x-data="{ allocTab: '{% if unbedded_boarders|length >= 2 %}dual{% else %}individual{% endif %}' }"
+     class="overflow-hidden rounded-2xl border border-slate-700/80 bg-[#131b2e] shadow-2xl text-left">
+  <header class="flex items-start justify-between gap-4 border-b border-slate-800 bg-[#0f172a]/60 px-6 py-5">
+    <div>
+      <p class="text-[10px] font-semibold uppercase tracking-wider text-sky-400">{{ house.name }} · {{ dormitory.name }}</p>
+      <h2 id="placement-modal-title" class="mt-0.5 text-base font-bold text-white tracking-tight">
+        {{ room.name }} — Bunk &amp; Bed Allocation
+      </h2>
+      <p class="mt-0.5 text-xs text-slate-400">
+        {{ room_boarders|length }} of {{ room.capacity }} room places occupied ·
+        <span class="font-semibold {% if unbedded_boarders %}text-amber-300{% else %}text-emerald-300{% endif %}">
+          {{ unbedded_boarders|length }} awaiting bed assignment
+        </span>
+      </p>
+    </div>
+    <button type="button"
+            data-modal-close
+            class="p-1 text-slate-400 hover:text-white rounded-lg transition"
+            aria-label="Close modal"
+            title="Close modal">
+      <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+      </svg>
+    </button>
+  </header>
+
+  <div class="max-h-[75vh] overflow-y-auto p-6 space-y-5">
+    {% if error_message %}
+      <div role="alert" class="rounded-xl border border-rose-800/80 bg-rose-950/40 p-3.5 text-xs font-semibold text-rose-200">
+        {{ error_message }}
+      </div>
+    {% endif %}
+
+    <!-- Visual Bunk Map -->
+    <div>
+      <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
+        <h3 class="text-xs font-bold uppercase tracking-wider text-slate-300">Double-Decker Bunk Map</h3>
+        {% if unbedded_boarders %}
+        <form method="post"
+              hx-post="{% url 'core:house_room_bed_allocation' house.pk room.pk %}"
+              hx-target="#placement-modal-content"
+              hx-swap="innerHTML">
+          {% csrf_token %}
+          <input type="hidden" name="mode" value="autofill">
+          <button type="submit"
+                  class="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-600 border border-emerald-600/50 px-3.5 py-1.5 text-xs font-semibold text-white transition shadow-sm">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
+            </svg>
+            <span>Auto-fill {{ unbedded_boarders|length }} Unbedded Boarder{{ unbedded_boarders|length|pluralize }}</span>
+          </button>
+        </form>
+        {% endif %}
+      </div>
+
+      <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+        {% for bunk in bunks %}
+          <div class="rounded-xl border {% if bunk.both_free %}border-emerald-800/80 bg-emerald-950/30{% else %}border-slate-800 bg-[#0f172a]/50{% endif %} p-3.5">
+            <div class="mb-2 flex items-center justify-between">
+              <span class="text-xs font-bold text-white">
+                Bed {{ bunk.bunk_number }}{% if bunk.is_single %} (Single){% else %} (Double Bunk){% endif %}
+              </span>
+              {% if bunk.both_free %}
+                <span class="rounded-full bg-emerald-950/80 border border-emerald-800/80 px-2 py-0.5 text-[10px] font-semibold text-emerald-300">
+                  Both Free
+                </span>
+              {% endif %}
+            </div>
+            <div class="space-y-1.5 text-xs">
+              <div class="flex items-center justify-between gap-2 rounded-lg border border-slate-800 bg-[#0f172a]/60 px-2.5 py-1.5">
+                <span class="font-mono text-[11px] font-semibold text-slate-400">
+                  Slot {{ bunk.upper.slot_number }} · {{ bunk.upper.position }}
+                </span>
+                {% if bunk.upper.occupant %}
+                  <span class="truncate font-semibold text-white">{{ bunk.upper.occupant.full_name }}</span>
+                {% else %}
+                  <span class="inline-flex items-center gap-1.5">
+                    <span class="italic text-emerald-400">Vacant</span>
+                    <button type="button"
+                            hx-get="{% url 'core:house_assign_vacant_bed' house.pk room.pk bunk.upper.slot_number %}"
+                            hx-target="#placement-modal-content"
+                            hx-swap="innerHTML"
+                            class="inline-flex items-center p-0.5 text-sky-400 hover:text-sky-300 rounded transition"
+                            title="Assign boarder to Bed {{ bunk.bunk_number }} (Upper slot {{ bunk.upper.slot_number }})">
+                      <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z"/>
+                      </svg>
+                    </button>
+                  </span>
+                {% endif %}
+              </div>
+              {% if bunk.lower %}
+              <div class="flex items-center justify-between gap-2 rounded-lg border border-slate-800 bg-[#0f172a]/60 px-2.5 py-1.5">
+                <span class="font-mono text-[11px] font-semibold text-slate-400">
+                  Slot {{ bunk.lower.slot_number }} · {{ bunk.lower.position }}
+                </span>
+                {% if bunk.lower.occupant %}
+                  <span class="truncate font-semibold text-white">{{ bunk.lower.occupant.full_name }}</span>
+                {% else %}
+                  <span class="inline-flex items-center gap-1.5">
+                    <span class="italic text-emerald-400">Vacant</span>
+                    <button type="button"
+                            hx-get="{% url 'core:house_assign_vacant_bed' house.pk room.pk bunk.lower.slot_number %}"
+                            hx-target="#placement-modal-content"
+                            hx-swap="innerHTML"
+                            class="inline-flex items-center p-0.5 text-sky-400 hover:text-sky-300 rounded transition"
+                            title="Assign boarder to Bed {{ bunk.bunk_number }} (Lower slot {{ bunk.lower.slot_number }})">
+                      <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z"/>
+                      </svg>
+                    </button>
+                  </span>
+                {% endif %}
+              </div>
+              {% endif %}
+            </div>
+          </div>
+        {% endfor %}
+      </div>
+    </div>
+
+    <!-- Mode Switcher: Individual vs Dual Bunk Pairing -->
+    <div class="border-b border-slate-800">
+      <nav class="-mb-px flex gap-4 text-xs font-semibold" aria-label="Bed allocation modes">
+        <button type="button"
+                @click="allocTab = 'individual'"
+                :class="allocTab === 'individual' ? 'border-sky-400 text-sky-300' : 'border-transparent text-slate-400 hover:text-white'"
+                class="border-b-2 py-2 px-1 transition">
+          Assign Beds Individually
+        </button>
+        <button type="button"
+                @click="allocTab = 'dual'"
+                :class="allocTab === 'dual' ? 'border-sky-400 text-sky-300' : 'border-transparent text-slate-400 hover:text-white'"
+                class="border-b-2 py-2 px-1 transition">
+          Assign Bunk Dually (Upper + Lower Pair)
+        </button>
+      </nav>
+    </div>
+
+    <!-- Tab 1: Individual Bed Assignment Table -->
+    <form x-show="allocTab === 'individual'"
+          x-data="tablePagination({{ room_boarders|length }})"
+          method="post"
+          hx-post="{% url 'core:house_room_bed_allocation' house.pk room.pk %}"
+          hx-target="#placement-modal-content"
+          hx-swap="innerHTML"
+          class="space-y-4">
+      {% csrf_token %}
+      <input type="hidden" name="mode" value="individual">
+
+      {% if room_boarders %}
+      <div class="overflow-hidden rounded-xl border border-slate-800">
+        <table class="min-w-full divide-y divide-slate-800 text-xs">
+          <thead class="bg-[#0f172a] text-left font-semibold uppercase text-slate-400">
+            <tr>
+              <th class="px-3 py-2.5">Boarder</th>
+              <th class="px-3 py-2.5">Class</th>
+              <th class="px-3 py-2.5">Bunk &amp; Bed Slot</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-800/80 bg-[#131b2e]">
+            {% for boarder in room_boarders %}
+              <tr data-table-pagination-index="{{ forloop.counter0 }}" x-show="rowIsVisible({{ forloop.counter0 }})">
+                <td class="px-3 py-2.5">
+                  <div class="font-semibold text-white">{{ boarder.full_name }}</div>
+                  <div class="font-mono text-[10px] text-slate-400">{{ boarder.admission_no }}</div>
+                </td>
+                <td class="px-3 py-2.5 text-slate-300">
+                  {{ boarder.class_group|default:"—" }}
+                </td>
+                <td class="px-3 py-2.5">
+                  <select name="bed_{{ boarder.pk }}"
+                          aria-label="Bed for {{ boarder.full_name }}"
+                          class="w-full rounded-xl border border-slate-700/80 bg-[#0f172a]/60 px-3 py-1.5 text-xs text-white focus:border-sky-500 focus:outline-none transition">
+                    <option value="" class="bg-slate-900 text-white">— Awaiting bed —</option>
+                    {% for slot_num, slot_label in slot_choices %}
+                      <option value="{{ slot_num }}" class="bg-slate-900 text-white" {% if boarder.bed_number == slot_num %}selected{% endif %}>{{ slot_label }}</option>
+                    {% endfor %}
+                  </select>
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% include "core/partials/client_table_pagination.html" with dark_surface=True %}
+      {% else %}
+        <p class="text-xs text-slate-400">No boarders are currently assigned to {{ room.name }}.</p>
+      {% endif %}
+
+      <div class="flex items-center justify-end gap-2.5 pt-4 border-t border-slate-800">
+        <button type="button"
+                data-modal-close
+                class="px-4 py-2 border border-slate-700/80 bg-slate-800/60 hover:bg-slate-800 text-slate-300 hover:text-white rounded-xl text-xs font-medium transition">
+          Close
+        </button>
+        <button type="submit"
+                {% if not room_boarders %}disabled{% endif %}
+                class="px-4 py-2 bg-[#0f172a] hover:bg-slate-800 text-white rounded-xl text-xs font-semibold border border-slate-700/80 inline-flex items-center gap-1.5 shadow-sm transition disabled:opacity-50">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
+          </svg>
+          <span>Save Individual Beds</span>
+        </button>
+      </div>
+    </form>
+
+    <!-- Tab 2: Dual Bunk Assignment (Pair two students on Upper & Lower slots of one bunk) -->
+    <form x-show="allocTab === 'dual'"
+          x-cloak
+          method="post"
+          hx-post="{% url 'core:house_room_bed_allocation' house.pk room.pk %}"
+          hx-target="#placement-modal-content"
+          hx-swap="innerHTML"
+          class="space-y-4">
+      {% csrf_token %}
+      <input type="hidden" name="mode" value="dual">
+
+      <div class="rounded-xl border border-slate-800 bg-[#0f172a]/50 p-3.5 text-xs text-slate-300">
+        <strong class="text-white">Dual Bunk Pairing:</strong> Pick a double-decker bed unit and assign two room boarders together—one to the <strong class="text-sky-300">Upper</strong> bunk (odd slot) and one to the <strong class="text-sky-300">Lower</strong> bunk (even slot).
+      </div>
+
+      <div>
+        <label for="dual-bunk-select" class="mb-1.5 block text-xs font-semibold text-slate-300">
+          Double-Decker Bunk Unit <span class="text-rose-400">*</span>
+        </label>
+        <select id="dual-bunk-select"
+                name="bunk_number"
+                class="w-full rounded-xl border border-slate-700/80 bg-[#0f172a]/60 px-3.5 py-2.5 text-xs text-white focus:border-sky-500 focus:outline-none transition">
+          {% for bunk in bunks %}
+            {% if not bunk.is_single %}
+              <option value="{{ bunk.bunk_number }}" class="bg-slate-900 text-white" {% if bunk.both_free %}selected{% endif %}>
+                Bed {{ bunk.bunk_number }} (Slots {{ bunk.upper.slot_number }} &amp; {{ bunk.lower.slot_number }}){% if bunk.both_free %} — Both slots free{% endif %}
+              </option>
+            {% endif %}
+          {% endfor %}
+        </select>
+      </div>
+
+      <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div>
+          <label for="dual-upper-student" class="mb-1.5 block text-xs font-semibold text-slate-300">
+            Upper Bunk Boarder (Odd Slot)
+          </label>
+          <select id="dual-upper-student"
+                  name="upper_student_id"
+                  class="w-full rounded-xl border border-slate-700/80 bg-[#0f172a]/60 px-3.5 py-2.5 text-xs text-white focus:border-sky-500 focus:outline-none transition">
+            <option value="" class="bg-slate-900 text-white">— Select boarder —</option>
+            {% for boarder in room_boarders %}
+              <option value="{{ boarder.pk }}" class="bg-slate-900 text-white" {% if unbedded_boarders.0 and unbedded_boarders.0.pk == boarder.pk %}selected{% endif %}>
+                {{ boarder.full_name }} ({{ boarder.admission_no }}){% if boarder.bed_number %} · currently {{ boarder.bed_label }}{% else %} · needs bed{% endif %}
+              </option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div>
+          <label for="dual-lower-student" class="mb-1.5 block text-xs font-semibold text-slate-300">
+            Lower Bunk Boarder (Even Slot)
+          </label>
+          <select id="dual-lower-student"
+                  name="lower_student_id"
+                  class="w-full rounded-xl border border-slate-700/80 bg-[#0f172a]/60 px-3.5 py-2.5 text-xs text-white focus:border-sky-500 focus:outline-none transition">
+            <option value="" class="bg-slate-900 text-white">— Select boarder —</option>
+            {% for boarder in room_boarders %}
+              <option value="{{ boarder.pk }}" class="bg-slate-900 text-white" {% if unbedded_boarders.1 and unbedded_boarders.1.pk == boarder.pk %}selected{% endif %}>
+                {{ boarder.full_name }} ({{ boarder.admission_no }}){% if boarder.bed_number %} · currently {{ boarder.bed_label }}{% else %} · needs bed{% endif %}
+              </option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+
+      <div class="flex items-center justify-end gap-2.5 pt-4 border-t border-slate-800">
+        <button type="button"
+                data-modal-close
+                class="px-4 py-2 border border-slate-700/80 bg-slate-800/60 hover:bg-slate-800 text-slate-300 hover:text-white rounded-xl text-xs font-medium transition">
+          Close
+        </button>
+        <button type="submit"
+                {% if not room_boarders %}disabled{% endif %}
+                class="px-4 py-2 bg-[#0f172a] hover:bg-slate-800 text-white rounded-xl text-xs font-semibold border border-slate-700/80 inline-flex items-center gap-1.5 shadow-sm transition disabled:opacity-50">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
+          </svg>
+          <span>Assign Bunk Pair</span>
+        </button>
+      </div>
+    </form>
+  </div>
+</div>

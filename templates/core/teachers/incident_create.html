@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}Record Incident | SUKORA{% endblock %}
+{% block content %}
+<div class="mx-auto max-w-6xl space-y-6">
+  <header class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-700 dark:bg-slate-800">
+    <a href="{% url 'core:teacher_incident_list' %}" class="text-xs font-semibold text-brand-700 hover:underline dark:text-sky-300">My conduct reports</a>
+    <h1 class="mt-2 text-2xl font-bold text-slate-900 dark:text-white">Record incident</h1>
+    <p class="mt-2 text-sm text-slate-600 dark:text-slate-300">Record what you observed. The conduct category determines severity; leadership decides sanctions for reports requiring review.</p>
+  </header>
+  {% include "core/teachers/partials/form_errors.html" %}
+  {% if not selected_student %}
+  <section class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-700 dark:bg-slate-800" aria-labelledby="select-student-heading">
+    <h2 id="select-student-heading" class="font-semibold text-slate-900 dark:text-white">Select a student</h2>
+    <form method="get" action="{% url 'core:teacher_incident_create' %}" class="mt-4 flex flex-wrap items-end gap-3">
+      <div class="min-w-0 flex-1"><label for="incident-student-query" class="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-200">Name, admission number, or index number</label><input id="incident-student-query" name="q" value="{{ query }}" type="search" autocomplete="off" class="min-h-11 w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 focus:border-brand-500 focus:ring-2 focus:ring-brand-100 dark:border-slate-600 dark:bg-slate-900 dark:text-white"></div>
+      <button class="min-h-11 rounded-lg bg-brand-700 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-800 dark:bg-sky-700 dark:hover:bg-sky-600" type="submit">Find student</button>
+    </form>
+  </section>
+  {% include "core/teachers/partials/student_results.html" %}
+  {% endif %}
+  <form method="post" action="{% url 'core:teacher_incident_create' %}" class="space-y-4">
+    {% csrf_token %}{{ form.student }}
+    {% if selected_student %}
+    <section class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-700 dark:bg-slate-800" aria-label="Selected student">
+      <div class="flex flex-wrap items-center justify-between gap-3"><div><p class="text-xs text-slate-500 dark:text-slate-400">Selected student</p><h2 class="mt-1 font-semibold text-slate-900 dark:text-white">{{ selected_student.full_name }}</h2><p class="mt-1 text-xs text-slate-600 dark:text-slate-300">{{ selected_student.admission_no }} · {{ selected_student.house.name|default:"Unassigned house" }}</p></div><a href="{% url 'core:teacher_incident_create' %}" class="inline-flex min-h-11 items-center text-xs font-semibold text-brand-700 hover:underline dark:text-sky-300">Change student</a></div>
+    </section>
+    {% endif %}
+    {% if selected_student or form.is_bound %}
+    <section class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-700 dark:bg-slate-800" aria-labelledby="incident-description-heading">
+      <h2 id="incident-description-heading" class="font-semibold text-slate-900 dark:text-white">Incident details</h2>
+      <p class="mt-2 text-xs text-slate-600 dark:text-slate-300">Minor incidents with a configured action are recorded immediately. Major, critical, and unconfigured minor incidents await review and are not yet official disciplinary records.</p>
+      <div class="mt-4 space-y-4">
+        {% for field in form.visible_fields %}<div><label for="{{ field.id_for_label }}" class="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-200">{{ field.label }}{% if field.field.required %} <span class="text-rose-600" aria-hidden="true">*</span>{% else %} <span class="font-normal text-slate-500">(optional)</span>{% endif %}</label>{{ field }}{% if field.help_text %}<p class="mt-1 text-xs text-slate-500 dark:text-slate-400" id="{{ field.auto_id }}_helptext">{{ field.help_text }}</p>{% endif %}{% if field.errors %}<div id="{{ field.auto_id }}_error">{% for error in field.errors %}<p class="mt-1 text-xs text-rose-700 dark:text-rose-300">{{ error }}</p>{% endfor %}</div>{% endif %}</div>{% endfor %}
+      </div>
+      <p class="mt-4 text-xs text-slate-500 dark:text-slate-400">Your name and role are attached automatically. Submitted reports cannot be edited; contact leadership if a correction is needed.</p>
+      <div class="mt-5 flex flex-wrap items-center gap-3"><button type="submit" class="inline-flex min-h-11 items-center rounded-lg bg-brand-700 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 dark:bg-sky-700 dark:hover:bg-sky-600">Submit report</button><a href="{% url 'core:teacher_incident_list' %}" class="inline-flex min-h-11 items-center px-3 text-sm text-slate-600 hover:underline dark:text-slate-300">Cancel</a></div>
+    </section>
+    {% endif %}
+  </form>
+</div>
+{% endblock %}

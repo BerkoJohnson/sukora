@@ -1,0 +1,572 @@
+from decimal import Decimal
+
+from django.contrib import messages
+from django.db import transaction
+from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
+from django.utils import timezone
+from django.views.decorators.http import require_POST
+
+from platform_console.decorators import (
+    platform_owner_write_required,
+    platform_required,
+)
+from platform_console.forms.billing import (
+    CapacityExceptionForm,
+    FXRateForm,
+    InvoiceGenerateForm,
+    InvoicePaymentForm,
+    ProfessionalServiceForm,
+    SMSPricingForm,
+    SMSWalletTopUpForm,
+    SubscriptionForm,
+    SubscriptionPackageConfigForm,
+    WhatsAppPlatformConfigForm,
+)
+from tenancy.models import (
+    FXRateRecord,
+    InvoiceStatus,
+    PlanTier,
+    PlatformAuditLog,
+    ProfessionalServiceItem,
+    SMSPlatformPricing,
+    SubscriptionPackageConfig,
+    TaxComponent,
+    Tenant,
+    TenantInvoice,
+    WhatsAppPlatformConfig,
+    WhatsAppUsageCharge,
+)
+from tenancy.services.audit import record_platform_event
+from tenancy.services.capacity import (
+    grant_capacity_exception,
+    revoke_capacity_exception,
+)
+from tenancy.services.invoicing import (
+    cancel_invoice,
+    generate_invoice,
+    issue_invoice,
+)
+from tenancy.services.payments import record_payment
+from tenancy.services.sms_billing import top_up as sms_top_up
+from tenancy.services.subscriptions import (
+    ADD_ON_PRICES_PER_TERM,
+    PUBLISHED_PACKAGE_PRICES,
+    update_subscription,
+)
+from tenancy.services.tax import tax_is_enabled
+
+
+@platform_required
+def billing_invoices(request):
+    status = request.GET.get("status", "all")
+    invoices = TenantInvoice.objects.select_related("tenant").prefetch_related("payments").all()
+    if status in {choice.value for choice in InvoiceStatus}:
+        invoices = invoices.filter(status=status)
+    context = {
+        "invoices": invoices[:200],
+        "tenants": Tenant.objects.all().order_by("name"),
+        "selected_status": status,
+        "status_choices": InvoiceStatus.choices,
+        "generate_form": InvoiceGenerateForm(),
+        "platform_page_heading": "Billing",
+        "show_console_shell": True,
+    }
+    return render(
+        request,
+        "platform_console/billing/invoices.html",
+        context,
+    )
+
+
+@platform_required
+def billing_invoice_detail(request, invoice_number):
+    invoice = get_object_or_404(
+        TenantInvoice.objects.select_related("tenant").prefetch_related(
+            "line_items", "payments"
+        ),
+        invoice_number=invoice_number,
+    )
+    context = {
+        "invoice": invoice,
+        "payment_form": InvoicePaymentForm(),
+        "platform_page_heading": "Invoice",
+        "show_console_shell": True,
+    }
+    return render(
+        request,
+        "platform_console/billing/invoice_detail.html",
+        context,
+    )
+
+
+@require_POST
+@platform_owner_write_required
+def billing_generate(request):
+    form = InvoiceGenerateForm(request.POST)
+    tenant_id = request.POST.get("tenant")
+    tenant = get_object_or_404(Tenant, pk=tenant_id)
+    if not form.is_valid():
+        for errors in form.errors.values():
+            for error in errors:
+                messages.error(request, error)
+        return redirect("platform_console:billing")
+    try:
+        invoice = generate_invoice(
+            tenant,
+            start_date=form.cleaned_data["billing_start"],
+            end_date=form.cleaned_data["billing_end"],
+            due_date=form.cleaned_data["due_date"],
+            operator=request.user.get_username(),
+        )
+        messages.success(request, f"Generated {invoice.invoice_number}.")
+        return redirect(
+            "platform_console:billing_invoice_detail",
+            invoice_number=invoice.invoice_number,
+        )
+    except ValueError as error:
+        messages.error(request, str(error))
+        return redirect("platform_console:billing")
+
+
+@require_POST
+@platform_owner_write_required
+def billing_issue(request, invoice_number):
+    invoice = get_object_or_404(TenantInvoice, invoice_number=invoice_number)
+    try:
+        issue_invoice(invoice, operator=request.user.get_username())
+        messages.success(request, f"Issued {invoice.invoice_number}.")
+    except ValueError as error:
+        messages.error(request, str(error))
+    return redirect(
+        "platform_console:billing_invoice_detail",
+        invoice_number=invoice_number,
+    )
+
+
+@require_POST
+@platform_owner_write_required
+def billing_mark_paid(request, invoice_number):
+    invoice = get_object_or_404(TenantInvoice, invoice_number=invoice_number)
+    form = InvoicePaymentForm(request.POST)
+    if not form.is_valid():
+        for errors in form.errors.values():
+            for error in errors:
+                messages.error(request, error)
+        return redirect(
+            "platform_console:billing_invoice_detail",
+            invoice_number=invoice_number,
+        )
+    try:
+        amount = form.cleaned_data.get("amount") or invoice.balance_due
+        record_payment(
+            invoice,
+            amount=amount,
+            reference=form.cleaned_data["payment_ref"],
+            method=form.cleaned_data.get("method") or "manual",
+            recorded_by=request.user.get_username(),
+            is_refund=bool(form.cleaned_data.get("is_refund")),
+            notes=form.cleaned_data.get("notes") or "",
+        )
+        invoice.refresh_from_db()
+        messages.success(
+            request,
+            (
+                f"Recorded {'refund' if form.cleaned_data.get('is_refund') else 'payment'} "
+                f"against {invoice.invoice_number}; {invoice.balance_due} remains."
+            ),
+        )
+    except ValueError as error:
+        messages.error(request, str(error))
+    return redirect(
+        "platform_console:billing_invoice_detail",
+        invoice_number=invoice_number,
+    )
+
+
+@require_POST
+@platform_owner_write_required
+def billing_cancel(request, invoice_number):
+    invoice = get_object_or_404(TenantInvoice, invoice_number=invoice_number)
+    try:
+        cancel_invoice(invoice, operator=request.user.get_username())
+        messages.success(request, f"Cancelled {invoice.invoice_number}.")
+    except ValueError as error:
+        messages.error(request, str(error))
+    return redirect(
+        "platform_console:billing_invoice_detail",
+        invoice_number=invoice_number,
+    )
+
+
+@platform_owner_write_required
+def billing_rate_cards(request):
+    if request.method == "POST":
+        package_tier = request.POST.get("package_tier")
+        if package_tier:
+            package = get_object_or_404(
+                SubscriptionPackageConfig,
+                plan_tier=package_tier,
+            )
+            form = SubscriptionPackageConfigForm(
+                request.POST,
+                instance=package,
+            )
+            if not form.is_valid():
+                for errors in form.errors.values():
+                    for error in errors:
+                        messages.error(request, error)
+                return redirect("platform_console:billing_rate_cards")
+
+            old_values = {
+                field: getattr(package, field)
+                for field in form.Meta.fields
+            }
+            with transaction.atomic():
+                package = form.save()
+                changes = {
+                    field: {
+                        "old": str(old_values[field]),
+                        "new": str(getattr(package, field)),
+                    }
+                    for field in form.Meta.fields
+                    if old_values[field] != getattr(package, field)
+                }
+                record_platform_event(
+                    action="package_catalog_update",
+                    tenant_schema="all",
+                    detail=f"Updated the {package.name} package catalog.",
+                    operator=request.user.get_username(),
+                    metadata={
+                        "plan_tier": package.plan_tier,
+                        "changes": changes,
+                    },
+                )
+            messages.success(request, f"Updated the {package.name} package.")
+            return redirect("platform_console:billing_rate_cards")
+
+        tenant = get_object_or_404(Tenant, pk=request.POST.get("tenant"))
+        plan_tier = request.POST.get("plan_tier")
+        if plan_tier not in PlanTier.values:
+            messages.error(request, "Select a valid subscription plan.")
+            return redirect("platform_console:billing_rate_cards")
+        try:
+            update_subscription(
+                tenant,
+                operator=request.user.get_username(),
+                plan_tier=plan_tier,
+                billing_cycle=request.POST.get("billing_cycle") or None,
+            )
+            messages.success(request, f"Plan updated for {tenant.name}.")
+        except ValueError as error:
+            messages.error(request, str(error))
+        return redirect("platform_console:billing_rate_cards")
+
+    tenants = Tenant.objects.select_related("subscription", "sms_wallet").all()
+    sms_pricing = SMSPlatformPricing.get_active()
+    wa_config = WhatsAppPlatformConfig.get_active()
+    latest_fx = FXRateRecord.objects.order_by("-effective_at").first()
+    packages = SubscriptionPackageConfig.objects.filter(
+        plan_tier__in=[PlanTier.STARTER, PlanTier.STANDARD, PlanTier.PREMIUM, PlanTier.ENTERPRISE]
+    )
+    tenant_names = {
+        tenant.schema_name: tenant.name
+        for tenant in tenants
+    }
+    plan_labels = dict(PlanTier.choices)
+    plan_history = []
+    for event in PlatformAuditLog.objects.filter(
+        tenant_schema__in=tenant_names,
+        action="subscription_update",
+    ).order_by("-timestamp", "-id")[:250]:
+        plan_change = (event.metadata or {}).get("changes", {}).get("plan_tier")
+        if not plan_change or plan_change.get("old") == plan_change.get("new"):
+            continue
+        plan_history.append(
+            {
+                "school_name": tenant_names[event.tenant_schema],
+                "from_plan": plan_labels.get(
+                    plan_change.get("old"),
+                    plan_change.get("old") or "—",
+                ),
+                "to_plan": plan_labels.get(
+                    plan_change.get("new"),
+                    plan_change.get("new") or "—",
+                ),
+                "operator": event.operator,
+                "timestamp": event.timestamp,
+            }
+        )
+        if len(plan_history) == 50:
+            break
+    context = {
+        "tenants": tenants,
+        "plan_choices": PlanTier.choices,
+        "packages": packages,
+        "plan_history": plan_history,
+        "published_prices": PUBLISHED_PACKAGE_PRICES,
+        "addon_prices": ADD_ON_PRICES_PER_TERM,
+        "sms_pricing": sms_pricing,
+        "wa_config": wa_config,
+        "wa_config_form": WhatsAppPlatformConfigForm(instance=wa_config),
+        "wa_pending_count": WhatsAppUsageCharge.objects.filter(status="pending_pricing").count(),
+        "latest_fx": latest_fx,
+        "taxable_enabled": tax_is_enabled(),
+        "tax_components": TaxComponent.objects.all(),
+        "subscription_form": SubscriptionForm(),
+        "sms_pricing_form": SMSPricingForm(
+            initial={
+                "provider_unit_cost": sms_pricing.provider_unit_cost,
+                "markup_percent": sms_pricing.markup_percent,
+                "selling_price_per_segment": sms_pricing.selling_price_per_segment,
+                "charge_on_provider_billed_failure": sms_pricing.charge_on_provider_billed_failure,
+            }
+        ),
+        "fx_form": FXRateForm(),
+        "platform_page_heading": "Billing",
+        "show_console_shell": True,
+    }
+    return render(
+        request,
+        "platform_console/billing/rate_cards.html",
+        context,
+    )
+
+
+@require_POST
+@platform_owner_write_required
+def billing_update_sms_pricing(request):
+    form = SMSPricingForm(request.POST)
+    if not form.is_valid():
+        for errors in form.errors.values():
+            for error in errors:
+                messages.error(request, error)
+        return redirect("platform_console:billing_rate_cards")
+
+    operator = request.user.get_username()
+    with transaction.atomic():
+        SMSPlatformPricing.objects.filter(is_active=True).update(is_active=False)
+        pricing = SMSPlatformPricing.objects.create(
+            provider_name="smsonlinegh",
+            provider_unit_cost=form.cleaned_data["provider_unit_cost"],
+            markup_percent=form.cleaned_data["markup_percent"],
+            selling_price_per_segment=form.cleaned_data[
+                "selling_price_per_segment"
+            ],
+            charge_on_provider_billed_failure=bool(
+                form.cleaned_data.get("charge_on_provider_billed_failure")
+            ),
+            is_active=True,
+            updated_by=operator,
+        )
+    record_platform_event(
+        action="sms_pricing_update",
+        tenant_schema="all",
+        detail=(
+            f"Updated SMS pricing to GH₵{pricing.selling_price_per_segment}/segment "
+            f"(provider cost {pricing.provider_unit_cost}, markup {pricing.markup_percent}%)."
+        ),
+        operator=operator,
+    )
+    messages.success(request, "SMS platform pricing updated.")
+    return redirect("platform_console:billing_rate_cards")
+
+
+@require_POST
+@platform_owner_write_required
+def billing_record_fx_rate(request):
+    form = FXRateForm(request.POST)
+    if not form.is_valid():
+        for errors in form.errors.values():
+            for error in errors:
+                messages.error(request, error)
+        return redirect("platform_console:billing_rate_cards")
+
+    operator = request.user.get_username()
+    currency = form.cleaned_data["currency"].strip().upper()
+    fx = FXRateRecord.objects.create(
+        currency=currency,
+        ghs_per_unit=form.cleaned_data["ghs_per_unit"],
+        effective_at=timezone.now(),
+        source=form.cleaned_data["source"],
+        recorded_by=operator,
+    )
+    record_platform_event(
+        action="fx_rate_record",
+        tenant_schema="all",
+        detail=f"Recorded FX rate 1 {currency} = GHS {fx.ghs_per_unit} ({fx.source}).",
+        operator=operator,
+    )
+    messages.success(request, f"Recorded FX rate: 1 {currency} = GHS {fx.ghs_per_unit}.")
+    return redirect("platform_console:billing_rate_cards")
+
+
+@require_POST
+@platform_owner_write_required
+def tenant_sms_topup(request, schema_name):
+    tenant = get_object_or_404(Tenant, schema_name=schema_name)
+    form = SMSWalletTopUpForm(request.POST)
+    if not form.is_valid():
+        for errors in form.errors.values():
+            for error in errors:
+                messages.error(request, error)
+        return redirect(
+            f"{reverse('platform_console:tenant_detail', args=[tenant.schema_name])}?tab=plan"
+        )
+    try:
+        wallet = sms_top_up(
+            tenant,
+            segments=form.cleaned_data.get("segments") or 0,
+            amount=form.cleaned_data.get("amount"),
+            created_by=request.user.get_username(),
+            reference=form.cleaned_data["reference"],
+        )
+        messages.success(
+            request,
+            f"Credited SMS wallet: GHS {wallet.balance_amount:.2f} ({wallet.balance_segments} segments).",
+        )
+    except ValueError as error:
+        messages.error(request, str(error))
+    return redirect(
+        f"{reverse('platform_console:tenant_detail', args=[tenant.schema_name])}?tab=plan"
+    )
+
+
+@require_POST
+@platform_owner_write_required
+def tenant_grant_capacity_exception(request, schema_name):
+    tenant = get_object_or_404(Tenant, schema_name=schema_name)
+    form = CapacityExceptionForm(request.POST)
+    if not form.is_valid():
+        for errors in form.errors.values():
+            for error in errors:
+                messages.error(request, error)
+        return redirect(
+            f"{reverse('platform_console:tenant_detail', args=[tenant.schema_name])}?tab=plan"
+        )
+    try:
+        grant_capacity_exception(
+            tenant,
+            dimension=form.cleaned_data["dimension"],
+            extra_allowance=form.cleaned_data["extra_allowance"],
+            ends_at=form.cleaned_data["ends_at"],
+            reason=form.cleaned_data["reason"],
+            approved_by=request.user.get_username(),
+        )
+        messages.success(request, "Capacity exception granted and logged.")
+    except ValueError as error:
+        messages.error(request, str(error))
+    return redirect(
+        f"{reverse('platform_console:tenant_detail', args=[tenant.schema_name])}?tab=plan"
+    )
+
+
+@require_POST
+@platform_owner_write_required
+def tenant_add_professional_service(request, schema_name):
+    tenant = get_object_or_404(Tenant, schema_name=schema_name)
+    form = ProfessionalServiceForm(request.POST)
+    if not form.is_valid():
+        for errors in form.errors.values():
+            for error in errors:
+                messages.error(request, error)
+        return redirect(
+            f"{reverse('platform_console:tenant_detail', args=[tenant.schema_name])}?tab=plan"
+        )
+    qty = Decimal(str(form.cleaned_data["quantity"]))
+    unit = Decimal(str(form.cleaned_data["unit_price"]))
+    item = ProfessionalServiceItem.objects.create(
+        tenant=tenant,
+        service_type=form.cleaned_data["service_type"],
+        description=form.cleaned_data["description"],
+        quantity=qty,
+        unit_price=unit,
+        total_amount=(qty * unit).quantize(Decimal("0.01")),
+        quote_reference=form.cleaned_data.get("quote_reference") or "",
+        status=ProfessionalServiceItem.Status.APPROVED,
+        created_by=request.user.get_username(),
+    )
+    record_platform_event(
+        action="professional_service_add",
+        tenant_schema=tenant.schema_name,
+        detail=f"Added {item.get_service_type_display()}: GHS {item.total_amount}.",
+        operator=request.user.get_username(),
+    )
+    messages.success(request, f"Added service charge: {item.description}.")
+    return redirect(
+        f"{reverse('platform_console:tenant_detail', args=[tenant.schema_name])}?tab=plan"
+    )
+
+
+@require_POST
+@platform_owner_write_required
+def billing_update_whatsapp_config(request):
+    form = WhatsAppPlatformConfigForm(request.POST)
+    if not form.is_valid():
+        for errors in form.errors.values():
+            for error in errors:
+                messages.error(request, error)
+        return redirect("platform_console:billing_rate_cards")
+
+    operator = request.user.get_username()
+    with transaction.atomic():
+        WhatsAppPlatformConfig.objects.filter(is_active=True).update(is_active=False)
+        cfg = WhatsAppPlatformConfig.objects.create(
+            markup_percent=form.cleaned_data["markup_percent"],
+            provider_rate_currency=form.cleaned_data["provider_rate_currency"],
+            marketing_rate=form.cleaned_data["marketing_rate"],
+            utility_rate=form.cleaned_data["utility_rate"],
+            authentication_rate=form.cleaned_data["authentication_rate"],
+            service_rate=form.cleaned_data["service_rate"],
+            is_active=True,
+            updated_by=operator,
+        )
+    record_platform_event(
+        action="whatsapp_config_update",
+        tenant_schema="all",
+        detail=(
+            f"Updated WhatsApp rates ({cfg.provider_rate_currency}, "
+            f"markup {cfg.markup_percent}%)."
+        ),
+        operator=operator,
+    )
+    messages.success(request, "WhatsApp category rates and markup updated.")
+    return redirect("platform_console:billing_rate_cards")
+
+
+@require_POST
+@platform_owner_write_required
+def billing_reconcile_whatsapp_pending(request):
+    from tenancy.services.whatsapp_billing import reconcile_pending_whatsapp_charges
+
+    result = reconcile_pending_whatsapp_charges()
+    reconciled = result.get("reconciled", 0) if isinstance(result, dict) else int(result or 0)
+    record_platform_event(
+        action="whatsapp_reconcile_pending",
+        tenant_schema="all",
+        detail=f"Reconciled {reconciled} pending WhatsApp charge(s).",
+        operator=request.user.get_username(),
+    )
+    messages.success(
+        request,
+        f"Reconciled {reconciled} pending WhatsApp charge(s).",
+    )
+    return redirect("platform_console:billing_rate_cards")
+
+
+@require_POST
+@platform_owner_write_required
+def tenant_revoke_capacity_exception(request, schema_name, exception_id):
+    tenant = get_object_or_404(Tenant, schema_name=schema_name)
+    try:
+        revoke_capacity_exception(
+            exception_id,
+            tenant=tenant,
+            operator=request.user.get_username(),
+        )
+        messages.success(request, "Capacity exception revoked.")
+    except ValueError as error:
+        messages.error(request, str(error))
+    return redirect(
+        f"{reverse('platform_console:tenant_detail', args=[tenant.schema_name])}?tab=plan"
+    )

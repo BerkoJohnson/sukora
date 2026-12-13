@@ -1,0 +1,19 @@
+SCREEN: Guardian group messages — ordinary campaign
+WEB PAGE: /reports/sms-group/
+IMAGE: guardian-sms.png
+PURPOSE: Compose an ordinary group message with recipient preview and a
+separate approval step. SMS history is shown below the form.
+
+KEEP: New campaign/Emergency broadcast tabs, recipient group, optional
+house/form selection, message text, 500-character limit, draft, preview, and
+submit-for-approval. Show SMS paused/quota/opt-out conditions where returned.
+
+FLOW: Select eligible group -> write message -> preview recipient count and
+exclusions -> submit -> a different authorized senior reviews -> show decision
+and delivery status.
+
+API: See SMS campaign endpoints in ..\\docs\\API.md. Use preview before submit,
+preserve independent reviewer rules, and keep opt-outs/quota enforcement.
+
+ROLES: Only permitted sender/reviewer roles. The authenticated server decision
+is authoritative; never allow self-approval if the API forbids it.

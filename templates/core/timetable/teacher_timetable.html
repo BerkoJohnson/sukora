@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+
+{% block title %}{{ teacher_profile.user.get_full_name|default:teacher_profile.user.username }} Timetable | SUKORA{% endblock %}
+
+{% block content %}
+<div class="mx-auto max-w-7xl space-y-5">
+  <header class="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-xs sm:flex-row sm:items-center sm:justify-between dark:border-slate-700/80 dark:bg-[#131b2e]">
+    <div>
+      <div class="flex items-center gap-2">
+        <span class="rounded-full bg-brand-50 px-2.5 py-0.5 text-[11px] font-semibold text-brand-700 dark:bg-sky-950/60 dark:text-sky-300">Teacher Timetable</span>
+        {% if selected_year %}<span class="text-xs text-slate-500 dark:text-slate-400">{{ selected_year.name }}</span>{% endif %}
+      </div>
+      <h1 class="mt-1 text-base font-bold text-slate-900 dark:text-white sm:text-lg">{{ teacher_profile.user.get_full_name|default:teacher_profile.user.username }}</h1>
+      {% if teacher_profile.department %}<p class="text-xs text-slate-500 dark:text-slate-400">Department: {{ teacher_profile.department.name }}</p>{% endif %}
+    </div>
+    <div class="flex flex-wrap items-center gap-2">
+      {% if can_switch_teachers and all_teachers|length > 1 %}
+      <select id="teacher-timetable-switcher" aria-label="Switch teacher timetable" class="rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs font-semibold text-slate-700 dark:border-slate-700/80 dark:bg-[#0f172a]/70 dark:text-slate-200">
+        {% for tr in all_teachers %}
+        <option value="{% url 'core:teacher_timetable' tr.pk %}{% if selected_year %}?year={{ selected_year.pk }}{% endif %}" {% if tr.pk == teacher_profile.pk %}selected{% endif %}>{{ tr.user.get_full_name|default:tr.user.username }}</option>
+        {% endfor %}
+      </select>
+      {% endif %}
+      <a href="{% url 'core:print_teacher_timetable' teacher_profile.pk %}{% if selected_year %}?year={{ selected_year.pk }}{% endif %}" target="_blank" class="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50 dark:border-slate-700/80 dark:bg-slate-800/60 dark:text-slate-200 dark:hover:bg-slate-700/60 transition"><svg class="h-3.5 w-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2M6 14h12v8H6z"/></svg><span>Print Sheet</span></a>
+      {% if can_access_teaching_workspace and active_workspace == 'teaching' %}
+      <a href="{% url 'core:teaching_hub' %}{% if selected_year %}?year={{ selected_year.pk }}{% endif %}" class="px-3 py-2 text-xs font-semibold rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50 dark:border-slate-700/80 dark:bg-slate-800/60 dark:text-slate-200 dark:hover:bg-slate-700/60 transition">Teaching Hub</a>
+      {% endif %}
+      {% if can_manage_timetable and active_workspace == 'academic_head' or can_manage_timetable and active_workspace == 'admin' %}
+      <a href="{% url 'core:timetable_dashboard' %}{% if selected_year %}?year={{ selected_year.pk }}{% endif %}" class="px-3 py-2 text-xs font-semibold rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50 dark:border-slate-700/80 dark:bg-slate-800/60 dark:text-slate-200 dark:hover:bg-slate-700/60 transition">&larr; Timetable Studio</a>
+      {% endif %}
+    </div>
+  </header>
+
+  {% if matrix and matrix.timeslots %}
+  <div class="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-xs dark:border-slate-700/80 dark:bg-[#131b2e]">
+    <table class="w-full min-w-[920px] border-collapse text-center text-xs">
+      <thead>
+        <tr class="border-b border-slate-200 bg-slate-50 text-[10px] font-bold uppercase tracking-wider text-slate-600 dark:border-slate-800 dark:bg-[#0f172a]/80 dark:text-slate-300">
+          <th class="border-r border-slate-200 px-3 py-2.5 text-left dark:border-slate-800">Day</th>
+          {% for slot in matrix.timeslots %}
+          <th class="border-r border-slate-200 px-2 py-2 last:border-r-0 dark:border-slate-800 {% if slot.type == 'BreakTime' %}bg-amber-50/70 text-amber-800 dark:bg-amber-950/30 dark:text-amber-300 w-10{% elif slot.type == 'PrepTime' %}bg-slate-100/80 text-slate-500 dark:bg-slate-900/80 dark:text-slate-400 w-12{% endif %}">
+            <div>{{ slot.label|default:slot.order }}</div>
+            <div class="mt-0.5 font-normal text-[9px] text-slate-400 dark:text-slate-500 whitespace-nowrap">{{ slot.start|time:"H:i" }}–{{ slot.end|time:"H:i" }}</div>
+          </th>
+          {% endfor %}
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-slate-200 dark:divide-slate-800">
+        {% for row in matrix.rows %}
+        <tr class="divide-x divide-slate-200 dark:divide-slate-800">
+          <th class="bg-slate-50/80 px-3 py-4 text-left text-xs font-extrabold uppercase tracking-wide text-slate-800 dark:bg-[#0f172a]/60 dark:text-slate-200 w-20">{{ row.day_code }}</th>
+          {% for cell in row.cells %}
+            {% if cell.type == 'break' or cell.type == 'prep' %}
+              {% if forloop.parentloop.first %}
+              <td rowspan="{{ matrix.rows|length }}" class="align-middle px-1 py-2 {% if cell.type == 'break' %}bg-amber-50/50 text-amber-800 dark:bg-amber-950/20 dark:text-amber-300{% else %}bg-slate-100/70 text-slate-500 dark:bg-slate-900/60 dark:text-slate-400{% endif %}">
+                <div class="mx-auto flex items-center justify-center">
+                  <span class="[writing-mode:vertical-rl] rotate-180 text-[10px] font-bold uppercase tracking-widest whitespace-nowrap">{{ cell.label }}</span>
+                </div>
+              </td>
+              {% endif %}
+            {% else %}
+              <td colspan="{{ cell.colspan }}" class="p-1.5 align-middle min-h-[72px] {% if cell.colspan == 2 %}bg-slate-50/40 dark:bg-slate-800/20{% endif %}">
+                {% if cell.class_label %}
+                  <div class="font-extrabold text-slate-900 dark:text-white">{{ cell.class_label }}{% if cell.colspan == 2 %} <span class="ml-0.5 rounded bg-brand-100 px-1 py-0.5 text-[9px] font-bold text-brand-700 dark:bg-sky-900/60 dark:text-sky-300">2P</span>{% endif %}</div>
+                  <div class="mt-0.5 text-[11px] text-slate-600 dark:text-slate-300">{{ cell.subject_label }}</div>
+                  {% if cell.is_joint %}<div class="mt-0.5 text-[9px] font-semibold text-indigo-600 dark:text-indigo-400">Combined Session</div>{% endif %}
+                {% else %}
+                  <span class="text-[10px] text-slate-300 dark:text-slate-700">—</span>
+                {% endif %}
+              </td>
+            {% endif %}
+          {% endfor %}
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="rounded-xl border border-dashed border-slate-300 bg-white p-8 text-center text-xs text-slate-500 dark:border-slate-700 dark:bg-[#131b2e] dark:text-slate-400">
+    No timetable has been generated for {{ selected_year.name|default:"this academic year" }} yet.
+  </div>
+  {% endif %}
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script nonce="{{ request.csp_nonce }}">
+  (() => {
+    const sel = document.getElementById("teacher-timetable-switcher");
+    if (sel) {
+      sel.addEventListener("change", () => {
+        if (sel.value) window.location.href = sel.value;
+      });
+    }
+  })();
+</script>
+{% endblock %}

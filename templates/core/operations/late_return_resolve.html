@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+
+{% block title %}Late-Return Investigation — {{ incident.student.full_name }} | SUKORA{% endblock %}
+
+{% block content %}
+<div class="mx-auto max-w-2xl space-y-4 py-4 sm:py-6">
+  <div class="mb-2">
+    <a href="{% url 'core:late_return_incidents' %}"
+      class="inline-flex items-center gap-1.5 text-xs font-semibold text-sky-400 hover:text-sky-300">
+      &larr; Back to Late-Return Incidents
+    </a>
+  </div>
+
+  {% include "core/operations/partials/late_return_modal.html" %}
+</div>
+{% endblock %}

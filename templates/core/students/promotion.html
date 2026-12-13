@@ -1,0 +1,108 @@
+{% extends "base.html" %}
+
+{% block title %}Promote Students - {{ school_configuration.name }}{% endblock %}
+
+{% block content %}
+<div class="mx-auto max-w-5xl space-y-4">
+  <header class="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-xs sm:flex-row sm:items-center sm:justify-between dark:border-slate-700/80 dark:bg-[#131b2e]">
+    <div>
+      <a href="{% url 'core:student_registry' %}" class="inline-flex items-center gap-1 text-xs font-semibold text-brand-700 hover:underline dark:text-sky-400">&larr; Student Registry</a>
+      <h1 class="mt-1 text-base font-bold text-slate-900 dark:text-white sm:text-lg">Promote Students</h1>
+      <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">Review an enrolled class and promote it one SHS level for the selected academic year.</p>
+    </div>
+  </header>
+
+  <section class="rounded-xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-700/80 dark:bg-[#131b2e] sm:p-5">
+    <form method="get" action="{% url 'core:student_promotion' %}" class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+      <div>
+        <label for="id_academic_year" class="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">Academic year students are entering</label>
+        {{ form.academic_year }}
+        {% for error in form.academic_year.errors %}<p class="mt-1 text-xs text-rose-700 dark:text-rose-400">{{ error }}</p>{% endfor %}
+      </div>
+      <div>
+        <label for="id_source_class" class="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">Current class</label>
+        {{ form.source_class }}
+        {% for error in form.source_class.errors %}<p class="mt-1 text-xs text-rose-700 dark:text-rose-400">{{ error }}</p>{% endfor %}
+      </div>
+      <div>
+        <label for="id_target_class" class="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">Promote to class</label>
+        {{ form.target_class }}
+        {% for error in form.target_class.errors %}<p class="mt-1 text-xs text-rose-700 dark:text-rose-400">{{ error }}</p>{% endfor %}
+      </div>
+      <div class="flex items-end">
+        <button type="submit" name="preview" value="1" class="min-h-11 rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800 dark:bg-sky-600 dark:hover:bg-sky-500 transition">Preview cohort</button>
+      </div>
+      {% if form.non_field_errors %}<div class="sm:col-span-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700 dark:border-rose-800/60 dark:bg-rose-950/40 dark:text-rose-300" role="alert">{% for err in form.non_field_errors %}<p>{{ err }}</p>{% endfor %}</div>{% endif %}
+    </form>
+  </section>
+
+  {% if preview_ready %}
+  <section class="space-y-4 rounded-xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-700/80 dark:bg-[#131b2e] sm:p-5" aria-live="polite" aria-labelledby="promotion-preview-heading">
+    <div>
+      <h2 id="promotion-preview-heading" class="text-base font-bold text-slate-900 dark:text-white">
+        {{ preview_students|length }} enrolled student(s) will move to {{ form.cleaned_data.target_class.name }}
+      </h2>
+      <p class="mt-1 text-xs text-slate-600 dark:text-slate-400">This change takes effect on {{ form.cleaned_data.academic_year.start_date|date:"j M Y" }}. Each student's previous and new class will be recorded.</p>
+    </div>
+    {% if preview_students %}
+    <div class="rounded-lg border border-slate-200 bg-slate-50 p-4 dark:border-slate-700/80 dark:bg-[#0f172a]/50">
+      <h3 class="text-xs font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-400">Promotion summary</h3>
+      <dl class="mt-3 grid gap-3 text-xs sm:grid-cols-3">
+        <div>
+          <dt class="text-slate-500 dark:text-slate-400">From class</dt>
+          <dd class="font-semibold text-slate-900 dark:text-white">{{ form.cleaned_data.source_class.name }}</dd>
+        </div>
+        <div>
+          <dt class="text-slate-500 dark:text-slate-400">To class</dt>
+          <dd class="font-semibold text-slate-900 dark:text-white">{{ form.cleaned_data.target_class.name }}</dd>
+        </div>
+        <div>
+          <dt class="text-slate-500 dark:text-slate-400">Academic year</dt>
+          <dd class="font-semibold text-slate-900 dark:text-white">{{ form.cleaned_data.academic_year.name }}</dd>
+        </div>
+      </dl>
+    </div>
+    <div x-data="tablePagination({{ preview_students|length }})" class="overflow-hidden rounded-lg border border-slate-200 dark:border-slate-800">
+      <div class="overflow-x-auto">
+        <table class="w-full text-left text-xs">
+          <caption class="sr-only">Students included in this promotion preview</caption>
+          <thead class="border-b border-slate-200 bg-slate-50 text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:border-slate-800 dark:bg-[#0f172a]/60 dark:text-slate-400">
+            <tr>
+              <th scope="col" class="px-3 py-2.5">Student</th>
+              <th scope="col" class="px-3 py-2.5">Admission no.</th>
+              <th scope="col" class="px-3 py-2.5">Programme</th>
+              <th scope="col" class="px-3 py-2.5">Current class</th>
+              <th scope="col" class="px-3 py-2.5">House</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+            {% for student in preview_students %}
+            <tr data-table-pagination-index="{{ forloop.counter0 }}" x-show="rowIsVisible({{ forloop.counter0 }})" class="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
+              <th scope="row" class="px-3 py-2.5 text-left font-semibold text-slate-900 dark:text-white">{{ student.full_name }}</th>
+              <td class="px-3 py-2.5 text-slate-700 dark:text-slate-300">{{ student.admission_no }}</td>
+              <td class="px-3 py-2.5 text-slate-700 dark:text-slate-300">{{ student.programme.name|default:"—" }}</td>
+              <td class="px-3 py-2.5 text-slate-700 dark:text-slate-300">{{ student.class_group.name }}</td>
+              <td class="px-3 py-2.5 text-slate-700 dark:text-slate-300">{{ student.house.name|default:"—" }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% include "core/partials/client_table_pagination.html" %}
+    </div>
+    <form method="post" action="{% url 'core:student_promotion' %}" class="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-3 dark:border-slate-800" data-confirm-message="Promote these {{ preview_students|length }} student(s) to {{ form.cleaned_data.target_class.name }}? This action will update their academic records." data-confirm-title="Confirm Student Promotion" data-confirm-button="Promote Students">
+      {% csrf_token %}
+      <input type="hidden" name="academic_year" value="{{ form.cleaned_data.academic_year.pk }}">
+      <input type="hidden" name="source_class" value="{{ form.cleaned_data.source_class.pk }}">
+      <input type="hidden" name="target_class" value="{{ form.cleaned_data.target_class.pk }}">
+      <input type="hidden" name="preview_token" value="{{ preview_token }}">
+      <a href="{% url 'core:student_registry' %}" class="text-xs font-semibold text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white">Cancel</a>
+      <button type="submit" class="min-h-11 rounded-lg bg-emerald-700 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-800 transition">Promote {{ preview_students|length }} student(s)</button>
+    </form>
+    {% else %}
+    <p class="border-y border-slate-200 py-3 text-xs text-slate-600 dark:border-slate-800 dark:text-slate-400">No enrolled students are currently assigned to this class.</p>
+    {% endif %}
+  </section>
+  {% endif %}
+</div>
+{% endblock %}

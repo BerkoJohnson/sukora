@@ -1,0 +1,342 @@
+GOOGLE STITCH MASTER PROMPT — SHS BOARDING AND DORM MANAGEMENT FOR ANDROID
+
+PURPOSE
+Design a connected native Android staff app for the existing SHS Boarding & Dorm Management System. It will be built in Kotlin and use the school's existing API. Produce screen designs and connected task flows, not code.
+
+This must be a faithful mobile counterpart of the web app: the same school language, records, rules and permitted work, with a much better phone experience. Improve how staff find and complete work; do not simplify away required fields, checks or less frequent functions. Aim for calm, polished and practical, not a miniature desktop, a generic dashboard template or a new product with different rules.
+
+Staff should quickly understand: What needs my attention? Which student or request is this? What can I do now? Has it actually been saved?
+
+1. SOURCES, AUTHORITY AND PRIVACY
+
+Use these separately uploaded attachments:
+- API.md: the mobile API guide from docs/API.md. This is the authority for access, supported actions, fields and workflow rules.
+- The PNG screenshots and matching TXT notes from stitch_design_references: references for the web app's language, appearance, content and workflows.
+- README.txt from that folder: capture context and limitations.
+
+A local folder path or a relative filename is not an attachment. Begin by stating which supplied references you can actually read. If API.md is missing, request it before claiming any role or action is supported. Never pretend to have inspected an unavailable attachment.
+
+The screenshots show a signed-in System Administrator's desktop view. They do not show every role or workflow. Do not give another role access merely because a control appears in an administrator screenshot. The toast example is a component preview, not evidence of a completed save. Browser-required-field examples are not the complete set of server validation rules.
+
+If a screenshot and the API guide differ, follow the API's permissions and workflow rules and list the difference as a question. Where the guide contradicts itself, or the verification questions in section 8 identify a current implementation mismatch, mark the affected action “Needs confirmation” in design notes. Do not invent a resolution. Continue designing unrelated, verified workflows.
+
+Use fictional sample information only. Never reproduce student or staff names, admission/index numbers, dates of birth, contacts, QR contents, photos or other personal details from screenshots, even when readable. Use invented records and neutral avatar placeholders. Preserve the supplied school branding where available; do not invent an official crest.
+
+Label the source of each screen in the design notes, outside the staff-facing interface:
+- “Adapted from web reference” — identify the screenshot and note.
+- “API-backed design; not shown in web references” — identify the API section.
+- “Proposed; needs confirmation” — identify the unresolved question. Do not present this as a connected, available feature.
+
+2. FIRST RESPONSE: MAP THE APP BEFORE DRAWING
+
+Your first response must contain the following, without generating screens yet:
+1. A readable role-to-screen-and-action matrix for all seven roles below. Separate viewing, creating, editing, confirming, approving, emergency authorization, later review and gate movements. Include house/gender restrictions and distinguish “Allowed”, “Read only”, “Not allowed” and “Needs confirmation”.
+2. A navigation map for each role, showing shared screens, role-specific variations, starting points and routes to less frequent functions.
+3. A complete workflow coverage list derived from the attachments. Include daily work, reports, administration, account access and recovery states. Do not omit a function just because it has no screenshot or will be designed in a later batch.
+4. A short list of unresolved questions and the exact screens/actions they affect. Start with section 8; do not ask again about decisions already specified here.
+5. The proposed screen batches from section 9 and the shared visual/component specification.
+
+Use descriptive screen names and stable design-reference IDs, such as EXEAT-DETAIL and ROLL-CALL-MARK. These IDs are for design annotations only, not app text. Await a request for the first screen batch. Do not attempt to draw the entire app in one response.
+
+3. LANGUAGE AND SHARED VISUAL SYSTEM
+
+Staff-facing language
+- Use the project's familiar terms: Exeat, Roll Call, House, Dormitory, Room, Conduct, Guardian SMS, Admission no, Index number, Programme, Class, Academic year and Term. Use “Class group” on forms where the web app uses it.
+- Use “Exeat” as the module and record name, not a replacement such as “Leave Hub”, “Pass Management” or “Leave Requests”. Supporting explanations may say “permission to leave school” when genuinely helpful.
+- Preserve category, status and conduct-code names supplied by the school. Do not create new backend statuses to suit the layout.
+- Prefer clear actions: “New exeat”, “Submit for approval”, “Record departure”, “Record return”, “Complete roll call”, “Add conduct record” and “View report”. Use the referenced label when it is already clear.
+- Do not use staff-facing terms such as tenant, endpoint, payload, UUID, idempotency, entity, sync conflict or RBAC. Never show API addresses, tokens or raw error codes. Do show familiar operational identifiers such as Admission no and Exeat number when permitted.
+- Keep confirmation, approval, guardian consent, recorded departure and recorded return distinct. Do not call every step “Approved”.
+
+Art direction
+- A welcoming, dependable school operations app with clear hierarchy and compact, readable content. Begin with light mode, matching the web references.
+- Retain dark navy for the app's identity and important controls; use the project's restrained blue family, such as #075985 and #0369A1, for supporting emphasis. Use cool very light grey backgrounds, white surfaces, dark text, fine borders and restrained elevation.
+- Use green, amber and red only where the meaning warrants them, always with a text label or icon. House colours identify houses; they must not masquerade as incident severity or approval status.
+- Use a consistent Android/Material 3 visual language adapted to the school's branding. Prefer Roboto or the Android system sans-serif, not decorative fonts. Use one consistent vector icon family with text labels for navigation and important actions; no emoji icons or remote icon-font dependency.
+- Set a repeatable 4/8dp spacing rhythm, about 16dp phone gutters and restrained 12–16dp card corners. Use typography and spacing for hierarchy rather than putting every value inside a separate card.
+- Use approximately 16sp body text, 14sp supporting text and 22–26sp screen headings, with system text scaling. Small metadata must remain legible. Do not truncate student identity, critical deadlines, warnings or decision reasons to make a layout fit.
+- No giant greeting cards, ornamental graphs, excessive gradients, glass effects, floating decorations, dense grids of equal-weight tiles or empty space that pushes urgent work off screen.
+
+Phone interaction
+- Design primarily for 360–412dp-wide Android phones. Show the main composition at about 393dp and check a narrow-phone variant, larger text and landscape behaviour. Keep controls clear of system bars and the keyboard.
+- Use at least 48 × 48dp touch targets, with separation between opposing actions. Ensure normal text has at least 4.5:1 contrast and meaningful controls remain distinguishable without colour alone.
+- Give each screen one clear primary action. Keep frequent actions within comfortable reach without covering list content or the focused field. Use a labelled button rather than an unexplained floating plus when the action is not obvious.
+- Use a labelled bottom navigation bar with at most five destinations for broad roles. Narrow roles need fewer destinations, not empty tabs. Account access and notifications must remain discoverable.
+- Keep navigation stable within a role. Use native Android back behaviour; preserve list filters, scroll position and entered form values when returning. Do not use a desktop sidebar as the primary phone navigation.
+- Use full screens for substantial forms and record details; bottom sheets for short choices, filters and focused secondary actions. Do not build stacks of nested sheets or oversized desktop dialogs.
+- Use native date/time pickers, appropriate keyboards, visible field labels, helpful required/optional indicators and errors beside the relevant fields. Explain dates in school-local time; avoid ambiguous numeric dates.
+- Use compact list rows or grouped cards with identity, status, timing and the most useful secondary detail. Keep lists vertically scrollable; do not require horizontal scrolling to understand a student or make a decision.
+- Make scan controls and manual entry equally discoverable. Never rely on hover, tiny icons or hidden gestures for essential actions.
+- Specify TalkBack reading order, control labels, selected/disabled states and focus after errors. Use brief, purposeful motion and respect reduced-motion settings. No animation should delay urgent work.
+
+Shared components
+Define one consistent set of app bars, navigation items, search fields, filter chips, student rows, status labels, warning panels, form fields, date/time fields, action bars, decision dialogs, empty states and result messages. Reuse these across batches. Show role variations through content and actions, not seven unrelated visual styles.
+
+4. ACCOUNT-DERIVED ACCESS AND ROLE BASELINE
+
+A staff member does not choose their role at sign-in or switch roles in the app. The signed-in account determines the role, assigned house, roll-call access and available features. Administrator management of other staff accounts is a separate restricted workflow, not a self-service role picker.
+
+The server remains the authority. Role alone does not guarantee an action: also apply assigned house, roll-call gender access, feature availability, record status, timing, authorship and required independent review. A capability flag must not override a stricter endpoint rule.
+
+Hide unauthorized actions and destinations. If an otherwise authorized action is unavailable because of record state or a temporary restriction, explain why and show it clearly unavailable, or show an explanatory panel instead. If an old link or changed access produces a denial, show an understandable access message. Never show an unauthorized or disabled action as if it were available.
+
+ADMINISTRATOR
+- School-wide home, notifications and permitted search.
+- Student registry: view, register, edit, allocate rooms, import, preview/confirm class promotion and use individual ID tools. Student-card ZIP exports are administrator-only and private to the requesting administrator.
+- Exeats: create, view and take the specific permitted confirmation, decision, lifecycle, emergency and later-review actions.
+- Gate: verify and record valid departures/returns. Manage gate-duty assignments.
+- Roll Call: sessions, attendance, absence follow-up, correction requests and independent decisions. Administrator gender oversight is school-wide.
+- Conduct and formal disputes, including independent dispute decisions; late-return follow-up.
+- Housing, permitted capacity exceptions, reports, scheduled report emails, operational audit and administrator-only configuration/audit.
+- Guardian SMS: standard campaigns, approvals by another administrator, emergency sends and independent emergency review; SMS opt-out maintenance.
+- Staff accounts/invitations and supported school configuration, subject to section 8's staff-management question.
+Do not imply that administrator access bypasses every reason, confirmation, state or independent-review requirement.
+
+SENIOR HOUSEMASTER / HOUSEMISTRESS
+- School-wide operational oversight, student registry and housing where allowed. Roll Call remains subject to the account's Boys/Girls/Both access.
+- Student registration, editing, room allocation, import, class promotion and individual ID tools — not merely read-only student access.
+- Exeat creation, permitted decisions/lifecycle actions, emergency authorization and independent later review.
+- Roll Call, absence follow-up, correction requests/decisions, Conduct, independent dispute decisions, late returns, reports and permitted operational audit.
+- Manage gate-duty assignments; this does NOT grant gate verification or departure/return controls.
+- View Guardian SMS campaigns and recipient previews; send emergency messages and perform permitted independent emergency review.
+Do not show administrator-only configuration, staff administration, configuration audit, student-card ZIP exports, standard SMS campaign creation/approval or SMS opt-out maintenance. Do not grant these from a broad “senior” capability flag.
+
+HOUSEMASTER / HOUSEMISTRESS
+- Assigned-house home, permitted notifications, read-only student registry and records.
+- Create/view house-scoped Exeats and perform eligible ordinary decisions/lifecycle actions. Treat emergency authorization as unresolved; see section 8.
+- House-scoped Roll Call within gender access, absence follow-up, correction requests and permitted correction history/detail; no correction decisions.
+- House-scoped Conduct and formal disputes: may open/view a dispute, not decide it.
+- House-scoped late-return follow-up and reports.
+No student registration/editing/room allocation/import/promotion/ID management, school-wide housing, gate terminal, gate-duty management, Guardian SMS campaigns or configuration.
+
+HOUSE TUTOR
+- Assigned-house home, relevant notifications, Roll Call within gender access and absence follow-up.
+- Create/view permitted Exeats; view/create house-scoped Conduct records.
+- May submit a Roll Call correction request, but cannot access the correction list/detail endpoints or make decisions. Show the confirmed submission result without inventing a “My correction requests” history.
+- A restricted student picker can use the limited house-scoped results of global search for an authorized task. This is not access to the student registry, full student detail, photos or the student-search endpoint.
+No Exeat approval, gate operations, reports, configuration or formal dispute screens. Formal disputes are unavailable entirely, not just their decision buttons.
+
+TEACHER
+- Intended narrow experience: Exeat confirmations, relevant detail, Confirm/Decline and supported notes/result.
+- The assigned-confirmation list and access to other staff members' requests are NOT verified in the current contract/implementation. Mark these screens “Proposed; needs confirmation” and resolve question Q1 before presenting a working queue.
+- Do not invent assignment, broaden Exeat visibility or grant creation rights to make this flow work.
+No student registry, general approval queue, gate, Roll Call, Conduct or administration. Shared sign-in/account states can be designed independently of the blocked confirmation workflow.
+
+GATE OFFICER
+- Focused gate home: scan/enter code, verify, inspect the result and record only a permitted departure or return.
+- Show the documented gate overview and personal recent movements/totals with their actual scope. Do not label personal officer totals as school-wide activity.
+- Verification remains available without an active duty assignment. If duty enforcement is enabled, a Gate Officer needs an active assignment to record a movement. Explain the restriction; administrators are the explicit duty-check bypass, not a model for Gate Officer access.
+- Do not invent a live current-shift card: the current overview does not supply shift details and this role cannot list duty assignments.
+No full student registry, Exeat approval, Roll Call, Conduct, housing management, duty-assignment management or configuration.
+
+MEDICAL / INFIRMARY LEAD
+- Focused permitted medical Exeat queue and details; eligible approval/rejection and medical emergency authorization.
+- Include cancellation, rescheduling or reconciliation only where the documented endpoint, medical scope and current record state permit them. These are separate guarded actions, not general editing rights.
+- Do not give general Emergency authorization merely because medical overrides are allowed.
+No student registry, Exeat creation, gate terminal, Roll Call, Conduct, configuration or later emergency review queue.
+
+Suggested navigation starting point, subject to the matrix:
+- Administrator/Senior: Home, Students, Exeats, Roll Call, More.
+- Housemaster: Home, Exeats, Roll Call, Students, More.
+- Tutor: Home, Roll Call, Exeats, Conduct; account/notifications in the app bar.
+- Gate Officer: a focused Gate screen with access to recent movements and account/notifications, not a management dashboard.
+- Medical Lead: a focused medical Exeat list with account/notifications.
+- Teacher: account shell now; confirmation navigation only after Q1 is resolved.
+Place reports and setup under clearly labelled secondary destinations. Give frequent permitted work, such as Gate or Conduct, a direct home shortcut where it is not a bottom destination. Never pad a narrow role with unavailable sections.
+
+5. CONNECTED EVERYDAY WORKFLOWS
+
+For each flow show: starting screen → selection/input → review → permitted action → waiting state → confirmed result or actionable recovery → sensible return destination. Include cancellation/back paths. A row, badge or button must lead somewhere defined, not be decorative.
+
+A. School selection, sign-in and account
+- School search/list → school identity confirmation → sign-in → role-appropriate starting screen. Follow directory pagination rather than displaying a falsely complete list.
+- Show school name/branding, not a technical domain or API address. Keep the chosen school's validated origin internal; never send a session or scan to a different school silently.
+- No role selector, open staff self-registration or invented password-reset service. Include invite acceptance where supported, password change, sign-out and sign-out-all as documented.
+- Include no matching school, unavailable school, incorrect sign-in details, account not ready, expired/revoked session, changed school identity and required app-update states where supported.
+- Only show device/session management details and controls actually returned by the API. A push-token registration is not proof of a complete session-management screen.
+
+B. Home, notifications and search
+- Small school/account header; only server-supported summary counts; “Needs attention” items that open permitted work; a few useful quick actions.
+- School-wide, house-scoped, medical and personal-gate figures must be labelled correctly. No fabricated live trends or student totals on roles that do not receive them.
+- Notification preview and full inbox with unread/read states, supported read actions and links to the relevant authorized record. Opening a preview must not silently mark everything read. Handle records that are no longer available.
+- Global search must respect the result types and limited results returned for that role. It is not an alternative route around module permissions or a complete registry.
+
+C. Students and housing
+- Registry → supported filters/search → student detail → permitted action. Keep identity, class, house/placement and status easy to scan.
+- Show the documented student fields: Admission no, Index number, Full name, Gender, Date of birth, Programme, Class group, Residency, House, Dormitory, Room, Status, Photo and supported guardian details. Preserve requiredness from the contract/form notes.
+- Registration/editing should use clear sections without removing fields. Select rooms within valid house, gender, dormitory and capacity rules. Do not bypass class progression through ordinary editing.
+- Show only documented filters; a room or placement-status control in a screenshot does not prove that filtering is supported by v1.
+- Student photos and detail actions require the corresponding permission. Do not extend them to a Tutor's limited picker.
+- Housing overview/detail for Administrator and Senior only. Capacity exceptions need a reason, permitted extra capacity, dates, overlap checks and the documented maximum duration. Do not invent cancellation where only list/create exist.
+- Detailed import, promotion and ID/export flows belong in the administration batch, not the main daily student list.
+
+D. Exeats
+- List → detail; new request → student selection → Exeat Category, Destination / Address, Scheduled Departure, Expected Return Deadline and Detailed Reason / Clinic Endorsement → review → Submit for approval → confirmed Pending request.
+- Use configured category choices when a permitted source is available; do not invent categories or silently hard-code them. See Q5 for the current reference-data gap.
+- Show status, student, destination, scheduled times, relevant warnings and valid next actions prominently. Include a history/confirmation display only for data actually supplied; see Q6.
+- Preserve eligible boarding-student rules, house scope, one-active-Exeat restriction, school calendar/time rules and category-driven confirmations. Do not invent one universal approval chain for every category.
+- Separate Confirm/Decline, Approve/Reject, Cancel, Reschedule, Emergency authorization and missing-movement reconciliation. Show role/type restrictions and required reasons; do not put every action on every request.
+- Ordinary approval must not authorize an emergency that requires an override. Emergency authorization needs a reason and later review within the documented 24-hour window. Only the permitted independent reviewer may decide that review.
+- Guardian consent is separate: no answer does not block ordinary approval; recorded rejection does; guardian agreement does not itself approve the Exeat. Do not invent in-app guardian accounts. Do not show usable consent links without the server's verified public-school-host support.
+- Rescheduling requires the supported dates/times and reason and is not a way to rewrite completed movement. Reconciliation handles eligible missed movement with a reason and actual return time where required; it is not a Gate Officer workaround.
+- Bulk approval: explicit selection, count and review; maximum 100; show individual successes and failures. Do not show an all-success message for a partial result. Emergency requests are handled individually.
+
+E. Gate
+- Scan QR/barcode or enter a supported pass, Admission no or Index number → server verification → inspect verified student/pass → valid departure or return → server-confirmed result → ready for the next student.
+- A camera scan supplies a code for verification; it is never automatic permission to move. Do not trust identity or external links embedded in a QR. Manual entry must remain available when camera access is denied.
+- Show the documented verified identity, Exeat status, movement state, timing and warnings. Do not expose extra student records merely to make the card richer.
+- Design invalid code, no match, multiple possible matches, too early to depart, not approved, already departed/returned, no recorded departure, unavailable duty authorization and changed-state responses.
+- A successful lookup response can still contain multiple matches. Require selection and verification of the intended record before movement; never pick the first candidate automatically.
+- Departure requires an approved pass and the scheduled time to have arrived. Return requires a recorded departure; unresolved missing movement goes to an authorized reconciliation workflow.
+- Movement is online-only. On timeout, show “We couldn't confirm whether the departure was saved. Check the record before trying again.” Do not call it definitely failed, queue an offline movement or create a new duplicate action.
+- Gate-duty assignment list/create/cancel belongs to Administrator/Senior setup, with eligible officers and overlap checks, not the Gate Officer terminal.
+
+F. Roll Call
+- Session list → House, Boys or Girls, session type and date → new/reused in-progress session → attendance → review outstanding items → Complete roll call → confirmed summary.
+- Boys/Girls/Both is the staff account's access scope; a session still covers Boys OR Girls. Both does not mean a mixed-gender session. Fix the house for house-scoped staff and respect gender access for Senior staff as well.
+- Reuse an existing in-progress session for the same house, gender, type and date rather than suggesting another duplicate.
+- Use the exact attendance states: Unmarked, Present, Absent, On Exeat, Infirmary and Activity. Keep the student row and chosen state legible with a fast, low-error way to mark students.
+- Show meaningful progress and remaining Unmarked entries. Do not treat Unmarked as Absent. Gate information can create discrepancies that need review, not silently overwrite an attendance decision.
+- “Mark all present” needs a clear review of its effect and must preserve protected attendance states and unresolved gate discrepancies. Its exact treatment of Unmarked is currently disputed; see Q3. Do not invent an Undo endpoint.
+- Completion is blocked by Unmarked entries or unreviewed gate conflicts. Show what remains and a direct route to resolve it.
+- Completed/expired sessions are locked; use the correction process, not direct editing. Voiding preserves the record and respects creator/conductor rules, with Administrator exception only as documented.
+- Absence follow-up uses Confirmed, Excused or Corrected with a note. Confirming an absence can create a Conduct record; simply marking Absent does not automatically do so.
+- Correction request → reason/evidence → confirmed submission; permitted review queue/detail → independent decision. Include required evidence for Present/Absent and conduct-linked changes. Tutor submission does not imply Tutor history access. No invented correction cancellation.
+
+G. Conduct, disputes and late returns
+- Conduct list/detail → permitted student → configured offence/code, severity, action taken and details → review → confirmed record. Use the school's configured wording; do not create a generic points/rewards system.
+- Formal dispute → evidence/reason → open dispute → independent decision by Administrator/Senior. Housemaster may open/view, Tutor cannot access formal disputes. Preserve original records and outcomes as the API specifies.
+- Late returns list/detail → follow-up note → Investigating, Resolved or Closed. A recorded gate return does not automatically close the follow-up case. Keep actual movement and the follow-up resolution visibly separate.
+
+H. Guardian SMS
+- Campaign history/detail and permitted recipient preview. Preview shows counts, withheld opt-outs and unreachable-student counts, not a disclosure of guardian phone numbers.
+- Standard campaign: Administrator creates → another Administrator reviews/approves → server-provided sending/delivery state. Never allow approval by the sender or call it delivered merely because approval succeeded.
+- Emergency message: permitted Administrator/Senior chooses supported scope, reviews recipients/message and enters a reason → deliberate Send confirmation → actual server outcome → later review by a different authorized reviewer.
+- Use supported scopes only: all boarders, House, Form, or Form and House. Form-based scopes include eligible day students as well as boarders; do not label them boarders-only.
+- Separate ordinary and emergency actions visually. No accidental one-tap school-wide broadcast. Show the audience and reason at the last confirmation.
+- Emergency review outcomes are Upheld, Escalated or Rejected; require notes as documented.
+- If Guardian SMS is paused, previews and new sends are unavailable. History, emergency review and permitted opt-out maintenance remain accessible.
+- Administrator opt-out register: masked stored numbers with final four digits; use the documented consent/restoration action. Do not disguise restoring consent as deleting a history record.
+
+6. REPORTS AND INFREQUENT ADMINISTRATION
+
+Keep these discoverable in More/Reports/Configuration, separate from daily marking, scanning and approvals. Mobile adaptation is not permission to drop them from coverage.
+
+Reports
+- Include each supported report family: boarding KPI, demographics, SMS usage, configuration audit and the detailed reports listed in API.md. Respect Administrator/Senior/Housemaster differences and house scope.
+- Use only supported filters. Do not invent selectable house/class/form/status filters for v1 detailed reports. For point-in-time housing, placement exceptions, room register and data completeness, omit date/term filtering or explain that it does not apply.
+- Use readable summaries and drill-down rows backed by actual report data. Charts need corresponding data, labels and a readable alternative; do not fabricate trends.
+- Show only export formats supported by that report. KPI supports CSV/XLSX/PDF. Detailed-report export is a direct file response, not a fictional background job with an invented download link.
+- Distinguish school-wide SMS quota from house-scoped delivery figures.
+- Scheduled report emails are personal subscriptions: supported report, daily/weekly schedule, school-local time and CSV/XLSX. They go to the current staff member's email, not arbitrary recipients. Include edit/disable/delete only as the API allows.
+
+Student administration
+- Import: file selection → server preview/errors → review → explicit commit using the same file and valid preview → actual result. CSV/XLSX as documented, 20-minute preview expiry, no automatic import on file selection and no false partial success for an atomic import.
+- Class promotion: choose year/source/target class → full cohort preview → explicit confirmation → result. Respect consecutive-form/programme rules, 20-minute expiry and changed-cohort re-preview requirements.
+- Individual ID information/QR rotation for permitted roles; show only returned metadata, not an invented card number or issue date. Make QR replacement deliberate.
+- Administrator-only card ZIP request → Queued/Processing/Completed/Failed → download only when ready and still valid. Explain seven-day expiry and the requesting administrator's private access.
+
+Configuration
+- Administrator-only categories aligned with the web: System settings, School structure, People, IDs & tools, and the supported entities/actions within them.
+- Preserve school identity, operational timing, academic activation, SMS switch and linked-record constraints. Keep configuration audit distinct from operational audit.
+- Include staff create/edit/deactivate and permitted deletion/invitations, but flag Q7 before presenting the currently mismatched staff form as fully functional. Do not invent house/gender editors unsupported by the API.
+- Confirm destructive actions with the exact affected record and consequence. Explain protected/referenced records, own-account/superuser restrictions and server refusals. Do not replace a blocked deletion with an undocumented workaround.
+
+7. LOADING, ERRORS, SAVING AND TRUST
+
+Every important workflow needs realistic states, not just a perfect filled screen:
+- Initial loading and refresh without flashing false zero counts.
+- Empty list versus no filter/search matches, with an appropriate allowed next action.
+- Field validation with entered values preserved and focus directed to the problem.
+- Feature unavailable, permission changed or record no longer accessible.
+- Slow connection, offline state and request failure with a clear recovery path.
+- Waiting for submission, confirmed success and result not yet confirmed.
+- Stale record: someone else already acted; refresh and explain the new state.
+- Expired preview/download/session where relevant.
+
+Show a success message only after the API confirms the result. A tap, queued request, local form save or successful HTTP lookup is not proof of the requested business action. Prevent duplicate submissions while waiting. For uncertain outcomes, annotate same-action safe retries using the documented idempotency mechanism; never expose that term to staff or promise that every endpoint supports it.
+
+Do not advertise offline approvals, offline gate movements or universal background syncing. Preserve in-progress form values for correction/back navigation without claiming they are submitted or stored on the server. Web local drafts are not proof of a mobile draft API. Any proposed persistent local draft/cache needs separate confirmation and must not carry one school's data into another school's account.
+
+Push-device registration exists, but server push delivery is not implemented in this checkout. Design the in-app notification inbox and foreground refresh/polling as the current supported experience. Do not promise instant lock-screen alerts, background delivery or guaranteed reminders. Mark future push designs as proposed, not present functionality.
+
+Keep error explanations calm and specific. Examples:
+- “This exeat has already been approved. Refresh to see the latest details.”
+- “You can view students in your assigned house only.”
+- “You need an active gate-duty assignment to record a movement.”
+- “This preview has expired. Preview the file again before importing.”
+
+Use brief success feedback plus the updated record. Important outcomes and errors must remain available on the screen, not disappear only in a short toast. Do not claim a delivered SMS, completed file export or final review before the corresponding server state confirms it.
+
+8. KNOWN VERIFICATION QUESTIONS — DO NOT GUESS
+
+These are design-handoff questions from the current repository review, not staff-facing text and not authorization to change the backend. Cite the relevant API section in the matrix. Preserve them until the contract and implementation are reconciled.
+
+Q1 — Teacher confirmation access
+The guide's Teacher visibility wording and Exeat role table are inconsistent. Current access filters a Teacher to requests they created, while Teachers cannot create requests. No verified assignment queue makes another staff member's request available for confirmation. How does a Teacher discover and access assigned confirmations? Block the connected Teacher confirmation flow; do not invent creation or assignment rights. Confirmation type must also match the permitted role; Senior is not automatically a Teacher substitute.
+
+Q2 — Emergency authorization
+The Exeat endpoint table includes Housemaster for override, but the service permits general Emergency authorization only for Administrator/Senior and medical override for Administrator/Senior/Medical. Which contract is intended? Until resolved, do not present Housemaster emergency authorization as available. A Housemaster initiating an emergency request is not the same as authorizing it.
+
+Q3 — “Mark all present”
+API.md says this changes Absent but not Unmarked; the current shared service changes eligible Absent and Unmarked, preserving protected states and unresolved gate discrepancies. Confirm the intended contract before drawing the exact bulk-action explanation and before/after counts.
+
+Q4 — Account scope and gate-duty information
+Roll-call gender scope is enforced, but the examined account capability response does not expose it clearly. The Gate overview has no current-duty payload, and Gate Officers cannot list assignments. Which allowed responses provide these facts to Android? Do not derive them from a role name, allow staff to grant themselves access, or invent a current-shift display.
+
+Q5 — Configured options for non-administrators
+Exeat creation accepts a category, but the examined shared reference response has no category or conduct-code directory. Administrator configuration access is not a solution for Tutor/Housemaster creators. Identify the permitted source for configured choices and any conduct-code guidance before treating those pickers as connected. Do not invent a new reference endpoint.
+
+Q6 — Exeat confirmation and guardian-consent display
+The examined Exeat detail response includes policy information but not guardian-consent state or a complete confirmation history. Identify the available response supplying each displayed value. Do not fabricate names, timestamps, consent badges or a complete approval timeline.
+
+Q7 — Staff administration mismatch
+Staff CRUD is documented, but the shared form requires roll_call_gender_scope while the API's accepted-field list excludes it and supplies no fallback. This is a suspected validation mismatch from static inspection, not a reproduced runtime failure. The staff payload also lacks house assignment. Confirm the supported create/edit fields and how house/gender scope is managed; invitation-based house assignment is a separate documented route. Do not promise a working editor for missing fields.
+
+Q8 — Senior capability versus configuration endpoints
+The capability response can advertise configuration access to Senior Housemaster, while configuration endpoints are Administrator-only. Keep Senior configuration unavailable under the endpoint rules; record the capability inconsistency for correction rather than broadening access.
+
+Q9 — Reference wording and new fields
+The Roll Call setup screenshot predates required Boys/Girls selection. Some Guardian SMS references say another “Headmaster” or “senior” approves a standard campaign, while the API requires another Administrator. Use the API rule and list the wording discrepancy. Do not invent an eighth Headmaster app role or follow the older gender-less dialog.
+
+Reference handling warning: roll-call-new.png has readable student details behind its dialog in the current folder. The owner should redact those before upload. Even if an unredacted image is supplied, do not reproduce its personal information. Other files are not certified privacy-safe by this warning.
+
+9. SCREEN GENERATION BATCHES AND HANDOFF
+
+After the first-response matrix/navigation review, design one requested batch at a time. Reuse the shared system, record examples and screen IDs. A batch may be split across responses to finish connected flows; do not silently drop screens to fit a response limit.
+
+Batch 1 — Foundation and daily entry
+School selection/sign-in/account recovery; shared components; Administrator, Senior, Housemaster and Tutor homes/navigation; notification preview/inbox; the narrow Gate and Medical starting screens. Teacher account shell only, with its blocked queue called out. Show a small-phone and larger-text variant for a representative screen.
+
+Batch 2 — Students and Exeats
+Role-specific student registry/detail/picker; registration/editing/room selection; ordinary Exeat creation/detail/decisions; permitted lifecycle and bulk-result states. Include medical variants. Keep unresolved category/history/Teacher elements explicitly blocked rather than inventing data.
+
+Batch 3 — Gate and exceptional Exeats
+Verification/ambiguous match/departure/return; timing/duty/connectivity restrictions; permitted emergency authorization, later review and reconciliation. Show the permission differences, not one all-powerful detail screen.
+
+Batch 4 — Roll Call
+Setup including gender; session reuse; marking; gate discrepancies; completion; locked/expired sessions; absence follow-up; correction submission and independently authorized review; permitted voiding. Keep disputed bulk semantics marked pending Q3.
+
+Batch 5 — Conduct and follow-up
+Conduct creation/detail; formal disputes and independent decisions; late-return follow-up; connected notifications leading into these records.
+
+Batch 6 — Guardian SMS
+Campaign history/recipient preview; standard Administrator creation and separate approval; emergency send and independent review; paused service; permitted opt-out maintenance.
+
+Batch 7 — Reports and school administration
+Reports/filters/exports/scheduled emails; housing/capacity exceptions; import/promotion/ID flows; gate-duty management; configuration/staff/invitations. Keep the staff-form gap visible. Split this batch by function if needed, retaining the coverage list.
+
+Batch 8 — Consistency and coverage review
+Fill missing supported states and role variants; check every screen against the matrix, every form against documented fields, and every action against permission/state rules. Recheck narrow phones, larger text, contrast, touch targets and navigation continuity. Report any unresolved gaps honestly.
+
+For every screen batch deliver:
+- High-fidelity connected phone screens, not a collage of unrelated dashboards.
+- A short flow map with screen IDs, tap destinations, back paths and confirmed outcomes.
+- Per-screen notes: role/scope, source reference, required data, valid actions, key states and unresolved question if any. Keep these outside the app UI.
+- Shared components and changed role variants; do not redraw identical screens just to inflate the count.
+- An updated coverage table: Designed, Pending later batch, or Blocked by named question. A blank state mockup is not completion of its workflow.
+
+FINAL ACCEPTANCE CHECK
+The app looks and feels like one polished native Android product. It retains the web system's permitted capabilities and familiar language, not its desktop layout. Frequent work is easy to reach; reports and setup remain discoverable but secondary. There are no invented permissions, missing required decisions, fabricated live data, dead-end controls, false save/delivery claims or real personal details. Each of the seven roles has an honest, correctly scoped design or a clearly identified blocker. Unresolved questions remain visible; attractive screens must not imply that an unsupported workflow is ready.
+
+Do not write code. Deliver the role matrix first, then connected Android designs in the requested batches.

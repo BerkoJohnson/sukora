@@ -1,0 +1,16 @@
+SCREEN: Configuration — system settings
+WEB PAGE: /configuration/ (System Settings tab)
+IMAGE: configuration-system-settings.png
+PURPOSE: Review SMS sending status, conduct categories, operational timing,
+and capacity exceptions.
+
+KEEP: An explicit enabled/paused SMS state, operational response timings,
+conduct categories and suggested responses, and temporary capacity exceptions.
+Never silently change a switch or timing value.
+
+API: Admin-only GET/PATCH /configuration/operational-settings/ and
+GET/PUT /configuration/sms/; conduct categories and capacity exception routes
+are described in ..\\docs\\API.md.
+
+ANDROID DESIGN: Use a confirmation for high-impact SMS changes. Explain
+downstream effects in plain words and display saved/error state from the API.

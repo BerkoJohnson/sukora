@@ -1,0 +1,16 @@
+SCREEN: Configuration — people and staff role guide
+WEB PAGE: /configuration/ (People tab)
+IMAGE: configuration-people.png
+PURPOSE: Manage staff accounts and explain the roles. Staff-account rows are
+blurred in the image.
+
+KEEP: Add/edit/remove staff actions and plain-language role descriptions.
+Staff creation includes login name, first/last name, optional email/phone,
+school role, starting password, and active status.
+
+API: Admin-only GET/POST /configuration/staff/ and PATCH/DELETE
+/configuration/staff/<id>/. Never return or display passwords from the API.
+
+ANDROID DESIGN: Staff management belongs under administrator tools. Show role
+and active status clearly; protect removal and prevent self-removal when the
+server disallows it.

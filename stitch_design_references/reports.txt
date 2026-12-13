@@ -1,0 +1,18 @@
+SCREEN: Reports and analytics
+WEB PAGE: /reports/
+IMAGE: reports.png
+PURPOSE: Reports hub with occupancy/placement, term KPI, demographics, SMS
+usage, configuration audit, and scheduled-report links.
+
+KEEP: Active academic term context, report category navigation, detailed-report
+selector, date range and term filters, View report, and print/PDF action.
+
+FLOW: Choose report -> set only supported filters -> view summary and paginated
+details -> export/print if the role and feature permit.
+
+API: GET /reports/ plus documented report-specific routes such as
+/reports/boarding-kpi/, /reports/demographics/, /reports/sms-usage/, and
+/reports/config-audit/. Access depends on role; config audit is admin-only.
+
+ANDROID DESIGN: Present key figures first; make long report tables readable as
+cards or grouped lists. Keep filter criteria visible on the result screen.

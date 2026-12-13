@@ -1,0 +1,199 @@
+<div id="entry-row-{{ entry.id }}" 
+    class="grid grid-cols-12 items-center gap-3 p-3 hover:bg-slate-50/70 transition border-b border-slate-100 last:border-0 lg:gap-2 lg:py-2 lg:px-3 scroll-mt-24 {% if highlighted_follow_up_entry_id == entry.id|stringformat:'s' %}ring-2 ring-inset ring-amber-400 bg-amber-50{% elif entry.status == 'Absent' %}bg-rose-50/30{% elif entry.status == 'On Exeat' %}bg-purple-50/20{% elif entry.status == 'Unmarked' %}bg-amber-50/30{% endif %}">
+  
+  <!-- Student Identity Column -->
+  <div class="col-span-12 {% if entry.status != 'Absent' %}sm:col-span-7{% endif %} min-w-0 flex items-center">
+    <div class="flex items-center gap-2.5 min-w-0">
+      <div class="w-8 h-8 sm:w-7 sm:h-7 rounded-full flex items-center justify-center font-bold text-xs shrink-0
+        {% if entry.status == 'Present' %}bg-emerald-100 text-emerald-800
+        {% elif entry.status == 'Absent' %}bg-rose-100 text-rose-800
+        {% elif entry.status == 'On Exeat' %}bg-purple-100 text-purple-800
+        {% elif entry.status == 'Infirmary' %}bg-sky-100 text-sky-800
+        {% elif entry.status == 'Unmarked' %}bg-amber-100 text-amber-800
+        {% else %}bg-slate-100 text-slate-700{% endif %}">
+        {{ entry.student.full_name|slice:":1" }}
+      </div>
+      <div class="min-w-0">
+        <div class="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+          <span class="font-semibold text-slate-800 text-xs break-words">{{ entry.student.full_name }}</span>
+          <span class="font-mono text-[10px] text-slate-400 bg-slate-100 px-1 rounded">{{ entry.student.admission_no }}</span>
+        </div>
+        <div class="text-[11px] text-slate-400 break-words">
+          <span>{{ entry.student.dormitory.name|default:entry.session.house.name }}</span>
+          {% if entry.student.class_group %} · <span>{{ entry.student.class_group.name }}</span>{% endif %}
+        </div>
+        {% if entry.remarks %}
+          <div class="text-[10px] text-slate-500 break-words" title="{{ entry.remarks }}">Note: {{ entry.remarks }}</div>
+        {% endif %}
+        {% if entry.gate_conflict_at %}
+          <div class="mt-1 rounded border px-1.5 py-1 text-[10px] break-words
+                      {% if entry.gate_conflict_reviewed_at %}border-slate-200 bg-slate-50 text-slate-500
+                      {% else %}border-amber-200 bg-amber-50 text-amber-800{% endif %}"
+               title="{{ entry.gate_conflict_note }}">
+            {% if entry.gate_conflict_reviewed_at %}Gate/roll-call discrepancy reviewed{% else %}Review gate/roll-call discrepancy{% endif %}: {{ entry.gate_conflict_note }}
+          </div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  <!-- Interactive Attendance Marking Actions -->
+  <div class="col-span-12 {% if entry.status != 'Absent' %}sm:col-span-5{% endif %} min-w-0 w-full">
+    {% if entry.session.status == 'In Progress' and not entry.session.is_expired %}
+      <form method="post"
+            action="{% url 'core:roll_call_update_entry' entry.id %}"
+            hx-post="{% url 'core:roll_call_update_entry' entry.id %}"
+            hx-target="#entry-row-{{ entry.id }}"
+            hx-swap="outerHTML"
+            class="grid w-full grid-cols-3 gap-1.5">
+        {% csrf_token %}
+        <button type="submit"
+                name="status"
+                value="Present"
+                aria-label="Mark Present"
+                class="flex min-h-[44px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-lg border px-1.5 py-1 text-[10px] font-semibold transition cursor-pointer
+                  {% if entry.status == 'Present' %}bg-emerald-600 text-white border-emerald-600 shadow-2xs font-bold{% else %}bg-white text-slate-700 border-slate-200 hover:bg-emerald-50 hover:border-emerald-300 hover:text-emerald-800{% endif %}">
+          <svg aria-hidden="true" class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><circle cx="12" cy="12" r="9"/><path stroke-linecap="round" stroke-linejoin="round" d="m8 12 2.5 2.5L16 9"/></svg>
+          <span>Present</span>
+        </button>
+        <button type="submit"
+                name="status"
+                value="Absent"
+                aria-label="Mark Absent"
+                class="flex min-h-[44px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-lg border px-1.5 py-1 text-[10px] font-semibold transition cursor-pointer
+                  {% if entry.status == 'Absent' %}bg-rose-600 text-white border-rose-600 shadow-2xs font-bold{% else %}bg-white text-slate-700 border-slate-200 hover:bg-rose-50 hover:border-rose-300 hover:text-rose-800{% endif %}">
+          <svg aria-hidden="true" class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><circle cx="12" cy="12" r="9"/><path stroke-linecap="round" d="m9 9 6 6m0-6-6 6"/></svg>
+          <span>Absent</span>
+        </button>
+        <button type="submit"
+                name="status"
+                value="Infirmary"
+                aria-label="Mark Sick Bay"
+                class="flex min-h-[44px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-lg border px-1.5 py-1 text-[10px] font-semibold transition cursor-pointer
+                  {% if entry.status == 'Infirmary' %}bg-sky-600 text-white border-sky-600 shadow-2xs font-bold{% else %}bg-white text-slate-700 border-slate-200 hover:bg-sky-50 hover:border-sky-300 hover:text-sky-800{% endif %}">
+          <svg aria-hidden="true" class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><path stroke-linecap="round" d="M12 4v16M4 12h16"/></svg>
+          <span>Sick Bay</span>
+        </button>
+        <button type="submit"
+                name="status"
+                value="Activity"
+                aria-label="Mark Official Activity"
+                class="flex min-h-[44px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-lg border px-1.5 py-1 text-[10px] font-semibold transition cursor-pointer
+                  {% if entry.status == 'Activity' %}bg-indigo-600 text-white border-indigo-600 shadow-2xs font-bold{% else %}bg-white text-slate-700 border-slate-200 hover:bg-indigo-50 hover:border-indigo-300 hover:text-indigo-800{% endif %}">
+          <svg aria-hidden="true" class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3v4m0 10v4M3 12h4m10 0h4M5.6 5.6l2.8 2.8m7.2 7.2 2.8 2.8m0-12-2.8 2.8m-7.2 7.2-2.8 2.8"/></svg>
+          <span>Activity</span>
+        </button>
+        <button type="submit"
+                name="status"
+                value="On Exeat"
+                aria-label="Mark On Exeat"
+                class="flex min-h-[44px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-lg border px-1.5 py-1 text-[10px] font-semibold transition cursor-pointer
+                  {% if entry.status == 'On Exeat' %}bg-purple-600 text-white border-purple-600 shadow-2xs font-bold{% else %}bg-white text-slate-700 border-slate-200 hover:bg-purple-50 hover:border-purple-300 hover:text-purple-800{% endif %}">
+          <svg aria-hidden="true" class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M10 3H5v18h5M14 8l4 4-4 4m4-4H9"/></svg>
+          <span>On Exeat</span>
+        </button>
+        <button type="submit"
+                name="status"
+                value="Unmarked"
+                aria-label="Reset to Unmarked"
+                class="flex min-h-[44px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-lg border px-1.5 py-1 text-[10px] font-semibold transition cursor-pointer
+                  {% if entry.status == 'Unmarked' %}bg-amber-500 text-white border-amber-500 shadow-2xs font-bold{% else %}bg-white text-slate-700 border-slate-200 hover:bg-amber-50 hover:border-amber-300 hover:text-amber-800{% endif %}">
+          <svg aria-hidden="true" class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><circle cx="12" cy="12" r="9"/><path stroke-linecap="round" d="M8 12h8"/></svg>
+          <span>Unmarked</span>
+        </button>
+      </form>
+    {% else %}
+      <div class="flex flex-wrap items-center gap-1.5 w-full lg:w-auto">
+        <span class="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-semibold border
+          {% if entry.status == 'Present' %}bg-emerald-50 text-emerald-700 border-emerald-200
+          {% elif entry.status == 'Absent' %}bg-rose-50 text-rose-700 border-rose-200
+          {% elif entry.status == 'On Exeat' %}bg-purple-50 text-purple-700 border-purple-200
+          {% elif entry.status == 'Infirmary' %}bg-sky-50 text-sky-700 border-sky-200
+          {% elif entry.status == 'Activity' %}bg-indigo-50 text-indigo-700 border-indigo-200
+          {% else %}bg-slate-50 text-slate-600 border-slate-200{% endif %}">
+          {% if entry.status == 'Present' %}
+            <span>✓</span>
+          {% elif entry.status == 'Absent' %}
+            <span>✕</span>
+          {% elif entry.status == 'Infirmary' %}
+            <span>+</span>
+          {% endif %}
+          <span>{{ entry.get_status_display|default:entry.status }}</span>
+        </span>
+
+        <span class="inline-flex items-center gap-1 text-slate-400 text-[10px] font-medium bg-slate-50 px-2 py-1 rounded-md border border-slate-100">
+          <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"></path></svg>
+          Locked
+        </span>
+
+        {% if entry.session.status == 'Completed' or entry.session.status == 'Expired' or entry.session.is_expired %}
+        <a href="{% url 'core:roll_call_correction_request' entry.pk %}"
+           class="rounded border border-slate-300 bg-white px-2 py-1 text-[10px] font-semibold text-slate-700 hover:bg-slate-100">
+          Request correction
+        </a>
+        {% endif %}
+      </div>
+    {% endif %}
+    {% if entry.status_source == 'gate' %}
+      <div class="mt-1 text-[9px] font-medium text-purple-600">From verified gate log</div>
+    {% elif entry.status_source == 'sick_bay' %}
+      <div class="mt-1 text-[9px] font-medium text-sky-600">From open sick-bay visit</div>
+    {% endif %}
+    {% for follow_up in entry.pending_absence_follow_ups %}
+      <div class="mt-2 rounded-lg border border-amber-200 bg-amber-50/70 p-2">
+        <p class="mb-1 text-[10px] font-semibold text-amber-800">
+          Absence follow-up pending — not a conduct incident unless confirmed
+        </p>
+        <form method="post"
+              action="{% url 'core:roll_call_resolve_absence_follow_up' follow_up.id %}"
+              hx-post="{% url 'core:roll_call_resolve_absence_follow_up' follow_up.id %}"
+              hx-target="#entry-row-{{ entry.id }}"
+              hx-swap="outerHTML"
+              class="flex flex-wrap items-center gap-1.5">
+          {% csrf_token %}
+          <label class="sr-only" for="follow-up-resolution-{{ follow_up.id }}">Absence review decision</label>
+          <select id="follow-up-resolution-{{ follow_up.id }}"
+                  name="resolution"
+                  required
+                  class="min-w-0 rounded border border-amber-300 bg-white px-1.5 py-1 text-[10px] text-slate-700">
+            <option value="" selected disabled>Review outcome</option>
+            <option value="Confirmed">Confirm unexcused</option>
+            <option value="Excused">Authorized reason</option>
+            <option value="Corrected">Recording error</option>
+          </select>
+          <label class="sr-only" for="follow-up-status-{{ follow_up.id }}">Verified attendance status</label>
+          <select id="follow-up-status-{{ follow_up.id }}"
+                  name="resulting_status"
+                  class="min-w-0 rounded border border-amber-300 bg-white px-1.5 py-1 text-[10px] text-slate-700">
+            <option value="">Verified status</option>
+            <option value="Present">Present</option>
+            <option value="On Exeat">On Exeat</option>
+            <option value="Infirmary">Sick Bay</option>
+            <option value="Activity">Official Duty</option>
+          </select>
+          <label class="sr-only" for="follow-up-note-{{ follow_up.id }}">Review note</label>
+          <input id="follow-up-note-{{ follow_up.id }}"
+                 name="resolution_note"
+                 type="text"
+                 maxlength="1000"
+                 required
+                 placeholder="Brief review note; no diagnosis"
+                 class="min-w-[10rem] flex-1 rounded border border-amber-300 bg-white px-1.5 py-1 text-[10px] text-slate-700 placeholder:text-slate-400">
+          <button type="submit"
+                  class="rounded bg-amber-700 px-2 py-1 text-[10px] font-semibold text-white hover:bg-amber-800">
+            Resolve
+          </button>
+        </form>
+      </div>
+    {% endfor %}
+    {% for follow_up in entry.latest_absence_follow_ups %}
+      {% if follow_up.status != 'Pending' %}
+        <div class="mt-1 text-[10px] text-slate-500">
+          Absence review: <strong>{{ follow_up.get_status_display }}</strong>
+          {% if follow_up.resolution_note %} · {{ follow_up.resolution_note }}{% endif %}
+        </div>
+      {% endif %}
+    {% endfor %}
+  </div>
+  
+</div>

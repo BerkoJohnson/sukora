@@ -1,0 +1,11 @@
+SCREEN: SMS usage report
+WEB PAGE: /reports/sms-usage/
+IMAGE: sms-usage-report.png
+PURPOSE: Review filtered SMS delivery health and monthly quota usage.
+
+DESIGN: Show delivery outcomes, time range, and quota usage; distinguish
+campaign content from delivery metrics. Provide retry/help details only when
+the API reports a recoverable failure.
+
+API: GET /reports/sms-usage/ with date_from/date_to. Do not expose guardian
+phone numbers in report rows or screenshots.

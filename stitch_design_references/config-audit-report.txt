@@ -1,0 +1,12 @@
+SCREEN: Configuration audit report
+WEB PAGE: /reports/config-audit/
+IMAGE: config-audit-report.png
+PURPOSE: Review dated configuration changes and the actor/action trail.
+Sensitive audit rows are blurred in the image.
+
+DESIGN: Present date filters, event summary, affected setting, actor role, and
+timestamp as returned. Keep the report read-only and preserve the exact audit
+record; do not provide edit controls from the report.
+
+API: GET /reports/config-audit/, administrator-only. This is distinct from
+the general audit events endpoint.

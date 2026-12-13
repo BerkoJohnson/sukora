@@ -1,0 +1,22 @@
+SCREEN: Exeat register
+WEB PAGE: /exeats/
+IMAGE: exeats.png
+PURPOSE: Track student leave requests, approval status, departure, and return.
+Rows are blurred in the image.
+
+KEEP: Pending approval count, search/filter, pass status, scheduled departure
+and return, and an action menu that only offers valid actions for that user.
+Relevant states include pending, approved, on pass, returned, overdue, rejected,
+cancelled, unused, and emergency review where applicable.
+
+FLOW: Open request -> review student and leave details -> request any required
+confirmation -> approve/reject or route to emergency override -> gate logs
+departure and return -> follow up on late return.
+
+API: GET /exeats/, GET /exeats/<id>/; POST /exeats/ to create;
+POST /exeats/<id>/confirm/, /approve/, /reject/, /override/, /cancel/ or other
+documented transitions as allowed. Use idempotency keys for retryable actions.
+
+ANDROID DESIGN: Show status and next required step together. Make approval and
+rejection distinct, require a reason where the API requires one, and confirm
+high-impact actions.

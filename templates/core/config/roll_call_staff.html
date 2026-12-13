@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+
+{% block title %}People - Roll-call Access | {{ school_configuration.name }}{% endblock %}
+
+{% block content %}
+<div class="mx-auto max-w-5xl space-y-4">
+  <header class="rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
+    <h1 class="text-base font-bold text-slate-900">People · Roll-call Access</h1>
+    <p class="mt-1 text-xs text-slate-500">
+      Assign existing Housemaster and House Tutor accounts to the dormitories where they organise roll calls.
+      Staff accounts and school roles are managed in Configuration → People.
+    </p>
+    {% if house_scope %}
+    <p class="mt-2 text-xs font-semibold text-slate-600">Your assignment scope: {{ house_scope.name }}</p>
+    {% endif %}
+  </header>
+
+  {% if editing_user %}
+  <section class="rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
+    <div class="mb-4 flex items-center justify-between gap-3">
+      <div>
+        <h2 class="text-sm font-bold text-slate-800">Assign dormitories</h2>
+        <p class="mt-1 text-xs text-slate-500">
+          Existing account: {{ editing_user.get_full_name|default:editing_user.username }} · {{ editing_user.profile.get_role_display }}
+        </p>
+      </div>
+      <a href="{% url 'core:roll_call_staff_assignments' %}" class="text-xs font-medium text-slate-600 hover:text-slate-900">
+        Cancel
+      </a>
+    </div>
+
+    <form method="post" action="{% url 'core:roll_call_staff_assignments' %}?edit={{ editing_user.pk }}" class="space-y-4">
+      {% csrf_token %}
+      {% include "core/partials/form_fields.html" %}
+      <button type="submit" class="min-h-11 rounded-lg bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-700 transition">
+        Save roll-call access
+      </button>
+    </form>
+  </section>
+  {% endif %}
+
+  <section x-data="tablePagination({{ staff_accounts|length }})" class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs">
+    <div class="border-b border-slate-100 bg-slate-50 px-5 py-3">
+      <h2 class="text-sm font-bold text-slate-800">Existing house staff ({{ staff_accounts|length }})</h2>
+    </div>
+    <div class="divide-y divide-slate-100">
+      {% for staff in staff_accounts %}
+      <div data-table-pagination-index="{{ forloop.counter0 }}" x-show="rowIsVisible({{ forloop.counter0 }})" class="flex flex-wrap items-center justify-between gap-3 px-5 py-3">
+        <div>
+          <strong class="block text-sm text-slate-800">{{ staff.get_full_name|default:staff.username }}</strong>
+          <span class="text-xs text-slate-500">{{ staff.profile.get_role_display }}{% if staff.housemaster.house %} · {{ staff.housemaster.house.name }}{% endif %}</span>
+        </div>
+        <div class="flex items-center gap-3">
+          <span class="rounded-full bg-sky-50 px-2.5 py-1 text-xs font-semibold text-sky-700">
+            {% for dormitory in staff.profile.roll_call_dormitories.all %}{% if not forloop.first %}, {% endif %}{{ dormitory.name }}{% empty %}No dormitory assigned{% endfor %}
+          </span>
+          <a href="{% url 'core:roll_call_staff_assignments' %}?edit={{ staff.pk }}" class="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50">
+            Assign dormitories
+          </a>
+        </div>
+      </div>
+      {% empty %}
+      <p class="px-5 py-6 text-center text-sm text-slate-500">No existing house staff accounts found in your scope.</p>
+      {% endfor %}
+    </div>
+    {% include "core/partials/client_table_pagination.html" %}
+  </section>
+</div>
+{% endblock %}

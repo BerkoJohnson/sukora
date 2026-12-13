@@ -1,0 +1,244 @@
+{% extends "base.html" %}
+
+{% block title %}Yearly Bell Schedule &amp; Reserved Rules | SUKORA{% endblock %}
+
+{% block content %}
+<div class="mx-auto max-w-7xl space-y-6">
+  <header class="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-xs sm:flex-row sm:items-center sm:justify-between dark:border-slate-700/80 dark:bg-[#131b2e]">
+    <div>
+      <h1 class="text-base font-bold text-slate-900 dark:text-white sm:text-lg">Yearly Bell Schedule, Pre-Generation Window &amp; Reserved Periods</h1>
+      <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">Adjust lesson start and closing times per academic year (e.g., 15:00 last year vs. 16:00 this year), configure breaks and bookends, and reserve school-wide or form-level slots.</p>
+    </div>
+    <div class="flex flex-wrap items-center gap-2">
+      {% if academic_years|length > 1 %}
+      <form method="get" class="inline-flex items-center gap-1.5">
+        <label for="settings-year-select" class="sr-only">Academic year</label>
+        <select id="settings-year-select" name="year" @change="$el.form.submit()" class="rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs font-semibold text-slate-700 dark:border-slate-700/80 dark:bg-[#0f172a]/70 dark:text-slate-200">
+          {% for yr in academic_years %}
+          <option value="{{ yr.pk }}" {% if selected_year and selected_year.pk == yr.pk %}selected{% endif %}>{{ yr.name }}</option>
+          {% endfor %}
+        </select>
+      </form>
+      {% endif %}
+      <a href="{% url 'core:timetable_dashboard' %}{% if selected_year %}?year={{ selected_year.pk }}{% endif %}" class="px-3 py-2 text-xs font-semibold rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50 dark:border-slate-700/80 dark:bg-slate-800/60 dark:text-slate-200 dark:hover:bg-slate-700/60 transition">&larr; Back to Timetable Studio</a>
+    </div>
+  </header>
+
+  <div class="grid gap-6 lg:grid-cols-2">
+    <!-- Yearly Bell Schedule & Metadata -->
+    <section class="rounded-xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-700/80 dark:bg-[#131b2e]">
+      <h2 class="text-sm font-bold text-slate-900 dark:text-white border-b border-slate-200 pb-2 dark:border-slate-800">Yearly Bell Schedule &amp; Governance Window ({% if selected_year %}{{ selected_year.name }}{% endif %})</h2>
+      {% if timetable %}
+      <form method="post" class="mt-3 space-y-3 text-xs">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="save_timetable_settings">
+        <input type="hidden" name="breaks_submitted" value="1">
+        {% if selected_year %}<input type="hidden" name="year" value="{{ selected_year.pk }}">{% endif %}
+
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <div>
+            <label for="id_lessons_start_time" class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Lessons Start</label>
+            <input id="id_lessons_start_time" type="time" name="lessons_start_time" value="{{ timetable.lessons_start_time|time:'H:i' }}" class="w-full px-3 py-2 text-xs bg-white border rounded-lg border-slate-300 text-slate-800 dark:bg-[#0f172a]/60 dark:border-slate-700/80 dark:text-white">
+          </div>
+          <div>
+            <label for="id_lessons_end_time" class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Lessons Closing Time</label>
+            <input id="id_lessons_end_time" type="time" name="lessons_end_time" value="{{ timetable.lessons_end_time|time:'H:i' }}" class="w-full px-3 py-2 text-xs bg-white border rounded-lg border-slate-300 text-slate-800 dark:bg-[#0f172a]/60 dark:border-slate-700/80 dark:text-white">
+          </div>
+          <div>
+            <label for="id_period_duration_minutes" class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Period Mins</label>
+            <input id="id_period_duration_minutes" type="number" name="period_duration_minutes" min="20" max="180" value="{{ timetable.period_duration_minutes }}" class="w-full px-3 py-2 text-xs bg-white border rounded-lg border-slate-300 text-slate-800 dark:bg-[#0f172a]/60 dark:border-slate-700/80 dark:text-white">
+          </div>
+          <div>
+            <label for="id_max_weekly_slots_per_subject" class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Max Subject Slots/Wk</label>
+            <input id="id_max_weekly_slots_per_subject" type="number" name="max_weekly_slots_per_subject" min="1" max="12" value="{{ timetable.max_weekly_slots_per_subject|default:5 }}" class="w-full px-3 py-2 text-xs bg-white border rounded-lg border-slate-300 text-slate-800 dark:bg-[#0f172a]/60 dark:border-slate-700/80 dark:text-white">
+          </div>
+        </div>
+
+        <div class="grid grid-cols-3 gap-2">
+          <div>
+            <label for="id_breakfast_label" class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Break 1 Label</label>
+            <input id="id_breakfast_label" type="text" name="breakfast_label" value="{{ breakfast_slot.label }}" class="w-full px-3 py-2 text-xs bg-white border rounded-lg border-slate-300 text-slate-800 dark:bg-[#0f172a]/60 dark:border-slate-700/80 dark:text-white">
+          </div>
+          <div>
+            <label for="id_breakfast_start" class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Start</label>
+            <input id="id_breakfast_start" type="time" name="breakfast_start" value="{{ breakfast_slot.start }}" class="w-full px-3 py-2 text-xs bg-white border rounded-lg border-slate-300 text-slate-800 dark:bg-[#0f172a]/60 dark:border-slate-700/80 dark:text-white">
+          </div>
+          <div>
+            <label for="id_breakfast_end" class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">End</label>
+            <input id="id_breakfast_end" type="time" name="breakfast_end" value="{{ breakfast_slot.end }}" class="w-full px-3 py-2 text-xs bg-white border rounded-lg border-slate-300 text-slate-800 dark:bg-[#0f172a]/60 dark:border-slate-700/80 dark:text-white">
+          </div>
+        </div>
+
+        <div class="grid grid-cols-3 gap-2">
+          <div>
+            <label for="id_lunch_label" class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Break 2 Label</label>
+            <input id="id_lunch_label" type="text" name="lunch_label" value="{{ lunch_slot.label }}" class="w-full px-3 py-2 text-xs bg-white border rounded-lg border-slate-300 text-slate-800 dark:bg-[#0f172a]/60 dark:border-slate-700/80 dark:text-white">
+          </div>
+          <div>
+            <label for="id_lunch_start" class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Start</label>
+            <input id="id_lunch_start" type="time" name="lunch_start" value="{{ lunch_slot.start }}" class="w-full px-3 py-2 text-xs bg-white border rounded-lg border-slate-300 text-slate-800 dark:bg-[#0f172a]/60 dark:border-slate-700/80 dark:text-white">
+          </div>
+          <div>
+            <label for="id_lunch_end" class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">End</label>
+            <input id="id_lunch_end" type="time" name="lunch_end" value="{{ lunch_slot.end }}" class="w-full px-3 py-2 text-xs bg-white border rounded-lg border-slate-300 text-slate-800 dark:bg-[#0f172a]/60 dark:border-slate-700/80 dark:text-white">
+          </div>
+        </div>
+
+        <div class="rounded-lg border border-slate-200 p-3 dark:border-slate-700/80 space-y-2">
+          <label for="id_include_bookends" class="flex items-center gap-2 font-semibold text-slate-700 dark:text-slate-300">
+            <input id="id_include_bookends" type="checkbox" name="include_bookends" value="1" {% if timetable.include_bookends %}checked{% endif %} class="h-4 w-4 rounded border-slate-300">
+            <span>Include Morning Prep &amp; Closing Activity Bookend Columns</span>
+          </label>
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            <div>
+              <label for="id_morning_prep_start" class="block text-[11px] text-slate-500 dark:text-slate-400">Morning Prep Start</label>
+              <input id="id_morning_prep_start" type="time" name="morning_prep_start" value="{{ timetable.morning_prep_start|time:'H:i' }}" class="w-full px-2.5 py-1.5 text-xs bg-white border rounded-lg border-slate-300 text-slate-800 dark:bg-[#0f172a]/60 dark:border-slate-700/80 dark:text-white">
+            </div>
+            <div>
+              <label for="id_morning_prep_label" class="block text-[11px] text-slate-500 dark:text-slate-400">Morning Prep Label</label>
+              <input id="id_morning_prep_label" type="text" name="morning_prep_label" value="{{ timetable.morning_prep_label }}" class="w-full px-2.5 py-1.5 text-xs bg-white border rounded-lg border-slate-300 text-slate-800 dark:bg-[#0f172a]/60 dark:border-slate-700/80 dark:text-white">
+            </div>
+            <div>
+              <label for="id_closing_duration_minutes" class="block text-[11px] text-slate-500 dark:text-slate-400">Closing Bookend Mins</label>
+              <input id="id_closing_duration_minutes" type="number" name="closing_duration_minutes" min="10" max="180" value="{{ timetable.closing_duration_minutes }}" class="w-full px-2.5 py-1.5 text-xs bg-white border rounded-lg border-slate-300 text-slate-800 dark:bg-[#0f172a]/60 dark:border-slate-700/80 dark:text-white">
+            </div>
+            <div>
+              <label for="id_closing_label" class="block text-[11px] text-slate-500 dark:text-slate-400">Closing Label</label>
+              <input id="id_closing_label" type="text" name="closing_label" value="{{ timetable.closing_label }}" class="w-full px-2.5 py-1.5 text-xs bg-white border rounded-lg border-slate-300 text-slate-800 dark:bg-[#0f172a]/60 dark:border-slate-700/80 dark:text-white">
+            </div>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-3 gap-3">
+          <div>
+            <label for="id_planned_generation_date" class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Planned Generation Date</label>
+            <input id="id_planned_generation_date" type="date" name="planned_generation_date" value="{% if timetable.planned_generation_date %}{{ timetable.planned_generation_date|date:'Y-m-d' }}{% endif %}" class="w-full px-3 py-2 text-xs bg-white border rounded-lg border-slate-300 text-slate-800 dark:bg-[#0f172a]/60 dark:border-slate-700/80 dark:text-white">
+          </div>
+          <div>
+            <label for="id_allocation_lead_days" class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Lead Window (Days)</label>
+            <input id="id_allocation_lead_days" type="number" name="allocation_lead_days" min="1" max="60" value="{{ timetable.allocation_lead_days|default:14 }}" class="w-full px-3 py-2 text-xs bg-white border rounded-lg border-slate-300 text-slate-800 dark:bg-[#0f172a]/60 dark:border-slate-700/80 dark:text-white">
+          </div>
+          <div>
+            <label for="id_preference_deadline" class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Preference Deadline</label>
+            <input id="id_preference_deadline" type="date" name="preference_deadline" value="{% if timetable.preference_deadline %}{{ timetable.preference_deadline|date:'Y-m-d' }}{% endif %}" class="w-full px-3 py-2 text-xs bg-white border rounded-lg border-slate-300 text-slate-800 dark:bg-[#0f172a]/60 dark:border-slate-700/80 dark:text-white">
+          </div>
+        </div>
+
+        <label for="id_preference_window_open" class="flex items-center gap-2 font-semibold text-slate-700 dark:text-slate-300">
+          <input id="id_preference_window_open" type="checkbox" name="preference_window_open" value="1" {% if timetable.preference_window_open %}checked{% endif %} class="h-4 w-4 rounded border-slate-300">
+          <span>Allow Assigned Teachers to Submit Advisory Slot Preferences</span>
+        </label>
+
+        <div class="grid grid-cols-3 gap-3">
+          <div>
+            <label for="id_print_title" class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Print Title</label>
+            <input id="id_print_title" type="text" name="title" value="{{ timetable.title }}" class="w-full px-3 py-2 text-xs bg-white border rounded-lg border-slate-300 text-slate-800 dark:bg-[#0f172a]/60 dark:border-slate-700/80 dark:text-white">
+          </div>
+          <div>
+            <label for="id_print_subtitle" class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Print Subtitle</label>
+            <input id="id_print_subtitle" type="text" name="subtitle" value="{{ timetable.subtitle }}" placeholder="Optional semester/term subtitle" class="w-full px-3 py-2 text-xs bg-white border rounded-lg border-slate-300 text-slate-800 dark:bg-[#0f172a]/60 dark:border-slate-700/80 dark:text-white">
+          </div>
+          <div>
+            <label for="id_signatory_label" class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Signatory Label</label>
+            <input id="id_signatory_label" type="text" name="signatory_label" value="{{ timetable.signatory_label }}" class="w-full px-3 py-2 text-xs bg-white border rounded-lg border-slate-300 text-slate-800 dark:bg-[#0f172a]/60 dark:border-slate-700/80 dark:text-white">
+          </div>
+        </div>
+
+        <div>
+          <label for="id_footer_note" class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Print Footer Announcement</label>
+          <input id="id_footer_note" type="text" name="footer_note" value="{{ timetable.footer_note }}" placeholder="e.g., Effective date or intervention notice" class="w-full px-3 py-2 text-xs bg-white border rounded-lg border-slate-300 text-slate-800 dark:bg-[#0f172a]/60 dark:border-slate-700/80 dark:text-white">
+        </div>
+
+        <button type="submit" class="px-4 py-2 text-xs font-semibold text-white rounded-lg bg-slate-900 hover:bg-slate-800 dark:bg-brand-600 dark:hover:bg-brand-500 transition">Save &amp; Rebuild Bell Schedule</button>
+      </form>
+      {% endif %}
+    </section>
+
+    <!-- Generated Columns Preview & Reserved Periods -->
+    <section class="space-y-6">
+      <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-700/80 dark:bg-[#131b2e]">
+        <h2 class="text-sm font-bold text-slate-900 dark:text-white border-b border-slate-200 pb-2 dark:border-slate-800">Active Daily Time Slots ({{ timeslots|length }})</h2>
+        <div x-data="tablePagination({{ timeslots|length }})" class="mt-3">
+          <div class="overflow-x-auto">
+          <table class="w-full text-left text-xs">
+            <thead class="border-b border-slate-200 bg-slate-50 text-[10px] font-semibold uppercase text-slate-500 dark:border-slate-800 dark:bg-[#0f172a]/60 dark:text-slate-400">
+              <tr>
+                <th class="px-3 py-2">#</th>
+                <th class="px-3 py-2">Label</th>
+                <th class="px-3 py-2">Window</th>
+                <th class="px-3 py-2">Type</th>
+                <th class="px-3 py-2">Double Pair</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+              {% for ts in timeslots %}
+              <tr data-table-pagination-index="{{ forloop.counter0 }}" x-show="rowIsVisible({{ forloop.counter0 }})">
+                <td class="px-3 py-1.5">{{ ts.order }}</td>
+                <td class="px-3 py-1.5 font-bold text-slate-900 dark:text-white">{{ ts.label }}</td>
+                <td class="px-3 py-1.5">{{ ts.start|time:"H:i" }} – {{ ts.end|time:"H:i" }}</td>
+                <td class="px-3 py-1.5">{{ ts.get_type_display }}</td>
+                <td class="px-3 py-1.5">{% if ts.can_be_double_with %}&rarr; {{ ts.can_be_double_with.label }}{% else %}—{% endif %}</td>
+              </tr>
+              {% empty %}
+              <tr><td colspan="5" class="px-3 py-6 text-center text-slate-500 dark:text-slate-400">No bell schedule time slots generated yet. Save schedule settings on the left to build slots.</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+          </div>
+          {% include "core/partials/client_table_pagination.html" %}
+        </div>
+      </div>
+
+      <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-700/80 dark:bg-[#131b2e]">
+        <h2 class="text-sm font-bold text-slate-900 dark:text-white border-b border-slate-200 pb-2 dark:border-slate-800">Reserved Events (School-Wide or Level-Scoped)</h2>
+        <form method="post" class="mt-3 space-y-3 text-xs">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="add_reserved_period">
+          {% if selected_year %}<input type="hidden" name="year" value="{{ selected_year.pk }}">{% endif %}
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label for="{{ reserved_form.name.id_for_label }}" class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Event Name</label>
+              {{ reserved_form.name }}
+            </div>
+            <div>
+              <label for="{{ reserved_form.short_code.id_for_label }}" class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Short Code</label>
+              {{ reserved_form.short_code }}
+            </div>
+          </div>
+          <div class="grid grid-cols-3 gap-2">
+            <div>
+              <label for="{{ reserved_form.day.id_for_label }}" class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Day</label>
+              {{ reserved_form.day }}
+            </div>
+            <div>
+              <label for="{{ reserved_form.timeslot.id_for_label }}" class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Time Slot</label>
+              {{ reserved_form.timeslot }}
+            </div>
+            <div>
+              <label for="{{ reserved_form.applies_to_level.id_for_label }}" class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Applies To</label>
+              {{ reserved_form.applies_to_level }}
+            </div>
+          </div>
+          <button type="submit" class="px-3.5 py-2 text-xs font-semibold text-white rounded-lg bg-slate-900 hover:bg-slate-800 dark:bg-brand-600 dark:hover:bg-brand-500 transition">Add Reserved Event</button>
+        </form>
+        {% if reserved_periods %}
+        <div class="mt-3 divide-y divide-slate-100 border-t border-slate-200 pt-2 dark:divide-slate-800 dark:border-slate-800">
+          {% for rp in reserved_periods %}
+          <div class="flex items-center justify-between py-2 text-xs">
+            <span><strong>{{ rp.display_label }}</strong> · {{ rp.get_day_display }} {{ rp.timeslot.label }} <span class="ml-1 rounded bg-sky-50 px-1.5 py-0.5 text-[10px] font-semibold text-sky-700 dark:bg-sky-950/60 dark:text-sky-300">{{ rp.get_applies_to_level_display }}</span></span>
+            <form method="post">
+              {% csrf_token %}
+              <input type="hidden" name="action" value="delete_reserved_period">
+              {% if selected_year %}<input type="hidden" name="year" value="{{ selected_year.pk }}">{% endif %}
+              <input type="hidden" name="reserved_id" value="{{ rp.pk }}">
+              <button type="submit" class="text-[11px] font-semibold text-rose-600 hover:underline dark:text-rose-400">Remove</button>
+            </form>
+          </div>
+          {% endfor %}
+        </div>
+        {% endif %}
+      </div>
+    </section>
+  </div>
+</div>
+{% endblock %}

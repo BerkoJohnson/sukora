@@ -1,0 +1,207 @@
+    {% if not report_filters_valid %}
+      <div class="border-b border-rose-200 bg-rose-50 px-5 py-3 text-xs text-rose-700 dark:border-rose-900/50 dark:bg-rose-950/40 dark:text-rose-300" role="alert">
+        <p class="font-semibold">Correct the report filters above:</p>
+        <ul class="mt-1 list-inside list-disc">
+          {% for field in report_filters %}
+            {% for error in field.errors %}<li>{{ field.label }}: {{ error }}</li>{% endfor %}
+          {% endfor %}
+          {% for error in report_filters.non_field_errors %}<li>{{ error }}</li>{% endfor %}
+        </ul>
+      </div>
+    {% endif %}
+    {% if report.ges_purpose %}
+      <div class="border-b border-slate-200 bg-slate-50/80 px-5 py-3 dark:border-slate-700 dark:bg-slate-900/50">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <span class="inline-flex items-center gap-1.5 rounded-md bg-teal-50 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-teal-800 border border-teal-200 dark:bg-teal-950/50 dark:text-teal-300 dark:border-teal-800">
+            GES Institutional Purpose
+          </span>
+          {% if report.ges_audience %}
+            <span class="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+              Target Officers: <strong class="text-slate-900 dark:text-white">{{ report.ges_audience }}</strong>
+            </span>
+          {% endif %}
+        </div>
+        <p class="mt-1.5 text-xs leading-relaxed text-slate-700 dark:text-slate-300">{{ report.ges_purpose }}</p>
+      </div>
+    {% endif %}
+    {% if report.highlights %}
+      <ul class="space-y-1 border-b border-slate-200 px-5 py-3 text-xs text-slate-600 dark:border-slate-700 dark:text-slate-300">
+        {% for note in report.highlights %}<li>• {{ note }}</li>{% endfor %}
+      </ul>
+    {% endif %}
+    {% if report_filters_valid %}
+    <div class="flex flex-wrap items-center justify-end gap-2 border-b border-slate-200 bg-slate-50/60 px-5 py-2.5 dark:border-slate-700 dark:bg-slate-900/40">
+      <span class="mr-auto text-[11px] font-medium uppercase tracking-wide text-slate-500 dark:text-slate-400">Server-side export</span>
+      <a href="{% url 'core:report_export' %}?{{ print_query }}{% if print_query %}&amp;{% endif %}format=csv"
+         class="inline-flex min-h-9 items-center justify-center rounded-lg border border-slate-300 bg-white px-3 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700">
+        CSV
+      </a>
+      <a href="{% url 'core:report_export' %}?{{ print_query }}{% if print_query %}&amp;{% endif %}format=xlsx"
+         class="inline-flex min-h-9 items-center justify-center rounded-lg border border-slate-300 bg-white px-3 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700">
+        XLSX
+      </a>
+      <a href="{% url 'core:report_export' %}?{{ print_query }}{% if print_query %}&amp;{% endif %}format=pdf"
+         class="inline-flex min-h-9 items-center justify-center rounded-lg border border-slate-300 bg-white px-3 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700">
+        PDF
+      </a>
+    </div>
+    {% endif %}
+
+    {% if report.verdict %}
+      <div class="border-b border-slate-200 bg-indigo-50/70 px-5 py-3.5 dark:border-slate-700 dark:bg-indigo-950/30">
+        <div class="flex items-center gap-2">
+          <span class="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-indigo-100 text-indigo-700 dark:bg-indigo-900/60 dark:text-indigo-300">
+            <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+          </span>
+          <p class="text-sm font-bold text-slate-900 dark:text-white">{{ report.verdict.headline }}</p>
+        </div>
+        {% if report.verdict.notes %}
+        <p class="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600 dark:text-slate-300 pl-7">
+          {% for note in report.verdict.notes %}
+            <span class="inline-flex items-center gap-1.5 before:content-['•'] before:text-indigo-500">{{ note }}</span>
+          {% endfor %}
+        </p>
+        {% endif %}
+      </div>
+    {% endif %}
+
+    <div class="overflow-x-auto">
+      {% if report.title == "Boarding Occupancy & Placement" %}
+        <table class="w-full text-left text-xs" style="table-layout: fixed;">
+          <colgroup>
+            <col style="width: 17%">
+            <col style="width: 21%">
+            <col style="width: 10%">
+            <col style="width: 10%">
+            <col style="width: 10%">
+            <col style="width: 20%">
+            <col style="width: 12%">
+          </colgroup>
+          <thead class="bg-white text-[10px] uppercase tracking-wide text-slate-500 dark:bg-slate-900 dark:text-slate-400">
+            <tr>
+              <th class="border-b border-slate-200 px-2 py-2.5 font-semibold dark:border-slate-700">House</th>
+              <th class="border-b border-slate-200 px-2 py-2.5 font-semibold dark:border-slate-700">Dormitory</th>
+              <th class="border-b border-slate-200 px-2 py-2.5 text-right font-semibold dark:border-slate-700">Beds</th>
+              <th class="border-b border-slate-200 px-2 py-2.5 text-right font-semibold dark:border-slate-700">Placed</th>
+              <th class="border-b border-slate-200 px-2 py-2.5 text-right font-semibold dark:border-slate-700">Free</th>
+              <th class="border-b border-slate-200 px-2 py-2.5 text-right font-semibold dark:border-slate-700">Fill</th>
+              <th class="border-b border-slate-200 px-2 py-2.5 font-semibold dark:border-slate-700">State</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100 dark:divide-slate-700">
+            {% for cohort in report.cohort_groups %}
+              <tr class="border-t border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-slate-900/60">
+                <td class="px-2 py-2 font-bold text-slate-900 dark:text-white">{{ cohort.label }}</td>
+                <td class="px-2 py-2 text-[10px] uppercase tracking-wide text-slate-500 dark:text-slate-400">{{ cohort.rows|length }} dormitor{{ cohort.rows|length|pluralize:"y,ies" }}</td>
+                <td class="px-2 py-2 text-right font-semibold tabular-nums text-slate-900 dark:text-white">{{ cohort.subtotal.capacity }}</td>
+                <td class="px-2 py-2 text-right font-semibold tabular-nums text-slate-900 dark:text-white">{{ cohort.subtotal.placed }}</td>
+                <td class="px-2 py-2 text-right font-semibold tabular-nums text-slate-900 dark:text-white">{% if cohort.subtotal.free > 0 %}+{% endif %}{{ cohort.subtotal.free }}</td>
+                <td class="px-2 py-2 text-right font-semibold tabular-nums text-slate-900 dark:text-white">{{ cohort.subtotal.occupancy_display }}</td>
+                <td class="px-2 py-2 text-[10px] uppercase tracking-wide text-slate-500 dark:text-slate-400">subtotal</td>
+              </tr>
+              {% for row in cohort.rows %}
+                <tr class="hover:bg-slate-50 dark:hover:bg-slate-700/40">
+                  <td class="truncate px-2 py-2 text-slate-600 dark:text-slate-300">{{ row.house }}</td>
+                  <td class="truncate px-2 py-2 font-medium text-slate-800 dark:text-slate-100">{{ row.dormitory }}</td>
+                  <td class="px-2 py-2 text-right tabular-nums text-slate-700 dark:text-slate-300">{{ row.capacity }}</td>
+                  <td class="px-2 py-2 text-right tabular-nums text-slate-700 dark:text-slate-300">{{ row.placed }}</td>
+                  <td class="px-2 py-2 text-right tabular-nums {% if row.free < 0 %}font-semibold text-rose-600 dark:text-rose-400{% else %}text-slate-700 dark:text-slate-300{% endif %}">{% if row.free > 0 %}+{% endif %}{{ row.free }}</td>
+                  <td class="px-2 py-2">
+                    <div class="ml-auto max-w-[130px]">
+                      <span class="block text-right tabular-nums text-slate-700 dark:text-slate-300">{{ row.occupancy_display }}</span>
+                      <span class="mt-1 block h-1 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-700" role="progressbar" aria-label="{{ row.house }} {{ row.dormitory }} occupancy" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ row.occupancy }}">
+                        <span class="block h-full rounded-full {% if row.occupancy > 100 %}bg-rose-500{% elif row.occupancy >= 85 %}bg-amber-500{% else %}bg-indigo-500{% endif %}" style="width: {{ row.occupancy_display }}; max-width: 100%;"></span>
+                      </span>
+                    </div>
+                  </td>
+                  <td class="px-2 py-2">
+                    <span class="inline-flex whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-semibold {% if row.tone == 'good' %}bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300{% elif row.tone == 'watch' %}bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300{% elif row.tone == 'bad' %}bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300{% else %}bg-slate-100 text-slate-600 dark:bg-slate-700 dark:text-slate-300{% endif %}">{{ row.state }}</span>
+                  </td>
+                </tr>
+              {% endfor %}
+            {% empty %}
+              <tr><td colspan="7" class="px-4 py-10 text-center text-slate-500 dark:text-slate-400">No dormitories configured.</td></tr>
+            {% endfor %}
+            {% if report.cohort_groups %}
+              <tr class="border-t-2 border-slate-300 bg-slate-100 dark:border-slate-600 dark:bg-slate-800">
+                <td class="px-2 py-2 font-bold text-slate-900 dark:text-white">All houses</td>
+                <td class="px-2 py-2 text-[10px] uppercase tracking-wide text-slate-500 dark:text-slate-400">total</td>
+                <td class="px-2 py-2 text-right font-bold tabular-nums text-slate-900 dark:text-white">{{ report.totals.capacity }}</td>
+                <td class="px-2 py-2 text-right font-bold tabular-nums text-slate-900 dark:text-white">{{ report.totals.placed }}</td>
+                <td class="px-2 py-2 text-right font-bold tabular-nums text-slate-900 dark:text-white">{% if report.totals.free > 0 %}+{% endif %}{{ report.totals.free }}</td>
+                <td class="px-2 py-2 text-right font-bold tabular-nums text-slate-900 dark:text-white">{{ report.totals.occupancy_display }}</td>
+                <td class="px-2 py-2"></td>
+              </tr>
+            {% endif %}
+          </tbody>
+        </table>
+        {% if report.visible_attention %}
+          <div class="border-t border-slate-200 bg-amber-50/40 px-5 py-3.5 dark:border-slate-700 dark:bg-amber-950/20">
+            <h3 class="text-[10px] font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">Needing attention</h3>
+            <ul class="mt-2 space-y-2.5">
+              {% for item in report.visible_attention %}
+                <li class="flex items-start gap-2.5 text-xs">
+                  <span class="mt-0.5 inline-flex shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold {% if item.tone == 'bad' %}bg-rose-100 text-rose-700 dark:bg-rose-900/50 dark:text-rose-200{% else %}bg-amber-100 text-amber-700 dark:bg-amber-900/50 dark:text-amber-200{% endif %}">{{ item.label }}</span>
+                  <div class="min-w-0 flex-1">
+                    <p class="font-medium text-slate-800 dark:text-slate-200">{{ item.detail }}</p>
+                    {% if item.students %}
+                      <ul class="mt-1.5 space-y-1">
+                        {% for student in item.students %}
+                          <li class="flex items-center justify-between gap-2 rounded-md border border-slate-200/70 bg-white/80 px-2.5 py-1 text-slate-700 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-200">
+                            <div class="truncate">
+                              <span class="font-semibold text-slate-900 dark:text-white">{{ student.name }}</span>
+                              <span class="text-slate-400 dark:text-slate-400">· {{ student.house }} · {{ student.admission_no }}{% if student.dormitory %} · {{ student.dormitory }}{% endif %}{% if student.room %} / {{ student.room }}{% endif %}</span>
+                            </div>
+                            {% if student.pk %}
+                              <a href="{% url 'core:house_student_assignment' student.pk %}" class="inline-flex shrink-0 items-center gap-1 rounded bg-brand-50 px-2 py-0.5 text-2xs font-semibold text-brand-700 hover:bg-brand-100 border border-brand-200 transition dark:bg-sky-950/40 dark:text-sky-300 dark:border-sky-800 dark:hover:bg-sky-900/50">
+                                Assign Placement &rarr;
+                              </a>
+                            {% endif %}
+                          </li>
+                        {% endfor %}
+                      </ul>
+                    {% endif %}
+                  </div>
+                </li>
+              {% endfor %}
+            </ul>
+          </div>
+        {% endif %}
+      {% else %}
+        <table class="min-w-full text-left text-xs">
+          <thead class="bg-white text-[10px] uppercase tracking-wide text-slate-500 dark:bg-slate-900 dark:text-slate-400">
+            <tr>{% for heading in report.headers %}<th class="whitespace-nowrap border-b border-slate-200 px-3 py-2.5 font-semibold dark:border-slate-700">{{ heading }}</th>{% endfor %}</tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100 dark:divide-slate-700">
+            {% for row in report.rows_page %}
+              <tr class="hover:bg-slate-50 dark:hover:bg-slate-700/40">
+                {% for value in row %}<td class="max-w-xs whitespace-nowrap px-3 py-2.5 text-slate-700 dark:text-slate-300">{{ value|default:"—" }}</td>{% endfor %}
+              </tr>
+            {% empty %}
+              <tr><td colspan="{{ report.headers|length }}" class="px-4 py-10 text-center text-slate-500 dark:text-slate-400">No records match this report and scope.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+        {% include "core/partials/pagination_controls.html" with pagination_page=report.rows_page pagination_query=report.rows_pagination_query pagination_parameter="page" pagination_target="#report-results-body" %}
+      {% endif %}
+    </div>
+    {% for section in report.sections_page %}
+      <div class="border-t border-slate-200 dark:border-slate-700">
+        <h3 class="bg-slate-50 px-5 py-3 text-xs font-bold text-slate-800 dark:bg-slate-900 dark:text-slate-100">{{ section.title }}</h3>
+        <div class="overflow-x-auto">
+          <table class="min-w-full text-left text-xs">
+            <thead class="bg-white text-[10px] uppercase tracking-wide text-slate-500 dark:bg-slate-900 dark:text-slate-400">
+              <tr>{% for heading in section.headers %}<th class="whitespace-nowrap border-b border-slate-200 px-3 py-2.5 font-semibold dark:border-slate-700">{{ heading }}</th>{% endfor %}</tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100 dark:divide-slate-700">
+              {% for row in section.page %}
+                <tr class="hover:bg-slate-50 dark:hover:bg-slate-700/40">{% for value in row %}<td class="whitespace-nowrap px-3 py-2.5 text-slate-700 dark:text-slate-300">{{ value|default:"—" }}</td>{% endfor %}</tr>
+              {% empty %}
+                <tr><td colspan="{{ section.headers|length }}" class="px-4 py-6 text-center text-slate-500 dark:text-slate-400">No matching records.</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        {% include "core/partials/pagination_controls.html" with pagination_page=section.page pagination_query=section.pagination_query pagination_parameter=section.pagination_parameter pagination_target="#report-results-body" %}
+      </div>
+    {% endfor %}

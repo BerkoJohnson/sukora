@@ -1,0 +1,1409 @@
+{% extends "base.html" %}
+
+{% block title %}{% if student %}Edit Student{% else %}Register Student{% endif %} - {{ school_configuration.name }}{% endblock %}
+
+{% block extra_head %}
+<style nonce="{{ request.csp_nonce }}">
+  [x-cloak] {
+    display: none !important;
+  }
+  .student-form-control {
+    width: 100%;
+    height: 2.375rem;
+    border: 1px solid #cbd5e1;
+    border-radius: 0.5rem;
+    background: #ffffff;
+    padding: 0.45rem 0.75rem;
+    color: #0f172a;
+    font-size: 0.8125rem;
+    line-height: 1.25rem;
+    transition: border-color 0.15s ease-in-out, box-shadow 0.15s ease-in-out;
+  }
+  .student-form-control:focus {
+    border-color: #0d9488;
+    outline: none;
+    box-shadow: 0 0 0 3px rgba(13, 148, 136, 0.15);
+  }
+  .student-form-control:disabled {
+    background-color: #f1f5f9;
+    color: #94a3b8;
+    cursor: not-allowed;
+  }
+  html.dark .student-form-control {
+    background: #0f172a;
+    border-color: #334155;
+    color: #f8fafc;
+  }
+  html.dark .student-form-control:focus {
+    border-color: #14b8a6;
+    box-shadow: 0 0 0 3px rgba(20, 184, 166, 0.25);
+  }
+  html.dark .student-form-control:disabled {
+    background-color: #1e293b;
+    color: #64748b;
+  }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="mx-auto max-w-5xl space-y-4">
+  <!-- BREADCRUMB & HEADER -->
+  <header class="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+    <div>
+      <a href="{% url 'core:student_registry' %}" class="inline-flex items-center gap-1 text-xs font-semibold text-teal-700 hover:text-teal-900 dark:text-teal-400 dark:hover:text-teal-300">
+        <svg class="h-3.5 w-3.5" viewBox="0 0 20 20" fill="currentColor">
+          <path fill-rule="evenodd" d="M17 10a.75.75 0 01-.75.75H5.612l4.158 3.96a.75.75 0 11-1.04 1.08l-5.5-5.25a.75.75 0 010-1.08l5.5-5.25a.75.75 0 111.04 1.08L5.612 9.25H16.25A.75.75 0 0117 10z" clip-rule="evenodd" />
+        </svg>
+        Back to Student Registry
+      </a>
+      <h1 class="mt-1 text-lg font-bold tracking-tight text-slate-900 dark:text-white">
+        {% if student %}Edit Student: {{ student.full_name }}{% else %}Register Student{% endif %}
+      </h1>
+      <p class="text-xs text-slate-500 dark:text-slate-400">
+        Boarding administration portal. Student identifiers are verified against house, gender, and room occupancy.
+      </p>
+    </div>
+    <div class="hidden sm:flex items-center gap-2">
+      <span class="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-slate-600 dark:border-slate-800 dark:bg-slate-800/60 dark:text-slate-300">
+        <span class="h-2 w-2 rounded-full bg-emerald-500 animate-pulse"></span>
+        Draft autosave active
+      </span>
+    </div>
+  </header>
+
+  <!-- MULTISTEP WIZARD CONTAINER -->
+  <div x-data="studentFormWizard()" class="space-y-4">
+    <!-- STEPPER NAVIGATION BAR -->
+    <nav aria-label="Registration Progress" class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs dark:border-slate-800 dark:bg-slate-900">
+      <!-- Progress Bar Indicator -->
+      <div class="h-1.5 w-full bg-slate-100 dark:bg-slate-800">
+        <div class="h-full bg-teal-600 transition-all duration-300 ease-out dark:bg-teal-500" :style="'width: ' + ((currentStep / totalSteps) * 100) + '%'"></div>
+      </div>
+
+      <div class="grid grid-cols-1 divide-y divide-slate-100 sm:grid-cols-3 sm:divide-x sm:divide-y-0 dark:divide-slate-800">
+        <!-- Step 1 Button -->
+        <button
+          type="button"
+          @click="goToStep(1)"
+          :class="{
+            'bg-slate-50/80 text-teal-900 dark:bg-slate-800/50 dark:text-teal-300 font-semibold': currentStep === 1,
+            'text-slate-700 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-800/30': currentStep !== 1
+          }"
+          class="flex items-center gap-3 p-3.5 text-left transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 cursor-pointer"
+          :aria-current="currentStep === 1 ? 'step' : 'false'"
+        >
+          <div
+            class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-bold transition-all shadow-xs"
+            :class="{
+              'bg-teal-600 text-white dark:bg-teal-500': currentStep === 1,
+              'bg-emerald-600 text-white dark:bg-emerald-500': currentStep > 1 || (step1Complete && currentStep !== 1),
+              'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400': currentStep !== 1 && !step1Complete
+            }"
+          >
+            <template x-if="step1Complete && currentStep !== 1">
+              <svg class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
+                <path fill-rule="evenodd" d="M16.704 4.153a.75.75 0 01.143 1.052l-8 10.5a.75.75 0 01-1.127.075l-4.5-4.5a.75.75 0 011.06-1.06l3.894 3.893 7.48-9.817a.75.75 0 011.05-.143z" clip-rule="evenodd" />
+              </svg>
+            </template>
+            <template x-if="!step1Complete || currentStep === 1">
+              <span>1</span>
+            </template>
+          </div>
+          <div class="min-w-0">
+            <div class="flex items-center gap-1.5">
+              <span class="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Step 1</span>
+              {% if form.admission_no.errors or form.index_number.errors or form.full_name.errors or form.gender.errors or form.date_of_birth.errors or form.photo.errors %}
+              <span class="rounded-full bg-rose-100 px-1.5 py-0.2 text-[9px] font-bold text-rose-700 dark:bg-rose-950 dark:text-rose-300">Errors</span>
+              {% endif %}
+            </div>
+            <div class="truncate text-xs font-bold text-slate-900 dark:text-slate-100">Identity & Bio</div>
+            <div class="truncate text-[10px] text-slate-500 dark:text-slate-400">Bio-data & portrait</div>
+          </div>
+        </button>
+
+        <!-- Step 2 Button -->
+        <button
+          type="button"
+          @click="goToStep(2)"
+          :disabled="!canAccessStep(2)"
+          :class="{
+            'bg-slate-50/80 text-teal-900 dark:bg-slate-800/50 dark:text-teal-300 font-semibold cursor-pointer': currentStep === 2,
+            'text-slate-700 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-800/30 cursor-pointer': currentStep !== 2 && canAccessStep(2),
+            'opacity-50 cursor-not-allowed text-slate-400 dark:text-slate-500': !canAccessStep(2)
+          }"
+          class="flex items-center gap-3 p-3.5 text-left transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
+          :aria-current="currentStep === 2 ? 'step' : 'false'"
+        >
+          <div
+            class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-bold transition-all shadow-xs"
+            :class="{
+              'bg-teal-600 text-white dark:bg-teal-500': currentStep === 2,
+              'bg-emerald-600 text-white dark:bg-emerald-500': step2Complete && currentStep > 2,
+              'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400': currentStep !== 2 && (!step2Complete || currentStep <= 2)
+            }"
+          >
+            <template x-if="step2Complete && currentStep > 2">
+              <svg class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
+                <path fill-rule="evenodd" d="M16.704 4.153a.75.75 0 01.143 1.052l-8 10.5a.75.75 0 01-1.127.075l-4.5-4.5a.75.75 0 011.06-1.06l3.894 3.893 7.48-9.817a.75.75 0 011.05-.143z" clip-rule="evenodd" />
+              </svg>
+            </template>
+            <template x-if="!step2Complete || currentStep <= 2">
+              <span>
+                <template x-if="!canAccessStep(2)">
+                  <svg class="h-3.5 w-3.5 text-slate-400 dark:text-slate-500" viewBox="0 0 20 20" fill="currentColor">
+                    <path fill-rule="evenodd" d="M10 1a4.5 4.5 0 00-4.5 4.5V9H5a2 2 0 00-2 2v6a2 2 0 002 2h10a2 2 0 002-2v-6a2 2 0 00-2-2h-.5V5.5A4.5 4.5 0 0010 1zm3 8V5.5a3 3 0 10-6 0V9h6z" clip-rule="evenodd" />
+                  </svg>
+                </template>
+                <template x-if="canAccessStep(2)">
+                  <span>2</span>
+                </template>
+              </span>
+            </template>
+          </div>
+          <div class="min-w-0">
+            <div class="flex items-center gap-1.5">
+              <span class="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Step 2</span>
+              <template x-if="!canAccessStep(2)">
+                <span class="rounded-full bg-slate-100 px-1.5 py-0.2 text-[9px] font-semibold text-slate-500 dark:bg-slate-800 dark:text-slate-400">Locked</span>
+              </template>
+              {% if form.programme.errors or form.class_group.errors or form.residency.errors or form.house.errors or form.dormitory.errors or form.room.errors or form.bed_number.errors %}
+              <span class="rounded-full bg-rose-100 px-1.5 py-0.2 text-[9px] font-bold text-rose-700 dark:bg-rose-950 dark:text-rose-300">Errors</span>
+              {% endif %}
+            </div>
+            <div class="truncate text-xs font-bold text-slate-900 dark:text-slate-100">Academics & Placement</div>
+            <div class="truncate text-[10px] text-slate-500 dark:text-slate-400" x-text="canAccessStep(2) ? 'Programme, house & dorm' : 'Complete step 1 to unlock'">Programme, house & dorm</div>
+          </div>
+        </button>
+
+        <!-- Step 3 Button -->
+        <button
+          type="button"
+          @click="goToStep(3)"
+          :disabled="!canAccessStep(3)"
+          :class="{
+            'bg-slate-50/80 text-teal-900 dark:bg-slate-800/50 dark:text-teal-300 font-semibold cursor-pointer': currentStep === 3,
+            'text-slate-700 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-800/30 cursor-pointer': currentStep !== 3 && canAccessStep(3),
+            'opacity-50 cursor-not-allowed text-slate-400 dark:text-slate-500': !canAccessStep(3)
+          }"
+          class="flex items-center gap-3 p-3.5 text-left transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
+          :aria-current="currentStep === 3 ? 'step' : 'false'"
+        >
+          <div
+            class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-bold transition-all shadow-xs"
+            :class="{
+              'bg-teal-600 text-white dark:bg-teal-500': currentStep === 3,
+              'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400': currentStep !== 3
+            }"
+          >
+            <template x-if="!canAccessStep(3)">
+              <svg class="h-3.5 w-3.5 text-slate-400 dark:text-slate-500" viewBox="0 0 20 20" fill="currentColor">
+                <path fill-rule="evenodd" d="M10 1a4.5 4.5 0 00-4.5 4.5V9H5a2 2 0 00-2 2v6a2 2 0 002 2h10a2 2 0 002-2v-6a2 2 0 00-2-2h-.5V5.5A4.5 4.5 0 0010 1zm3 8V5.5a3 3 0 10-6 0V9h6z" clip-rule="evenodd" />
+              </svg>
+            </template>
+            <template x-if="canAccessStep(3)">
+              <span>3</span>
+            </template>
+          </div>
+          <div class="min-w-0">
+            <div class="flex items-center gap-1.5">
+              <span class="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Step 3</span>
+              <template x-if="!canAccessStep(3)">
+                <span class="rounded-full bg-slate-100 px-1.5 py-0.2 text-[9px] font-semibold text-slate-500 dark:bg-slate-800 dark:text-slate-400">Locked</span>
+              </template>
+              {% if form.guardian_name.errors or form.guardian_phone.errors or form.guardian_alt_phone.errors or form.secondary_guardian_name.errors or form.secondary_guardian_phone.errors or form.existing_guardian_id.errors or form.existing_secondary_guardian_id.errors %}
+              <span class="rounded-full bg-rose-100 px-1.5 py-0.2 text-[9px] font-bold text-rose-700 dark:bg-rose-950 dark:text-rose-300">Errors</span>
+              {% endif %}
+            </div>
+            <div class="truncate text-xs font-bold text-slate-900 dark:text-slate-100">Guardians & Review</div>
+            <div class="truncate text-[10px] text-slate-500 dark:text-slate-400" x-text="canAccessStep(3) ? 'Contacts & verification' : 'Complete steps 1 & 2 to unlock'">Contacts & verification</div>
+          </div>
+        </button>
+      </div>
+    </nav>
+
+    <!-- MAIN REGISTRATION FORM -->
+    <form
+      id="student-registration-form"
+      method="post"
+      enctype="multipart/form-data"
+      novalidate
+      data-dirty-form
+      data-lock-submit
+      data-student-registration-options="{% url 'core:student_registration_options' %}"
+      data-current-room-id="{{ student.room_id|default:'' }}"
+      data-current-student-id="{{ student.pk|default:'' }}"
+      @submit="onFormSubmit($event)"
+      class="rounded-xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900 sm:p-6"
+    >
+      {% csrf_token %}
+      {{ form.existing_guardian_id }}
+      {{ form.existing_secondary_guardian_id }}
+
+      <noscript>
+        <div class="mb-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-200">
+          <p class="font-bold">JavaScript is turned off.</p>
+          <p class="mt-0.5">All registration sections are displayed together; placement rules and constraints will be validated when you submit.</p>
+        </div>
+      </noscript>
+
+      {% if form.non_field_errors %}
+      <div role="alert" class="mb-5 rounded-lg border border-rose-200 bg-rose-50 p-3.5 text-xs text-rose-900 dark:border-rose-800 dark:bg-rose-950/50 dark:text-rose-200">
+        <div class="font-bold text-rose-800 dark:text-rose-300">Please correct the following errors:</div>
+        <ul class="mt-1 list-disc pl-4 space-y-0.5">
+          {% for error in form.non_field_errors %}
+          <li>{{ error }}</li>
+          {% endfor %}
+        </ul>
+      </div>
+      {% endif %}
+
+      <!-- ========================================== -->
+      <!-- STEP 1: STUDENT IDENTITY & PORTRAIT PHOTO -->
+      <!-- ========================================== -->
+      <section id="step-1-panel" x-show="currentStep === 1" x-cloak class="space-y-5">
+        <div class="border-b border-slate-100 pb-3 dark:border-slate-800">
+          <div class="flex items-center gap-2">
+            <span class="flex h-6 w-6 items-center justify-center rounded-md bg-teal-50 text-teal-700 dark:bg-teal-950 dark:text-teal-400">
+              <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+              </svg>
+            </span>
+            <h2 class="text-xs font-bold uppercase tracking-wider text-slate-800 dark:text-slate-200">
+              1. Student Identity & Bio-Data
+            </h2>
+          </div>
+          <p class="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+            Enter the unique institutional enrollment identifiers, legal naming, and passport portrait photo.
+          </p>
+        </div>
+
+        <!-- Identity Fields Grid -->
+        <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <!-- Admission No -->
+          <div>
+            <label for="{{ form.admission_no.id_for_label }}" class="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+              {{ form.admission_no.label }} <span class="text-rose-600">*</span>
+            </label>
+            {{ form.admission_no }}
+            {% if form.admission_no.help_text %}
+            <p class="mt-1 text-[10px] text-slate-500 dark:text-slate-400">{{ form.admission_no.help_text }}</p>
+            {% endif %}
+            {% for error in form.admission_no.errors %}
+            <p class="mt-1 text-[10px] font-medium text-rose-700 dark:text-rose-400">{{ error }}</p>
+            {% endfor %}
+          </div>
+
+          <!-- Index Number -->
+          <div>
+            <label for="{{ form.index_number.id_for_label }}" class="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+              {{ form.index_number.label }} <span class="text-rose-600">*</span>
+            </label>
+            {{ form.index_number }}
+            {% if form.index_number.help_text %}
+            <p class="mt-1 text-[10px] text-slate-500 dark:text-slate-400">{{ form.index_number.help_text }}</p>
+            {% endif %}
+            {% for error in form.index_number.errors %}
+            <p class="mt-1 text-[10px] font-medium text-rose-700 dark:text-rose-400">{{ error }}</p>
+            {% endfor %}
+          </div>
+
+          <!-- Legal Gender -->
+          <div>
+            <label for="{{ form.gender.id_for_label }}" class="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+              {{ form.gender.label }} <span class="text-rose-600">*</span>
+            </label>
+            {{ form.gender }}
+            {% for error in form.gender.errors %}
+            <p class="mt-1 text-[10px] font-medium text-rose-700 dark:text-rose-400">{{ error }}</p>
+            {% endfor %}
+          </div>
+
+          <!-- Full Legal Name -->
+          <div class="sm:col-span-2">
+            <label for="{{ form.full_name.id_for_label }}" class="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+              {{ form.full_name.label }} <span class="text-rose-600">*</span>
+            </label>
+            {{ form.full_name }}
+            <p class="mt-1 text-[10px] text-slate-500 dark:text-slate-400">Format: Surname Firstname Other names (as recorded on official BECE certificate).</p>
+            {% for error in form.full_name.errors %}
+            <p class="mt-1 text-[10px] font-medium text-rose-700 dark:text-rose-400">{{ error }}</p>
+            {% endfor %}
+          </div>
+
+          <!-- Date of Birth -->
+          <div>
+            <label for="{{ form.date_of_birth.id_for_label }}" class="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+              {{ form.date_of_birth.label }}
+            </label>
+            {{ form.date_of_birth }}
+            {% for error in form.date_of_birth.errors %}
+            <p class="mt-1 text-[10px] font-medium text-rose-700 dark:text-rose-400">{{ error }}</p>
+            {% endfor %}
+          </div>
+        </div>
+
+        <!-- Portrait Photo Card with Live Preview -->
+        <div class="rounded-xl border border-slate-200 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-800/40">
+          <div class="flex flex-col gap-4 sm:flex-row sm:items-center">
+            <!-- Thumbnail Box -->
+            <div class="relative shrink-0">
+              <template x-if="photoPreviewUrl">
+                <img :src="photoPreviewUrl" alt="Student photo preview" class="h-24 w-20 rounded-lg border border-teal-500/40 object-cover shadow-xs ring-2 ring-white dark:ring-slate-900" />
+              </template>
+              <template x-if="!photoPreviewUrl">
+                <div class="flex h-24 w-20 flex-col items-center justify-center rounded-lg border-2 border-dashed border-slate-300 bg-white text-slate-400 dark:border-slate-700 dark:bg-slate-900">
+                  <svg class="h-8 w-8 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+                  </svg>
+                  <span class="mt-1 text-[9px] font-medium text-slate-400">No photo</span>
+                </div>
+              </template>
+            </div>
+
+            <!-- Upload Controls & Standards -->
+            <div class="flex-1 space-y-1.5">
+              <label for="{{ form.photo.id_for_label }}" class="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                Official Portrait Photograph
+              </label>
+              <div class="text-xs text-slate-700 dark:text-slate-300">
+                {{ form.photo }}
+              </div>
+              <p class="text-[11px] text-slate-500 dark:text-slate-400">
+                Optional student passport photograph. Standard: JPEG or PNG, plain background, maximum 5 MB and 25 megapixels.
+              </p>
+              {% for error in form.photo.errors %}
+              <p class="text-[10px] font-medium text-rose-700 dark:text-rose-400">{{ error }}</p>
+              {% endfor %}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============================================== -->
+      <!-- STEP 2: ACADEMICS & BOARDING PLACEMENT ENGINE -->
+      <!-- ============================================== -->
+      <section id="step-2-panel" x-show="currentStep === 2" x-cloak class="space-y-5">
+        <div class="border-b border-slate-100 pb-3 dark:border-slate-800">
+          <div class="flex items-center gap-2">
+            <span class="flex h-6 w-6 items-center justify-center rounded-md bg-teal-50 text-teal-700 dark:bg-teal-950 dark:text-teal-400">
+              <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
+              </svg>
+            </span>
+            <h2 class="text-xs font-bold uppercase tracking-wider text-slate-800 dark:text-slate-200">
+              2. Academic Programme & Boarding Placement
+            </h2>
+          </div>
+          <p class="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+            Configure academic class assignment, residency enrollment status, and cascading dormitory bunk placement.
+          </p>
+        </div>
+
+        <!-- Academic Programme & Class Stream -->
+        <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <!-- Programme -->
+          <div>
+            <label for="{{ form.programme.id_for_label }}" class="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+              {{ form.programme.label }} <span class="text-rose-600">*</span>
+            </label>
+            {{ form.programme }}
+            {% for error in form.programme.errors %}
+            <p class="mt-1 text-[10px] font-medium text-rose-700 dark:text-rose-400">{{ error }}</p>
+            {% endfor %}
+          </div>
+
+          <!-- Class Group -->
+          <div>
+            <label for="{{ form.class_group.id_for_label }}" class="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+              {{ form.class_group.label }}
+            </label>
+            {{ form.class_group }}
+            <p data-options-status="class_group" role="status" aria-live="polite" class="mt-1 text-[10px] font-medium text-amber-700 dark:text-amber-400"></p>
+            {% for error in form.class_group.errors %}
+            <p class="mt-1 text-[10px] font-medium text-rose-700 dark:text-rose-400">{{ error }}</p>
+            {% endfor %}
+          </div>
+        </div>
+
+        <!-- Residency Status Toggle -->
+        <div>
+          <label for="{{ form.residency.id_for_label }}" class="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+            {{ form.residency.label }} <span class="text-rose-600">*</span>
+          </label>
+          {{ form.residency }}
+          {% for error in form.residency.errors %}
+          <p class="mt-1 text-[10px] font-medium text-rose-700 dark:text-rose-400">{{ error }}</p>
+          {% endfor %}
+        </div>
+
+        <!-- DAY STUDENT BANNER (Shown when Day student is selected) -->
+        <div x-show="residency === 'Day'" x-cloak class="rounded-xl border border-sky-200 bg-sky-50/70 p-4 text-xs text-sky-900 dark:border-sky-800/80 dark:bg-sky-950/40 dark:text-sky-200">
+          <div class="flex items-center gap-2 font-bold text-sky-900 dark:text-sky-100">
+            <svg class="h-4 w-4 text-sky-600 dark:text-sky-400" viewBox="0 0 20 20" fill="currentColor">
+              <path fill-rule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a.75.75 0 000 1.5h.253a.25.25 0 01.244.304l-.459 2.066A1.75 1.75 0 0010.747 15H11a.75.75 0 000-1.5h-.253a.25.25 0 01-.244-.304l.459-2.066A1.75 1.75 0 009.253 9H9z" clip-rule="evenodd" />
+            </svg>
+            Day Student (Commuter)
+          </div>
+          <p class="mt-1 text-sky-800 dark:text-sky-300">
+            Day students commute from home and are exempt from residential boarding house, dormitory room, and bed bunk allocations.
+          </p>
+        </div>
+
+        <!-- CASCADING BOARDING PLACEMENT ENGINE (Shown when Boarding) -->
+        <div x-show="residency === 'Boarding'" class="space-y-4 rounded-xl border border-slate-200 bg-slate-50/60 p-4 dark:border-slate-800 dark:bg-slate-800/40">
+          <div class="flex items-center justify-between border-b border-slate-200 pb-2 dark:border-slate-700">
+            <h3 class="text-xs font-bold uppercase tracking-wider text-slate-800 dark:text-slate-200">
+              Dormitory & Bunk Placement Engine
+            </h3>
+            <span class="rounded-full bg-teal-100 px-2 py-0.5 text-[10px] font-semibold text-teal-800 dark:bg-teal-950 dark:text-teal-300">
+              Strict Cascading Allocation
+            </span>
+          </div>
+
+          <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <!-- House -->
+            <div>
+              <label for="{{ form.house.id_for_label }}" class="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                {{ form.house.label }}
+              </label>
+              {{ form.house }}
+              {% for error in form.house.errors %}
+              <p class="mt-1 text-[10px] font-medium text-rose-700 dark:text-rose-400">{{ error }}</p>
+              {% endfor %}
+            </div>
+
+            <!-- Dormitory Block -->
+            <div>
+              <label for="{{ form.dormitory.id_for_label }}" class="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                {{ form.dormitory.label }}
+              </label>
+              {{ form.dormitory }}
+              <p data-options-status="dormitory" role="status" aria-live="polite" class="mt-1 text-[10px] font-medium text-amber-700 dark:text-amber-400"></p>
+              {% for error in form.dormitory.errors %}
+              <p class="mt-1 text-[10px] font-medium text-rose-700 dark:text-rose-400">{{ error }}</p>
+              {% endfor %}
+            </div>
+
+            <!-- Room / Cube -->
+            <div>
+              <label for="{{ form.room.id_for_label }}" class="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                {{ form.room.label }}
+              </label>
+              {{ form.room }}
+              <p data-options-status="room" role="status" aria-live="polite" class="mt-1 text-[10px] font-medium text-amber-700 dark:text-amber-400"></p>
+              {% for error in form.room.errors %}
+              <p class="mt-1 text-[10px] font-medium text-rose-700 dark:text-rose-400">{{ error }}</p>
+              {% endfor %}
+            </div>
+
+            <!-- Bed Slot -->
+            <div>
+              <label for="{{ form.bed_number.id_for_label }}" class="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                {{ form.bed_number.label }}
+              </label>
+              {{ form.bed_number }}
+              <p data-options-status="bed_number" role="status" aria-live="polite" class="mt-1 text-[10px] font-medium text-amber-700 dark:text-amber-400"></p>
+              {% for error in form.bed_number.errors %}
+              <p class="mt-1 text-[10px] font-medium text-rose-700 dark:text-rose-400">{{ error }}</p>
+              {% endfor %}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========================================== -->
+      <!-- STEP 3: GUARDIANS & SUMMARY REVIEW INSPECT -->
+      <!-- ========================================== -->
+      <section id="step-3-panel" x-show="currentStep === 3" x-cloak class="space-y-5">
+        <div class="border-b border-slate-100 pb-3 dark:border-slate-800">
+          <div class="flex items-center gap-2">
+            <span class="flex h-6 w-6 items-center justify-center rounded-md bg-teal-50 text-teal-700 dark:bg-teal-950 dark:text-teal-400">
+              <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
+              </svg>
+            </span>
+            <h2 class="text-xs font-bold uppercase tracking-wider text-slate-800 dark:text-slate-200">
+              3. Parent / Guardian Contacts & Review
+            </h2>
+          </div>
+          <p class="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+            Emergency contacts receive exeat requests and official notifications. You can match existing parents with 1-click.
+          </p>
+        </div>
+
+        <!-- Primary Guardian -->
+        <div class="rounded-xl border border-slate-200 bg-slate-50/50 p-4 dark:border-slate-800 dark:bg-slate-800/30">
+          <h3 class="mb-3 text-xs font-bold uppercase tracking-wide text-slate-700 dark:text-slate-300">
+            Primary Parent / Guardian
+          </h3>
+          <div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <div>
+              <label for="{{ form.guardian_name.id_for_label }}" class="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                {{ form.guardian_name.label }}
+              </label>
+              {{ form.guardian_name }}
+              {% for error in form.guardian_name.errors %}
+              <p class="mt-1 text-[10px] font-medium text-rose-700 dark:text-rose-400">{{ error }}</p>
+              {% endfor %}
+            </div>
+
+            <div>
+              <label for="{{ form.guardian_phone.id_for_label }}" class="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                {{ form.guardian_phone.label }}
+              </label>
+              {{ form.guardian_phone }}
+
+              <!-- Primary Guardian Match Card -->
+              <div id="guardian-match-card" class="mt-2 hidden rounded-lg border border-emerald-200 bg-emerald-50/90 p-2.5 text-xs text-emerald-900 shadow-xs dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-200">
+                <div class="flex items-start justify-between gap-2">
+                  <div>
+                    <span class="inline-flex items-center gap-1 font-semibold text-emerald-800 dark:text-emerald-300">
+                      <svg class="h-3.5 w-3.5" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.857-9.809a.75.75 0 00-1.214-.882l-3.483 4.79-1.88-1.88a.75.75 0 10-1.06 1.061l2.5 2.5a.75.75 0 001.137-.089l4-5.5z" clip-rule="evenodd" /></svg>
+                      Recognized Guardian:
+                    </span>
+                    <span id="guardian-match-name" class="font-bold"></span>
+                    <p id="guardian-match-students" class="mt-0.5 text-[10px] text-emerald-700 dark:text-emerald-400"></p>
+                  </div>
+                  <div class="flex items-center gap-1.5 shrink-0">
+                    <button type="button" id="btn-use-primary-guardian" class="rounded bg-emerald-700 px-2 py-1 text-[10px] font-semibold text-white hover:bg-emerald-800 dark:bg-emerald-600 dark:hover:bg-emerald-500">Link Guardian</button>
+                    <button type="button" id="btn-dismiss-primary-guardian" class="rounded border border-emerald-300 bg-white px-1.5 py-1 text-[10px] font-medium text-emerald-700 hover:bg-emerald-50 dark:border-emerald-700 dark:bg-slate-900 dark:text-emerald-300 dark:hover:bg-slate-800">Dismiss</button>
+                  </div>
+                </div>
+              </div>
+
+              {% for error in form.guardian_phone.errors %}
+              <p class="mt-1 text-[10px] font-medium text-rose-700 dark:text-rose-400">{{ error }}</p>
+              {% endfor %}
+            </div>
+
+            <div>
+              <label for="{{ form.guardian_alt_phone.id_for_label }}" class="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                {{ form.guardian_alt_phone.label }}
+              </label>
+              {{ form.guardian_alt_phone }}
+              {% for error in form.guardian_alt_phone.errors %}
+              <p class="mt-1 text-[10px] font-medium text-rose-700 dark:text-rose-400">{{ error }}</p>
+              {% endfor %}
+            </div>
+          </div>
+          <label for="{{ form.guardian_whatsapp_opt_in.id_for_label }}" class="mt-4 flex items-start gap-2 text-xs text-slate-700 dark:text-slate-300">
+            {{ form.guardian_whatsapp_opt_in }}
+            <span>I confirm that this parent or guardian explicitly agreed to receive exeat updates and school notices on WhatsApp at this primary number. Changing the number resets consent.</span>
+          </label>
+        </div>
+
+        <!-- Secondary Guardian -->
+        <div class="rounded-xl border border-slate-200 bg-slate-50/50 p-4 dark:border-slate-800 dark:bg-slate-800/30">
+          <h3 class="mb-3 text-xs font-bold uppercase tracking-wide text-slate-700 dark:text-slate-300">
+            Second Parent / Guardian (Optional)
+          </h3>
+          <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div>
+              <label for="{{ form.secondary_guardian_name.id_for_label }}" class="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                {{ form.secondary_guardian_name.label }}
+              </label>
+              {{ form.secondary_guardian_name }}
+              {% for error in form.secondary_guardian_name.errors %}
+              <p class="mt-1 text-[10px] font-medium text-rose-700 dark:text-rose-400">{{ error }}</p>
+              {% endfor %}
+            </div>
+
+            <div>
+              <label for="{{ form.secondary_guardian_phone.id_for_label }}" class="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                {{ form.secondary_guardian_phone.label }}
+              </label>
+              {{ form.secondary_guardian_phone }}
+
+              <!-- Secondary Guardian Match Card -->
+              <div id="secondary-guardian-match-card" class="mt-2 hidden rounded-lg border border-emerald-200 bg-emerald-50/90 p-2.5 text-xs text-emerald-900 shadow-xs dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-200">
+                <div class="flex items-start justify-between gap-2">
+                  <div>
+                    <span class="inline-flex items-center gap-1 font-semibold text-emerald-800 dark:text-emerald-300">
+                      <svg class="h-3.5 w-3.5" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.857-9.809a.75.75 0 00-1.214-.882l-3.483 4.79-1.88-1.88a.75.75 0 10-1.06 1.061l2.5 2.5a.75.75 0 001.137-.089l4-5.5z" clip-rule="evenodd" /></svg>
+                      Recognized Guardian:
+                    </span>
+                    <span id="secondary-guardian-match-name" class="font-bold"></span>
+                    <p id="secondary-guardian-match-students" class="mt-0.5 text-[10px] text-emerald-700 dark:text-emerald-400"></p>
+                  </div>
+                  <div class="flex items-center gap-1.5 shrink-0">
+                    <button type="button" id="btn-use-secondary-guardian" class="rounded bg-emerald-700 px-2 py-1 text-[10px] font-semibold text-white hover:bg-emerald-800 dark:bg-emerald-600 dark:hover:bg-emerald-500">Link Guardian</button>
+                    <button type="button" id="btn-dismiss-secondary-guardian" class="rounded border border-emerald-300 bg-white px-1.5 py-1 text-[10px] font-medium text-emerald-700 hover:bg-emerald-50 dark:border-emerald-700 dark:bg-slate-900 dark:text-emerald-300 dark:hover:bg-slate-800">Dismiss</button>
+                  </div>
+                </div>
+              </div>
+
+              {% for error in form.secondary_guardian_phone.errors %}
+              <p class="mt-1 text-[10px] font-medium text-rose-700 dark:text-rose-400">{{ error }}</p>
+              {% endfor %}
+            </div>
+          </div>
+          <label for="{{ form.secondary_guardian_whatsapp_opt_in.id_for_label }}" class="mt-4 flex items-start gap-2 text-xs text-slate-700 dark:text-slate-300">
+            {{ form.secondary_guardian_whatsapp_opt_in }}
+            <span>I confirm that this parent or guardian explicitly agreed to receive exeat updates and school notices on WhatsApp at this number. Changing the number resets consent.</span>
+          </label>
+        </div>
+
+        <!-- REGISTRATION SUMMARY INSPECTION CARD -->
+        <div class="rounded-xl border border-slate-200 bg-slate-50/70 p-4.5 dark:border-slate-800 dark:bg-slate-800/40">
+          <div class="flex items-center justify-between border-b border-slate-200 pb-2.5 dark:border-slate-700">
+            <div class="flex items-center gap-2">
+              <span class="flex h-5 w-5 items-center justify-center rounded bg-[#0f294a] text-white text-[11px] font-bold">
+                ✓
+              </span>
+              <h3 class="text-xs font-bold uppercase tracking-wider text-slate-800 dark:text-slate-200">
+                Enrollment Verification Summary
+              </h3>
+            </div>
+            <span class="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
+              Ready to Save
+            </span>
+          </div>
+
+          <div class="mt-3.5 grid grid-cols-1 gap-4 sm:grid-cols-3 text-xs">
+            <!-- Student Bio Summary -->
+            <div class="space-y-1.5 rounded-lg border border-slate-200/80 bg-white p-3 dark:border-slate-700/80 dark:bg-slate-900">
+              <div class="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Student Record</div>
+              <div class="font-bold text-slate-900 dark:text-white" x-text="summary.fullName || '—'"></div>
+              <div class="text-[11px] font-mono text-slate-600 dark:text-slate-300">
+                Adm: <span class="font-bold" x-text="summary.admissionNo || '—'"></span>
+              </div>
+              <div class="text-[11px] font-mono text-slate-600 dark:text-slate-300">
+                Index: <span class="font-bold" x-text="summary.indexNo || '—'"></span>
+              </div>
+              <div class="text-[11px] text-slate-500 dark:text-slate-400">
+                <span x-text="summary.gender ? (summary.gender === 'male' ? 'Male' : 'Female') : '—'"></span>
+                <span x-show="summary.dob" x-text="' • ' + summary.dob"></span>
+              </div>
+            </div>
+
+            <!-- Academics & Placement Summary -->
+            <div class="space-y-1.5 rounded-lg border border-slate-200/80 bg-white p-3 dark:border-slate-700/80 dark:bg-slate-900">
+              <div class="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Academic & Housing</div>
+              <div class="font-semibold text-slate-900 dark:text-white" x-text="summary.programmeText || 'No Programme'"></div>
+              <div class="text-[11px] text-slate-600 dark:text-slate-300" x-text="summary.classGroupText || 'No Class Assigned'"></div>
+              <div class="pt-1">
+                <template x-if="residency === 'Boarding'">
+                  <div class="space-y-0.5">
+                    <span class="inline-block rounded bg-teal-100 px-1.5 py-0.5 text-[10px] font-bold text-teal-800 dark:bg-teal-950 dark:text-teal-300">
+                      Boarding Student
+                    </span>
+                    <div class="text-[11px] text-slate-600 dark:text-slate-300">
+                      <span class="font-semibold" x-text="summary.houseText || 'No House'"></span>
+                      <span x-show="summary.dormitoryText" x-text="' • ' + summary.dormitoryText"></span>
+                    </div>
+                    <div class="text-[11px] text-slate-500 dark:text-slate-400">
+                      <span x-show="summary.roomText" x-text="'Room: ' + summary.roomText"></span>
+                      <span x-show="summary.bedText" x-text="' • ' + summary.bedText"></span>
+                    </div>
+                  </div>
+                </template>
+                <template x-if="residency !== 'Boarding'">
+                  <span class="inline-block rounded bg-sky-100 px-1.5 py-0.5 text-[10px] font-bold text-sky-800 dark:bg-sky-950 dark:text-sky-300">
+                    Day Student (Commuter)
+                  </span>
+                </template>
+              </div>
+            </div>
+
+            <!-- Guardian Summary -->
+            <div class="space-y-1.5 rounded-lg border border-slate-200/80 bg-white p-3 dark:border-slate-700/80 dark:bg-slate-900">
+              <div class="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Emergency Contact</div>
+              <div class="font-semibold text-slate-900 dark:text-white" x-text="summary.guardianName || 'No Guardian Name'"></div>
+              <div class="text-[11px] font-mono text-slate-600 dark:text-slate-300" x-text="summary.guardianPhone || 'No Phone'"></div>
+              <template x-if="summary.secondaryGuardianName">
+                <div class="border-t border-slate-100 pt-1 text-[11px] text-slate-500 dark:border-slate-800 dark:text-slate-400">
+                  Second: <span x-text="summary.secondaryGuardianName"></span> (<span class="font-mono" x-text="summary.secondaryGuardianPhone || '—'"></span>)
+                </div>
+              </template>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========================================== -->
+      <!-- ACTION BUTTONS FOOTER NAVIGATION           -->
+      <!-- ========================================== -->
+      <footer class="mt-6 flex flex-col-reverse gap-3 border-t border-slate-100 pt-5 sm:flex-row sm:items-center sm:justify-between dark:border-slate-800">
+        <!-- Left: Cancel & Save Draft -->
+        <div class="flex items-center gap-2">
+          <a href="{% url 'core:student_registry' %}" class="rounded-lg border border-slate-300 px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800">
+            Cancel
+          </a>
+          <button type="button" data-save-draft data-draft-toast="true" class="rounded-lg border border-slate-300 bg-slate-50 px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700">
+            Save draft
+          </button>
+        </div>
+
+        <!-- Right: Step Navigation Controls -->
+        <div class="flex items-center gap-2">
+          <!-- Back Button (Steps 2 and 3) -->
+          <button
+            type="button"
+            x-show="currentStep > 1"
+            x-cloak
+            @click="prevStep()"
+            class="rounded-lg border border-slate-300 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+          >
+            ← Back
+          </button>
+
+          <!-- Next Button (Step 1) -->
+          <button
+            type="button"
+            x-show="currentStep === 1"
+            @click="nextStep()"
+            class="inline-flex items-center gap-1.5 rounded-lg bg-teal-700 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-800 shadow-xs dark:bg-teal-600 dark:hover:bg-teal-500"
+          >
+            <span>Next: Academics & Placement</span>
+            <svg class="h-3.5 w-3.5" viewBox="0 0 20 20" fill="currentColor">
+              <path fill-rule="evenodd" d="M3 10a.75.75 0 01.75-.75h10.638L10.23 5.29a.75.75 0 111.04-1.08l5.5 5.25a.75.75 0 010 1.08l-5.5 5.25a.75.75 0 11-1.04-1.08l4.158-3.96H3.75A.75.75 0 013 10z" clip-rule="evenodd" />
+            </svg>
+          </button>
+
+          <!-- Next Button (Step 2) -->
+          <button
+            type="button"
+            x-show="currentStep === 2"
+            x-cloak
+            @click="nextStep()"
+            class="inline-flex items-center gap-1.5 rounded-lg bg-teal-700 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-800 shadow-xs dark:bg-teal-600 dark:hover:bg-teal-500"
+          >
+            <span>Next: Guardians & Review</span>
+            <svg class="h-3.5 w-3.5" viewBox="0 0 20 20" fill="currentColor">
+              <path fill-rule="evenodd" d="M3 10a.75.75 0 01.75-.75h10.638L10.23 5.29a.75.75 0 111.04-1.08l5.5 5.25a.75.75 0 010 1.08l-5.5 5.25a.75.75 0 11-1.04-1.08l4.158-3.96H3.75A.75.75 0 013 10z" clip-rule="evenodd" />
+            </svg>
+          </button>
+
+          <!-- Final Submit Button (Step 3 or noscript) -->
+          <button
+            type="submit"
+            x-show="currentStep === 3"
+            x-cloak
+            :disabled="isSubmitting"
+            class="inline-flex items-center gap-2 rounded-lg bg-[#0f294a] px-5 py-2 text-xs font-bold text-white hover:bg-[#1a365d] shadow-sm transition-all focus:outline-none focus:ring-2 focus:ring-teal-500 focus:ring-offset-2 dark:bg-teal-600 dark:hover:bg-teal-500 dark:focus:ring-offset-slate-900"
+          >
+            <template x-if="isSubmitting">
+              <svg class="h-3.5 w-3.5 animate-spin text-white" fill="none" viewBox="0 0 24 24">
+                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+              </svg>
+            </template>
+            <span x-text="isSubmitting ? 'Saving student...' : '{% if student %}Update Student{% else %}Save Student{% endif %}'"></span>
+          </button>
+        </div>
+      </footer>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+{{ block.super }}
+<script nonce="{{ request.csp_nonce }}">
+  function studentFormWizard() {
+    return {
+      currentStep: 1,
+      totalSteps: 3,
+      isSubmitting: false,
+      step1Complete: false,
+      step2Complete: false,
+      residency: "{{ form.residency.value|default:'Boarding' }}",
+      photoPreviewUrl: "{% if student.photo %}{% url 'core:student_photo' student.pk %}{% endif %}",
+      summary: {
+        fullName: "{{ form.full_name.value|default:''|escapejs }}",
+        admissionNo: "{{ form.admission_no.value|default:''|escapejs }}",
+        indexNo: "{{ form.index_number.value|default:''|escapejs }}",
+        gender: "{{ form.gender.value|default:''|escapejs }}",
+        dob: "{{ form.date_of_birth.value|default:''|escapejs }}",
+        programmeText: "",
+        classGroupText: "",
+        houseText: "",
+        dormitoryText: "",
+        roomText: "",
+        bedText: "",
+        guardianName: "{{ form.guardian_name.value|default:''|escapejs }}",
+        guardianPhone: "{{ form.guardian_phone.value|default:''|escapejs }}",
+        secondaryGuardianName: "{{ form.secondary_guardian_name.value|default:''|escapejs }}",
+        secondaryGuardianPhone: "{{ form.secondary_guardian_phone.value|default:''|escapejs }}"
+      },
+
+      init() {
+        const form = document.getElementById("student-registration-form");
+        if (!form) return;
+
+        // Auto-detect server validation errors to start on the correct step
+        const step1Errors = form.querySelector("#step-1-panel .text-rose-700");
+        const step2Errors = form.querySelector("#step-2-panel .text-rose-700");
+        const step3Errors = form.querySelector("#step-3-panel .text-rose-700");
+
+        if (step1Errors) {
+          this.currentStep = 1;
+        } else if (step2Errors) {
+          this.currentStep = 2;
+        } else if (step3Errors) {
+          this.currentStep = 3;
+        }
+
+        // Keep residency reactive
+        const residencySelect = form.elements.namedItem("residency");
+        if (residencySelect) {
+          this.residency = residencySelect.value || "Boarding";
+          residencySelect.addEventListener("change", (e) => {
+            this.residency = e.target.value;
+            this.updateSummary();
+          });
+        }
+
+        // Live photo preview
+        const photoInput = form.elements.namedItem("photo");
+        if (photoInput) {
+          photoInput.addEventListener("change", (e) => {
+            const file = e.target.files && e.target.files[0];
+            if (file) {
+              if (file.size > 5 * 1024 * 1024) {
+                document.body.dispatchEvent(new CustomEvent("showToast", {
+                  detail: { level: "error", message: "The selected image exceeds 5 MB. Please choose a smaller portrait photo." }
+                }));
+                e.target.value = "";
+                return;
+              }
+              const reader = new FileReader();
+              reader.onload = (event) => {
+                this.photoPreviewUrl = event.target.result;
+              };
+              reader.readAsDataURL(file);
+            }
+          });
+        }
+
+        // Listen for input/change on form to dynamically unlock steps as user types
+        form.addEventListener("input", () => {
+          this.updateSummary();
+        });
+        form.addEventListener("change", () => {
+          this.updateSummary();
+        });
+
+        this.updateSummary();
+      },
+
+      checkStepComplete(step) {
+        const form = document.getElementById("student-registration-form");
+        if (!form) return false;
+
+        if (step === 1) {
+          for (const name of ["admission_no", "index_number", "full_name", "gender"]) {
+            const el = form.elements.namedItem(name);
+            if (!el || !el.value || !el.value.trim()) return false;
+          }
+          return true;
+        }
+
+        if (step === 2) {
+          const programmeEl = form.elements.namedItem("programme");
+          const residencyEl = form.elements.namedItem("residency");
+          if (!programmeEl || !programmeEl.value || !programmeEl.value.trim()) return false;
+          if (!residencyEl || !residencyEl.value || !residencyEl.value.trim()) return false;
+          return true;
+        }
+
+        return true;
+      },
+
+      canAccessStep(step) {
+        if (step <= 1) return true;
+        if (step === 2) return this.step1Complete;
+        if (step === 3) return this.step1Complete && this.step2Complete;
+        return false;
+      },
+
+      validateStep(step, report = true) {
+        const form = document.getElementById("student-registration-form");
+        if (!form) return true;
+
+        if (step === 1) {
+          for (const name of ["admission_no", "index_number", "full_name", "gender"]) {
+            const el = form.elements.namedItem(name);
+            if (el && !el.disabled) {
+              if (!el.value || !el.value.trim() || !el.checkValidity()) {
+                if (report) {
+                  this.currentStep = 1;
+                  this.$nextTick(() => {
+                    el.scrollIntoView({ behavior: "smooth", block: "center" });
+                    el.focus();
+                    el.reportValidity();
+                  });
+                }
+                return false;
+              }
+            }
+          }
+          return true;
+        }
+
+        if (step === 2) {
+          const programmeEl = form.elements.namedItem("programme");
+          if (programmeEl && !programmeEl.disabled) {
+            if (!programmeEl.value || !programmeEl.value.trim() || !programmeEl.checkValidity()) {
+              if (report) {
+                this.currentStep = 2;
+                this.$nextTick(() => {
+                  programmeEl.scrollIntoView({ behavior: "smooth", block: "center" });
+                  programmeEl.focus();
+                  programmeEl.reportValidity();
+                });
+              }
+              return false;
+            }
+          }
+
+          const residencyEl = form.elements.namedItem("residency");
+          if (residencyEl && !residencyEl.disabled) {
+            if (!residencyEl.value || !residencyEl.value.trim() || !residencyEl.checkValidity()) {
+              if (report) {
+                this.currentStep = 2;
+                this.$nextTick(() => {
+                  residencyEl.scrollIntoView({ behavior: "smooth", block: "center" });
+                  residencyEl.focus();
+                  residencyEl.reportValidity();
+                });
+              }
+              return false;
+            }
+          }
+
+          return true;
+        }
+
+        if (step === 3) {
+          // Check guardian requirements if partially entered
+          const gName = form.elements.namedItem("guardian_name");
+          const gPhone = form.elements.namedItem("guardian_phone");
+          if (gName && gName.value && gName.value.trim() && gPhone && (!gPhone.value || !gPhone.value.trim())) {
+            if (report) {
+              this.currentStep = 3;
+              this.$nextTick(() => {
+                gPhone.scrollIntoView({ behavior: "smooth", block: "center" });
+                gPhone.focus();
+                gPhone.reportValidity();
+              });
+            }
+            return false;
+          }
+          return true;
+        }
+
+        return true;
+      },
+
+      updateSummary() {
+        const form = document.getElementById("student-registration-form");
+        if (!form) return;
+
+        this.step1Complete = this.checkStepComplete(1);
+        this.step2Complete = this.checkStepComplete(2);
+
+        const getVal = (name) => {
+          const el = form.elements.namedItem(name);
+          return el ? el.value.trim() : "";
+        };
+
+        const getSelectedText = (name) => {
+          const el = form.elements.namedItem(name);
+          if (el && el.selectedIndex >= 0 && el.options[el.selectedIndex]) {
+            const text = el.options[el.selectedIndex].text;
+            return text !== "---------" && text !== "Select a bed" ? text : "";
+          }
+          return "";
+        };
+
+        this.summary.fullName = getVal("full_name");
+        this.summary.admissionNo = getVal("admission_no");
+        this.summary.indexNo = getVal("index_number");
+        this.summary.gender = getVal("gender");
+        this.summary.dob = getVal("date_of_birth");
+        this.summary.programmeText = getSelectedText("programme");
+        this.summary.classGroupText = getSelectedText("class_group");
+        this.summary.houseText = getSelectedText("house");
+        this.summary.dormitoryText = getSelectedText("dormitory");
+        this.summary.roomText = getSelectedText("room");
+        this.summary.bedText = getSelectedText("bed_number");
+        this.summary.guardianName = getVal("guardian_name");
+        this.summary.guardianPhone = getVal("guardian_phone");
+        this.summary.secondaryGuardianName = getVal("secondary_guardian_name");
+        this.summary.secondaryGuardianPhone = getVal("secondary_guardian_phone");
+      },
+
+      goToStep(step) {
+        if (step === this.currentStep) return;
+        if (step < this.currentStep) {
+          // Navigating backwards is always allowed
+          this.currentStep = step;
+          this.updateSummary();
+          this.scrollToFormTop();
+          return;
+        }
+
+        // Forward navigation requires all previous steps to be valid
+        for (let s = 1; s < step; s++) {
+          if (!this.validateStep(s, true)) {
+            return;
+          }
+        }
+
+        this.currentStep = step;
+        this.updateSummary();
+        this.scrollToFormTop();
+      },
+
+      nextStep() {
+        if (!this.validateStep(this.currentStep, true)) {
+          return;
+        }
+        this.goToStep(this.currentStep + 1);
+      },
+
+      prevStep() {
+        this.goToStep(this.currentStep - 1);
+      },
+
+      scrollToFormTop() {
+        const form = document.getElementById("student-registration-form");
+        if (form) {
+          form.scrollIntoView({ behavior: "smooth", block: "start" });
+        }
+      },
+
+      onFormSubmit(e) {
+        // Sequentially validate Step 1, Step 2, and Step 3
+        if (!this.validateStep(1, false)) {
+          e.preventDefault();
+          this.validateStep(1, true);
+          return;
+        }
+
+        if (!this.validateStep(2, false)) {
+          e.preventDefault();
+          this.validateStep(2, true);
+          return;
+        }
+
+        if (!this.validateStep(3, false)) {
+          e.preventDefault();
+          this.validateStep(3, true);
+          return;
+        }
+
+        // If residency is Day, ensure boarding placement fields are clear
+        const form = e.target;
+        const residencySelect = form.elements.namedItem("residency");
+        if (residencySelect && residencySelect.value === "Day") {
+          for (const name of ["dormitory", "room", "bed_number"]) {
+            const el = form.elements.namedItem(name);
+            if (el) el.value = "";
+          }
+        }
+        this.isSubmitting = true;
+      }
+    };
+  }
+
+  // Cascading Placement & Guardian Recognition Logic
+  (() => {
+    const registrationForm = document.querySelector("[data-student-registration-options]");
+    if (!registrationForm) return;
+
+    const optionsUrl = registrationForm.dataset.studentRegistrationOptions;
+    const classGroupSelect = registrationForm.elements.namedItem("class_group");
+    const houseSelect = registrationForm.elements.namedItem("house");
+    const dormitorySelect = registrationForm.elements.namedItem("dormitory");
+    const roomSelect = registrationForm.elements.namedItem("room");
+    const bedSelect = registrationForm.elements.namedItem("bed_number");
+    const genderSelect = registrationForm.elements.namedItem("gender");
+    const activeRequests = new WeakMap();
+
+    function withGender(parameters) {
+      if (genderSelect && genderSelect.value) {
+        parameters.gender = genderSelect.value;
+      }
+      return parameters;
+    }
+
+    function resetSelect(select, message = "---------", disable = true) {
+      if (!select) return;
+      const pendingRequest = activeRequests.get(select);
+      if (pendingRequest) pendingRequest.abort();
+      activeRequests.delete(select);
+      select.replaceChildren(new Option(message, ""));
+      select.value = "";
+      select.disabled = disable;
+    }
+
+    function setStatus(fieldName, message = "") {
+      const status = registrationForm.querySelector(`[data-options-status="${fieldName}"]`);
+      if (status) status.textContent = message;
+    }
+
+    async function loadOptions(select, type, parameters, emptyMessage) {
+      if (!select) return;
+      const previousRequest = activeRequests.get(select);
+      if (previousRequest) previousRequest.abort();
+
+      const controller = new AbortController();
+      activeRequests.set(select, controller);
+      select.disabled = true;
+      select.replaceChildren(new Option("Loading...", ""));
+      setStatus(select.name, "");
+
+      const url = new URL(optionsUrl, window.location.href);
+      url.searchParams.set("type", type);
+      for (const [name, value] of Object.entries(parameters)) {
+        url.searchParams.set(name, value);
+      }
+
+      try {
+        const response = await fetch(url, {
+          headers: { Accept: "application/json" },
+          credentials: "same-origin",
+          signal: controller.signal
+        });
+        if (!response.ok) {
+          throw new Error(`Options request failed with status ${response.status}.`);
+        }
+
+        const payload = await response.json();
+        if (activeRequests.get(select) !== controller) return;
+        activeRequests.delete(select);
+        select.replaceChildren(new Option("---------", ""));
+        for (const option of payload.results) {
+          select.add(new Option(option.name, option.id));
+        }
+        select.disabled = false;
+        if (payload.results.length === 0) {
+          setStatus(select.name, emptyMessage);
+        }
+      } catch (error) {
+        if (
+          error.name === "AbortError"
+          || activeRequests.get(select) !== controller
+        ) return;
+        activeRequests.delete(select);
+        resetSelect(select, "Options could not be loaded", false);
+        setStatus(select.name, "Unable to load options. Change the parent selection to try again.");
+      }
+    }
+
+    if (classGroupSelect) {
+      classGroupSelect.addEventListener("change", () => {
+        setStatus("class_group");
+      });
+    }
+
+    const programmeSelect = registrationForm.elements.namedItem("programme");
+    if (programmeSelect && classGroupSelect) {
+      programmeSelect.addEventListener("change", (event) => {
+        resetSelect(classGroupSelect);
+        setStatus("class_group");
+        if (event.target.value) {
+          loadOptions(
+            classGroupSelect,
+            "class_groups",
+            { programme_id: event.target.value },
+            "No class groups are configured for this programme."
+          );
+        }
+      });
+    }
+
+    if (houseSelect) {
+      houseSelect.addEventListener("change", (event) => {
+        resetSelect(dormitorySelect);
+        resetSelect(roomSelect);
+        resetSelect(bedSelect);
+        setStatus("dormitory");
+        setStatus("room");
+        setStatus("bed_number");
+        if (event.target.value) {
+          loadOptions(
+            dormitorySelect,
+            "dormitories",
+            withGender({ house_id: event.target.value }),
+            "No dormitories are configured for this house."
+          );
+        }
+      });
+    }
+
+    if (dormitorySelect) {
+      dormitorySelect.addEventListener("change", (event) => {
+        resetSelect(roomSelect);
+        resetSelect(bedSelect);
+        setStatus("room");
+        setStatus("bed_number");
+        if (event.target.value && houseSelect && houseSelect.value) {
+          const parameters = withGender({
+            house_id: houseSelect.value,
+            dormitory_id: event.target.value
+          });
+          if (registrationForm.dataset.currentRoomId) {
+            parameters.include_room_id = registrationForm.dataset.currentRoomId;
+          }
+          loadOptions(
+            roomSelect,
+            "rooms",
+            parameters,
+            "No available rooms are configured for this dormitory."
+          );
+        }
+      });
+    }
+
+    if (roomSelect) {
+      roomSelect.addEventListener("change", (event) => {
+        resetSelect(bedSelect);
+        setStatus("bed_number");
+        if (event.target.value) {
+          const params = { room_id: event.target.value };
+          if (registrationForm.dataset.currentStudentId) {
+            params.student_id = registrationForm.dataset.currentStudentId;
+          }
+          loadOptions(
+            bedSelect,
+            "beds",
+            params,
+            "No beds available in this room."
+          );
+        }
+      });
+    }
+
+    if (genderSelect) {
+      genderSelect.addEventListener("change", () => {
+        resetSelect(dormitorySelect);
+        resetSelect(roomSelect);
+        resetSelect(bedSelect);
+        setStatus("dormitory");
+        setStatus("room");
+        setStatus("bed_number");
+        if (houseSelect && houseSelect.value) {
+          loadOptions(
+            dormitorySelect,
+            "dormitories",
+            withGender({ house_id: houseSelect.value }),
+            "No dormitories are configured for this house."
+          );
+        }
+      });
+    }
+
+    // Guardian recognition setup
+    function setupGuardianRecognition(phoneInputName, nameInputName, altPhoneInputName, hiddenIdName, cardId, nameSpanId, studentsPId, linkBtnId, dismissBtnId) {
+      const phoneInput = registrationForm.elements.namedItem(phoneInputName);
+      const nameInput = registrationForm.elements.namedItem(nameInputName);
+      const altPhoneInput = altPhoneInputName ? registrationForm.elements.namedItem(altPhoneInputName) : null;
+      const hiddenIdInput = registrationForm.elements.namedItem(hiddenIdName);
+      const card = document.getElementById(cardId);
+      const nameSpan = document.getElementById(nameSpanId);
+      const studentsP = document.getElementById(studentsPId);
+      const linkBtn = document.getElementById(linkBtnId);
+      const dismissBtn = document.getElementById(dismissBtnId);
+
+      if (!phoneInput || !card || !linkBtn) return;
+
+      let debounceTimer = null;
+      let matchedGuardian = null;
+
+      async function checkPhone(phoneValue) {
+        phoneValue = (phoneValue || "").trim();
+        if (phoneValue.length < 9) {
+          card.classList.add("hidden");
+          matchedGuardian = null;
+          return;
+        }
+
+        const url = new URL(optionsUrl, window.location.href);
+        url.searchParams.set("type", "guardian_lookup");
+        url.searchParams.set("phone", phoneValue);
+
+        try {
+          const res = await fetch(url, {
+            headers: { Accept: "application/json" },
+            credentials: "same-origin"
+          });
+          if (!res.ok) return;
+          const data = await res.json();
+          if (data.found && data.guardian) {
+            matchedGuardian = data.guardian;
+            nameSpan.textContent = matchedGuardian.full_name + " (" + matchedGuardian.phone_number + ")";
+            if (matchedGuardian.dependents && matchedGuardian.dependents.length > 0) {
+              studentsP.textContent = "Parent/Guardian of: " + matchedGuardian.dependents.join(", ");
+            } else {
+              studentsP.textContent = "";
+            }
+            card.classList.remove("hidden");
+          } else {
+            card.classList.add("hidden");
+            matchedGuardian = null;
+          }
+        } catch (e) {
+          card.classList.add("hidden");
+          matchedGuardian = null;
+        }
+      }
+
+      phoneInput.addEventListener("input", () => {
+        if (hiddenIdInput) hiddenIdInput.value = "";
+        clearTimeout(debounceTimer);
+        debounceTimer = setTimeout(() => checkPhone(phoneInput.value), 400);
+      });
+
+      phoneInput.addEventListener("blur", () => {
+        clearTimeout(debounceTimer);
+        checkPhone(phoneInput.value);
+      });
+
+      linkBtn.addEventListener("click", () => {
+        if (!matchedGuardian) return;
+        if (nameInput) nameInput.value = matchedGuardian.full_name;
+        phoneInput.value = matchedGuardian.phone_number;
+        if (altPhoneInput && matchedGuardian.alt_phone_number) {
+          altPhoneInput.value = matchedGuardian.alt_phone_number;
+        }
+        if (hiddenIdInput) hiddenIdInput.value = matchedGuardian.id;
+        card.classList.add("hidden");
+      });
+
+      if (dismissBtn) {
+        dismissBtn.addEventListener("click", () => {
+          card.classList.add("hidden");
+          if (hiddenIdInput) hiddenIdInput.value = "";
+        });
+      }
+    }
+
+    setupGuardianRecognition(
+      "guardian_phone",
+      "guardian_name",
+      "guardian_alt_phone",
+      "existing_guardian_id",
+      "guardian-match-card",
+      "guardian-match-name",
+      "guardian-match-students",
+      "btn-use-primary-guardian",
+      "btn-dismiss-primary-guardian"
+    );
+
+    setupGuardianRecognition(
+      "secondary_guardian_phone",
+      "secondary_guardian_name",
+      null,
+      "existing_secondary_guardian_id",
+      "secondary-guardian-match-card",
+      "secondary-guardian-match-name",
+      "secondary-guardian-match-students",
+      "btn-use-secondary-guardian",
+      "btn-dismiss-secondary-guardian"
+    );
+  })();
+</script>
+{% endblock %}

@@ -1,0 +1,204 @@
+{% extends "base.html" %}
+
+{% block title %}{{ house.name }} Students &amp; Placement | SUKORA{% endblock %}
+
+{% block content %}
+<div class="mx-auto max-w-7xl space-y-4"
+  x-data="houseRosterManager({
+    bulkUrl: '{% url 'core:house_bulk_room_assignment' house.pk %}',
+    autoPlacementUrl: '{% url 'core:house_auto_placement' house.pk %}'
+  })"
+  @placement-saved.window="refreshRosterWorkspace()">
+
+  <!-- Breadcrumb Navigation under Houses & Dorms -->
+  <div class="flex flex-wrap items-center justify-between gap-2 px-1">
+    {% include "components/breadcrumbs.html" %}
+    {% if is_admin_viewer %}
+    <a href="{% url 'core:house_list' %}"
+      class="inline-flex items-center gap-1 text-xs font-semibold text-brand-700 hover:underline dark:text-sky-300">
+      &larr; All Houses &amp; Dorms Overview
+    </a>
+    {% endif %}
+  </div>
+
+  <!-- Header with House Info & Admin House Selector (Matches Student Registry Page image-23.png) -->
+  <header
+    class="flex flex-col gap-3 p-4 bg-white border shadow-xs rounded-xl border-slate-200 sm:flex-row sm:items-center sm:justify-between dark:border-slate-700/80 dark:bg-[#131b2e]">
+    <div>
+      <h1 class="text-base font-bold text-slate-900 dark:text-white">
+        {{ house.name }}{% if not "house" in house.name|lower %} House{% endif %}
+      </h1>
+      <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">
+        Manage enrolled students, bulk room assignments, and double-bed (bunk) allocations.
+      </p>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-2">
+      <a href="{% url 'core:house_bunk_chart' house.pk %}"
+        class="px-3 py-2 text-xs font-semibold border rounded-lg border-slate-300 text-slate-700 hover:bg-slate-50 dark:border-slate-700/80 dark:bg-slate-800/60 dark:text-slate-200 dark:hover:bg-slate-700/60 transition inline-flex items-center gap-1.5">
+        Printable Bunk Chart
+      </a>
+      <a href="{% url 'core:house_bunk_chart' house.pk %}?format=csv"
+        class="px-3 py-2 text-xs font-semibold border rounded-lg border-slate-300 text-slate-700 hover:bg-slate-50 dark:border-slate-700/80 dark:bg-slate-800/60 dark:text-slate-200 dark:hover:bg-slate-700/60 transition inline-flex items-center gap-1.5">
+        Export CSV
+      </a>
+      {% if all_houses|length > 1 %}
+      <div class="flex items-center gap-1.5">
+        <label for="house-select" class="text-xs font-medium text-slate-600 dark:text-slate-300">Switch House:</label>
+        <select id="house-select"
+          @change="window.location.href = $event.target.selectedOptions[0].dataset.url + '{% if placement_filter %}?placement={{ placement_filter }}{% endif %}'"
+          class="px-3 py-2 text-xs bg-white border rounded-lg border-slate-300 dark:bg-[#0f172a]/60 dark:border-slate-700/80 dark:text-white">
+          {% for h in all_houses %}
+          <option value="{{ h.pk }}"
+                  data-url="{% url 'core:house_roster' h.pk %}"
+                  {% if h.pk == house.pk %}selected{% endif %}>
+            {{ h.name }}
+          </option>
+          {% endfor %}
+        </select>
+      </div>
+      {% endif %}
+      {% if can_assign_boarders %}
+      <button type="button" @click="openAutoPlacementModal()"
+        class="px-3 py-2 text-xs font-semibold text-white rounded-lg bg-slate-900 hover:bg-slate-800 dark:bg-[#0f172a] dark:border dark:border-slate-700/80 shadow-xs transition inline-flex items-center gap-1.5">
+        <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z" />
+        </svg>
+        <span>Auto-Place Boarders</span>
+      </button>
+      {% endif %}
+    </div>
+  </header>
+
+  <!-- Dynamic Workspace Container (Stats, Room Strip, Tabs, Advanced Filters, Roster Table) -->
+  <div id="house-roster-workspace" class="space-y-4">
+    {% include "core/students/partials/house_roster_workspace.html" %}
+  </div>
+
+  <!-- Placement & Bed Allocation Modal Overlay -->
+  <dialog id="placement-dialog" aria-labelledby="placement-modal-title"
+    data-modal-close-on-event="placement-saved"
+    class="w-[calc(100%-2rem)] max-w-3xl max-h-[90vh] overflow-y-auto rounded-2xl border border-slate-700/80 bg-[#131b2e] p-0 text-white shadow-2xl backdrop:bg-slate-950/85 backdrop:backdrop-blur-md">
+    <div id="placement-modal-content"
+      class="my-auto w-full max-w-3xl max-h-[90vh] overflow-y-auto rounded-2xl">
+      <div
+        class="rounded-2xl border border-slate-700/80 bg-[#131b2e] p-8 text-center text-sm text-slate-400 shadow-2xl">
+        Loading placement form...
+        </div>
+    </div>
+  </dialog>
+</div>
+
+<script nonce="{{ request.csp_nonce }}">
+  window.houseRosterManager = function (config) {
+    const bulkUrl = (config && config.bulkUrl) || '';
+    const autoPlacementUrl = (config && config.autoPlacementUrl) || '';
+
+    return {
+      selectedStudentIds: [],
+
+      getPageCheckboxes(event) {
+        const container = (event && event.target ? event.target.closest('table') : null)
+          || document.getElementById('house-roster-workspace')
+          || (this.$root ? this.$root : document);
+        return Array.from(container.querySelectorAll('input[data-boarder-checkbox]'));
+      },
+
+      isAllOnPageSelected() {
+        const boxes = this.getPageCheckboxes();
+        if (!boxes.length) return false;
+        return boxes.every(cb => this.selectedStudentIds.includes(cb.value));
+      },
+
+      toggleAllOnPage(event) {
+        const boxes = this.getPageCheckboxes(event);
+        const pageIds = boxes.map(cb => cb.value);
+        if (!pageIds.length) return;
+        if (event && event.target && event.target.checked) {
+          const merged = new Set([...this.selectedStudentIds, ...pageIds]);
+          this.selectedStudentIds = Array.from(merged);
+          boxes.forEach(cb => { cb.checked = true; });
+        } else {
+          this.selectedStudentIds = this.selectedStudentIds.filter(id => !pageIds.includes(id));
+          boxes.forEach(cb => { cb.checked = false; });
+        }
+      },
+
+      clearSelection() {
+        this.selectedStudentIds = [];
+        const boxes = this.getPageCheckboxes();
+        boxes.forEach(cb => { cb.checked = false; });
+      },
+
+      openBulkRoomModal() {
+        if (!this.selectedStudentIds.length) return;
+        window.ModalController.open('placement-dialog');
+        const params = new URLSearchParams();
+        params.set('student_ids', this.selectedStudentIds.join(','));
+        htmx.ajax('GET', bulkUrl + '?' + params.toString(), {
+          target: '#placement-modal-content',
+          swap: 'innerHTML'
+        });
+      },
+
+      removeSelectedStudent(idToRemove) {
+        this.selectedStudentIds = this.selectedStudentIds.filter(id => id !== idToRemove);
+        const cb = document.querySelector('input[data-boarder-checkbox][value="' + idToRemove + '"]');
+        if (cb) cb.checked = false;
+        if (!this.selectedStudentIds.length) {
+          window.ModalController.close('placement-dialog');
+          return;
+        }
+        const params = new URLSearchParams();
+        params.set('student_ids', this.selectedStudentIds.join(','));
+        htmx.ajax('GET', bulkUrl + '?' + params.toString(), {
+          target: '#placement-modal-content',
+          swap: 'innerHTML'
+        });
+      },
+
+      openAutoPlacementModal(dormId) {
+        window.ModalController.open('placement-dialog');
+        const params = new URLSearchParams();
+        if (dormId) params.set('dormitory', dormId);
+        const queryStr = params.toString();
+        htmx.ajax('GET', autoPlacementUrl + (queryStr ? '?' + queryStr : ''), {
+          target: '#placement-modal-content',
+          swap: 'innerHTML'
+        });
+      },
+
+      selectGenderOnPage(gender) {
+        const boxes = this.getPageCheckboxes();
+        const matchingIds = boxes
+          .filter(cb => cb.dataset.studentGender === gender)
+          .map(cb => cb.value);
+        this.selectedStudentIds = matchingIds;
+        boxes.forEach(cb => {
+          cb.checked = matchingIds.includes(cb.value);
+        });
+      },
+
+      refreshRosterWorkspace() {
+        this.clearSelection();
+        htmx.ajax('GET', window.location.pathname + window.location.search, {
+          target: '#house-roster-workspace',
+          swap: 'innerHTML'
+        });
+      }
+    };
+  };
+
+  if (window.Alpine) {
+    Alpine.data('houseRosterManager', window.houseRosterManager);
+  } else {
+    document.addEventListener('alpine:init', function () {
+      Alpine.data('houseRosterManager', window.houseRosterManager);
+    });
+  }
+
+  document.body.addEventListener("placementSaved", function () {
+    document.dispatchEvent(new CustomEvent("placement-saved", { bubbles: true }));
+  });
+</script>
+{% endblock %}

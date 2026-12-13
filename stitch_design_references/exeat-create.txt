@@ -1,0 +1,20 @@
+SCREEN: New exeat request
+WEB PAGE: /exeats/new/
+IMAGE: exeat-create.png
+PURPOSE: Create a leave request. The captured form is empty and no request was
+submitted successfully.
+
+FIELDS: Search/select a boarding student, leave category, destination, expected
+departure, expected return, and detailed reason/clinic endorsement. The page
+explains that an authorized housemaster/senior must approve before gate use.
+
+FLOW: Find student -> choose category -> enter destination and times -> explain
+reason -> save draft or submit for approval -> show pending status and required
+approval/guardian steps.
+
+API: POST /exeats/ with student, type, departure/return timestamps, destination,
+reason, and optional current term. GET /students/search/?q= may support lookup.
+The API validates house scope, time rules, and active-pass conflicts.
+
+ROLES: A/S/H/T can create according to the API; M can read scoped requests but
+is not listed as a creator.

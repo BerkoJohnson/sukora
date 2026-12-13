@@ -1,0 +1,317 @@
+<div class="overflow-hidden rounded-2xl border border-slate-700/80 bg-[#131b2e] shadow-2xl text-left">
+  <header class="flex items-start justify-between gap-4 border-b border-slate-800 bg-[#0f172a]/60 px-6 py-5">
+    <div>
+      <p class="text-[10px] font-semibold uppercase tracking-wider text-sky-400">{{ house.name }} · Automatic Boarding Placement</p>
+      <h2 id="placement-modal-title" class="mt-0.5 text-base font-bold text-white tracking-tight">
+        Auto-Place Boarders by Gender &amp; Form Mix
+      </h2>
+      <p class="mt-0.5 text-xs text-slate-400">
+        Configure per-room Form targets (e.g. 2 Form 3, 2 Form 2, 4 Form 1), preview the gender-segregated room plan, then commit in one step.
+      </p>
+    </div>
+    <button type="button"
+            data-modal-close
+            class="p-1 text-slate-400 hover:text-white rounded-lg transition"
+            aria-label="Close modal"
+            title="Close modal">
+      <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+      </svg>
+    </button>
+  </header>
+
+  <form id="auto-placement-form"
+        method="post"
+        hx-post="{% url 'core:house_auto_placement' house.pk %}"
+        hx-target="#placement-modal-content"
+        hx-swap="innerHTML"
+        class="space-y-4 p-6">
+    {% csrf_token %}
+    <input type="hidden" name="config_submitted" value="1">
+
+    {% if error_message %}
+      <div role="alert" class="rounded-xl border border-rose-800/80 bg-rose-950/40 p-3.5 text-xs font-medium text-rose-200">
+        {{ error_message }}
+      </div>
+    {% endif %}
+
+    <!-- Configuration Rules Grid -->
+    <details class="group rounded-xl border border-slate-800 bg-[#0f172a]/50 p-4" open>
+      <summary class="flex cursor-pointer list-none items-center justify-between gap-3 text-xs font-bold uppercase tracking-wider text-slate-300">
+        <span>
+          Placement Rules &amp; Form Targets
+          <span class="ml-1 normal-case tracking-normal font-normal text-slate-400">
+            ({{ selected_dorm.name|default:"All Dormitories" }} · {% if scope == "needs_room" %}Awaiting Room Only{% else %}All Unplaced{% endif %} · Mix F3:{{ form3_per_room }} · F2:{{ form2_per_room }} · F1:{{ form1_per_room }})
+          </span>
+        </span>
+        <svg class="h-4 w-4 shrink-0 text-slate-400 transition-transform group-open:rotate-180" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/>
+        </svg>
+      </summary>
+
+      <div class="mt-3 space-y-3 border-t border-slate-800/80 pt-3">
+        <p class="text-[11px] leading-relaxed text-slate-400">
+          Set the dormitory scope, bunk pairing strategy, and per-room form targets. Rule changes refresh the dry-run preview below without saving until you execute placement.
+        </p>
+      <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <div>
+          <label for="auto-dormitory" class="mb-1.5 block text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+            Target Dormitory Scope
+          </label>
+          <select id="auto-dormitory"
+                  name="dormitory"
+                  hx-get="{% url 'core:house_auto_placement' house.pk %}"
+                  hx-target="#placement-modal-content"
+                  hx-swap="innerHTML"
+                  hx-include="#auto-placement-form"
+                  class="w-full rounded-xl border border-slate-700/80 bg-[#0f172a]/60 px-3.5 py-2 text-xs text-white focus:border-sky-500 focus:outline-none transition">
+            <option value="" class="bg-slate-900 text-white">All Dormitories (Boys &amp; Girls Auto-Split)</option>
+            {% for dorm in dormitories %}
+              <option value="{{ dorm.pk }}" class="bg-slate-900 text-white" {% if selected_dorm and selected_dorm.pk == dorm.pk %}selected{% endif %}>
+                {{ dorm.name }} ({{ dorm.get_gender_display }})
+              </option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div>
+          <label for="auto-scope" class="mb-1.5 block text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+            Boarders Included
+          </label>
+          <select id="auto-scope"
+                  name="scope"
+                  hx-get="{% url 'core:house_auto_placement' house.pk %}"
+                  hx-target="#placement-modal-content"
+                  hx-swap="innerHTML"
+                  hx-include="#auto-placement-form"
+                  class="w-full rounded-xl border border-slate-700/80 bg-[#0f172a]/60 px-3.5 py-2 text-xs text-white focus:border-sky-500 focus:outline-none transition">
+            <option value="unplaced" class="bg-slate-900 text-white" {% if scope == "unplaced" %}selected{% endif %}>All Unplaced (Needs Room or Bunk Bed)</option>
+            <option value="needs_room" class="bg-slate-900 text-white" {% if scope == "needs_room" %}selected{% endif %}>Awaiting Room Only</option>
+          </select>
+        </div>
+
+        <div>
+          <label for="auto-bunk-strategy" class="mb-1.5 block text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+            Bunk Pairing Strategy
+          </label>
+          <select id="auto-bunk-strategy"
+                  name="bunk_strategy"
+                  hx-get="{% url 'core:house_auto_placement' house.pk %}"
+                  hx-target="#placement-modal-content"
+                  hx-swap="innerHTML"
+                  hx-include="#auto-placement-form"
+                  class="w-full rounded-xl border border-slate-700/80 bg-[#0f172a]/60 px-3.5 py-2 text-xs text-white focus:border-sky-500 focus:outline-none transition">
+            {% for val, label in bunk_strategy_choices %}
+              <option value="{{ val }}" class="bg-slate-900 text-white" {% if bunk_strategy == val %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+
+      <!-- Per-Room Form Quota Configuration -->
+      <div class="border-t border-slate-800 pt-3">
+        <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
+          <span class="text-[10px] font-bold uppercase tracking-wider text-slate-300">
+            Target Form Mix Per Room
+          </span>
+          <span class="text-[11px] text-slate-400">
+            Example: 2 Form 3 + 2 Form 2 + 4 Form 1 = 8 boarders/room (scales proportionally for smaller rooms)
+          </span>
+        </div>
+        <div class="grid grid-cols-3 gap-3">
+          <div>
+            <label for="auto-f3" class="mb-1.5 block text-xs font-semibold text-slate-300">Form 3 (SHS 3)</label>
+            <input id="auto-f3" type="number" min="0" max="50" name="form3_per_room" value="{{ form3_per_room }}"
+                   class="w-full rounded-xl border border-slate-700/80 bg-[#0f172a]/60 px-3.5 py-2 text-xs font-semibold text-white focus:border-sky-500 focus:outline-none transition">
+          </div>
+          <div>
+            <label for="auto-f2" class="mb-1.5 block text-xs font-semibold text-slate-300">Form 2 (SHS 2)</label>
+            <input id="auto-f2" type="number" min="0" max="50" name="form2_per_room" value="{{ form2_per_room }}"
+                   class="w-full rounded-xl border border-slate-700/80 bg-[#0f172a]/60 px-3.5 py-2 text-xs font-semibold text-white focus:border-sky-500 focus:outline-none transition">
+          </div>
+          <div>
+            <label for="auto-f1" class="mb-1.5 block text-xs font-semibold text-slate-300">Form 1 (SHS 1)</label>
+            <input id="auto-f1" type="number" min="0" max="50" name="form1_per_room" value="{{ form1_per_room }}"
+                   class="w-full rounded-xl border border-slate-700/80 bg-[#0f172a]/60 px-3.5 py-2 text-xs font-semibold text-white focus:border-sky-500 focus:outline-none transition">
+          </div>
+        </div>
+      </div>
+
+      <!-- Behavior Toggles + Preview Refresh -->
+      <div class="flex flex-wrap items-center justify-between gap-3 border-t border-slate-800 pt-3">
+        <div class="flex flex-wrap items-center gap-4 text-xs text-slate-300">
+          <label class="inline-flex items-center gap-1.5 cursor-pointer">
+            <input type="checkbox" name="auto_allocate_beds" value="1" {% if auto_allocate_beds %}checked{% endif %}
+                   class="rounded border-slate-700 bg-slate-800 text-sky-500 focus:ring-sky-500">
+            <span>Auto-assign bunk beds</span>
+          </label>
+          <label class="inline-flex items-center gap-1.5 cursor-pointer" title="When checked, leftover beds in a room will be held rather than filled by other forms.">
+            <input type="checkbox" name="strict_form_quota" value="1" {% if strict_form_quota %}checked{% endif %}
+                   class="rounded border-slate-700 bg-slate-800 text-sky-500 focus:ring-sky-500">
+            <span>Strict quota (no overflow)</span>
+          </label>
+          <label class="inline-flex items-center gap-1.5 cursor-pointer">
+            <input type="checkbox" name="save_config" value="1" {% if save_config %}checked{% endif %}
+                   class="rounded border-slate-700 bg-slate-800 text-sky-500 focus:ring-sky-500">
+            <span>Save quotas as dorm default</span>
+          </label>
+        </div>
+
+        <button type="button"
+                hx-get="{% url 'core:house_auto_placement' house.pk %}"
+                hx-target="#placement-modal-content"
+                hx-swap="innerHTML"
+                hx-include="#auto-placement-form"
+                class="inline-flex items-center gap-1.5 rounded-xl border border-slate-700/80 bg-slate-800/60 px-3.5 py-1.5 text-xs font-semibold text-sky-300 hover:bg-slate-800 hover:text-white transition">
+          Update Preview
+        </button>
+      </div>
+      </div>
+    </details>
+
+    <!-- Dry-Run Summary KPIs -->
+    <div class="grid grid-cols-2 gap-2.5 sm:grid-cols-5">
+      <div class="rounded-xl border border-slate-800 bg-[#0f172a]/50 p-2.5">
+        <p class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Room Placements</p>
+        <p class="mt-0.5 text-lg font-bold text-white">{{ plan.total_room_assignments }}</p>
+      </div>
+      <div class="rounded-xl border border-sky-800/80 bg-sky-950/40 p-2.5">
+        <p class="text-[10px] font-semibold uppercase tracking-wider text-sky-300">Boys &rarr; Boys Dorm</p>
+        <p class="mt-0.5 text-lg font-bold text-sky-200">{{ plan.male_placed_count }}</p>
+      </div>
+      <div class="rounded-xl border border-fuchsia-800/80 bg-fuchsia-950/40 p-2.5">
+        <p class="text-[10px] font-semibold uppercase tracking-wider text-fuchsia-300">Girls &rarr; Girls Dorm</p>
+        <p class="mt-0.5 text-lg font-bold text-fuchsia-200">{{ plan.female_placed_count }}</p>
+      </div>
+      <div class="rounded-xl border border-slate-800 bg-[#0f172a]/50 p-2.5">
+        <p class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Form Mix Added</p>
+        <p class="mt-0.5 text-xs font-bold text-white">
+          F3:{{ plan.form_breakdown.form3 }} · F2:{{ plan.form_breakdown.form2 }} · F1:{{ plan.form_breakdown.form1 }}
+        </p>
+      </div>
+      <div class="rounded-xl border border-emerald-800/80 bg-emerald-950/40 p-2.5">
+        <p class="text-[10px] font-semibold uppercase tracking-wider text-emerald-300">Bunks Assigned</p>
+        <p class="mt-0.5 text-lg font-bold text-emerald-200">{{ plan.total_bed_assignments }}</p>
+      </div>
+    </div>
+
+    <!-- Room-by-Room Dry-Run Preview -->
+    <details class="group space-y-2 rounded-xl border border-slate-800 bg-[#0f172a]/30 p-3" open>
+      <summary class="flex cursor-pointer list-none items-center justify-between gap-3 text-xs font-bold uppercase tracking-wider text-slate-300">
+        <span>
+          Room-by-Room Allocation Preview
+          <span class="ml-1 normal-case tracking-normal font-normal text-slate-400">
+            ({{ plan.room_plans|length }} room{{ plan.room_plans|length|pluralize }}; available beds and form targets applied)
+          </span>
+        </span>
+        <svg class="h-4 w-4 shrink-0 text-slate-400 transition-transform group-open:rotate-180" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/>
+        </svg>
+      </summary>
+
+      <p class="mt-2 text-[11px] leading-relaxed text-slate-400">
+        Expand a room below to review who will move there, the form mix before and after, and each assigned bunk. The preview does not save any changes.
+      </p>
+
+      {% if plan.room_plans %}
+        <div class="mt-2 max-h-60 overflow-y-auto rounded-xl border border-slate-800">
+          <table class="min-w-full divide-y divide-slate-800 text-xs">
+            <thead class="sticky top-0 bg-[#0f172a] text-left text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+              <tr>
+                <th class="px-3 py-2">Dormitory &amp; Room</th>
+                <th class="px-3 py-2">Before Mix</th>
+                <th class="px-3 py-2">Adding</th>
+                <th class="px-3 py-2">After</th>
+                <th class="px-3 py-2">Assigned Boarders &amp; Bunks</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-800/80 bg-[#131b2e]">
+              {% for rp in plan.room_plans %}
+                <tr class="align-top hover:bg-slate-800/30 transition">
+                  <td class="px-3 py-2 font-semibold text-white">
+                    <div>{{ rp.room.name }}</div>
+                    <div class="text-[11px] font-normal text-slate-400">
+                      {{ rp.dormitory.name }} ·
+                      <span class="{% if rp.gender == 'M' %}text-sky-300{% else %}text-fuchsia-300{% endif %} font-semibold">{{ rp.gender_label }}</span>
+                    </div>
+                  </td>
+                  <td class="px-3 py-2 font-mono text-[11px] text-slate-300">
+                    F3:{{ rp.before_counts.form3 }} F2:{{ rp.before_counts.form2 }} F1:{{ rp.before_counts.form1 }}
+                  </td>
+                  <td class="px-3 py-2 font-mono text-[11px] font-bold text-sky-300">
+                    +F3:{{ rp.added_counts.form3 }} +F2:{{ rp.added_counts.form2 }} +F1:{{ rp.added_counts.form1 }}
+                  </td>
+                  <td class="px-3 py-2 font-mono text-[11px] font-semibold text-emerald-300">
+                    {{ rp.after_counts.total }}/{{ rp.capacity }}
+                  </td>
+                  <td class="px-3 py-2">
+                    <div class="flex flex-wrap gap-1">
+                      {% for entry in rp.assigned_students %}
+                        <span class="inline-flex items-center gap-1 rounded-lg border border-slate-700/80 bg-slate-800/60 px-1.5 py-0.5 text-[10px] text-slate-200">
+                          <span class="font-semibold">{{ entry.student.full_name }}</span>
+                          <span class="text-slate-400">({{ entry.student.class_group|default:"—" }})</span>
+                          {% if entry.bed_label %}<span class="font-semibold text-emerald-300">· {{ entry.bed_label }}</span>{% endif %}
+                        </span>
+                      {% endfor %}
+                      {% for entry in rp.bed_only_students %}
+                        <span class="inline-flex items-center gap-1 rounded-lg border border-amber-800/80 bg-amber-950/40 px-1.5 py-0.5 text-[10px] text-amber-200">
+                          <span class="font-semibold">{{ entry.student.full_name }}</span>
+                          <span>(Bed only)</span>
+                          {% if entry.bed_label %}<span class="font-semibold">· {{ entry.bed_label }}</span>{% endif %}
+                        </span>
+                      {% endfor %}
+                    </div>
+                  </td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% else %}
+        <div class="rounded-xl border border-slate-800 bg-[#0f172a]/50 p-4 text-center text-xs text-slate-400">
+          No eligible unplaced boarders match the selected scope and available room capacities/quotas.
+        </div>
+      {% endif %}
+    </details>
+
+    {% if plan.unplaced_remaining %}
+      <div class="rounded-xl border border-amber-800/80 bg-amber-950/40 p-3.5">
+        <p class="text-xs font-bold text-amber-200">
+          {{ plan.unplaced_remaining|length }} boarder{{ plan.unplaced_remaining|length|pluralize }} could not be placed
+        </p>
+        <p class="mt-1 text-[11px] text-amber-300/80">Review the first few below, then adjust the dormitory scope or room quotas.</p>
+        <div class="mt-2 flex flex-wrap gap-1.5">
+          {% for rem in plan.unplaced_remaining|slice:":5" %}
+            <span class="inline-flex items-center rounded-lg border border-amber-800/80 bg-amber-950/60 px-2 py-1 text-[10px] text-amber-200" title="{{ rem.reason }}">
+              <strong>{{ rem.student.full_name }}</strong>
+              <span class="ml-1 text-amber-300/80">- {{ rem.student.class_group|default:"No form" }}</span>
+            </span>
+          {% endfor %}
+          {% if plan.unplaced_remaining|length > 5 %}
+            <span class="inline-flex items-center rounded-lg px-2 py-1 text-[10px] font-semibold text-amber-300">
+              +{{ plan.unplaced_remaining|length|add:"-5" }} more
+            </span>
+          {% endif %}
+        </div>
+      </div>
+    {% endif %}
+
+    <div class="flex flex-wrap items-center justify-end gap-2.5 border-t border-slate-800 pt-4 mt-2">
+      <button type="button"
+              data-modal-close
+              class="px-4 py-2 border border-slate-700/80 bg-slate-800/60 hover:bg-slate-800 text-slate-300 hover:text-white rounded-xl text-xs font-medium transition">
+        Cancel
+      </button>
+      <button type="submit"
+              name="intent"
+              value="execute"
+              {% if plan.total_affected == 0 %}disabled{% endif %}
+              class="px-4 py-2 bg-[#0f172a] hover:bg-slate-800 text-white rounded-xl text-xs font-semibold border border-slate-700/80 inline-flex items-center gap-1.5 shadow-sm transition disabled:opacity-50">
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/>
+        </svg>
+        <span>Execute Auto-Placement ({{ plan.total_affected }} Boarder{{ plan.total_affected|pluralize }})</span>
+      </button>
+    </div>
+  </form>
+</div>

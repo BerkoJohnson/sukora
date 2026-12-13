@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ report.title }} | {{ school_configuration.name }}</title>
+  <style nonce="{{ request.csp_nonce }}">
+    :root { color-scheme: light; font-family: Arial, sans-serif; color: #172033; }
+    body { margin: 0; background: #f1f5f9; }
+    .report { max-width: 1100px; margin: 32px auto; padding: 32px; background: #fff; }
+    .brand { display: flex; align-items: center; gap: 12px; margin-bottom: 20px; padding-bottom: 14px; border-bottom: 1px solid #cbd5e1; }
+    .brand-mark { display: grid; width: 44px; height: 44px; place-items: center; border: 1px dashed #64748b; color: #475569; font-size: 9px; font-weight: 700; }
+    .brand-logo { width: 44px; height: 44px; object-fit: contain; }
+    .brand-name { margin: 0; font-size: 16px; font-weight: 800; letter-spacing: .04em; }
+    .brand-details { margin: 3px 0 0; color: #64748b; font-size: 10px; }
+    .toolbar { display: flex; justify-content: flex-end; margin-bottom: 24px; }
+    button { border: 0; border-radius: 6px; background: #172033; color: #fff; padding: 10px 16px; font-weight: 700; cursor: pointer; }
+    h1 { margin: 0; font-size: 22px; }
+    .meta { margin: 8px 0 20px; color: #475569; font-size: 12px; }
+    h2 { margin: 20px 0 8px; font-size: 14px; }
+    table { width: 100%; border-collapse: collapse; font-size: 11px; }
+    th, td { border: 1px solid #cbd5e1; padding: 6px; text-align: left; }
+    th { background: #e2e8f0; font-size: 10px; text-transform: uppercase; }
+    .bar { height: 8px; border-radius: 4px; background: #e2e8f0; }
+    .bar > span { display: block; height: 8px; border-radius: 4px; background: #6366f1; }
+    @page { size: portrait; margin: 12mm; }
+    @media print { body { background: #fff; } .report { max-width: none; margin: 0; padding: 0; } .no-print { display: none !important; } }
+  </style>
+</head>
+<body>
+  <main class="report">
+    <div class="toolbar no-print"><button type="button" onclick="window.print()">Print / Save as PDF</button></div>
+    <header class="brand">
+      {% if school_configuration.logo %}
+        <img class="brand-logo" src="{{ school_configuration.logo.url }}" alt="{{ school_configuration.name }} logo">
+      {% else %}
+        <div class="brand-mark">LOGO</div>
+      {% endif %}
+      <div>
+        <p class="brand-name">{{ school_configuration.name }}</p>
+        {% if school_configuration.address %}<p class="brand-details">{{ school_configuration.address }}</p>{% endif %}
+      </div>
+    </header>
+    <h1>{{ report.title }}</h1>
+    <p class="meta">
+      <strong>Scope:</strong> {% if user_house_scope %}{{ user_house_scope.name }}{% else %}School-wide{% endif %} ·
+      <strong>Generated:</strong> {{ report_generated_at|date:"M d, Y H:i T" }}<br>
+      <strong>Snapshot:</strong> live population as at {{ report_generated_at|date:"M d, Y H:i T" }} — not bound to an academic year or term.
+    </p>
+    {% for group in report.distribution %}
+      <h2>{{ group.title }}</h2>
+      <table>
+        <thead><tr><th>Group</th><th>Students</th><th>Share</th></tr></thead>
+        <tbody>
+          {% for label, value in group.rows %}
+            <tr>
+              <td>{{ label }}</td>
+              <td>{{ value }}</td>
+              <td><div class="bar"><span style="width: {% if report.record_count %}{% widthratio value report.record_count 100 %}{% else %}0{% endif %}%;"></span></div></td>
+            </tr>
+          {% empty %}
+            <tr><td colspan="3">No students in scope.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    {% endfor %}
+    {% for section in report.sections %}
+      <h2>{{ section.title }}</h2>
+      <table>
+        <thead><tr>{% for heading in section.headers %}<th>{{ heading }}</th>{% endfor %}</tr></thead>
+        <tbody>
+          {% for row in section.rows %}
+            <tr>{% for value in row %}<td>{{ value|default:"—" }}</td>{% endfor %}</tr>
+          {% empty %}
+            <tr><td colspan="{{ section.headers|length }}">No data.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    {% endfor %}
+  </main>
+</body>
+</html>

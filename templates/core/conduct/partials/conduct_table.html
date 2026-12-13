@@ -1,0 +1,293 @@
+{% load static %}
+{% if request.htmx %}
+<span id="conduct-total-count" hx-swap-oob="true" class="px-2 py-0.5 text-[10px] font-bold rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
+    {{ total_matching }} Total
+</span>
+{% include "core/conduct/partials/conduct_stats.html" %}
+{% endif %}
+<div class="overflow-x-auto min-h-[340px] pb-16">
+    <table class="w-full min-w-[860px] table-fixed text-left border-collapse">
+        <thead>
+            <tr class="bg-slate-50/75 dark:bg-[#0f172a]/50 border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 font-semibold text-2xs uppercase tracking-wider select-none">
+                <th class="w-[24%] px-3 py-2.5">Student & House</th>
+                <th class="w-[22%] px-3 py-2.5">Offense & Source</th>
+                <th class="w-[10%] px-3 py-2.5">Severity</th>
+                <th class="w-[20%] px-3 py-2.5">Sanction</th>
+                <th class="w-[16%] px-3 py-2.5">Logged</th>
+                <th class="w-[8%] px-3 py-2.5 text-right"></th>
+            </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100 dark:divide-slate-800 text-xs font-normal text-slate-700 dark:text-slate-200">
+            {% for record in records %}
+            <tr class="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors group">
+
+                <!-- Student & House -->
+                <td class="px-3 py-2.5">
+                    <div class="font-medium text-slate-900 dark:text-white flex items-center gap-1.5 min-w-0">
+                        {% if can_view_student_records %}
+                        <a href="{% url 'core:student_record' record.student.pk %}" class="truncate hover:text-brand-700 font-semibold">{{ record.student.full_name }}</a>
+                        {% else %}
+                        <span class="truncate font-semibold">{{ record.student.full_name }}</span>
+                        {% endif %}
+                        {% if record.student.gender == 'male' %}
+                            <span class="shrink-0 text-2xs text-blue-500 font-bold">M</span>
+                        {% else %}
+                            <span class="shrink-0 text-2xs text-pink-500 font-bold">F</span>
+                        {% endif %}
+
+                        <!-- Repeat Offender Indicator Badge -->
+                        {% if record.student_period_infractions > 1 %}
+                        <span class="shrink-0 inline-flex items-center px-1.5 py-0.2 rounded-full text-[9px] font-bold bg-amber-50 text-amber-700 border border-amber-300"
+                              title="{{ record.student_period_infractions }} active incidents recorded in this period scope">
+                            {{ record.student_period_infractions }}x in term
+                        </span>
+                        {% endif %}
+                    </div>
+                    <div class="text-2xs text-slate-400 flex items-center gap-1.5 mt-0.5">
+                        <span class="font-mono truncate">{{ record.student.admission_no }}</span>
+                        <span class="shrink-0">•</span>
+                        <span class="truncate">{{ record.student.class_group.name|default:"Unassigned" }}</span>
+                    </div>
+                    <div class="text-2xs text-slate-400 flex items-center gap-1.5 mt-0.5">
+                        <span class="w-2 h-2 rounded-full bg-slate-400 shrink-0"></span>
+                        <span class="truncate">{{ record.student.house.name|default:"No House" }}</span>
+                        <span class="shrink-0">•</span>
+                        <span class="truncate" title="{{ record.student.dormitory.name }}">
+                            {{ record.student.dormitory.name|default:"Day Student" }}
+                        </span>
+                    </div>
+                </td>
+
+                <!-- Offense & Source -->
+                <td class="px-3 py-2.5">
+                    <button type="button"
+                            hx-get="{% url 'core:incident_detail' record.pk %}"
+                            hx-target="#incident-detail-panel"
+                            hx-swap="innerHTML"
+                            hx-indicator="#incident-detail-loading"
+                            data-modal-open="conduct-detail-dialog"
+                            class="block w-full truncate font-semibold text-slate-900 dark:text-white hover:text-brand-700 dark:hover:text-sky-300 transition text-left cursor-pointer"
+                            title="View full incident: {{ record.offense }}">
+                        {{ record.offense }}
+                    </button>
+                    
+                    <div class="flex flex-wrap items-center gap-1 mt-1">
+                        <!-- Origin Badge -->
+                        {% if record.roll_call_entry or record.roll_call_follow_up %}
+                            <span class="inline-flex items-center gap-1 rounded bg-purple-50 px-1.5 py-0.5 text-[10px] font-medium text-purple-700 border border-purple-200">
+                                <svg class="w-2.5 h-2.5 text-purple-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"/>
+                                </svg>
+                                Roll Call
+                            </span>
+                        {% elif record.teacher_incident_report %}
+                            <span class="inline-flex items-center gap-1 rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700 border border-emerald-200">
+                                <svg class="w-2.5 h-2.5 text-emerald-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"/>
+                                </svg>
+                                Teacher Referral
+                            </span>
+                        {% else %}
+                            <span class="inline-flex items-center gap-1 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-600 border border-slate-200">
+                                Direct Log
+                            </span>
+                        {% endif %}
+
+                        {% if record.is_corrected %}
+                        <span class="inline-flex rounded-full bg-sky-50 px-2 py-0.2 text-[10px] font-semibold text-sky-700 border border-sky-200"
+                              title="Corrected {{ record.corrected_at|date:'d M Y H:i' }}">
+                            Corrected
+                        </span>
+                        {% endif %}
+                    </div>
+
+                    {% if record.description %}
+                    <div class="text-2xs text-slate-400 truncate mt-0.5" title="{{ record.description }}">
+                        {{ record.description }}
+                    </div>
+                    {% endif %}
+                </td>
+
+                <!-- Severity -->
+                <td class="px-3 py-2.5 whitespace-nowrap">
+                    {% if record.severity == 'Critical' %}
+                        <span class="inline-flex items-center gap-1.5 text-2xs font-semibold text-rose-700" title="Critical Infraction">
+                            <span class="w-1.5 h-1.5 rounded-full bg-rose-500 animate-pulse"></span>
+                            Critical
+                        </span>
+                    {% elif record.severity == 'Major' %}
+                        <span class="inline-flex items-center gap-1.5 text-2xs font-semibold text-amber-700" title="Major Offense">
+                            <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
+                            Major
+                        </span>
+                    {% else %}
+                        <span class="inline-flex items-center gap-1.5 text-2xs font-semibold text-sky-700" title="Minor Offense">
+                            <span class="w-1.5 h-1.5 rounded-full bg-sky-500"></span>
+                            Minor
+                        </span>
+                    {% endif %}
+                </td>
+
+                <!-- Sanction -->
+                <td class="px-3 py-2.5">
+                    <div class="text-slate-800 dark:text-slate-100 font-medium truncate" title="{{ record.action_taken }}">
+                        {{ record.action_taken }}
+                    </div>
+                </td>
+
+                <!-- Logged -->
+                <td class="px-3 py-2.5 whitespace-nowrap">
+                    <div class="text-slate-700 dark:text-slate-200 font-medium">{{ record.logged_by_display }}</div>
+                    <div class="text-2xs text-slate-400">{{ record.created_at|date:"d M Y" }} · {{ record.created_at|date:"H:i" }}</div>
+                </td>
+
+                <!-- Context Menu -->
+                <td class="px-3 py-2.5 text-right whitespace-nowrap relative" x-data="{
+                    menuOpen: false,
+                    menuStyle: {},
+                    toggleMenu(button) {
+                        this.menuOpen = !this.menuOpen;
+                        if (this.menuOpen) {
+                            this.$nextTick(() => {
+                                const buttonRect = button.getBoundingClientRect();
+                                const menuRect = this.$refs.actionMenu.getBoundingClientRect();
+                                const dropUp = window.innerHeight - buttonRect.bottom < menuRect.height + 8;
+                                const top = dropUp
+                                    ? Math.max(8, buttonRect.top - menuRect.height - 6)
+                                    : Math.min(buttonRect.bottom + 6, window.innerHeight - menuRect.height - 8);
+                                const left = Math.max(8, Math.min(
+                                    buttonRect.right - menuRect.width,
+                                    window.innerWidth - menuRect.width - 8
+                                ));
+                                this.menuStyle = { top: `${top}px`, left: `${left}px` };
+                            });
+                        }
+                    }
+                }" 
+                @scroll.window="menuOpen = false"
+                @keydown.escape.window="menuOpen = false"
+                :class="menuOpen ? 'z-50' : ''">
+                    <div class="inline-block relative text-left">
+                        <button @click="toggleMenu($el)" 
+                                @click.outside="menuOpen = false" 
+                                type="button"
+                                class="p-1 text-slate-400 hover:text-slate-700 rounded hover:bg-slate-100 transition focus:outline-none"
+                                title="Actions">
+                            <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 20 20">
+                                <path d="M6 10a2 2 0 11-4 0 2 2 0 014 0zM12 10a2 2 0 11-4 0 2 2 0 014 0zM16 12a2 2 0 100-4 2 2 0 000 4z"/>
+                            </svg>
+                        </button>
+
+                        <!-- Dropdown Menu -->
+                        <div x-show="menuOpen" 
+                             x-cloak
+                             @click.outside="menuOpen = false"
+                             x-transition:enter="transition ease-out duration-100"
+                             x-transition:enter-start="transform opacity-0 scale-95"
+                             x-transition:enter-end="transform opacity-100 scale-100"
+                             x-transition:leave="transition ease-in duration-75"
+                             x-transition:leave-start="transform opacity-100 scale-100"
+                             x-transition:leave-end="transform opacity-0 scale-95"
+                             x-ref="actionMenu"
+                             :style="menuStyle"
+                             class="fixed w-48 bg-white dark:bg-[#131b2e] rounded-lg shadow-2xl border border-slate-200 dark:border-slate-700/80 py-1 z-50 text-left">
+                            
+                            <div class="px-3 py-1.5 border-b border-slate-100 dark:border-slate-800 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                                Conduct Record
+                            </div>
+
+                            <!-- View Full Incident -->
+                            <button type="button"
+                                    hx-get="{% url 'core:incident_detail' record.pk %}"
+                                    hx-target="#incident-detail-panel"
+                                    hx-swap="innerHTML"
+                                    hx-indicator="#incident-detail-loading"
+                                    @click="menuOpen = false"
+                                    data-modal-open="conduct-detail-dialog"
+                                    class="w-full flex items-center gap-2 px-3 py-1.5 text-xs text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 hover:text-brand-600 dark:hover:text-sky-300 transition text-left cursor-pointer">
+                                <svg class="w-3.5 h-3.5 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/>
+                                </svg>
+                                <span>View Full Incident</span>
+                            </button>
+
+                            <!-- New Exeat for student -->
+                            <a href="{% url 'core:exeat_create' %}?student_id={{ record.student.id }}" 
+                               class="flex items-center gap-2 px-3 py-1.5 text-xs text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 hover:text-brand-600 dark:hover:text-sky-300 transition">
+                                <svg class="w-3.5 h-3.5 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/>
+                                </svg>
+                                <span>Issue Exeat Pass</span>
+                            </a>
+
+                            <!-- Record Another Incident -->
+                            <a href="{% url 'core:incident_create' %}?student_id={{ record.student.id }}" 
+                               class="flex items-center gap-2 px-3 py-1.5 text-xs text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 hover:text-amber-600 dark:hover:text-amber-400 transition">
+                                <svg class="w-3.5 h-3.5 text-amber-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/>
+                                </svg>
+                                <span>Add New Infraction</span>
+                            </a>
+
+                        </div>
+                    </div>
+                </td>
+
+            </tr>
+            {% empty %}
+            <tr>
+                <td colspan="6" class="px-6 py-12 text-center text-slate-400">
+                    <div class="w-12 h-12 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-400 mx-auto flex items-center justify-center mb-3">
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/>
+                        </svg>
+                    </div>
+                    <div class="font-medium text-slate-700 dark:text-slate-200 text-sm">No disciplinary records found</div>
+                    <p class="text-2xs text-slate-400 mt-1 max-w-sm mx-auto mb-4">
+                        {% if query or selected_severity or selected_house or selected_status or selected_source or period_scope_active %}
+                            No incidents match the active search or filters. Try resetting your criteria.
+                        {% else %}
+                            There are currently no conduct infractions or disciplinary records logged.
+                        {% endif %}
+                    </p>
+                    <div class="flex items-center justify-center gap-2">
+                        {% if query or selected_severity or selected_house or selected_status or selected_source or period_scope_active %}
+                        <a href="{% url 'core:conduct_list' %}"
+                           class="inline-flex items-center gap-1.5 px-3 py-1.5 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-lg text-xs font-medium transition">
+                            Reset Filters
+                        </a>
+                        {% endif %}
+                        <button type="button"
+                                data-modal-open="conduct-create-dialog"
+                                class="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#0f172a] hover:bg-slate-800 text-white rounded-lg text-xs font-semibold transition shadow-sm cursor-pointer">
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/>
+                            </svg>
+                            <span>Record Incident</span>
+                        </button>
+                    </div>
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+
+{% include "core/partials/pagination_controls.html" with pagination_page=records_page pagination_target="#conduct-table" %}
+
+<!-- Table Record Counter Footer -->
+<div class="px-4 py-2.5 bg-slate-50/75 dark:bg-[#0f172a]/50 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between text-2xs text-slate-500 dark:text-slate-400">
+    <div class="flex items-center gap-2">
+        <span>Showing <strong>{{ records|length }}</strong> of <strong>{{ total_matching }}</strong> incident logs</span>
+        <span class="text-slate-300 dark:text-slate-700">·</span>
+        <span>Scope: <strong class="font-semibold text-slate-600 dark:text-slate-300">{{ period_label|default:"All time" }}</strong></span>
+    </div>
+    {% if active_filters_count %}
+    <div class="flex items-center gap-1.5">
+        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-brand-50 text-brand-700 font-medium">
+            <span>{{ active_filters_count }} active filter{{ active_filters_count|pluralize }}</span>
+        </span>
+    </div>
+    {% endif %}
+</div>

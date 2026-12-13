@@ -1,0 +1,17 @@
+SCREEN STATE: Shared toast component preview
+WEB COMPONENT: Shared signed-in page toast container
+IMAGE: notifications-toasts.png
+PURPOSE: Shows the real web toast layout and both success/error visual levels.
+The toast event was manually dispatched for a design preview; no server action
+ran. The success-colored message explicitly says no record was saved.
+
+VERIFIED WEB BEHAVIOR: The component accepts level and message, displays a
+dismiss button, announces success/info/warning through a status region and
+errors through an alert region, auto-dismisses after about 4.5 seconds, and
+pauses its timer while hovered. Network errors use a plain retry/connectivity
+message.
+
+ANDROID DESIGN: Use brief, dismissible feedback that does not cover the main
+action or hide important information. Keep field errors next to fields; reserve
+toasts for short page-level updates. Do not show a success toast until the API
+confirms the operation, and offer retry only when the action is safe to retry.

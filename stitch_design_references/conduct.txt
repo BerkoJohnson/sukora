@@ -1,0 +1,18 @@
+SCREEN: Conduct register
+WEB PAGE: /conduct/
+IMAGE: conduct.png
+PURPOSE: Review active incidents and the conduct audit register. This tenant
+currently shows an empty register; empty is a data state, not missing support.
+
+KEEP: Incident counts by severity, student/house, offense, sanction, logged
+date, filters, and a clear no-records state. Keep corrected/closed records
+distinguishable from active incidents.
+
+FLOW: Find or record an incident -> inspect details and history -> follow the
+allowed response/dispute process -> show the current status and audit trail.
+
+API: GET /conduct/ and GET /conduct/<id>/; POST /conduct/ to record. Disputes
+use the separate endpoints and services documented in ..\\docs\\API.md.
+
+ROLES: A/S/H/T may access the conduct register according to server scope.
+House-scoped users must not see another house's records.

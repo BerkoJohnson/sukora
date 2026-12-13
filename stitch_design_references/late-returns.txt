@@ -1,0 +1,21 @@
+SCREEN: Late-return follow-up
+WEB PAGE: /operations/late-returns/
+IMAGE: late-returns.png
+PURPOSE: Review incidents opened after the configured late-return threshold.
+The captured page currently has no open incidents.
+
+KEEP: Open/all filters, incident state, escalation timeline, student/pass
+context, and the next required investigation/resolution action. Empty state
+should explain that no records match the filter.
+
+FLOW: Open an incident -> review recorded departure/expected return/actual
+return -> investigate and add a resolution note -> resolve through the server
+workflow -> show who resolved it and when.
+
+API: GET /late-returns/ and detail/resolution endpoints under the operations
+API. Resolve using the authenticated actor; see ..\\docs\\API.md for exact
+request fields and permission rules.
+
+ANDROID DESIGN: Keep overdue warnings clear but calm. Do not imply that a
+student is still out if the gate record says returned; display the recorded
+state and the follow-up reason separately.

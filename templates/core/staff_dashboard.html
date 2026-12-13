@@ -1,0 +1,459 @@
+{% extends "base.html" %}
+
+{% block title %}{{ user_role_display }} Dashboard | SUKORA{% endblock %}
+
+{% block content %}
+<div class="mx-auto max-w-6xl space-y-6">
+  {% if user_profile.role == "TEACHER" %}
+  <!-- Top Hero Header (Stitch Teacher Workspace Pattern) -->
+  <header class="relative overflow-hidden rounded-2xl border border-slate-200 bg-gradient-to-br from-white via-white to-slate-100 p-6 shadow-sm dark:border-slate-700 dark:from-slate-900 dark:via-slate-900 dark:to-slate-800">
+    <div class="relative z-10 space-y-3">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <span class="inline-flex items-center gap-1.5 rounded-full border border-brand-200 bg-brand-50 px-2.5 py-0.5 text-xs font-semibold text-brand-700 dark:border-sky-800 dark:bg-sky-950/60 dark:text-sky-300">
+          <span class="h-1.5 w-1.5 animate-pulse rounded-full bg-brand-600 dark:bg-sky-400"></span>
+          Teacher Workspace Active
+        </span>
+        <span class="text-xs font-medium text-slate-500 dark:text-slate-400">
+          Academic & Classroom Oversight
+        </span>
+      </div>
+      <div>
+        <h1 class="text-2xl font-bold tracking-tight text-slate-900 dark:text-white sm:text-3xl">
+          Good day, {{ request.user.get_full_name|default:request.user.username }}
+        </h1>
+        <p class="mt-1 text-sm font-medium text-brand-700 dark:text-sky-300">
+          Faculty Staff · Student Verification & Classroom Conduct Desk
+        </p>
+      </div>
+      <div class="flex flex-wrap items-center gap-4 border-t border-slate-200/80 pt-3 text-xs text-slate-600 dark:border-slate-700/80 dark:text-slate-300">
+        <div class="flex items-center gap-1.5">
+          <svg class="h-4 w-4 text-brand-600 dark:text-sky-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/>
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"/>
+          </svg>
+          <span>Duty Scope: Active Student Directory & Classroom Incidents</span>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <svg class="h-4 w-4 text-slate-400 dark:text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/>
+          </svg>
+          <span>Read-only active student lookup · House leadership decides reviews</span>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Operational Metrics 4-Card Grid (Stitch Prefect Sentinel Pattern) -->
+  <section aria-label="Operational Metrics" class="grid grid-cols-2 gap-3 sm:grid-cols-4">
+    <!-- Submitted Reports -->
+    <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm transition duration-200 hover:-translate-y-0.5 hover:shadow-md dark:border-slate-700 dark:bg-slate-800">
+      <div class="flex items-center justify-between text-slate-500 dark:text-slate-400">
+        <span class="text-xs font-semibold uppercase tracking-wider">Submitted</span>
+        <span class="flex h-7 w-7 items-center justify-center rounded-lg bg-brand-50 text-brand-700 dark:bg-sky-950/60 dark:text-sky-300">
+          <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+          </svg>
+        </span>
+      </div>
+      <div class="mt-2 flex items-baseline gap-2">
+        <span class="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">{{ teacher_report_count }}</span>
+        <span class="text-[11px] text-slate-500 dark:text-slate-400">reports</span>
+      </div>
+      <p class="mt-2 border-t border-slate-100 pt-1.5 text-[11px] text-slate-500 dark:border-slate-700 dark:text-slate-400">This academic term</p>
+    </div>
+
+    <!-- Pending Review -->
+    <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm transition duration-200 hover:-translate-y-0.5 hover:shadow-md dark:border-slate-700 dark:bg-slate-800">
+      <div class="flex items-center justify-between text-amber-600 dark:text-amber-400">
+        <span class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Pending Review</span>
+        <span class="flex h-7 w-7 items-center justify-center rounded-lg bg-amber-50 text-amber-600 dark:bg-amber-950/40 dark:text-amber-400">
+          <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/>
+          </svg>
+        </span>
+      </div>
+      <div class="mt-2 flex items-baseline gap-2">
+        <span class="text-2xl font-bold tracking-tight text-amber-600 dark:text-amber-400">{{ teacher_pending_report_count }}</span>
+        <span class="text-[11px] text-slate-500 dark:text-slate-400">pending</span>
+      </div>
+      <p class="mt-2 border-t border-slate-100 pt-1.5 text-[11px] text-slate-500 dark:border-slate-700 dark:text-slate-400">Awaiting house audit</p>
+    </div>
+
+    <!-- Recorded & Logged -->
+    <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm transition duration-200 hover:-translate-y-0.5 hover:shadow-md dark:border-slate-700 dark:bg-slate-800">
+      <div class="flex items-center justify-between text-emerald-600 dark:text-emerald-400">
+        <span class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Recorded</span>
+        <span class="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600 dark:bg-emerald-950/40 dark:text-emerald-400">
+          <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>
+          </svg>
+        </span>
+      </div>
+      <div class="mt-2 flex items-baseline gap-2">
+        <span class="text-2xl font-bold tracking-tight text-emerald-600 dark:text-emerald-400">{{ teacher_recorded_report_count }}</span>
+        <span class="text-[11px] text-slate-500 dark:text-slate-400">enforced</span>
+      </div>
+      <p class="mt-2 border-t border-slate-100 pt-1.5 text-[11px] text-slate-500 dark:border-slate-700 dark:text-slate-400">Enforced on record</p>
+    </div>
+
+    <!-- Active Exeats -->
+    <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm transition duration-200 hover:-translate-y-0.5 hover:shadow-md dark:border-slate-700 dark:bg-slate-800">
+      <div class="flex items-center justify-between text-brand-700 dark:text-sky-300">
+        <span class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Your Exeats</span>
+        <span class="flex h-7 w-7 items-center justify-center rounded-lg bg-sky-50 text-brand-700 dark:bg-sky-950/60 dark:text-sky-300">
+          <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"/>
+          </svg>
+        </span>
+      </div>
+      <div class="mt-2 flex items-baseline gap-2">
+        <span class="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">{{ teacher_exeat_count }}</span>
+        <span class="text-[11px] text-slate-500 dark:text-slate-400">active</span>
+      </div>
+      <p class="mt-2 border-t border-slate-100 pt-1.5 text-[11px] text-slate-500 dark:border-slate-700 dark:text-slate-400">Under confirmation</p>
+    </div>
+  </section>
+
+  <!-- Quick Action Navigation Cards (Stitch Tactile Blueprint) -->
+  <section aria-label="Teacher Actions" class="grid gap-3 sm:grid-cols-3">
+    <!-- Action 1: Find student -->
+    <a href="{% url 'core:teacher_student_lookup' %}"
+       class="group relative flex items-center justify-between rounded-xl border border-slate-200 bg-white p-4 shadow-sm transition duration-200 hover:-translate-y-0.5 hover:border-brand-300 hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 dark:border-slate-700 dark:bg-slate-800 dark:hover:border-sky-500">
+      <div class="flex items-center gap-3.5 min-w-0">
+        <div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-700 transition group-hover:bg-brand-100 dark:bg-sky-950/60 dark:text-sky-300 dark:group-hover:bg-sky-900/60">
+          <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
+          </svg>
+        </div>
+        <div class="min-w-0">
+          <h2 class="text-sm font-bold text-slate-900 dark:text-white">Find student</h2>
+          <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400 truncate">Check pass status & house contacts</p>
+        </div>
+      </div>
+      <svg class="h-4 w-4 shrink-0 text-slate-400 transition group-hover:translate-x-0.5 group-hover:text-brand-600 dark:text-slate-500 dark:group-hover:text-sky-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/>
+      </svg>
+    </a>
+
+    <!-- Action 2: Record incident -->
+    <a href="{% url 'core:teacher_incident_create' %}"
+       class="group relative flex items-center justify-between rounded-xl border border-slate-200 bg-white p-4 shadow-sm transition duration-200 hover:-translate-y-0.5 hover:border-brand-300 hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 dark:border-slate-700 dark:bg-slate-800 dark:hover:border-sky-500">
+      <div class="flex items-center gap-3.5 min-w-0">
+        <div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-rose-50 text-rose-600 transition group-hover:bg-rose-100 dark:bg-rose-950/40 dark:text-rose-400 dark:group-hover:bg-rose-900/40">
+          <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/>
+          </svg>
+        </div>
+        <div class="min-w-0">
+          <h2 class="text-sm font-bold text-slate-900 dark:text-white">Record incident</h2>
+          <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400 truncate">Classroom conduct & muster infractions</p>
+        </div>
+      </div>
+      <span class="inline-flex items-center rounded-md bg-brand-700 px-2 py-1 text-[11px] font-semibold text-white shadow-xs group-hover:bg-brand-800 dark:bg-sky-700 dark:group-hover:bg-sky-600">
+        + Log
+      </span>
+    </a>
+
+    <!-- Action 3: My conduct reports -->
+    <a href="{% url 'core:teacher_incident_list' %}"
+       class="group relative flex items-center justify-between rounded-xl border border-slate-200 bg-white p-4 shadow-sm transition duration-200 hover:-translate-y-0.5 hover:border-brand-300 hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 dark:border-slate-700 dark:bg-slate-800 dark:hover:border-sky-500">
+      <div class="flex items-center gap-3.5 min-w-0">
+        <div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600 transition group-hover:bg-indigo-100 dark:bg-indigo-950/40 dark:text-indigo-400 dark:group-hover:bg-indigo-900/40">
+          <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/>
+          </svg>
+        </div>
+        <div class="min-w-0">
+          <h2 class="text-sm font-bold text-slate-900 dark:text-white">My conduct reports</h2>
+          <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400 truncate">Follow submissions & sanctions</p>
+        </div>
+      </div>
+      <svg class="h-4 w-4 shrink-0 text-slate-400 transition group-hover:translate-x-0.5 group-hover:text-brand-600 dark:text-slate-500 dark:group-hover:text-sky-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/>
+      </svg>
+    </a>
+
+    {% if academic_features_enabled %}
+    <!-- Action 4: Teaching & Timetable Hub -->
+    <a href="{% url 'core:teaching_hub' %}"
+       class="group relative flex items-center justify-between rounded-xl border border-slate-200 bg-white p-4 shadow-sm transition duration-200 hover:-translate-y-0.5 hover:border-brand-300 hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 dark:border-slate-700 dark:bg-slate-800 dark:hover:border-sky-500">
+      <div class="flex items-center gap-3.5 min-w-0">
+        <div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-sky-50 text-sky-600 transition group-hover:bg-sky-100 dark:bg-sky-950/40 dark:text-sky-400 dark:group-hover:bg-sky-900/40">
+          <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"/>
+          </svg>
+        </div>
+        <div class="min-w-0">
+          <h2 class="text-sm font-bold text-slate-900 dark:text-white">Teaching &amp; Timetable Hub</h2>
+          <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400 truncate">{{ teaching_assignments_count|default:0 }} subject(s) · {{ managed_classes_count|default:0 }} Form Master class(es)</p>
+        </div>
+      </div>
+      <svg class="h-4 w-4 shrink-0 text-slate-400 transition group-hover:translate-x-0.5 group-hover:text-brand-600 dark:text-slate-500 dark:group-hover:text-sky-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/>
+      </svg>
+    </a>
+
+    <!-- Action 5: Teaching Slot Preferences -->
+    <a href="{% url 'core:teacher_preferences' %}"
+       class="group relative flex items-center justify-between rounded-xl border border-slate-200 bg-white p-4 shadow-sm transition duration-200 hover:-translate-y-0.5 hover:border-brand-300 hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 dark:border-slate-700 dark:bg-slate-800 dark:hover:border-sky-500">
+      <div class="flex items-center gap-3.5 min-w-0">
+        <div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600 transition group-hover:bg-emerald-100 dark:bg-emerald-950/40 dark:text-emerald-400 dark:group-hover:bg-emerald-900/40">
+          <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/>
+          </svg>
+        </div>
+        <div class="min-w-0">
+          <h2 class="text-sm font-bold text-slate-900 dark:text-white">Slot Preferences</h2>
+          <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400 truncate">Submit advisory days &amp; periods</p>
+        </div>
+      </div>
+      <svg class="h-4 w-4 shrink-0 text-slate-400 transition group-hover:translate-x-0.5 group-hover:text-brand-600 dark:text-slate-500 dark:group-hover:text-sky-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/>
+      </svg>
+    </a>
+
+    {% if managed_classes_count > 0 %}
+    <!-- Action 6: Form Master Workspace -->
+    <form method="post" action="{% url 'core:switch_workspace' %}" class="m-0 flex">
+      {% csrf_token %}
+      <input type="hidden" name="workspace" value="form_master">
+      <button type="submit"
+         class="group relative flex w-full items-center justify-between rounded-xl border border-slate-200 bg-white p-4 text-left shadow-sm transition duration-200 hover:-translate-y-0.5 hover:border-brand-300 hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 dark:border-slate-700 dark:bg-slate-800 dark:hover:border-sky-500">
+        <div class="flex items-center gap-3.5 min-w-0">
+          <div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-amber-600 transition group-hover:bg-amber-100 dark:bg-amber-950/40 dark:text-amber-400 dark:group-hover:bg-amber-900/40">
+            <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01"/>
+            </svg>
+          </div>
+          <div class="min-w-0">
+            <h2 class="text-sm font-bold text-slate-900 dark:text-white">Form Master Register</h2>
+            <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400 truncate">Daily attendance &amp; class conduct ({{ managed_classes_count }})</p>
+          </div>
+        </div>
+        <svg class="h-4 w-4 shrink-0 text-slate-400 transition group-hover:translate-x-0.5 group-hover:text-brand-600 dark:text-slate-500 dark:group-hover:text-sky-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/>
+        </svg>
+      </button>
+    </form>
+    {% endif %}
+    {% endif %}
+  </section>
+
+  <!-- Recent Incident Reports Section (Stitch Semantic Strip Pattern) -->
+  <section aria-labelledby="teacher-reports-heading" class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-700 dark:bg-slate-800">
+    <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3 dark:border-slate-700">
+      <div class="flex items-center gap-2">
+        <h2 id="teacher-reports-heading" class="text-base font-bold text-slate-900 dark:text-white">Your Recent Reports</h2>
+        <span class="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-600 dark:bg-slate-700 dark:text-slate-300">
+          {{ teacher_reports|length }} shown
+        </span>
+      </div>
+      <a href="{% url 'core:teacher_incident_list' %}" class="inline-flex items-center text-xs font-semibold text-brand-700 hover:underline dark:text-sky-300">
+        View all reports ({{ teacher_report_count }}) &rarr;
+      </a>
+    </div>
+
+    {% if teacher_reports %}
+    <div class="mt-3 space-y-2.5">
+      {% for report in teacher_reports %}
+      <article class="relative flex flex-col justify-between gap-2 overflow-hidden rounded-xl border border-slate-200/90 bg-white p-3.5 shadow-2xs transition hover:border-slate-300 sm:flex-row sm:items-center dark:border-slate-700 dark:bg-slate-850 dark:hover:border-slate-600">
+        <!-- Semantic Left Edge Strip -->
+        <div class="absolute left-0 top-0 bottom-0 w-1 {% if report.status == 'PENDING' %}bg-amber-500{% elif report.status == 'RECORDED' %}bg-brand-600 dark:bg-sky-400{% elif report.status == 'DISCHARGED' %}bg-emerald-500{% else %}bg-slate-400{% endif %}"></div>
+        <div class="pl-2 min-w-0 flex-1">
+          <div class="flex items-center gap-2 flex-wrap">
+            <a href="{% url 'core:teacher_incident_detail' report.pk %}" class="font-bold text-sm text-slate-900 hover:text-brand-700 hover:underline dark:text-white dark:hover:text-sky-300">
+              {{ report.student.full_name }}
+            </a>
+            <span class="font-mono text-2xs text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200 dark:border-slate-600 dark:bg-slate-700 dark:text-slate-300">
+              {{ report.student.admission_no }}
+            </span>
+            <span class="text-xs text-slate-500 dark:text-slate-400">
+              {{ report.student.house.name|default:"Unassigned House" }}
+            </span>
+          </div>
+          <p class="mt-1 text-xs text-slate-600 dark:text-slate-300">
+            <span class="font-semibold text-slate-800 dark:text-slate-200">{{ report.offense }}</span>
+            <span class="text-slate-400">·</span>
+            <span class="text-slate-500 dark:text-slate-400">{{ report.created_at|date:"j M Y, g:i A" }}</span>
+          </p>
+        </div>
+        <div class="pl-2 sm:pl-0 shrink-0">
+          {% include "core/teachers/partials/report_status.html" %}
+        </div>
+      </article>
+      {% endfor %}
+    </div>
+    {% else %}
+    <div class="mt-3 rounded-xl border border-dashed border-slate-200 bg-slate-50/50 p-6 text-center dark:border-slate-700 dark:bg-slate-900/30">
+      <p class="text-sm font-semibold text-slate-700 dark:text-slate-200">No incident reports submitted yet</p>
+      <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">When you record observed infractions during classes or muster, they will appear here.</p>
+    </div>
+    {% endif %}
+  </section>
+
+  <!-- Exeat & Leave Confirmation Card (Stitch Pattern) -->
+  <section aria-labelledby="teacher-exeats-heading" class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-700 dark:bg-slate-800">
+    <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3 dark:border-slate-700">
+      <div>
+        <h2 id="teacher-exeats-heading" class="text-base font-bold text-slate-900 dark:text-white">Your Associated Exeats</h2>
+        {% if exeat_feature_enabled %}
+        <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">{{ teacher_exeat_count }} exeat(s) you submitted or need to confirm.</p>
+        {% else %}
+        <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">The exeat feature is currently unavailable.</p>
+        {% endif %}
+      </div>
+      {% if exeat_feature_enabled %}
+      <a href="{% url 'core:exeat_list' %}" class="inline-flex min-h-9 items-center rounded-lg bg-brand-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 dark:bg-sky-700 dark:hover:bg-sky-600">
+        View your exeats &rarr;
+      </a>
+      {% endif %}
+    </div>
+
+    {% if exeat_feature_enabled %}
+      {% if teacher_exeats %}
+      <div class="mt-3 space-y-2">
+        {% for exeat in teacher_exeats %}
+        <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200/90 bg-slate-50/70 p-3 transition hover:bg-white dark:border-slate-700 dark:bg-slate-900/40 dark:hover:bg-slate-850">
+          <div class="min-w-0">
+            <div class="flex items-center gap-2 flex-wrap">
+              <a href="{% url 'core:exeat_detail' exeat.pk %}" class="font-bold text-sm text-brand-700 hover:underline dark:text-sky-300">
+                {{ exeat.student.full_name }}
+              </a>
+              <span class="font-mono text-2xs text-slate-500 bg-white px-1.5 py-0.5 rounded border border-slate-200 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                {{ exeat.exeat_number }}
+              </span>
+            </div>
+            <p class="mt-0.5 text-xs text-slate-600 dark:text-slate-300">
+              <span class="font-semibold">{{ exeat.get_status_display }}</span>
+              <span class="text-slate-400">·</span>
+              <span>Expected Departure: {{ exeat.expected_departure|date:"j M Y, g:i A" }}</span>
+            </p>
+          </div>
+          <a href="{% url 'core:exeat_detail' exeat.pk %}" class="inline-flex items-center text-xs font-semibold text-brand-700 hover:underline dark:text-sky-300">
+            Details &rarr;
+          </a>
+        </div>
+        {% endfor %}
+      </div>
+      {% else %}
+      <div class="mt-3 rounded-xl border border-dashed border-slate-200 bg-slate-50/50 p-6 text-center dark:border-slate-700 dark:bg-slate-900/30">
+        <p class="text-sm font-semibold text-slate-700 dark:text-slate-200">No exeats currently associated</p>
+        <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">Exeats requiring your confirmation or submitted by you will be listed here.</p>
+      </div>
+      {% endif %}
+    {% endif %}
+  </section>
+  {% elif is_counsellor %}
+  <header class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-700 dark:bg-slate-800">
+    <p class="text-xs font-semibold uppercase tracking-wide text-brand-700 dark:text-sky-300">Guidance &amp; Counselling Workspace</p>
+    <h1 class="mt-2 text-2xl font-bold text-slate-900 dark:text-white">School Counsellor Dashboard</h1>
+    <p class="mt-2 text-sm text-slate-600 dark:text-slate-300">
+      Welcome, {{ request.user.get_full_name|default:request.user.username }}. Support student welfare, follow up on referred conduct cases, and oversee any assigned Form Master classes.
+    </p>
+  </header>
+
+  <section aria-label="Counsellor actions" class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+    {% if academic_features_enabled and managed_classes_count > 0 %}
+    <form method="post" action="{% url 'core:switch_workspace' %}" class="m-0 flex">
+      {% csrf_token %}
+      <input type="hidden" name="workspace" value="form_master">
+      <button type="submit" class="w-full rounded-xl border border-slate-200 bg-white p-5 text-left shadow-sm transition hover:border-brand-300 hover:shadow-md dark:border-slate-700 dark:bg-slate-800 dark:hover:border-sky-500">
+        <h2 class="font-semibold text-slate-900 dark:text-white">Form Master Classes ({{ managed_classes_count }})</h2>
+        <p class="mt-2 text-sm text-slate-600 dark:text-slate-300">Open daily class attendance registers and student welfare oversight.</p>
+      </button>
+    </form>
+    {% endif %}
+    {% if can_lookup_teacher_students %}
+    <a href="{% url 'core:teacher_student_lookup' %}" class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm transition hover:border-brand-300 hover:shadow-md dark:border-slate-700 dark:bg-slate-800 dark:hover:border-sky-500">
+      <h2 class="font-semibold text-slate-900 dark:text-white">Find Student</h2>
+      <p class="mt-2 text-sm text-slate-600 dark:text-slate-300">Look up active students and house contact details.</p>
+    </a>
+    {% endif %}
+    {% if can_submit_teacher_incident %}
+    <a href="{% url 'core:teacher_incident_list' %}" class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm transition hover:border-brand-300 hover:shadow-md dark:border-slate-700 dark:bg-slate-800 dark:hover:border-sky-500">
+      <h2 class="font-semibold text-slate-900 dark:text-white">Conduct Reports</h2>
+      <p class="mt-2 text-sm text-slate-600 dark:text-slate-300">Review or submit classroom/counselling conduct notes.</p>
+    </a>
+    {% endif %}
+  </section>
+  {% else %}
+  <header class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-700 dark:bg-slate-800">
+    <p class="text-xs font-semibold uppercase tracking-wide text-brand-700 dark:text-sky-300">House workspace</p>
+    <h1 class="mt-2 text-2xl font-bold text-slate-900 dark:text-white">House Tutor Dashboard</h1>
+    <p class="mt-2 text-sm text-slate-600 dark:text-slate-300">
+      Work with students and operational tasks for {{ user_assigned_house.name|default:"your assigned house" }}.
+      Your actions are recorded under your own account; Housemaster decisions remain separate.
+    </p>
+  </header>
+
+  <section aria-label="House Tutor actions" class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+    <a href="{% url 'core:house_student_roster' %}" class="group flex items-start gap-3.5 rounded-xl border border-slate-200 bg-white p-5 shadow-sm transition hover:border-brand-300 hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 dark:border-slate-700 dark:bg-slate-800 dark:hover:border-sky-500">
+      <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-sky-50 text-sky-600 dark:bg-sky-950/40 dark:text-sky-400">
+        <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+      </div>
+      <div class="min-w-0">
+        <h2 class="font-semibold text-slate-900 dark:text-white">House students</h2>
+        <p class="mt-1.5 text-sm text-slate-600 dark:text-slate-300">Find students assigned to your house and open their permitted records.</p>
+      </div>
+    </a>
+
+    {% if can_view_exeats and exeat_feature_enabled %}
+    <a href="{% url 'core:exeat_list' %}" class="group flex items-start gap-3.5 rounded-xl border border-slate-200 bg-white p-5 shadow-sm transition hover:border-brand-300 hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 dark:border-slate-700 dark:bg-slate-800 dark:hover:border-sky-500">
+      <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600 dark:bg-indigo-950/40 dark:text-indigo-400">
+        <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 5v2m0 4v2m0 4v2M5 5a2 2 0 00-2 2v3a2 2 0 110 4v3a2 2 0 002 2h14a2 2 0 002-2v-3a2 2 0 110-4V7a2 2 0 00-2-2H5z"/></svg>
+      </div>
+      <div class="min-w-0">
+        <h2 class="font-semibold text-slate-900 dark:text-white">House exeats</h2>
+        <p class="mt-1.5 text-sm text-slate-600 dark:text-slate-300">View exeats scoped to your assigned house.</p>
+      </div>
+    </a>
+    {% endif %}
+
+    {% if can_create_exeat and exeat_feature_enabled %}
+    <a href="{% url 'core:exeat_create' %}" class="group flex items-start gap-3.5 rounded-xl border border-slate-200 bg-white p-5 shadow-sm transition hover:border-brand-300 hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 dark:border-slate-700 dark:bg-slate-800 dark:hover:border-sky-500">
+      <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600 dark:bg-emerald-950/40 dark:text-emerald-400">
+        <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
+      </div>
+      <div class="min-w-0">
+        <h2 class="font-semibold text-slate-900 dark:text-white">Submit an exeat request</h2>
+        <p class="mt-1.5 text-sm text-slate-600 dark:text-slate-300">Submit a request for housemaster review.</p>
+      </div>
+    </a>
+    {% endif %}
+
+    {% if can_access_roll_call and roll_call_feature_enabled %}
+    <a href="{% url 'core:roll_call_sessions' %}" class="group flex items-start gap-3.5 rounded-xl border border-slate-200 bg-white p-5 shadow-sm transition hover:border-brand-300 hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 dark:border-slate-700 dark:bg-slate-800 dark:hover:border-sky-500">
+      <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-purple-50 text-purple-600 dark:bg-purple-950/40 dark:text-purple-400">
+        <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2m-6 9l2 2 4-4"/></svg>
+      </div>
+      <div class="min-w-0">
+        <h2 class="font-semibold text-slate-900 dark:text-white">Roll call</h2>
+        <p class="mt-1.5 text-sm text-slate-600 dark:text-slate-300">Manage attendance for your assigned dormitories.</p>
+      </div>
+    </a>
+    {% endif %}
+
+    {% if can_view_conduct %}
+    <a href="{% url 'core:conduct_list' %}" class="group flex items-start gap-3.5 rounded-xl border border-slate-200 bg-white p-5 shadow-sm transition hover:border-brand-300 hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 dark:border-slate-700 dark:bg-slate-800 dark:hover:border-sky-500">
+      <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-amber-600 dark:bg-amber-950/40 dark:text-amber-400">
+        <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+      </div>
+      <div class="min-w-0">
+        <h2 class="font-semibold text-slate-900 dark:text-white">House conduct records</h2>
+        <p class="mt-1.5 text-sm text-slate-600 dark:text-slate-300">Review conduct records scoped to your assigned house.</p>
+      </div>
+    </a>
+    <a href="{% url 'core:incident_create' %}" class="group flex items-start gap-3.5 rounded-xl border border-slate-200 bg-white p-5 shadow-sm transition hover:border-brand-300 hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 dark:border-slate-700 dark:bg-slate-800 dark:hover:border-sky-500">
+      <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-rose-50 text-rose-600 dark:bg-rose-950/40 dark:text-rose-400">
+        <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+      </div>
+      <div class="min-w-0">
+        <h2 class="font-semibold text-slate-900 dark:text-white">Record conduct</h2>
+        <p class="mt-1.5 text-sm text-slate-600 dark:text-slate-300">Log an incident for a student in your assigned house.</p>
+      </div>
+    </a>
+    {% endif %}
+  </section>
+  {% endif %}
+</div>
+{% endblock %}

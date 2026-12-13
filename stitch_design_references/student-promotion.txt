@@ -1,0 +1,16 @@
+SCREEN: Promote student cohort
+WEB PAGE: /students/promotion/
+IMAGE: student-promotion.png
+PURPOSE: Select the academic year, source class, and target class before
+previewing a cohort promotion. The screenshot has no cohort selected.
+
+FLOW: Choose year and source/target classes -> preview affected students and
+validation -> review cohort size and exceptions -> explicitly confirm ->
+show updated class/progression result.
+
+API: POST /students/progression/preview/ then /students/progression/confirm/.
+A/S only. Confirmation uses a signed, short-lived preview and is idempotent.
+Do not allow direct class edits to bypass this flow.
+
+ANDROID DESIGN: Make the source and destination unmistakable. Show counts and
+errors before confirmation and require a second deliberate action to promote.

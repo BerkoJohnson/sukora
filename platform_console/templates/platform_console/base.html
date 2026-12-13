@@ -1,0 +1,168 @@
+{% load static %}
+<!doctype html>
+<html lang="en" class="h-full bg-slate-100/80 text-slate-800">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b1120">
+  <title>{% block title %}Platform Console{% endblock %}</title>
+  <script nonce="{{ request.csp_nonce }}">
+    (function () {
+      const savedThemeMode = localStorage.getItem('themeMode');
+      const themeMode = ['light', 'dark', 'system'].includes(savedThemeMode)
+        ? savedThemeMode
+        : 'system';
+      const prefersDark = window.matchMedia('(prefers-color-scheme: dark)');
+      const applyTheme = function (mode) {
+        const isDark = mode === 'dark' || (mode === 'system' && prefersDark.matches);
+        document.documentElement.dataset.themeMode = mode;
+        document.documentElement.classList.toggle('dark', isDark);
+      };
+
+      applyTheme(themeMode);
+      if (prefersDark.addEventListener) {
+        prefersDark.addEventListener('change', function () {
+          if (document.documentElement.dataset.themeMode === 'system') {
+            applyTheme('system');
+          }
+        });
+      } else {
+        prefersDark.addListener(function () {
+          if (document.documentElement.dataset.themeMode === 'system') {
+            applyTheme('system');
+          }
+        });
+      }
+      window.setThemeMode = function (mode) {
+        if (['light', 'dark', 'system'].includes(mode)) {
+          localStorage.setItem('themeMode', mode);
+          applyTheme(mode);
+        }
+      };
+    })();
+  </script>
+  <meta name="htmx-config" content='{"includeIndicatorCSS": false}'>
+  <link rel="stylesheet" href="{% static 'css/output.css' %}">
+  <link rel="stylesheet" href="{% static 'css/page_loading_indicator.css' %}">
+  <script nonce="{{ request.csp_nonce }}" src="{% static 'js/modal_controller.js' %}" defer></script>
+  <script nonce="{{ request.csp_nonce }}" src="{% static 'js/htmx.min.js' %}" defer></script>
+  <script nonce="{{ request.csp_nonce }}" src="{% static 'js/alpine.min.js' %}" defer></script>
+  <script nonce="{{ request.csp_nonce }}" src="{% static 'js/page_loading_indicator.js' %}" defer></script>
+  <style nonce="{{ request.csp_nonce }}">
+    [x-cloak] { display: none !important; }
+    dialog:not([open]) { display: none !important; }
+    .skip-link {
+      position: fixed;
+      top: -4rem;
+      left: 1rem;
+      z-index: 100;
+      padding: 0.75rem 1rem;
+      border-radius: 0.5rem;
+      background: #0f172a;
+      color: #fff;
+      font-weight: 700;
+      transition: top 120ms ease-in-out;
+    }
+    .skip-link:focus { top: 1rem; }
+    :focus-visible { outline: 3px solid #7c3aed; outline-offset: 2px; }
+    @media (max-width: 767px) {
+      .app-sidebar {
+        position: fixed;
+        inset: 0 auto 0 0;
+        z-index: 50;
+        width: min(15rem, calc(100vw - 3rem)) !important;
+        height: 100dvh;
+        transform: translateX(-100%);
+        transition: transform 200ms ease-in-out;
+      }
+      .app-sidebar.mobile-open { transform: translateX(0); }
+      body.mobile-nav-open { overflow: hidden; }
+      button, input[type="submit"], input[type="button"], input[type="reset"], select {
+        min-height: 44px;
+      }
+    }
+  </style>
+  {% block extra_head %}{% endblock %}
+</head>
+<body
+  class="{% if show_console_shell %}h-full flex overflow-hidden bg-slate-100/80 text-slate-800 dark:bg-slate-900 dark:text-slate-100{% else %}min-h-dvh bg-[#0b1120] text-slate-100{% endif %} antialiased"
+  {% if show_console_shell %}
+    x-data="{
+      sidebarCollapsed: false,
+      mobileNavOpen: false,
+      init() {
+        this.sidebarCollapsed = window.matchMedia('(min-width: 768px)').matches
+          && localStorage.getItem('platformSidebarCollapsed') === 'true';
+        this.$watch('sidebarCollapsed', value => {
+          if (window.matchMedia('(min-width: 768px)').matches) {
+            localStorage.setItem('platformSidebarCollapsed', value);
+          }
+        });
+      }
+    }"
+    :class="{ 'mobile-nav-open': mobileNavOpen }"
+    @keydown.escape.window="mobileNavOpen = false"
+    hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
+  {% endif %}>
+  {% include "components/page_loading_indicator.html" %}
+
+  {% if show_console_shell %}
+    {% include "components/toasts.html" %}
+    <a href="#main-content" class="skip-link">Skip to main content</a>
+    <button
+      type="button"
+      x-cloak
+      x-show="mobileNavOpen"
+      x-transition.opacity
+      @click="mobileNavOpen = false"
+      class="fixed inset-0 z-40 bg-slate-950/60 md:hidden"
+      aria-label="Close navigation menu"></button>
+    {% include "platform_console/partials/sidebar.html" %}
+    <div class="flex min-h-0 min-w-0 flex-1 flex-col">
+      {% include "platform_console/partials/header.html" %}
+      <main id="main-content" tabindex="-1" class="min-h-0 flex-1 overflow-y-auto overflow-x-hidden p-2.5 sm:p-4 md:p-5">
+  {% else %}
+    <main id="main-content" tabindex="-1" class="flex min-h-dvh items-center justify-center px-4 py-12">
+      <div class="w-full max-w-md">
+        {% include "platform_console/partials/messages.html" %}
+  {% endif %}
+  {% block content %}{% endblock %}
+  {% if show_console_shell %}
+      </main>
+    </div>
+    <dialog id="shared-confirm-dialog" data-modal-light-dismiss class="w-[calc(100%-2rem)] max-w-md rounded-2xl border border-slate-700/80 bg-[#131b2e] p-6 text-slate-100 shadow-2xl backdrop:bg-slate-950/70">
+      <div class="flex items-start justify-between gap-3 border-b border-slate-800 pb-3">
+        <div>
+          <h2 id="shared-confirm-title" class="text-base font-bold tracking-tight text-white">Confirm Action</h2>
+          <p class="text-xs text-slate-400">Please review before continuing</p>
+        </div>
+        <button type="button" data-modal-close aria-label="Close confirmation dialog" class="rounded-lg p-2 text-slate-400 hover:text-white">
+          <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <p id="shared-confirm-message" class="mt-4 text-sm leading-relaxed text-slate-300">Are you sure you want to continue?</p>
+      <div class="mt-5 flex items-center justify-end gap-2 border-t border-slate-800 pt-4">
+        <button type="button" data-modal-close class="rounded-lg border border-slate-700 px-4 py-2 text-sm text-slate-300 hover:text-white">Cancel</button>
+        <button type="button" id="shared-confirm-accept" class="rounded-lg bg-violet-600 px-4 py-2 text-sm font-semibold text-white hover:bg-violet-500">Confirm</button>
+      </div>
+    </dialog>
+    <script nonce="{{ request.csp_nonce }}">
+      document.addEventListener('htmx:config:request', function (event) {
+        const request = event.detail?.ctx?.request;
+        if (!request || !request.headers) return;
+        let csrfToken = null;
+        if (document.cookie) {
+          const cookie = document.cookie.split(';').map(value => value.trim())
+            .find(value => value.startsWith('csrftoken='));
+          if (cookie) csrfToken = decodeURIComponent(cookie.slice(10));
+        }
+        if (!csrfToken) csrfToken = '{{ csrf_token }}';
+        if (csrfToken) request.headers['X-CSRFToken'] = csrfToken;
+      });
+    </script>
+  {% else %}
+      </div>
+    </main>
+  {% endif %}
+</body>
+</html>

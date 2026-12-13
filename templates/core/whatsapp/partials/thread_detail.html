@@ -1,0 +1,110 @@
+{% if selected_conversation %}
+  <!-- Thread Header -->
+  <div class="flex flex-col gap-3 border-b border-slate-200 bg-slate-50/70 px-5 py-4 sm:flex-row sm:items-center sm:justify-between dark:border-slate-800 dark:bg-[#0f172a]/60">
+    <div class="min-w-0">
+      <div class="flex flex-wrap items-center gap-2">
+        <h2 class="text-sm font-bold text-slate-900 dark:text-white">{{ selected_conversation.contact_label }}</h2>
+        <span class="text-xs text-slate-500 dark:text-slate-400">{{ selected_conversation.phone_number }}</span>
+        {% if selected_conversation.guardian_id and linked_students %}
+          <span class="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300">Verified Guardian</span>
+        {% else %}
+          <span class="rounded-full bg-slate-200 px-2 py-0.5 text-[10px] font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-300">Unrecognized Number</span>
+        {% endif %}
+        {% if selected_conversation.is_reply_window_open %}
+          <span class="rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-semibold text-sky-700 dark:bg-sky-900/40 dark:text-sky-300">24h Reply Window Open</span>
+        {% else %}
+          <span class="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-800 dark:bg-amber-900/40 dark:text-amber-300">24h Window Expired</span>
+        {% endif %}
+      </div>
+      {% if linked_students %}
+        <div class="mt-2 flex flex-wrap gap-1.5">
+          {% for student in linked_students %}
+            <span class="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-medium text-slate-700 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-200">
+              {{ student.full_name }}{% if student.house %} · {{ student.house.name }}{% endif %}{% if student.class_group %} ({{ student.class_group.name }}){% endif %}
+            </span>
+          {% endfor %}
+        </div>
+      {% endif %}
+    </div>
+    <form method="post" action="{% url 'core:whatsapp_resolve_conversation' selected_conversation.pk %}" class="shrink-0">
+      {% csrf_token %}
+      {% if selected_conversation.is_resolved %}
+        <input type="hidden" name="action" value="reopen">
+        <button type="submit" class="px-3 py-1.5 text-xs font-semibold border rounded-lg border-slate-300 text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-200 dark:hover:bg-slate-700 transition">Reopen</button>
+      {% else %}
+        <button type="submit" class="px-3 py-1.5 text-xs font-semibold rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 transition">Mark Resolved</button>
+      {% endif %}
+    </form>
+  </div>
+
+  <!-- Message Timeline -->
+  <div class="space-y-3 p-5 max-h-[440px] overflow-y-auto bg-slate-50/40 dark:bg-[#0b1120]/40">
+    {% for msg in thread_messages %}
+      <div class="flex flex-col {% if msg.direction == 'inbound' %}items-start{% else %}items-end{% endif %}">
+        <div class="max-w-[85%] rounded-2xl px-4 py-2.5 text-xs shadow-xs {% if msg.direction == 'inbound' %}bg-white border border-slate-200 text-slate-800 dark:bg-slate-800 dark:border-slate-700 dark:text-slate-100{% elif msg.sender_type == 'staff' %}bg-emerald-600 text-white{% else %}bg-slate-800 text-white dark:bg-[#1e293b] dark:border dark:border-slate-700{% endif %}">
+          <div class="mb-1 flex items-center justify-between gap-4 text-[10px] {% if msg.direction == 'inbound' %}text-slate-500 dark:text-slate-400{% else %}text-white/75{% endif %}">
+            <span class="font-semibold">
+              {% if msg.sender_type == 'parent' %}Parent / Guardian{% elif msg.sender_type == 'staff' %}{{ msg.sent_by.get_full_name|default:msg.sent_by.username|default:"School Staff" }}{% else %}Automated Help Menu{% endif %}
+            </span>
+            <span>{{ msg.created_at|date:"d M H:i" }}</span>
+          </div>
+          <p class="whitespace-pre-line leading-relaxed">{{ msg.body }}</p>
+          {% if msg.direction == 'outbound' %}
+            <div class="mt-1.5 flex items-center justify-end gap-2 text-[10px] text-white/75">
+              <span class="uppercase">{{ msg.get_delivery_status_display }}</span>
+            </div>
+            {% if msg.delivery_status == 'failed' and msg.last_error %}
+              <p class="mt-1 rounded bg-rose-950/60 px-2 py-1 text-[10px] text-rose-200">{{ msg.last_error }}</p>
+            {% endif %}
+          {% endif %}
+        </div>
+      </div>
+    {% empty %}
+      <p class="py-8 text-center text-xs text-slate-500 dark:text-slate-400">No messages recorded in this thread.</p>
+    {% endfor %}
+  </div>
+
+  <!-- Staff Reply Composer -->
+  <div class="border-t border-slate-200 p-4 bg-white dark:border-slate-800 dark:bg-[#131b2e]">
+    {% if not whatsapp_enabled %}
+      <div class="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900 dark:border-amber-800/60 dark:bg-amber-950/40 dark:text-amber-200">
+        WhatsApp is currently paused in Configuration. Enable WhatsApp notifications to send staff replies.
+      </div>
+    {% elif not selected_conversation.is_reply_window_open %}
+      <div class="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900 dark:border-amber-800/60 dark:bg-amber-950/40 dark:text-amber-200">
+        <strong>24-hour customer service window closed.</strong> Meta allows free-form session replies only within 24 hours of a parent's last message. You can mark this thread resolved or wait for the parent to reply again.
+      </div>
+    {% else %}
+      <form method="post" action="{% url 'core:whatsapp_reply' selected_conversation.pk %}" x-data="{ insertTopic(event) { const answer = event.target.value; if (!answer) return; const box = $refs.replyBox; box.value = box.value ? box.value + '\n\n' + answer : answer; event.target.value = ''; box.focus(); } }" class="space-y-3">
+        {% csrf_token %}
+        {% if quick_topics %}
+          <div class="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:justify-between">
+            <label for="wa-quick-topic-select" class="text-[11px] font-semibold text-slate-600 dark:text-slate-300">Insert pre-defined answer:</label>
+            <select id="wa-quick-topic-select" @change="insertTopic($event)" class="sm:w-72 px-3 py-1.5 text-xs bg-white border rounded-lg border-slate-300 text-slate-800 focus:border-sky-500 focus:outline-none dark:bg-[#0f172a]/60 dark:border-slate-700/80 dark:text-white">
+              <option value="">Choose a help topic...</option>
+              {% for topic in quick_topics %}
+                <option value="{{ topic.answer_text }}">{{ topic.title }}</option>
+              {% endfor %}
+            </select>
+          </div>
+        {% endif %}
+        <div>
+          <textarea x-ref="replyBox" name="message" rows="3" maxlength="2000" required placeholder="Type your reply to the parent or guardian..." class="w-full px-3.5 py-2.5 text-xs bg-white border rounded-xl border-slate-300 text-slate-800 placeholder-slate-400 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500 dark:bg-[#0f172a]/60 dark:border-slate-700/80 dark:text-white dark:placeholder-slate-500"></textarea>
+        </div>
+        <div class="flex items-center justify-between gap-3">
+          <p class="text-[11px] text-slate-500 dark:text-slate-400">
+            Window open until {{ selected_conversation.reply_window_expires_at|date:"d M Y H:i" }}
+          </p>
+          <button type="submit" class="px-4 py-2 text-xs font-semibold text-white rounded-xl bg-emerald-600 hover:bg-emerald-700 shadow-xs transition">Send WhatsApp Reply</button>
+        </div>
+      </form>
+    {% endif %}
+  </div>
+{% else %}
+  <div class="flex h-full min-h-[380px] items-center justify-center p-8 text-center">
+    <div>
+      <p class="text-sm font-bold text-slate-800 dark:text-white">Select a parent conversation</p>
+      <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">Choose a thread on the left to inspect automated help responses and reply to parents.</p>
+    </div>
+  </div>
+{% endif %}

@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+
+{% block title %}Class Broadsheet | {{ broadsheet.class_group.name }}{% endblock %}
+
+{% block content %}
+<div class="mx-auto max-w-7xl rounded-xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-700 dark:bg-slate-900">
+  <header class="border-b border-slate-200 pb-4 dark:border-slate-700">
+    <div class="mb-3 text-right print:hidden">
+      <a href="?format=pdf" class="inline-flex rounded-lg bg-slate-900 px-3 py-2 text-sm font-semibold text-white">Download PDF</a>
+    </div>
+    <h1 class="text-xl font-bold text-slate-900 dark:text-white">Terminal Assessment Broadsheet</h1>
+    <p class="mt-1 text-sm text-slate-600 dark:text-slate-300">
+      {{ broadsheet.class_group.name }} - {{ broadsheet.academic_year.name }}{% if broadsheet.academic_term %} - {{ broadsheet.academic_term.get_term_display }}{% endif %}
+    </p>
+  </header>
+
+  <div class="mt-4 overflow-x-auto">
+    <table class="w-full border-collapse text-xs">
+      <thead>
+        <tr class="border-b border-slate-300 dark:border-slate-700">
+          <th class="px-2 py-2 text-left">Rank</th>
+          <th class="px-2 py-2 text-left">Student</th>
+          {% for subject in broadsheet.subjects %}
+          <th class="px-2 py-2 text-center">{{ subject.display_label }}</th>
+          {% endfor %}
+          <th class="px-2 py-2 text-center">Average</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in broadsheet.rows %}
+        <tr class="border-b border-slate-100 dark:border-slate-800">
+          <td class="px-2 py-2">{{ row.rank|default:"-" }}</td>
+          <td class="px-2 py-2">
+            <div class="font-semibold">{{ row.student.full_name }}</div>
+            <div class="text-slate-500">{{ row.student.admission_no }}</div>
+          </td>
+          {% for cell in row.cells %}
+          <td class="px-2 py-2 text-center">
+            {% if cell %}{{ cell.total_score }} ({{ cell.grade }}){% else %}-{% endif %}
+          </td>
+          {% endfor %}
+          <td class="px-2 py-2 text-center font-semibold">{{ row.average_score }}%</td>
+        </tr>
+        {% empty %}
+        <tr>
+          <td colspan="{{ broadsheet.subjects|length|add:"3" }}" class="px-2 py-6 text-center text-slate-500">
+            No enrolled students or terminal assessments recorded.
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

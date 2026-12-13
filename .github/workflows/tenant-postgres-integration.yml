@@ -1,0 +1,163 @@
+name: Tenant PostgreSQL integration
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  tenant-provisioning:
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: schoolsystem_test
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d schoolsystem_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      TENANCY_ENABLED: "true"
+      PGDATABASE: schoolsystem_test
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGHOST: 127.0.0.1
+      PGPORT: "5432"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements.txt
+      - name: Install dependencies
+        run: python -m pip install -r requirements.txt
+      - name: Install PostgreSQL 16 client tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client-16
+          echo "/usr/lib/postgresql/16/bin" >> "$GITHUB_PATH"
+          pg_dump --version
+          pg_restore --version
+      - name: Check Django configuration
+        run: python manage.py check
+      - name: Run single-school provisioning command tests
+        run: >-
+          python manage.py test
+          tenancy.test_create_school_user
+          --settings=schoolsystem.settings.test
+          --noinput
+      - name: Run multi-tenant test suite
+        run: >-
+          python manage.py test
+          tenancy
+          --settings=schoolsystem.settings.tenancy_test
+          --noinput
+
+  core-regression:
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: schoolsystem_test
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d schoolsystem_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+      redis:
+        image: redis:7
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      TENANCY_ENABLED: "false"
+      PGDATABASE: schoolsystem_test
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGHOST: 127.0.0.1
+      PGPORT: "5432"
+      REDIS_URL: redis://127.0.0.1:6379/0
+      DJANGO_SECRET_KEY: ci-only-secret-key-with-more-than-fifty-characters-1234567890
+      DEBUG: "False"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements.txt
+      - name: Install dependencies
+        run: python -m pip install -r requirements.txt
+      - name: Install PostgreSQL 16 client tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client-16
+          echo "/usr/lib/postgresql/16/bin" >> "$GITHUB_PATH"
+          pg_dump --version
+          pg_restore --version
+      - name: Check Django configuration
+        run: python manage.py check --settings=schoolsystem.settings.test
+      - name: Run full Django test suite
+        run: >-
+          python manage.py test
+          core tenancy website schoolsystem
+          --settings=schoolsystem.settings.test
+          --noinput
+      - name: Check production security configuration
+        env:
+          PGHOST: 127.0.0.1
+          PGDATABASE: postgres
+          PGUSER: postgres
+          PGPASSWORD: postgres
+          PGSSLMODE: require
+          TENANCY_ENABLED: "false"
+          ALLOWED_HOSTS: example.com
+          SECURE_HSTS_SECONDS: "31536000"
+          DJANGO_ADMINS: "CI <ci@example.invalid>"
+          SERVER_EMAIL: "ci@example.invalid"
+          DEFAULT_FROM_EMAIL: "ci@example.invalid"
+          CACHE_BACKEND: "django.core.cache.backends.redis.RedisCache"
+          CACHE_LOCATION: "redis://127.0.0.1:6379/1"
+          EMAIL_BACKEND: "django.core.mail.backends.smtp.EmailBackend"
+          EMAIL_HOST: "127.0.0.1"
+          EMAIL_PORT: "1025"
+        run: >-
+          python manage.py check
+          --deploy
+          --settings=schoolsystem.settings.production
+          --fail-level ERROR
+
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+      - name: Install frontend dependencies
+        run: npm ci
+      - name: Build CSS
+        run: |
+          npm run build
+          npm run build:site
+      - name: Verify committed CSS is current
+        run: git diff --exit-code -- static/css/output.css static/css/site.css
+      - name: Run JavaScript tests
+        run: npm run test:js

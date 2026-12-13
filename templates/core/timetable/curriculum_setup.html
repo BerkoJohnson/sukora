@@ -1,0 +1,772 @@
+{% extends "base.html" %}
+
+{% block title %}Curriculum &amp; Class Division Setup | SUKORA{% endblock %}
+
+{% block content %}
+<div class="mx-auto max-w-7xl space-y-6">
+  <header class="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-xs sm:flex-row sm:items-center sm:justify-between dark:border-slate-700/80 dark:bg-[#131b2e]">
+    <div>
+      <div class="flex items-center gap-2">
+        <span class="inline-flex items-center rounded-full bg-brand-50 px-2.5 py-0.5 text-[11px] font-semibold text-brand-700 dark:bg-sky-950/60 dark:text-sky-300">Curriculum Setup</span>
+        {% if selected_year %}<span class="text-xs font-medium text-slate-500 dark:text-slate-400">{{ selected_year.name }}</span>{% endif %}
+      </div>
+      <h1 class="mt-1 text-base font-bold text-slate-900 dark:text-white sm:text-lg">Curriculum, Subjects &amp; Class-Division Setup</h1>
+      <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">Configure class divisions (2AS vs. 2A1–2A10), academic departments &amp; HODs, curriculum subjects, form-level credit hours, and parallel elective groups.</p>
+    </div>
+    <div class="flex flex-wrap items-center gap-2">
+      <a href="{% url 'core:timetable_settings' %}{% if selected_year %}?year={{ selected_year.pk }}{% endif %}" class="px-3 py-2 text-xs font-semibold rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50 dark:border-slate-700/80 dark:bg-slate-800/60 dark:text-slate-200 dark:hover:bg-slate-700/60 transition">Bell Schedule &amp; Rules</a>
+      {% if is_hod_user and active_workspace == 'hod' or is_hod_user and active_workspace == 'admin' %}
+      <a href="{% url 'core:hod_dashboard' %}{% if selected_year %}?year={{ selected_year.pk }}{% endif %}" class="px-3 py-2 text-xs font-semibold rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50 dark:border-slate-700/80 dark:bg-slate-800/60 dark:text-slate-200 dark:hover:bg-slate-700/60 transition">HOD Allocations</a>
+      {% endif %}
+      <a href="{% url 'core:timetable_dashboard' %}{% if selected_year %}?year={{ selected_year.pk }}{% endif %}" class="px-3 py-2 text-xs font-semibold rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50 dark:border-slate-700/80 dark:bg-slate-800/60 dark:text-slate-200 dark:hover:bg-slate-700/60 transition">&larr; Timetable Studio</a>
+    </div>
+  </header>
+
+  <div class="grid gap-6 lg:grid-cols-2">
+    <!-- 1. Class Divisions (Single vs. Multi-Stream) -->
+    <section class="rounded-xl border border-slate-200 bg-white shadow-xs dark:border-slate-700/80 dark:bg-[#131b2e]">
+      <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-4 py-3.5 dark:border-slate-800">
+        <div>
+          <h2 class="text-sm font-bold text-slate-900 dark:text-white">Class Divisions (Single vs. Multi-Stream)</h2>
+          <p class="text-[11px] text-slate-500 dark:text-slate-400">{{ class_groups|length }} class group{{ class_groups|length|pluralize }}</p>
+        </div>
+        <div class="flex items-center gap-2">
+          <button type="button" data-open-curriculum-modal="modal-bulk-classes" class="inline-flex items-center gap-1 rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-200 dark:hover:bg-slate-700/60 transition">+ Generate</button>
+          <button type="button" data-open-curriculum-modal="modal-classgroup" class="inline-flex items-center gap-1 rounded-lg bg-slate-900 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 dark:bg-brand-600 dark:hover:bg-brand-500 transition">+ Add Class</button>
+        </div>
+      </div>
+      <div x-data="tablePagination({{ class_groups|length }})">
+        <div class="max-h-80 overflow-x-auto overflow-y-auto">
+        <table class="w-full text-left text-xs">
+          <thead class="sticky top-0 border-b border-slate-200 bg-slate-50 text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:border-slate-800 dark:bg-[#0f172a] dark:text-slate-400">
+            <tr>
+              <th class="px-4 py-2.5">Class</th>
+              <th class="px-3 py-2.5">Programme</th>
+              <th class="px-3 py-2.5">Students</th>
+              <th class="px-4 py-2.5 text-right">Actions</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+            {% for cg in class_groups %}
+            <tr data-table-pagination-index="{{ forloop.counter0 }}" x-show="rowIsVisible({{ forloop.counter0 }})" class="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
+              <td class="px-4 py-2.5 font-bold text-slate-900 dark:text-white">
+                <a href="{% url 'core:classroom_timetable' cg.pk %}{% if selected_year %}?year={{ selected_year.pk }}{% endif %}" class="hover:text-brand-600 dark:hover:text-sky-400">{{ cg.name }}</a>
+              </td>
+              <td class="px-3 py-2.5 text-slate-600 dark:text-slate-300">{% if cg.programme %}{{ cg.programme.name }} ({{ cg.programme.code }}){% else %}—{% endif %}</td>
+              <td class="px-3 py-2.5 text-slate-500 dark:text-slate-400">{{ cg.students_count|default:0 }}</td>
+              <td class="px-4 py-2.5 text-right">
+                <div class="inline-flex items-center gap-1">
+                  <button type="button" data-edit-curriculum="classgroup" data-id="{{ cg.pk }}" data-form_level="{{ cg.form_level|default:'1' }}" data-programme="{{ cg.programme_id|default:'' }}" data-division="{{ cg.division_number|default:'' }}" aria-label="Edit {{ cg.name }}" title="Edit {{ cg.name }}" class="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:border-brand-300 hover:bg-brand-50 hover:text-brand-700 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800 transition">
+                    <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+                  </button>
+                  <button type="button" data-delete-curriculum="delete_class_group" data-id="{{ cg.pk }}" data-label="Class {{ cg.name }}" aria-label="Delete {{ cg.name }}" title="Delete {{ cg.name }}" class="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50 dark:border-rose-900/60 dark:text-rose-400 dark:hover:bg-rose-950/40 transition">
+                    <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v5M14 11v5"/></svg>
+                  </button>
+                </div>
+              </td>
+            </tr>
+            {% empty %}
+            <tr>
+              <td colspan="4" class="px-4 py-6 text-center text-slate-500 dark:text-slate-400">No class groups yet. Click &ldquo;+ Generate&rdquo; or &ldquo;+ Add Class&rdquo; to begin.</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+        </div>
+        {% include "core/partials/client_table_pagination.html" %}
+      </div>
+    </section>
+
+    <!-- 2. Academic Departments & Heads (HODs) -->
+    <section class="rounded-xl border border-slate-200 bg-white shadow-xs dark:border-slate-700/80 dark:bg-[#131b2e]">
+      <div class="flex items-center justify-between gap-2 border-b border-slate-200 px-4 py-3.5 dark:border-slate-800">
+        <div>
+          <h2 class="text-sm font-bold text-slate-900 dark:text-white">Academic Departments &amp; Heads (HODs)</h2>
+          <p class="text-[11px] text-slate-500 dark:text-slate-400">{{ departments|length }} department{{ departments|length|pluralize }}</p>
+        </div>
+        <button type="button" data-open-curriculum-modal="modal-department" class="inline-flex items-center gap-1 rounded-lg bg-slate-900 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 dark:bg-brand-600 dark:hover:bg-brand-500 transition">+ Add Department</button>
+      </div>
+      <div x-data="tablePagination({{ departments|length }})">
+        <div class="max-h-80 overflow-x-auto overflow-y-auto">
+        <table class="w-full text-left text-xs">
+          <thead class="sticky top-0 border-b border-slate-200 bg-slate-50 text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:border-slate-800 dark:bg-[#0f172a] dark:text-slate-400">
+            <tr>
+              <th class="px-4 py-2.5">Department</th>
+              <th class="px-3 py-2.5">HOD</th>
+              <th class="px-3 py-2.5">Subjects</th>
+              <th class="px-4 py-2.5 text-right">Actions</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+            {% for d in departments %}
+            <tr data-table-pagination-index="{{ forloop.counter0 }}" x-show="rowIsVisible({{ forloop.counter0 }})" class="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
+              <td class="px-4 py-2.5 font-bold text-slate-900 dark:text-white">{{ d.name }} <span class="ml-1 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">{{ d.code }}</span></td>
+              <td class="px-3 py-2.5 text-slate-600 dark:text-slate-300">{% if d.head %}{{ d.head.user.get_full_name|default:d.head.user.username }}{% else %}<span class="text-amber-600 dark:text-amber-400">Unassigned</span>{% endif %}</td>
+              <td class="px-3 py-2.5 text-slate-500 dark:text-slate-400">{{ d.subjects_count|default:0 }}</td>
+              <td class="px-4 py-2.5 text-right">
+                <div class="inline-flex items-center gap-1">
+                  <button type="button" data-edit-curriculum="department" data-id="{{ d.pk }}" data-name="{{ d.name }}" data-code="{{ d.code }}" data-head="{{ d.head_id|default:'' }}" data-programmes="{% for p in d.programmes.all %}{{ p.pk }}{% if not forloop.last %},{% endif %}{% endfor %}" data-description="{{ d.description|default:'' }}" aria-label="Edit {{ d.name }}" title="Edit {{ d.name }}" class="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:border-brand-300 hover:bg-brand-50 hover:text-brand-700 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800 transition">
+                    <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+                  </button>
+                  <button type="button" data-delete-curriculum="delete_department" data-id="{{ d.pk }}" data-label="Department {{ d.name }} ({{ d.code }})" aria-label="Delete {{ d.name }}" title="Delete {{ d.name }}" class="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50 dark:border-rose-900/60 dark:text-rose-400 dark:hover:bg-rose-950/40 transition">
+                    <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v5M14 11v5"/></svg>
+                  </button>
+                </div>
+              </td>
+            </tr>
+            {% empty %}
+            <tr>
+              <td colspan="4" class="px-4 py-6 text-center text-slate-500 dark:text-slate-400">No departments created yet. Click &ldquo;+ Add Department&rdquo; to add one.</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+        </div>
+        {% include "core/partials/client_table_pagination.html" %}
+      </div>
+    </section>
+
+    <!-- 3. Curriculum Subjects -->
+    <section class="rounded-xl border border-slate-200 bg-white shadow-xs dark:border-slate-700/80 dark:bg-[#131b2e]">
+      <div class="flex items-center justify-between gap-2 border-b border-slate-200 px-4 py-3.5 dark:border-slate-800">
+        <div>
+          <h2 class="text-sm font-bold text-slate-900 dark:text-white">Curriculum Subjects</h2>
+          <p class="text-[11px] text-slate-500 dark:text-slate-400">{{ subjects|length }} subject{{ subjects|length|pluralize }}</p>
+        </div>
+        <button type="button" data-open-curriculum-modal="modal-subject" class="inline-flex items-center gap-1 rounded-lg bg-slate-900 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 dark:bg-brand-600 dark:hover:bg-brand-500 transition">+ Add Subject</button>
+      </div>
+      <div x-data="tablePagination({{ subjects|length }})">
+        <div class="max-h-80 overflow-x-auto overflow-y-auto">
+        <table class="w-full text-left text-xs">
+          <thead class="sticky top-0 border-b border-slate-200 bg-slate-50 text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:border-slate-800 dark:bg-[#0f172a] dark:text-slate-400">
+            <tr>
+              <th class="px-4 py-2.5">Subject</th>
+              <th class="px-3 py-2.5">Dept / Type</th>
+              <th class="px-3 py-2.5">Load &amp; Split</th>
+              <th class="px-4 py-2.5 text-right">Actions</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+            {% for s in subjects %}
+            <tr data-table-pagination-index="{{ forloop.counter0 }}" x-show="rowIsVisible({{ forloop.counter0 }})" class="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
+              <td class="px-4 py-2.5">
+                <div class="font-bold text-slate-900 dark:text-white">{{ s.display_label }} <span class="font-normal text-slate-500 dark:text-slate-400">({{ s.code }})</span></div>
+                <div class="text-[11px] text-slate-500 dark:text-slate-400">{{ s.name }}</div>
+              </td>
+              <td class="px-3 py-2.5">
+                <div class="text-slate-700 dark:text-slate-300">{{ s.department.code }}</div>
+                <div class="text-[10px] text-slate-500 dark:text-slate-400">{{ s.get_category_display }}</div>
+              </td>
+              <td class="px-3 py-2.5">
+                <span class="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-300">{{ s.default_weekly_slots }}p/wk</span>
+                {% if s.is_double_period_preferred %}<span class="ml-1 rounded bg-sky-50 px-1.5 py-0.5 text-[10px] font-semibold text-sky-700 dark:bg-sky-950/60 dark:text-sky-300">2P</span>{% endif %}
+                {% if s.is_examinable %}<span class="ml-1 rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">Exam</span>{% endif %}
+              </td>
+              <td class="px-4 py-2.5 text-right">
+                <div class="inline-flex items-center gap-1">
+                  <button type="button" data-edit-curriculum="subject" data-id="{{ s.pk }}" data-name="{{ s.name }}" data-short_name="{{ s.short_name }}" data-code="{{ s.code }}" data-category="{{ s.category }}" data-department="{{ s.department_id }}" data-programmes="{% for p in s.programmes.all %}{{ p.pk }}{% if not forloop.last %},{% endif %}{% endfor %}" data-default_weekly_slots="{{ s.default_weekly_slots }}" data-split_strategy="{{ s.split_strategy }}" data-alternative_group="{{ s.alternative_group|default:'' }}" data-is_double_period_preferred="{% if s.is_double_period_preferred %}1{% else %}0{% endif %}" data-is_examinable="{% if s.is_examinable %}1{% else %}0{% endif %}" aria-label="Edit {{ s.name }}" title="Edit {{ s.name }}" class="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:border-brand-300 hover:bg-brand-50 hover:text-brand-700 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800 transition">
+                    <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+                  </button>
+                  <button type="button" data-delete-curriculum="delete_subject" data-id="{{ s.pk }}" data-label="Subject {{ s.name }} ({{ s.code }})" aria-label="Delete {{ s.name }}" title="Delete {{ s.name }}" class="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50 dark:border-rose-900/60 dark:text-rose-400 dark:hover:bg-rose-950/40 transition">
+                    <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v5M14 11v5"/></svg>
+                  </button>
+                </div>
+              </td>
+            </tr>
+            {% empty %}
+            <tr>
+              <td colspan="4" class="px-4 py-6 text-center text-slate-500 dark:text-slate-400">No subjects created yet. Add a department first, then click &ldquo;+ Add Subject&rdquo;.</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+        </div>
+        {% include "core/partials/client_table_pagination.html" %}
+      </div>
+    </section>
+
+    <!-- 4. Form-Level Weekly Credit Hours & 5. Parallel Electives -->
+    <div class="space-y-6">
+      <section class="rounded-xl border border-slate-200 bg-white shadow-xs dark:border-slate-700/80 dark:bg-[#131b2e]">
+        <div class="flex items-center justify-between gap-2 border-b border-slate-200 px-4 py-3.5 dark:border-slate-800">
+          <div>
+            <h2 class="text-sm font-bold text-slate-900 dark:text-white">Form-Level Weekly Credit Hours</h2>
+            <p class="text-[11px] text-slate-500 dark:text-slate-400">{{ allocations|length }} allocation{{ allocations|length|pluralize }}</p>
+          </div>
+          <button type="button" data-open-curriculum-modal="modal-allocation" class="inline-flex items-center gap-1 rounded-lg bg-slate-900 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 dark:bg-brand-600 dark:hover:bg-brand-500 transition">+ Add Credit Hours</button>
+        </div>
+        <div x-data="tablePagination({{ allocations|length }})">
+          <div class="max-h-60 overflow-x-auto overflow-y-auto">
+          <table class="w-full text-left text-xs">
+            <thead class="sticky top-0 border-b border-slate-200 bg-slate-50 text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:border-slate-800 dark:bg-[#0f172a] dark:text-slate-400">
+              <tr>
+                <th class="px-4 py-2.5">Form</th>
+                <th class="px-3 py-2.5">Subject</th>
+                <th class="px-3 py-2.5">Slots / Split</th>
+                <th class="px-4 py-2.5 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+              {% for alloc in allocations %}
+              <tr data-table-pagination-index="{{ forloop.counter0 }}" x-show="rowIsVisible({{ forloop.counter0 }})" class="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
+                <td class="px-4 py-2 font-bold text-slate-900 dark:text-white">Form {{ alloc.form }}</td>
+                <td class="px-3 py-2 text-slate-700 dark:text-slate-300">{{ alloc.subject.display_label }} <span class="text-slate-400">({{ alloc.subject.name }})</span></td>
+                <td class="px-3 py-2">
+                  <span class="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-300">{{ alloc.required_slots }}p/wk</span>
+                  {% if alloc.split_strategy_override %}<span class="ml-1 text-[10px] text-slate-500 dark:text-slate-400">{{ alloc.split_strategy_override }}</span>{% endif %}
+                </td>
+                <td class="px-4 py-2 text-right">
+                  <div class="inline-flex items-center gap-1">
+                    <button type="button" data-edit-curriculum="allocation" data-id="{{ alloc.pk }}" data-subject="{{ alloc.subject_id }}" data-form="{{ alloc.form }}" data-required_slots="{{ alloc.required_slots }}" data-split_strategy_override="{{ alloc.split_strategy_override|default:'' }}" aria-label="Edit Form {{ alloc.form }} {{ alloc.subject.display_label }}" title="Edit allocation" class="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:border-brand-300 hover:bg-brand-50 hover:text-brand-700 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800 transition">
+                      <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+                    </button>
+                    <button type="button" data-delete-curriculum="delete_allocation" data-id="{{ alloc.pk }}" data-label="Form {{ alloc.form }} {{ alloc.subject.display_label }} ({{ alloc.required_slots }}p/wk)" aria-label="Delete allocation" title="Delete allocation" class="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50 dark:border-rose-900/60 dark:text-rose-400 dark:hover:bg-rose-950/40 transition">
+                      <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v5M14 11v5"/></svg>
+                    </button>
+                  </div>
+                </td>
+              </tr>
+              {% empty %}
+              <tr>
+                <td colspan="4" class="px-4 py-6 text-center text-slate-500 dark:text-slate-400">No form credit-hour overrides yet. Click &ldquo;+ Add Credit Hours&rdquo; to set per-form weekly periods.</td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+          </div>
+          {% include "core/partials/client_table_pagination.html" %}
+        </div>
+      </section>
+
+      <section class="rounded-xl border border-slate-200 bg-white shadow-xs dark:border-slate-700/80 dark:bg-[#131b2e]">
+        <div class="flex items-center justify-between gap-2 border-b border-slate-200 px-4 py-3.5 dark:border-slate-800">
+          <div>
+            <h2 class="text-sm font-bold text-slate-900 dark:text-white">Intra-Class Parallel Elective Groups (1/2 Split)</h2>
+            <p class="text-[11px] text-slate-500 dark:text-slate-400">{{ parallel_groups|length }} parallel group{{ parallel_groups|length|pluralize }}</p>
+          </div>
+          <button type="button" data-open-curriculum-modal="modal-parallel-group" class="inline-flex items-center gap-1 rounded-lg bg-slate-900 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 dark:bg-brand-600 dark:hover:bg-brand-500 transition">+ Add Parallel Group</button>
+        </div>
+        <div x-data="tablePagination({{ parallel_groups|length }})">
+          <div class="max-h-60 overflow-x-auto overflow-y-auto">
+          <table class="w-full text-left text-xs">
+            <thead class="sticky top-0 border-b border-slate-200 bg-slate-50 text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:border-slate-800 dark:bg-[#0f172a] dark:text-slate-400">
+              <tr>
+                <th class="px-4 py-2.5">Class</th>
+                <th class="px-3 py-2.5">Group</th>
+                <th class="px-3 py-2.5">Subjects</th>
+                <th class="px-4 py-2.5 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+              {% for pg in parallel_groups %}
+              <tr data-table-pagination-index="{{ forloop.counter0 }}" x-show="rowIsVisible({{ forloop.counter0 }})" class="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
+                <td class="px-4 py-2 font-bold text-slate-900 dark:text-white">{{ pg.class_group.name }}</td>
+                <td class="px-3 py-2 text-slate-700 dark:text-slate-300">{{ pg.name }}</td>
+                <td class="px-3 py-2 text-slate-500 dark:text-slate-400">{% for s in pg.subjects.all %}{{ s.display_label }}{% if not forloop.last %} / {% endif %}{% endfor %}</td>
+                <td class="px-4 py-2 text-right">
+                  <div class="inline-flex items-center gap-1">
+                    <button type="button" data-edit-curriculum="parallel" data-id="{{ pg.pk }}" data-class_group="{{ pg.class_group_id }}" data-name="{{ pg.name }}" data-subjects="{% for s in pg.subjects.all %}{{ s.pk }}{% if not forloop.last %},{% endif %}{% endfor %}" aria-label="Edit {{ pg.name }}" title="Edit {{ pg.name }}" class="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:border-brand-300 hover:bg-brand-50 hover:text-brand-700 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800 transition">
+                      <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+                    </button>
+                    <button type="button" data-delete-curriculum="delete_parallel_group" data-id="{{ pg.pk }}" data-label="Parallel group {{ pg.name }} ({{ pg.class_group.name }})" aria-label="Delete {{ pg.name }}" title="Delete {{ pg.name }}" class="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50 dark:border-rose-900/60 dark:text-rose-400 dark:hover:bg-rose-950/40 transition">
+                      <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v5M14 11v5"/></svg>
+                    </button>
+                  </div>
+                </td>
+              </tr>
+              {% empty %}
+              <tr>
+                <td colspan="4" class="px-4 py-6 text-center text-slate-500 dark:text-slate-400">No parallel elective groups configured. Click &ldquo;+ Add Parallel Group&rdquo; to group concurrent subjects.</td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+          </div>
+          {% include "core/partials/client_table_pagination.html" %}
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <!-- ====================================================================== -->
+  <!-- MODALS (Native <dialog> powered by shared ModalController)             -->
+  <!-- ====================================================================== -->
+
+  <!-- Modal 1: Bulk Generate Class Divisions -->
+  <dialog id="modal-bulk-classes" data-modal-compact data-modal-light-dismiss class="w-[calc(100%-2rem)] max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl border border-slate-700/80 bg-[#131b2e] p-0 text-white shadow-2xl backdrop:bg-slate-950/85 backdrop:backdrop-blur-md">
+    <form method="post" class="space-y-0">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="bulk_generate_classes">
+      {% if selected_year %}<input type="hidden" name="year" value="{{ selected_year.pk }}">{% endif %}
+      <div class="flex items-center justify-between border-b border-slate-800 px-6 py-4">
+        <div>
+          <h2 class="text-base font-bold tracking-tight text-white">Generate Class Divisions</h2>
+          <p class="mt-0.5 text-xs text-slate-400">Set Divisions = 1 for single streams (2AS, 3B) or &gt; 1 for multiple (2A1..2A10).</p>
+        </div>
+        <button type="button" data-modal-close aria-label="Close" class="rounded-lg p-1 text-slate-400 hover:text-white transition"><svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg></button>
+      </div>
+      <div class="space-y-3 px-6 py-4 text-xs">
+        <div>
+          <label for="{{ bulk_class_form.programme.id_for_label }}" class="mb-1 block font-semibold text-slate-300">Programme</label>
+          {{ bulk_class_form.programme }}
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label for="{{ bulk_class_form.divisions_count.id_for_label }}" class="mb-1 block font-semibold text-slate-300">Divisions Count</label>
+            {{ bulk_class_form.divisions_count }}
+          </div>
+          <div>
+            <label for="{{ bulk_class_form.short_code_override.id_for_label }}" class="mb-1 block font-semibold text-slate-300">Code Override (optional)</label>
+            {{ bulk_class_form.short_code_override }}
+          </div>
+        </div>
+        <div>
+          <span class="mb-1 block font-semibold text-slate-300">Form Levels</span>
+          <div class="flex flex-wrap gap-4 text-slate-300">{{ bulk_class_form.form_levels }}</div>
+        </div>
+      </div>
+      <div class="flex items-center justify-end gap-2.5 border-t border-slate-800 px-6 py-4">
+        <button type="button" data-modal-close class="rounded-xl border border-slate-700/80 bg-slate-800/60 px-4 py-2 text-xs font-medium text-slate-300 hover:text-white transition">Cancel</button>
+        <button type="submit" class="rounded-xl bg-brand-600 px-4 py-2 text-xs font-semibold text-white hover:bg-brand-500 transition">Generate Class Groups</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Modal 2: Add / Edit Single Class Group -->
+  <dialog id="modal-classgroup" data-modal-compact data-modal-light-dismiss class="w-[calc(100%-2rem)] max-w-md max-h-[90vh] overflow-y-auto rounded-2xl border border-slate-700/80 bg-[#131b2e] p-0 text-white shadow-2xl backdrop:bg-slate-950/85 backdrop:backdrop-blur-md">
+    <form method="post" class="space-y-0">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="save_class_group">
+      <input type="hidden" name="record_id" value="">
+      {% if selected_year %}<input type="hidden" name="year" value="{{ selected_year.pk }}">{% endif %}
+      <div class="flex items-center justify-between border-b border-slate-800 px-6 py-4">
+        <div>
+          <h2 id="modal-classgroup-title" class="text-base font-bold tracking-tight text-white">Add Class Group</h2>
+          <p class="mt-0.5 text-[11px] text-slate-400">Name follows {form}{programme_code}{division} (e.g., 1A3 or 2AS).</p>
+        </div>
+        <button type="button" data-modal-close aria-label="Close" class="rounded-lg p-1 text-slate-400 hover:text-white transition"><svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg></button>
+      </div>
+      <div class="space-y-3 px-6 py-4 text-xs">
+        <div>
+          <label for="{{ class_group_form.programme.id_for_label }}" class="mb-1 block font-semibold text-slate-300">Programme</label>
+          {{ class_group_form.programme }}
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label for="{{ class_group_form.form_level.id_for_label }}" class="mb-1 block font-semibold text-slate-300">Form</label>
+            {{ class_group_form.form_level }}
+          </div>
+          <div>
+            <label for="{{ class_group_form.division.id_for_label }}" class="mb-1 block font-semibold text-slate-300">Division</label>
+            {{ class_group_form.division }}
+          </div>
+        </div>
+        <p class="text-[11px] text-slate-400">Enter 1–30 for numbered divisions (e.g., 1A3), or leave Division blank for a single-stream class (e.g., 2AS).</p>
+        <div class="flex items-center justify-between rounded-xl border border-slate-700/80 bg-[#0f172a]/70 px-3.5 py-2.5">
+          <span class="text-[11px] font-semibold text-slate-400">Generated Class Name</span>
+          <span id="modal-classgroup-preview" class="font-mono text-sm font-bold text-sky-400">—</span>
+        </div>
+      </div>
+      <div class="flex items-center justify-end gap-2.5 border-t border-slate-800 px-6 py-4">
+        <button type="button" data-modal-close class="rounded-xl border border-slate-700/80 bg-slate-800/60 px-4 py-2 text-xs font-medium text-slate-300 hover:text-white transition">Cancel</button>
+        <button type="submit" class="rounded-xl bg-brand-600 px-4 py-2 text-xs font-semibold text-white hover:bg-brand-500 transition">Save Class Group</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Modal 3: Add / Edit Department & HOD -->
+  <dialog id="modal-department" data-modal-light-dismiss class="w-[calc(100%-2rem)] max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl border border-slate-700/80 bg-[#131b2e] p-0 text-white shadow-2xl backdrop:bg-slate-950/85 backdrop:backdrop-blur-md">
+    <form method="post" class="space-y-0">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="save_department">
+      <input type="hidden" name="record_id" value="">
+      <input type="hidden" name="programmes_submitted" value="1">
+      {% if selected_year %}<input type="hidden" name="year" value="{{ selected_year.pk }}">{% endif %}
+      <div class="flex items-center justify-between border-b border-slate-800 px-6 py-4">
+        <h2 id="modal-department-title" class="text-base font-bold tracking-tight text-white">Add Academic Department</h2>
+        <button type="button" data-modal-close aria-label="Close" class="rounded-lg p-1 text-slate-400 hover:text-white transition"><svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg></button>
+      </div>
+      <div class="space-y-3 px-6 py-4 text-xs">
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label for="{{ dept_form.name.id_for_label }}" class="mb-1 block font-semibold text-slate-300">Department Name</label>
+            {{ dept_form.name }}
+          </div>
+          <div>
+            <label for="{{ dept_form.code.id_for_label }}" class="mb-1 block font-semibold text-slate-300">Code</label>
+            {{ dept_form.code }}
+          </div>
+        </div>
+        <div>
+          <label for="{{ dept_form.head.id_for_label }}" class="mb-1 block font-semibold text-slate-300">Head of Department (HOD)</label>
+          {{ dept_form.head }}
+        </div>
+        <div>
+          <label for="{{ dept_form.programmes.id_for_label }}" class="mb-1 block font-semibold text-slate-300">Programmes Served (Optional)</label>
+          {{ dept_form.programmes }}
+        </div>
+        <div>
+          <label for="{{ dept_form.description.id_for_label }}" class="mb-1 block font-semibold text-slate-300">Description (Optional)</label>
+          {{ dept_form.description }}
+        </div>
+      </div>
+      <div class="flex items-center justify-end gap-2.5 border-t border-slate-800 px-6 py-4">
+        <button type="button" data-modal-close class="rounded-xl border border-slate-700/80 bg-slate-800/60 px-4 py-2 text-xs font-medium text-slate-300 hover:text-white transition">Cancel</button>
+        <button type="submit" class="rounded-xl bg-brand-600 px-4 py-2 text-xs font-semibold text-white hover:bg-brand-500 transition">Save Department</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Modal 4: Add / Edit Curriculum Subject -->
+  <dialog id="modal-subject" data-modal-light-dismiss class="w-[calc(100%-2rem)] max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl border border-slate-700/80 bg-[#131b2e] p-0 text-white shadow-2xl backdrop:bg-slate-950/85 backdrop:backdrop-blur-md">
+    <form method="post" class="space-y-0">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="save_subject">
+      <input type="hidden" name="record_id" value="">
+      <input type="hidden" name="programmes_submitted" value="1">
+      {% if selected_year %}<input type="hidden" name="year" value="{{ selected_year.pk }}">{% endif %}
+      <div class="flex items-center justify-between border-b border-slate-800 px-6 py-4">
+        <h2 id="modal-subject-title" class="text-base font-bold tracking-tight text-white">Add Curriculum Subject</h2>
+        <button type="button" data-modal-close aria-label="Close" class="rounded-lg p-1 text-slate-400 hover:text-white transition"><svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg></button>
+      </div>
+      <div class="space-y-3 px-6 py-4 text-xs">
+        <div class="grid grid-cols-3 gap-2">
+          <div class="col-span-2">
+            <label for="{{ subject_form.name.id_for_label }}" class="mb-1 block font-semibold text-slate-300">Subject Name</label>
+            {{ subject_form.name }}
+          </div>
+          <div>
+            <label for="{{ subject_form.short_name.id_for_label }}" class="mb-1 block font-semibold text-slate-300">Short Label</label>
+            {{ subject_form.short_name }}
+          </div>
+        </div>
+        <div class="grid grid-cols-3 gap-2">
+          <div>
+            <label for="{{ subject_form.code.id_for_label }}" class="mb-1 block font-semibold text-slate-300">Code</label>
+            {{ subject_form.code }}
+          </div>
+          <div>
+            <label for="{{ subject_form.category.id_for_label }}" class="mb-1 block font-semibold text-slate-300">Category</label>
+            {{ subject_form.category }}
+          </div>
+          <div>
+            <label for="{{ subject_form.default_weekly_slots.id_for_label }}" class="mb-1 block font-semibold text-slate-300">Weekly Slots</label>
+            {{ subject_form.default_weekly_slots }}
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label for="{{ subject_form.department.id_for_label }}" class="mb-1 block font-semibold text-slate-300">Department</label>
+            {{ subject_form.department }}
+          </div>
+          <div>
+            <label for="{{ subject_form.split_strategy.id_for_label }}" class="mb-1 block font-semibold text-slate-300">Block Split Rule</label>
+            {{ subject_form.split_strategy }}
+          </div>
+        </div>
+        <div>
+          <label for="{{ subject_form.programmes.id_for_label }}" class="mb-1 block font-semibold text-slate-300">Offered in Programmes (Optional — leave empty for all programmes)</label>
+          {{ subject_form.programmes }}
+        </div>
+        <div>
+          <label for="{{ subject_form.alternative_group.id_for_label }}" class="mb-1 block font-semibold text-slate-300">Alternative Group Tag (Optional)</label>
+          {{ subject_form.alternative_group }}
+        </div>
+        <div class="flex flex-wrap gap-5 pt-1 text-slate-300">
+          <label for="{{ subject_form.is_double_period_preferred.id_for_label }}" class="flex items-center gap-2 font-semibold cursor-pointer">
+            {{ subject_form.is_double_period_preferred }}
+            <span>Prefer double periods (2P)</span>
+          </label>
+          <label for="{{ subject_form.is_examinable.id_for_label }}" class="flex items-center gap-2 font-semibold cursor-pointer">
+            {{ subject_form.is_examinable }}
+            <span>Examinable (SBA &amp; Terminal Exams)</span>
+          </label>
+        </div>
+      </div>
+      <div class="flex items-center justify-end gap-2.5 border-t border-slate-800 px-6 py-4">
+        <button type="button" data-modal-close class="rounded-xl border border-slate-700/80 bg-slate-800/60 px-4 py-2 text-xs font-medium text-slate-300 hover:text-white transition">Cancel</button>
+        <button type="submit" class="rounded-xl bg-brand-600 px-4 py-2 text-xs font-semibold text-white hover:bg-brand-500 transition">Save Subject</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Modal 5: Add / Edit Form-Level Weekly Credit Hours -->
+  <dialog id="modal-allocation" data-modal-compact data-modal-light-dismiss class="w-[calc(100%-2rem)] max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl border border-slate-700/80 bg-[#131b2e] p-0 text-white shadow-2xl backdrop:bg-slate-950/85 backdrop:backdrop-blur-md">
+    <form method="post" class="space-y-0">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="save_allocation">
+      <input type="hidden" name="record_id" value="">
+      {% if selected_year %}<input type="hidden" name="year" value="{{ selected_year.pk }}"><input type="hidden" name="academic_year" value="{{ selected_year.pk }}">{% endif %}
+      <div class="flex items-center justify-between border-b border-slate-800 px-6 py-4">
+        <h2 id="modal-allocation-title" class="text-base font-bold tracking-tight text-white">Add Form Weekly Credit Hours</h2>
+        <button type="button" data-modal-close aria-label="Close" class="rounded-lg p-1 text-slate-400 hover:text-white transition"><svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg></button>
+      </div>
+      <div class="space-y-3 px-6 py-4 text-xs">
+        <div class="grid grid-cols-3 gap-2">
+          <div>
+            <label for="{{ allocation_form.subject.id_for_label }}" class="mb-1 block font-semibold text-slate-300">Subject</label>
+            {{ allocation_form.subject }}
+          </div>
+          <div>
+            <label for="{{ allocation_form.form.id_for_label }}" class="mb-1 block font-semibold text-slate-300">Form</label>
+            {{ allocation_form.form }}
+          </div>
+          <div>
+            <label for="{{ allocation_form.required_slots.id_for_label }}" class="mb-1 block font-semibold text-slate-300">Required Slots</label>
+            {{ allocation_form.required_slots }}
+          </div>
+        </div>
+        <div>
+          <label for="{{ allocation_form.split_strategy_override.id_for_label }}" class="mb-1 block font-semibold text-slate-300">Split Override (Optional)</label>
+          {{ allocation_form.split_strategy_override }}
+        </div>
+      </div>
+      <div class="flex items-center justify-end gap-2.5 border-t border-slate-800 px-6 py-4">
+        <button type="button" data-modal-close class="rounded-xl border border-slate-700/80 bg-slate-800/60 px-4 py-2 text-xs font-medium text-slate-300 hover:text-white transition">Cancel</button>
+        <button type="submit" class="rounded-xl bg-brand-600 px-4 py-2 text-xs font-semibold text-white hover:bg-brand-500 transition">Save Allocation</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Modal 6: Add / Edit Parallel Elective Group -->
+  <dialog id="modal-parallel-group" data-modal-compact data-modal-light-dismiss class="w-[calc(100%-2rem)] max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl border border-slate-700/80 bg-[#131b2e] p-0 text-white shadow-2xl backdrop:bg-slate-950/85 backdrop:backdrop-blur-md">
+    <form method="post" class="space-y-0">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="save_parallel_group">
+      <input type="hidden" name="record_id" value="">
+      {% if selected_year %}<input type="hidden" name="year" value="{{ selected_year.pk }}"><input type="hidden" name="academic_year" value="{{ selected_year.pk }}">{% endif %}
+      <div class="flex items-center justify-between border-b border-slate-800 px-6 py-4">
+        <h2 id="modal-parallel-title" class="text-base font-bold tracking-tight text-white">Add Parallel Elective Group</h2>
+        <button type="button" data-modal-close aria-label="Close" class="rounded-lg p-1 text-slate-400 hover:text-white transition"><svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg></button>
+      </div>
+      <div class="space-y-3 px-6 py-4 text-xs">
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label for="{{ parallel_form.class_group.id_for_label }}" class="mb-1 block font-semibold text-slate-300">Class Group</label>
+            {{ parallel_form.class_group }}
+          </div>
+          <div>
+            <label for="{{ parallel_form.name.id_for_label }}" class="mb-1 block font-semibold text-slate-300">Group Name</label>
+            {{ parallel_form.name }}
+          </div>
+        </div>
+        <div>
+          <label for="{{ parallel_form.subjects.id_for_label }}" class="mb-1 block font-semibold text-slate-300">Parallel Subjects</label>
+          {{ parallel_form.subjects }}
+        </div>
+      </div>
+      <div class="flex items-center justify-end gap-2.5 border-t border-slate-800 px-6 py-4">
+        <button type="button" data-modal-close class="rounded-xl border border-slate-700/80 bg-slate-800/60 px-4 py-2 text-xs font-medium text-slate-300 hover:text-white transition">Cancel</button>
+        <button type="submit" class="rounded-xl bg-brand-600 px-4 py-2 text-xs font-semibold text-white hover:bg-brand-500 transition">Save Parallel Group</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Modal 7: Shared Delete Confirmation -->
+  <dialog id="curriculum-delete-modal" data-modal-compact data-modal-light-dismiss class="w-[calc(100%-2rem)] max-w-md max-h-[90vh] overflow-y-auto rounded-2xl border border-slate-700/80 bg-[#131b2e] p-0 text-white shadow-2xl backdrop:bg-slate-950/85 backdrop:backdrop-blur-md">
+    <form method="post" class="space-y-0">
+      {% csrf_token %}
+      <input type="hidden" name="action" id="curriculum-delete-action" value="">
+      <input type="hidden" name="record_id" id="curriculum-delete-id" value="">
+      {% if selected_year %}<input type="hidden" name="year" value="{{ selected_year.pk }}">{% endif %}
+      <div class="flex items-center justify-between border-b border-slate-800 px-6 py-4">
+        <div>
+          <h2 class="text-base font-bold tracking-tight text-white">Confirm Delete</h2>
+          <p class="mt-0.5 text-xs text-slate-400">This action removes the selected record permanently.</p>
+        </div>
+        <button type="button" data-modal-close aria-label="Close" class="rounded-lg p-1 text-slate-400 hover:text-white transition"><svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg></button>
+      </div>
+      <div class="px-6 py-5 text-xs text-slate-300">
+        Are you sure you want to delete <strong id="curriculum-delete-label" class="font-bold text-white"></strong>?
+      </div>
+      <div class="flex items-center justify-end gap-2.5 border-t border-slate-800 px-6 py-4">
+        <button type="button" data-modal-close class="rounded-xl border border-slate-700/80 bg-slate-800/60 px-4 py-2 text-xs font-medium text-slate-300 hover:text-white transition">Cancel</button>
+        <button type="submit" class="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 px-4 py-2 text-xs font-semibold text-white hover:bg-rose-700 transition">Delete</button>
+      </div>
+    </form>
+  </dialog>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+{{ programme_codes_json|json_script:"curriculum-programme-codes" }}
+<script nonce="{{ request.csp_nonce }}">
+  (() => {
+    const programmeCodes = JSON.parse(
+      document.getElementById("curriculum-programme-codes")?.textContent || "{}"
+    );
+
+    const entityToModal = {
+      classgroup: {
+        modalId: "modal-classgroup",
+        titleId: "modal-classgroup-title",
+        addTitle: "Add Class Group",
+        editTitle: "Edit Class Group",
+        fields: ["form_level", "programme", "division"],
+      },
+      department: {
+        modalId: "modal-department",
+        titleId: "modal-department-title",
+        addTitle: "Add Academic Department",
+        editTitle: "Edit Academic Department",
+        fields: ["name", "code", "head", "description"],
+        multiSelects: ["programmes"],
+      },
+      subject: {
+        modalId: "modal-subject",
+        titleId: "modal-subject-title",
+        addTitle: "Add Curriculum Subject",
+        editTitle: "Edit Curriculum Subject",
+        fields: [
+          "name",
+          "short_name",
+          "code",
+          "category",
+          "department",
+          "default_weekly_slots",
+          "split_strategy",
+          "alternative_group",
+        ],
+        checkboxes: ["is_double_period_preferred", "is_examinable"],
+        multiSelects: ["programmes"],
+      },
+      allocation: {
+        modalId: "modal-allocation",
+        titleId: "modal-allocation-title",
+        addTitle: "Add Form Weekly Credit Hours",
+        editTitle: "Edit Form Weekly Credit Hours",
+        fields: ["subject", "form", "required_slots", "split_strategy_override"],
+      },
+      parallel: {
+        modalId: "modal-parallel-group",
+        titleId: "modal-parallel-title",
+        addTitle: "Add Parallel Elective Group",
+        editTitle: "Edit Parallel Elective Group",
+        fields: ["class_group", "name"],
+        multiSelects: ["subjects"],
+      },
+    };
+
+    const modalDefaults = {
+      "modal-classgroup": entityToModal.classgroup,
+      "modal-department": entityToModal.department,
+      "modal-subject": entityToModal.subject,
+      "modal-allocation": entityToModal.allocation,
+      "modal-parallel-group": entityToModal.parallel,
+    };
+
+    function openCurriculumDialog(modalId, triggerEl) {
+      if (window.ModalController) {
+        window.ModalController.open(modalId, triggerEl ? { anchor: triggerEl } : undefined);
+        return;
+      }
+      const el = document.getElementById(modalId);
+      if (el && !el.open && el.showModal) el.showModal();
+    }
+
+    function setDirtyFalse(form) {
+      if (form) form.dataset.dirty = "false";
+    }
+
+    const classDialog = document.getElementById("modal-classgroup");
+    const classPreviewEl = document.getElementById("modal-classgroup-preview");
+    function updateClassGroupPreview() {
+      if (!classDialog || !classPreviewEl) return;
+      const form = classDialog.querySelector("form");
+      if (!form) return;
+      const formLevel = (form.querySelector("[name='form_level']")?.value || "").trim();
+      const progId = (form.querySelector("[name='programme']")?.value || "").trim();
+      const progCode = (programmeCodes[progId] || "").trim();
+      const division = (form.querySelector("[name='division']")?.value || "").trim();
+      classPreviewEl.textContent = formLevel && progCode ? `${formLevel}${progCode}${division}` : "—";
+    }
+    if (classDialog) {
+      classDialog.addEventListener("input", updateClassGroupPreview);
+      classDialog.addEventListener("change", updateClassGroupPreview);
+    }
+
+    document.addEventListener("click", (event) => {
+      const openBtn = event.target.closest("[data-open-curriculum-modal]");
+      if (openBtn) {
+        const modalId = openBtn.dataset.openCurriculumModal;
+        const dialog = document.getElementById(modalId);
+        if (!dialog) return;
+        const form = dialog.querySelector("form");
+        if (form) {
+          form.reset();
+          const recordInput = form.querySelector("input[name='record_id']");
+          if (recordInput) recordInput.value = "";
+          if (modalId === "modal-subject") {
+            const dbl = form.querySelector("[name='is_double_period_preferred']");
+            const exam = form.querySelector("[name='is_examinable']");
+            if (dbl) dbl.checked = true;
+            if (exam) exam.checked = true;
+          }
+          if (modalId === "modal-classgroup") {
+            updateClassGroupPreview();
+          }
+          setDirtyFalse(form);
+        }
+        const cfg = modalDefaults[modalId];
+        if (cfg) {
+          const heading = document.getElementById(cfg.titleId);
+          if (heading) heading.textContent = cfg.addTitle;
+        }
+        openCurriculumDialog(modalId, openBtn);
+        return;
+      }
+
+      const editBtn = event.target.closest("[data-edit-curriculum]");
+      if (editBtn) {
+        const kind = editBtn.dataset.editCurriculum;
+        const cfg = entityToModal[kind];
+        if (!cfg) return;
+        const dialog = document.getElementById(cfg.modalId);
+        if (!dialog) return;
+        const form = dialog.querySelector("form");
+        if (form) {
+          form.reset();
+          const recordInput = form.querySelector("input[name='record_id']");
+          if (recordInput) recordInput.value = editBtn.dataset.id || "";
+          (cfg.fields || []).forEach((fieldName) => {
+            const el = form.querySelector(`[name='${fieldName}']`);
+            if (el) el.value = editBtn.dataset[fieldName] ?? "";
+          });
+          (cfg.checkboxes || []).forEach((cbName) => {
+            const cb = form.querySelector(`[name='${cbName}']`);
+            if (cb) cb.checked = editBtn.dataset[cbName] === "1";
+          });
+          (cfg.multiSelects || []).forEach((msName) => {
+            const sel = form.querySelector(`[name='${msName}']`);
+            if (sel) {
+              const selected = new Set((editBtn.dataset[msName] || "").split(",").filter(Boolean));
+              Array.from(sel.options).forEach((opt) => {
+                opt.selected = selected.has(opt.value);
+              });
+            }
+          });
+          if (kind === "classgroup") {
+            updateClassGroupPreview();
+          }
+          setDirtyFalse(form);
+        }
+        const heading = document.getElementById(cfg.titleId);
+        if (heading) heading.textContent = cfg.editTitle;
+        openCurriculumDialog(cfg.modalId, editBtn);
+        return;
+      }
+
+      const delBtn = event.target.closest("[data-delete-curriculum]");
+      if (delBtn) {
+        const actionInput = document.getElementById("curriculum-delete-action");
+        const idInput = document.getElementById("curriculum-delete-id");
+        const labelEl = document.getElementById("curriculum-delete-label");
+        if (actionInput) actionInput.value = delBtn.dataset.deleteCurriculum || "";
+        if (idInput) idInput.value = delBtn.dataset.id || "";
+        if (labelEl) labelEl.textContent = delBtn.dataset.label || "this record";
+        openCurriculumDialog("curriculum-delete-modal", delBtn);
+      }
+    });
+  })();
+</script>
+{% endblock %}

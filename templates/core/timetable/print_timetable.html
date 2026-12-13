@@ -1,0 +1,121 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>{{ entity_title }} — Timetable Print Sheet</title>
+  <link rel="stylesheet" href="{% static 'css/output.css' %}">
+  <style>
+    .vertical-label {
+      writing-mode: vertical-rl;
+      transform: rotate(180deg);
+      white-space: nowrap;
+    }
+    @media print {
+      @page {
+        size: A4 landscape;
+        margin: 8mm;
+      }
+      body {
+        background: white !important;
+        color: black !important;
+      }
+      .no-print {
+        display: none !important;
+      }
+    }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-900 font-sans p-6 print:p-0 print:bg-white">
+  <div class="no-print max-w-6xl mx-auto mb-5 flex items-center justify-between rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+    <div>
+      <h2 class="text-sm font-bold text-slate-900">Printable Timetable Sheet</h2>
+      <p class="text-xs text-slate-500">A4 Landscape · Ready for PDF export or noticeboard printing.</p>
+    </div>
+    <div class="flex items-center gap-2">
+      <button type="button" id="print-sheet-btn" class="px-4 py-2 bg-slate-900 text-white rounded-lg text-xs font-semibold hover:bg-slate-800">Print Sheet</button>
+      <button type="button" id="close-sheet-btn" class="px-3 py-2 border border-slate-300 text-slate-700 rounded-lg text-xs font-medium hover:bg-slate-50">Close</button>
+    </div>
+  </div>
+
+  <main class="max-w-6xl mx-auto bg-white border border-slate-300 print:border-none p-6 print:p-0">
+    <header class="text-center border-b-2 border-slate-900 pb-2 mb-3">
+      <p class="text-xs font-bold uppercase tracking-widest text-slate-600">{{ school_configuration.name|default:"Senior High School" }}</p>
+      <h1 class="text-2xl font-black tracking-tight text-slate-950 mt-0.5">{{ entity_title }}</h1>
+      {% if entity_subtitle %}<p class="text-xs font-semibold text-slate-600">{{ entity_subtitle }}</p>{% endif %}
+      <p class="text-[11px] font-medium text-slate-500 mt-0.5">{{ timetable.title }} · {{ selected_year.name }}{% if timetable.subtitle %} · {{ timetable.subtitle }}{% endif %}</p>
+    </header>
+
+    <table class="w-full border-collapse border-2 border-slate-900 text-center text-[11px]">
+      <thead>
+        <tr class="border-b-2 border-slate-900 bg-slate-100 font-bold">
+          <th class="border border-slate-800 px-2 py-2 w-14"></th>
+          {% for slot in matrix.timeslots %}
+          <th class="border border-slate-800 px-1.5 py-1.5 {% if slot.type == 'BreakTime' or slot.type == 'PrepTime' %}w-9{% endif %}">
+            <div class="text-xs font-black">{{ slot.label|default:slot.order }}</div>
+            <div class="text-[9px] font-medium text-slate-600 whitespace-nowrap">{{ slot.start|time:"H:i" }}–{{ slot.end|time:"H:i" }}</div>
+          </th>
+          {% endfor %}
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in matrix.rows %}
+        <tr class="h-20">
+          <th class="border border-slate-800 bg-slate-50 px-2 py-2 text-sm font-black uppercase">{{ row.day_code }}</th>
+          {% for cell in row.cells %}
+            {% if cell.type == 'break' or cell.type == 'prep' %}
+              {% if forloop.parentloop.first %}
+              <td rowspan="{{ matrix.rows|length }}" class="border border-slate-800 bg-slate-100/80 px-1 align-middle">
+                <div class="flex items-center justify-center"><span class="vertical-label text-[10px] font-bold uppercase tracking-widest">{{ cell.label }}</span></div>
+              </td>
+              {% endif %}
+            {% else %}
+              <td colspan="{{ cell.colspan }}" class="border border-slate-800 p-1 align-middle">
+                {% if mode == 'teacher' %}
+                  {% if cell.class_label %}
+                    <div class="font-bold text-xs">{{ cell.class_label }}</div>
+                    <div class="text-[10px] text-slate-700 mt-0.5">{{ cell.subject_label }}</div>
+                  {% endif %}
+                {% else %}
+                  {% if cell.entries %}
+                    {% if cell.is_parallel %}
+                      <div class="divide-y divide-dashed divide-slate-400">
+                        {% for entry in cell.entries %}
+                        <div class="py-0.5">
+                          <div class="font-bold text-[11px]">{{ entry.subject.display_label|default:entry.reserved_label }}</div>
+                          {% if entry.teacher %}<div class="text-[9px] text-slate-600">{{ entry.teacher.user.get_full_name|default:entry.teacher.user.username }}</div>{% endif %}
+                        </div>
+                        {% endfor %}
+                      </div>
+                    {% else %}
+                      {% with entry=cell.entries.0 %}
+                      {% if entry.reserved_label %}
+                        <div class="font-extrabold uppercase tracking-wide text-xs">{{ entry.reserved_label }}</div>
+                      {% elif entry.subject %}
+                        <div class="font-bold text-xs">{{ entry.subject.display_label }}</div>
+                        {% if entry.teacher %}<div class="text-[9px] text-slate-600 mt-0.5">{{ entry.teacher.user.get_full_name|default:entry.teacher.user.username }}</div>{% endif %}
+                      {% endif %}
+                      {% endwith %}
+                    {% endif %}
+                  {% endif %}
+                {% endif %}
+              </td>
+            {% endif %}
+          {% endfor %}
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+
+    <footer class="mt-2.5 flex items-center justify-between text-[10px] font-semibold text-slate-700">
+      <span>{{ timetable.footer_note|default:"" }}</span>
+      <span>{{ timetable.signatory_label }} · Printed {{ generated_at|date:"d M Y" }}</span>
+    </footer>
+  </main>
+
+  <script nonce="{{ request.csp_nonce }}">
+    document.getElementById('print-sheet-btn')?.addEventListener('click', function () { window.print(); });
+    document.getElementById('close-sheet-btn')?.addEventListener('click', function () { window.close(); });
+  </script>
+</body>
+</html>

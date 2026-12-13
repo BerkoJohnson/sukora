@@ -1,0 +1,21 @@
+SCREEN STATE: Emergency broadcast tab
+WEB PAGE: /reports/sms-group/
+IMAGE: guardian-sms-emergency.png
+PURPOSE: High-impact, immediate broadcast flow. The form explains that a
+second approver is not available before dispatch and that a later review is
+required.
+
+FIELDS: Recipient group, conditional house/form selectors, message (maximum
+500 characters), and required reason why it cannot wait. Show the warning
+before the send button.
+
+FLOW: Select scope -> enter message and urgent reason -> review impact/quota/
+opt-out warning -> explicit final confirmation -> send -> display an audit/
+review-required state. Do not initiate a broadcast from a casual tap.
+
+API: Emergency send and independent review endpoints in ..\\docs\\API.md.
+Use idempotency keys for retried sends. No message was sent during capture.
+
+ANDROID DESIGN: Visually separate the emergency lane from ordinary campaigns.
+Keep a strong warning, require a reason, and don't imply a second approver is
+needed before sending; do show the required post-send reviewer.

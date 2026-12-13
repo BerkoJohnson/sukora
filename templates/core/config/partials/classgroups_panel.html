@@ -1,0 +1,30 @@
+<div id="structure-panel-classgroups" role="tabpanel"{% if classgroups_hidden %} hidden{% endif %} class="{% if classgroups_hidden %}hidden {% endif %}overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+  <div class="flex items-center justify-between border-b border-slate-100 bg-slate-50 px-5 py-4">
+    <div>
+      <h2 class="text-sm font-bold text-slate-800">Classgroups</h2>
+      <p class="text-xs text-slate-500">Classes and programmes</p>
+    </div>
+    <button type="button" data-open-config-modal="classgroup" aria-label="Add class group" title="Add class group" class="inline-flex w-9 h-9 items-center justify-center rounded-lg bg-emerald-600 text-white hover:bg-emerald-700">
+      <svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>
+    </button>
+  </div>
+  <div class="divide-y divide-slate-100">
+    {% for item in classgroups %}
+    <div class="flex items-center justify-between gap-3 px-5 py-3 text-sm">
+      <span class="font-semibold">{{ item.name }}</span>
+      <div class="flex shrink-0 items-center gap-2">
+        <span class="text-xs text-slate-500">{{ item.programme.name|default:"No programme" }}</span>
+        <button type="button" data-edit-config-modal="classgroup" data-id="{{ item.pk }}" data-form_level="{{ item.form_level|default:'1' }}" data-programme="{{ item.programme_id|default:'' }}" data-division="{{ item.division_number|default:'' }}" aria-label="Edit {{ item.name }}" title="Edit" class="inline-flex w-9 h-9 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-emerald-50 hover:text-emerald-700">
+          <svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+        </button>
+        <button type="button" data-delete-config-modal="classgroup" data-id="{{ item.pk }}" data-name="{{ item.name }}" aria-label="Remove {{ item.name }}" title="Remove" class="inline-flex w-9 h-9 items-center justify-center rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50">
+          <svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v5M14 11v5"/></svg>
+        </button>
+      </div>
+    </div>
+    {% empty %}
+    <p class="px-5 py-6 text-center text-sm text-slate-500">No classgroups yet.</p>
+    {% endfor %}
+  </div>
+  {% include "core/partials/pagination_controls.html" with pagination_page=classgroups pagination_query=classgroups_query pagination_parameter="classes_page" pagination_target="#structure-panel-classgroups" pagination_swap="outerHTML" only %}
+</div>

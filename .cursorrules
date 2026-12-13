@@ -1,0 +1,22 @@
+# Cursor Project Rules
+
+Refer to `AGENTS.md` for project architecture and conventions. You must strictly adhere to the following rules at all times:
+
+1. **Pre-Implementation Checkpoint**:
+   - Always restate complex implementation requests with explicit goal, scope, and acceptance criteria.
+   - Present an implementation plan detailing the exact files to be created or modified.
+   - Wait for explicit user confirmation before modifying code.
+
+2. **Strict Plan-Bounded Scope (No Scope Creep)**:
+   - Modify ONLY the specific files listed in the approved implementation plan.
+   - Do not touch, clean up, or reformat files outside the plan.
+   - If changes outside the plan are required, stop and ask the user before touching them.
+
+3. **Post-Implementation Git Checkpoint**:
+   - After changes and tests pass (`python manage.py check`, `npm run test:js`, relevant Django tests), report results.
+   - NEVER commit or push automatically.
+   - Always offer the user three explicit choices:
+     - Option 1: Review Only (leave uncommitted)
+     - Option 2: Commit Only (commit locally without pushing)
+     - Option 3: Commit and Push (commit and push to active remote branch)
+   - Wait for the user's explicit selection before executing any git stage, commit, or push.

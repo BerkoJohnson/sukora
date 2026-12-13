@@ -1,0 +1,265 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Gate Daily Movement Sheet · {{ today_date }}</title>
+  <link rel="stylesheet" href="{% static 'css/output.css' %}">
+  <style>
+    @media print {
+      @page {
+        size: A4 landscape;
+        margin: 10mm 8mm;
+      }
+      body {
+        background: white !important;
+        color: black !important;
+        font-size: 10px;
+      }
+      .no-print {
+        display: none !important;
+      }
+      table {
+        page-break-inside: auto;
+      }
+      tr {
+        page-break-inside: avoid;
+      }
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 font-sans p-6 print:p-0">
+
+  <!-- Screen-Only Toolbar -->
+  <div class="no-print max-w-6xl mx-auto mb-6 flex items-center justify-between bg-white border border-slate-200 rounded-xl p-4 shadow-sm">
+    <div>
+      <h1 class="text-sm font-bold text-slate-900">Gate Daily Transit & Movement Log</h1>
+      <p class="text-xs text-slate-500">A4 Landscape printout for guard post shift handover and paper return sign-ins.</p>
+    </div>
+    <div class="flex items-center gap-2">
+      <button onclick="window.print()" class="inline-flex items-center gap-1.5 px-4 py-2 bg-slate-900 text-white rounded-lg text-xs font-semibold hover:bg-slate-800 transition">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/>
+        </svg>
+        <span>Print Sheet</span>
+      </button>
+      <button onclick="window.close()" class="px-3 py-2 border border-slate-200 text-slate-700 rounded-lg text-xs font-medium hover:bg-slate-50">
+        Close
+      </button>
+    </div>
+  </div>
+
+  <main class="max-w-6xl mx-auto bg-white border border-slate-200 print:border-none p-6 print:p-0 rounded-2xl shadow-xs print:shadow-none">
+    <!-- Header -->
+    <header class="border-b-2 border-slate-900 pb-3 mb-4 flex justify-between items-start">
+      <div>
+        <h1 class="text-base font-black uppercase tracking-wide text-slate-950">Daily Gate Transit & Shift Handover Sheet</h1>
+        <p class="text-xs font-bold text-slate-800">Main Security Gate · Date: {{ today_date|date:"l, d F Y" }}</p>
+      </div>
+      <div class="text-right text-[11px] space-y-0.5">
+        <div><span class="font-bold text-slate-900">Students Currently Off-Campus:</span> <span class="font-black text-rose-700">{{ out_count }}</span></div>
+        <div class="text-[10px] text-slate-500">Printed: {{ now|date:"d/m/Y H:i" }} by {{ printed_by }}</div>
+      </div>
+    </header>
+
+    <!-- Table 1: Students Currently Off Campus -->
+    <section class="mb-6">
+      <div class="flex items-center justify-between bg-slate-900 text-white px-3 py-1 rounded-t">
+        <h2 class="text-xs font-bold uppercase tracking-wider">1. Boarders Currently Off-Campus (Departed via Gate)</h2>
+        <span class="text-[10px] text-slate-300 font-medium">{{ currently_out|length }} student(s)</span>
+      </div>
+
+      <div class="border border-slate-300 border-t-0">
+        <table class="w-full text-left border-collapse text-[10px]">
+          <thead>
+            <tr class="border-b border-slate-200 bg-slate-100 text-slate-700">
+              <th class="py-1.5 px-2 font-semibold w-24">Pass No.</th>
+              <th class="py-1.5 px-2 font-semibold">Student Name</th>
+              <th class="py-1.5 px-2 font-semibold w-24">House</th>
+              <th class="py-1.5 px-2 font-semibold">Destination</th>
+              <th class="py-1.5 px-2 font-semibold w-24">Departed At</th>
+              <th class="py-1.5 px-2 font-semibold w-24">Expected Return</th>
+              <th class="py-1.5 px-2 font-semibold w-28">Guardian Contact</th>
+              <th class="py-1.5 px-2 font-semibold w-32 text-center bg-slate-200/80">Gate Return Sign-In</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-200">
+            {% for exeat in currently_out %}
+            <tr class="{% if exeat.is_overdue %}bg-rose-50/80 print:bg-slate-100 font-semibold{% endif %}">
+              <td class="py-1.5 px-2 font-mono text-[9px] text-slate-600">
+                {{ exeat.exeat_number }}
+              </td>
+              <td class="py-1.5 px-2 font-bold text-slate-950">
+                {{ exeat.student.full_name }}
+                {% if exeat.is_overdue %}
+                  <span class="inline-block border border-rose-600 text-rose-800 text-[8px] px-1 rounded uppercase">OVERDUE</span>
+                {% endif %}
+              </td>
+              <td class="py-1.5 px-2 text-slate-700">
+                {{ exeat.student.house.name|default:"—" }}
+              </td>
+              <td class="py-1.5 px-2 text-slate-600 truncate max-w-xs">
+                {{ exeat.destination }}
+              </td>
+              <td class="py-1.5 px-2 font-mono text-slate-600">
+                {% if exeat.movement and exeat.movement.actual_departure %}
+                  {{ exeat.movement.actual_departure|date:"d M H:i" }}
+                {% else %}
+                  {{ exeat.expected_departure|date:"d M H:i" }}*
+                {% endif %}
+              </td>
+              <td class="py-1.5 px-2 font-mono text-slate-900">
+                {{ exeat.expected_return|date:"d M H:i" }}
+              </td>
+              <td class="py-1.5 px-2 font-mono text-slate-600">
+                {{ exeat.student.guardian.phone_number|default:"—" }}
+              </td>
+              <td class="py-1.5 px-2 border-l border-slate-300 text-center">
+                <div class="flex items-center justify-around text-[9px] text-slate-400">
+                  <span>Time: ______</span>
+                  <span>Sig: _____</span>
+                </div>
+              </td>
+            </tr>
+            {% empty %}
+            <tr>
+              <td colspan="8" class="py-4 text-center text-xs text-slate-500">All authorized boarders are currently on campus.</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    {% if awaiting_departure %}
+    <!-- Table 1B: Approved Passes Awaiting Gate Departure -->
+    <section class="mb-6">
+      <div class="flex items-center justify-between bg-amber-700 text-white px-3 py-1 rounded-t">
+        <h2 class="text-xs font-bold uppercase tracking-wider">1B. Approved Passes Awaiting Gate Departure</h2>
+        <span class="text-[10px] text-amber-100 font-medium">{{ awaiting_departure|length }} pass(es)</span>
+      </div>
+
+      <div class="border border-slate-300 border-t-0">
+        <table class="w-full text-left border-collapse text-[10px]">
+          <thead>
+            <tr class="border-b border-slate-200 bg-slate-100 text-slate-700">
+              <th class="py-1.5 px-2 font-semibold w-24">Pass No.</th>
+              <th class="py-1.5 px-2 font-semibold">Student Name</th>
+              <th class="py-1.5 px-2 font-semibold w-24">House</th>
+              <th class="py-1.5 px-2 font-semibold">Destination</th>
+              <th class="py-1.5 px-2 font-semibold w-24">Scheduled Depart</th>
+              <th class="py-1.5 px-2 font-semibold w-24">Expected Return</th>
+              <th class="py-1.5 px-2 font-semibold w-32 text-center bg-slate-200/80">Gate Sign-Out</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-200">
+            {% for exeat in awaiting_departure %}
+            <tr>
+              <td class="py-1.5 px-2 font-mono text-[9px] text-slate-600">{{ exeat.exeat_number }}</td>
+              <td class="py-1.5 px-2 font-bold text-slate-950">{{ exeat.student.full_name }}</td>
+              <td class="py-1.5 px-2 text-slate-700">{{ exeat.student.house.name|default:"—" }}</td>
+              <td class="py-1.5 px-2 text-slate-600 truncate max-w-xs">{{ exeat.destination }}</td>
+              <td class="py-1.5 px-2 font-mono text-slate-600">{{ exeat.expected_departure|date:"d M H:i" }}</td>
+              <td class="py-1.5 px-2 font-mono text-slate-900">{{ exeat.expected_return|date:"d M H:i" }}</td>
+              <td class="py-1.5 px-2 border-l border-slate-300 text-center">
+                <div class="flex items-center justify-around text-[9px] text-slate-400">
+                  <span>Out: ______</span>
+                  <span>Sig: _____</span>
+                </div>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+    {% endif %}
+
+    <!-- Table 2: Today's Gate Movements -->
+    <section class="mb-6">
+      <div class="flex items-center justify-between bg-slate-800 text-white px-3 py-1 rounded-t">
+        <h2 class="text-xs font-bold uppercase tracking-wider">2. Completed Movements Logged Today</h2>
+        <span class="text-[10px] text-slate-300 font-medium">{{ movements_today|length }} record(s)</span>
+      </div>
+
+      <div class="border border-slate-300 border-t-0">
+        <table class="w-full text-left border-collapse text-[10px]">
+          <thead>
+            <tr class="border-b border-slate-200 bg-slate-100 text-slate-700">
+              <th class="py-1 px-2 font-semibold w-24">Pass No.</th>
+              <th class="py-1 px-2 font-semibold">Student Name</th>
+              <th class="py-1 px-2 font-semibold w-24">House</th>
+              <th class="py-1 px-2 font-semibold w-28">Departure Logged</th>
+              <th class="py-1 px-2 font-semibold w-28">Return Logged</th>
+              <th class="py-1 px-2 font-semibold w-32">Officer</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-200">
+            {% for m in movements_today %}
+            <tr>
+              <td class="py-1 px-2 font-mono text-[9px] text-slate-600">{{ m.exeat.exeat_number }}</td>
+              <td class="py-1 px-2 font-medium text-slate-900">{{ m.exeat.student.full_name }}</td>
+              <td class="py-1 px-2 text-slate-600">{{ m.exeat.student.house.name|default:"—" }}</td>
+              <td class="py-1 px-2 font-mono text-slate-700">
+                {{ m.actual_departure|date:"H:i:s"|default:"—" }}
+              </td>
+              <td class="py-1 px-2 font-mono text-slate-700">
+                {{ m.actual_return|date:"H:i:s"|default:"—" }}
+              </td>
+              <td class="py-1 px-2 text-slate-600">
+                {{ m.departure_recorded_by|default:"Gate Officer" }}
+              </td>
+            </tr>
+            {% empty %}
+            <tr>
+              <td colspan="6" class="py-3 text-center text-xs text-slate-400">No gate movements logged today yet.</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Shift Handover Sign-off -->
+    <footer class="border-t-2 border-slate-900 pt-3 text-[11px] text-slate-800">
+      <div class="grid grid-cols-2 gap-8">
+        <div class="border border-slate-300 p-3 rounded">
+          <div class="font-bold uppercase text-[9px] text-slate-500 mb-2">Outgoing Security Officer</div>
+          <div class="space-y-3">
+            <div class="flex justify-between border-b border-slate-300 pb-1">
+              <span>Name:</span>
+              <span class="w-48"></span>
+            </div>
+            <div class="flex justify-between border-b border-slate-300 pb-1">
+              <span>Signature:</span>
+              <span class="w-48"></span>
+            </div>
+            <div class="flex justify-between border-b border-slate-300 pb-1">
+              <span>Shift Time:</span>
+              <span class="w-48"></span>
+            </div>
+          </div>
+        </div>
+
+        <div class="border border-slate-300 p-3 rounded">
+          <div class="font-bold uppercase text-[9px] text-slate-500 mb-2">Incoming Security Officer</div>
+          <div class="space-y-3">
+            <div class="flex justify-between border-b border-slate-300 pb-1">
+              <span>Name:</span>
+              <span class="w-48"></span>
+            </div>
+            <div class="flex justify-between border-b border-slate-300 pb-1">
+              <span>Signature:</span>
+              <span class="w-48"></span>
+            </div>
+            <div class="flex justify-between border-b border-slate-300 pb-1">
+              <span>Handover Time:</span>
+              <span class="w-48"></span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </footer>
+  </main>
+</body>
+</html>

@@ -1,0 +1,16 @@
+SCREEN STATE: Add house dialog
+WEB PAGE: /configuration/ (School Structure > Houses)
+IMAGE: configuration-add-house.png
+PURPOSE: Non-destructive empty form for adding a house.
+
+FIELDS: House name, display order, and optional motto. Existing houses remain
+visible behind the dialog; the background is dimmed.
+
+FLOW: Enter house details -> save -> show it in the house list. Editing uses the
+same focused pattern. Removing an in-use house must show the API's conflict and
+must never silently remove dependent records.
+
+API: GET/POST/PATCH/DELETE /configuration/entities/house/ (admin-only).
+
+ANDROID DESIGN: Use a simple modal or full-screen form suitable for a phone.
+Keep Cancel and Save distinct; require a confirmation for deletion.

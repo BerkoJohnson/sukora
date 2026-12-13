@@ -1,0 +1,32 @@
+{% extends "platform_console/base.html" %}
+{% load static %}
+
+{% block title %}Sign in · Platform Console{% endblock %}
+
+{% block content %}
+  <section class="rounded-2xl border border-slate-700/80 bg-[#131b2e] p-7 shadow-2xl shadow-black/20 sm:p-9">
+    <div class="mb-8 text-center">
+      <div class="mx-auto mb-5 flex h-12 w-12 items-center justify-center overflow-hidden rounded-xl ring-1 ring-violet-400/20">
+        <img src="{% static 'img/eden-creative-systems-mark.png' %}" alt="" width="356" height="356" class="h-full w-full object-contain">
+      </div>
+      <p class="text-[11px] font-semibold uppercase tracking-[0.18em] text-violet-300">E-Creative Systems</p>
+      <h1 class="mt-2 text-2xl font-bold tracking-tight text-white">Platform Console</h1>
+      <p class="mt-2 text-sm leading-6 text-slate-400">Sign in with an authorized platform operator account.</p>
+    </div>
+    <form method="post" class="space-y-5">
+      {% csrf_token %}
+      <div>
+        <label for="username" class="mb-2 block text-sm font-medium text-slate-300">Username</label>
+        <input id="username" name="username" type="text" autocomplete="username" required autofocus class="min-h-11 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-violet-400 focus:outline-none focus:ring-2 focus:ring-violet-400/20">
+      </div>
+      <div>
+        <label for="password" class="mb-2 block text-sm font-medium text-slate-300">Password</label>
+        <input id="password" name="password" type="password" autocomplete="current-password" required class="min-h-11 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-violet-400 focus:outline-none focus:ring-2 focus:ring-violet-400/20">
+      </div>
+      <button type="submit" class="min-h-11 w-full rounded-lg bg-violet-600 px-4 py-3 text-sm font-semibold text-white shadow-sm shadow-violet-950/30 transition hover:bg-violet-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-300">
+        Sign in
+      </button>
+    </form>
+    <p class="mt-6 text-center text-xs text-slate-500">Access is restricted to provisioned Platform Console operators.</p>
+  </section>
+{% endblock %}

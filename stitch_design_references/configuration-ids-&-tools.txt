@@ -1,0 +1,17 @@
+SCREEN: Configuration — IDs and tools
+WEB PAGE: /configuration/ (IDs & Tools tab)
+IMAGE: configuration-ids-&-tools.png
+PURPOSE: Configure student ID card layout/output and reach school setup tools.
+Recent audit entries are blurred.
+
+KEEP: Card layout, image format, Prepare cards action, available configuration
+shortcuts, and recent change history. Explain that generated cards are prepared
+for a limited time and may require polling before download.
+
+API: GET/PATCH /configuration/school-identity/ for ID defaults.
+POST /students/id-card-exports/ and the export status/download routes require
+the student_id_cards feature and administrator role.
+
+ANDROID DESIGN: Keep exports separate from routine student lookup. Show queued,
+processing, completed, failed, and expired states from the API; don't promise
+instant generation.

@@ -1,0 +1,24 @@
+{% comment %}
+Paginated KPI sections, rendered on its own so pagination can swap it in via htmx.
+Target: #kpi-results
+{% endcomment %}
+{% for section in report.sections_page %}
+  <section class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm{% if not forloop.first %} mt-4{% endif %} dark:border-slate-700 dark:bg-slate-800">
+    <h2 class="border-b border-slate-200 bg-slate-50 px-5 py-3 text-sm font-bold text-slate-800 dark:border-slate-700 dark:bg-slate-900/60 dark:text-white">{{ section.title }}</h2>
+    <div class="overflow-x-auto">
+      <table class="min-w-full text-left text-xs">
+        <thead class="bg-white text-[10px] uppercase tracking-wide text-slate-500 dark:bg-slate-900 dark:text-slate-400">
+          <tr>{% for heading in section.headers %}<th class="whitespace-nowrap border-b border-slate-200 px-3 py-2.5 font-semibold dark:border-slate-700">{{ heading }}</th>{% endfor %}</tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100 dark:divide-slate-700">
+          {% for row in section.page %}
+            <tr class="hover:bg-slate-50 dark:hover:bg-slate-700/40">{% for value in row %}<td class="whitespace-nowrap px-3 py-2.5 text-slate-700 dark:text-slate-300">{{ value|default:"—" }}</td>{% endfor %}</tr>
+          {% empty %}
+            <tr><td colspan="{{ section.headers|length }}" class="px-3 py-6 text-center text-slate-500 dark:text-slate-400">No data for this period.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% include "core/partials/pagination_controls.html" with pagination_page=section.page pagination_query=section.pagination_query pagination_parameter=section.pagination_parameter pagination_target="#kpi-results" %}
+  </section>
+{% endfor %}

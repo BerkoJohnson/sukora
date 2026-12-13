@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+
+{% block title %}Advisory Slot Preferences | SUKORA{% endblock %}
+
+{% block content %}
+<div class="mx-auto max-w-4xl space-y-6">
+  <header class="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-xs sm:flex-row sm:items-center sm:justify-between dark:border-slate-700/80 dark:bg-[#131b2e]">
+    <div>
+      <h1 class="text-base font-bold text-slate-900 dark:text-white sm:text-lg">Teaching Slot Preferences ({{ selected_year.name }})</h1>
+      <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">Select your preferred teaching days and lesson periods ahead of timetable generation.</p>
+    </div>
+    <a href="{% url 'core:teaching_hub' %}" class="px-3 py-2 text-xs font-semibold rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50 dark:border-slate-700/80 dark:bg-slate-800/60 dark:text-slate-200 dark:hover:bg-slate-700/60 transition">&larr; Back to Teaching Hub</a>
+  </header>
+
+  <div class="rounded-xl border border-sky-200 bg-sky-50 p-4 text-xs text-sky-900 dark:border-sky-800/60 dark:bg-sky-950/40 dark:text-sky-200">
+    <strong class="font-bold">Advisory Decision Notice:</strong>
+    Your day and period preferences are evaluated by the timetable engine when building the school schedule. However, the system decides automatically whether to satisfy your preferences completely, partially, or override them to guarantee zero clashes and meet required credit hours across all classes.
+  </div>
+
+  <section class="rounded-xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-700/80 dark:bg-[#131b2e]">
+    <h2 class="text-sm font-bold text-slate-900 dark:text-white mb-3">Your Assigned Classes for {{ selected_year.name }}</h2>
+    {% if my_assignments %}
+    <div class="flex flex-wrap gap-2 mb-5">
+      {% for tc in my_assignments %}
+      <span class="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-semibold text-slate-800 dark:border-slate-700 dark:bg-[#0f172a]/70 dark:text-slate-200">{{ tc.class_group.name }} — {{ tc.subject.display_label }}</span>
+      {% endfor %}
+    </div>
+
+    {% if is_preference_window_open %}
+    <form method="post" class="space-y-5 text-xs">
+      {% csrf_token %}
+      <div>
+        <label class="block font-bold text-slate-800 dark:text-slate-200 mb-2">Preferred Teaching Days</label>
+        <div class="grid grid-cols-2 gap-2 sm:grid-cols-5">
+          {% for code, label in day_choices %}
+          <label class="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 cursor-pointer dark:border-slate-700 dark:bg-[#0f172a]/60">
+            <input type="checkbox" name="preferred_days" value="{{ code }}" {% if code in selected_day_set %}checked{% endif %} class="h-4 w-4 rounded border-slate-300">
+            <span class="font-semibold text-slate-800 dark:text-slate-200">{{ label }}</span>
+          </label>
+          {% endfor %}
+        </div>
+      </div>
+
+      <div>
+        <label class="block font-bold text-slate-800 dark:text-slate-200 mb-2">Preferred Daily Lesson Periods ({{ timetable.lessons_start_time|time:"H:i" }} – {{ timetable.lessons_end_time|time:"H:i" }})</label>
+        <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          {% for slot in lesson_timeslots %}
+          <label class="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 cursor-pointer dark:border-slate-700 dark:bg-[#0f172a]/60">
+            <input type="checkbox" name="preferred_timeslots" value="{{ slot.pk }}" {% if slot.pk in selected_slot_ids %}checked{% endif %} class="h-4 w-4 rounded border-slate-300">
+            <div>
+              <div class="font-bold text-slate-800 dark:text-slate-200">{{ slot.label }}</div>
+              <div class="text-[10px] text-slate-500 dark:text-slate-400">{{ slot.start|time:"H:i" }}–{{ slot.end|time:"H:i" }}</div>
+            </div>
+          </label>
+          {% endfor %}
+        </div>
+      </div>
+
+      <div>
+        <label class="block font-bold text-slate-800 dark:text-slate-200 mb-1">Optional Notes for Timetable Committee</label>
+        <input type="text" name="notes" value="{% if existing_pref %}{{ existing_pref.notes }}{% endif %}" placeholder="e.g., Prefer morning lab slots where possible" class="w-full px-3 py-2 text-xs bg-white border rounded-lg border-slate-300 text-slate-800 dark:bg-[#0f172a]/60 dark:border-slate-700/80 dark:text-white">
+      </div>
+
+      <button type="submit" class="px-4 py-2.5 text-xs font-semibold text-white rounded-lg bg-slate-900 hover:bg-slate-800 dark:bg-brand-600 dark:hover:bg-brand-500 transition">Submit Advisory Preferences</button>
+    </form>
+    {% else %}
+    <div class="rounded-lg border border-amber-300 bg-amber-50 p-4 text-xs text-amber-800 dark:border-amber-800/60 dark:bg-amber-950/30 dark:text-amber-200">
+      The preference submission window for {{ selected_year.name }} is currently closed.{% if timetable.preference_deadline %} (Deadline: {{ timetable.preference_deadline }}){% endif %}
+    </div>
+    {% endif %}
+
+    {% else %}
+    <p class="text-xs text-slate-500 dark:text-slate-400">You cannot submit slot preferences until your Head of Department assigns you to at least one class group for {{ selected_year.name }}.</p>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

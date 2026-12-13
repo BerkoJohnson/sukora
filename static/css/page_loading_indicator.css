@@ -1,0 +1,54 @@
+.page-loading-indicator {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 2147483647;
+  height: 3px;
+  overflow: hidden;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 160ms ease;
+}
+
+.page-loading-indicator.is-active {
+  opacity: 1;
+}
+
+.page-loading-indicator__bar {
+  display: block;
+  width: 32%;
+  height: 100%;
+  background: #0ea5e9;
+  animation: page-loading-indicator-sweep 1100ms ease-in-out infinite;
+  animation-play-state: paused;
+}
+
+.page-loading-indicator.is-active .page-loading-indicator__bar {
+  animation-play-state: running;
+}
+
+@keyframes page-loading-indicator-sweep {
+  from {
+    transform: translateX(-100%);
+  }
+
+  to {
+    transform: translateX(350%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .page-loading-indicator {
+    transition: none;
+  }
+
+  .page-loading-indicator__bar {
+    width: 100%;
+    animation: none;
+  }
+}
+
+@media print {
+  .page-loading-indicator {
+    display: none !important;
+  }
+}

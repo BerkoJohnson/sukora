@@ -1,0 +1,218 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}Domestic & Boarding Welfare Hub | {{ school_configuration.name }}{% endblock %}
+
+{% block content %}
+<section class="mb-5 rounded-2xl border border-slate-200 bg-gradient-to-br from-white via-white to-emerald-50/40 p-5 text-slate-900 shadow-sm shadow-slate-200/60 ring-1 ring-slate-200/70 sm:p-6 dark:border-slate-700 dark:from-slate-900 dark:via-slate-900 dark:to-slate-800 dark:text-white dark:ring-slate-700">
+    <div class="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
+        <div>
+            <p class="text-[11px] font-semibold uppercase tracking-[0.18em] text-emerald-700 dark:text-emerald-300">Assistant Headmaster, Domestic</p>
+            <h1 class="mt-2 text-2xl font-bold tracking-tight text-slate-950 dark:text-white sm:text-3xl">Domestic &amp; Boarding Welfare Hub</h1>
+            <p class="mt-1.5 max-w-2xl text-sm text-slate-600 dark:text-slate-300">Oversee school-wide boarding capacity, post-hoc exeat governance, student welfare, and guardian communications.</p>
+        </div>
+        <div class="flex flex-wrap gap-2">
+            {% if can_view_boarding_kpi %}
+            <a href="{% url 'core:boarding_kpi' %}" class="inline-flex items-center rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 shadow-xs transition hover:bg-slate-50 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700">
+                Boarding KPI Pack
+            </a>
+            {% endif %}
+            {% if can_view_demographics %}
+            <a href="{% url 'core:boarding_demographics' %}" class="inline-flex items-center rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 shadow-xs transition hover:bg-slate-50 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700">
+                Demographics
+            </a>
+            {% endif %}
+            {% if can_send_guardian_sms %}
+            <a href="{% url 'core:group_sms' %}" class="inline-flex items-center rounded-lg bg-slate-900 px-3 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-slate-800 dark:bg-emerald-600 dark:hover:bg-emerald-500">
+                Message Guardians
+            </a>
+            {% endif %}
+            <a href="{% url 'core:student_registry' %}" class="inline-flex items-center rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 shadow-xs transition hover:bg-slate-50 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700">
+                Student Registry
+            </a>
+        </div>
+    </div>
+</section>
+
+<section aria-label="Domestic leadership metrics" class="mb-5 grid grid-cols-1 items-stretch gap-3 sm:grid-cols-2 xl:grid-cols-4 xl:gap-4">
+    <article class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-700 dark:bg-slate-800/90">
+        <div class="flex items-center justify-between gap-2">
+            <h2 class="text-sm font-semibold text-slate-800 dark:text-slate-100">Boarding Occupancy</h2>
+            <span class="text-lg font-bold text-violet-700 dark:text-violet-300">{{ occupancy_rate }}%</span>
+        </div>
+        <p class="mt-2 text-2xl font-bold text-slate-900 dark:text-white">{{ total_boarders }}</p>
+        <p class="mt-1 text-xs text-slate-600 dark:text-slate-300">{{ housed_boarders }} placed &middot; {{ total_capacity }} beds capacity</p>
+        {% if unassigned_placement_count > 0 %}
+        <a href="{% url 'core:house_student_roster' %}?placement=unplaced" class="mt-3 inline-flex text-xs font-semibold text-amber-700 hover:underline dark:text-amber-300">
+            {{ unassigned_placement_count }} unplaced boarder{{ unassigned_placement_count|pluralize }} &rarr;
+        </a>
+        {% endif %}
+    </article>
+
+    <article class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-700 dark:bg-slate-800/90">
+        <h2 class="text-sm font-semibold text-slate-800 dark:text-slate-100">Exeat Governance</h2>
+        <div class="mt-2.5 grid grid-cols-3 gap-2">
+            <div>
+                <p class="text-lg font-bold text-sky-700 dark:text-sky-300">{{ active_out }}</p>
+                <p class="text-xs text-slate-600 dark:text-slate-300">Out</p>
+            </div>
+            <div>
+                <p class="text-lg font-bold text-amber-600 dark:text-amber-300">{{ pending_exeats }}</p>
+                <p class="text-xs text-slate-600 dark:text-slate-300">Pending</p>
+            </div>
+            <div>
+                <p class="text-lg font-bold {% if overdue_count %}text-rose-600 dark:text-rose-300{% else %}text-slate-800 dark:text-slate-100{% endif %}">{{ overdue_count }}</p>
+                <p class="text-xs text-slate-600 dark:text-slate-300">Overdue</p>
+            </div>
+        </div>
+        <div class="mt-3 border-t border-slate-100 pt-2 dark:border-slate-700">
+            <a href="{% url 'core:exeat_review_queue' %}" class="text-xs font-semibold text-brand-700 hover:underline dark:text-sky-300">
+                Override Reviews: {{ pending_exeat_reviews_count }} pending &rarr;
+            </a>
+        </div>
+    </article>
+
+    <article class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-700 dark:bg-slate-800/90">
+        <h2 class="text-sm font-semibold text-slate-800 dark:text-slate-100">Capacity &amp; Welfare</h2>
+        <div class="mt-2.5 grid grid-cols-2 gap-3">
+            <div>
+                <p class="text-xl font-bold {% if active_capacity_exceptions_count %}text-amber-600 dark:text-amber-300{% else %}text-slate-900 dark:text-white{% endif %}">{{ active_capacity_exceptions_count }}</p>
+                <a href="{% url 'core:dormitory_capacity_exceptions' %}" class="mt-0.5 block text-xs text-slate-600 hover:underline dark:text-slate-300">Active Cap. Exceptions</a>
+            </div>
+            <div class="border-l border-slate-100 pl-3 dark:border-slate-700">
+                <p class="text-xl font-bold text-rose-600 dark:text-rose-300">{{ open_boarding_sick_bay_count }}</p>
+                <a href="{% url 'core:reports' %}?report=welfare_infirmary" class="mt-0.5 block text-xs text-slate-600 hover:underline dark:text-slate-300">Boarding Sick Bay</a>
+            </div>
+        </div>
+    </article>
+
+    <article class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-700 dark:bg-slate-800/90">
+        <h2 class="text-sm font-semibold text-slate-800 dark:text-slate-100">Escalations &amp; Conduct</h2>
+        <div class="mt-2.5 grid grid-cols-3 gap-2">
+            <div>
+                <p class="text-lg font-bold text-amber-600 dark:text-amber-300">{{ active_disciplinary_count }}</p>
+                <a href="{% url 'core:conduct_list' %}" class="text-xs text-slate-600 hover:underline dark:text-slate-300">Conduct</a>
+            </div>
+            <div>
+                <p class="text-lg font-bold text-slate-900 dark:text-white">{{ open_late_return_count }}</p>
+                <a href="{% url 'core:late_return_incidents' %}" class="text-xs text-slate-600 hover:underline dark:text-slate-300">Late Ret.</a>
+            </div>
+            <div>
+                <p class="text-lg font-bold text-slate-900 dark:text-white">{{ open_dispute_count }}</p>
+                <a href="{% url 'core:dispute_cases' %}" class="text-xs text-slate-600 hover:underline dark:text-slate-300">Disputes</a>
+            </div>
+        </div>
+        <div class="mt-3 border-t border-slate-100 pt-2 text-xs text-slate-600 dark:border-slate-700 dark:text-slate-300">
+            {{ pending_corrections_count }} roll-call corrections &middot; {{ pending_followups_count }} follow-ups
+        </div>
+    </article>
+</section>
+
+<section aria-labelledby="house-matrix-heading" class="mb-5 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-800/90">
+    <div class="border-b border-slate-200 bg-slate-50/80 px-4 py-3 sm:px-5 dark:border-slate-700 dark:bg-slate-800">
+        <h2 id="house-matrix-heading" class="text-sm font-bold text-slate-900 dark:text-white">House-by-House Occupancy, Placement &amp; Welfare Matrix</h2>
+        <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">Compare bed saturation, placement gaps, leave activity, and conduct across all boarding houses.</p>
+    </div>
+    <div class="overflow-x-auto">
+        <table class="min-w-full divide-y divide-slate-200 text-left text-xs dark:divide-slate-700">
+            <thead class="bg-slate-50 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:bg-slate-900/60 dark:text-slate-400">
+                <tr>
+                    <th class="px-4 py-2.5">House</th>
+                    <th class="px-4 py-2.5">Boarders / Cap</th>
+                    <th class="px-4 py-2.5">Occupancy</th>
+                    <th class="px-4 py-2.5">Unplaced</th>
+                    <th class="px-4 py-2.5">Pending Exeats</th>
+                    <th class="px-4 py-2.5">Active Out</th>
+                    <th class="px-4 py-2.5">Overdue</th>
+                    <th class="px-4 py-2.5">Active Conduct</th>
+                    <th class="px-4 py-2.5 text-right">Roster</th>
+                </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100 dark:divide-slate-700/70">
+                {% for row in house_matrix %}
+                <tr class="hover:bg-slate-50/80 dark:hover:bg-slate-800/60">
+                    <td class="px-4 py-2.5 font-semibold text-slate-900 dark:text-slate-100">{{ row.house.name }}</td>
+                    <td class="px-4 py-2.5 text-slate-700 dark:text-slate-300">{{ row.boarders_count }} / {{ row.dorm_capacity }}</td>
+                    <td class="px-4 py-2.5 font-semibold text-slate-800 dark:text-slate-200">{{ row.occupancy_pct }}%</td>
+                    <td class="px-4 py-2.5">
+                        {% if row.unplaced_count > 0 %}
+                        <span class="rounded-full bg-amber-100 px-2 py-0.5 font-semibold text-amber-800 dark:bg-amber-900/40 dark:text-amber-200">{{ row.unplaced_count }}</span>
+                        {% else %}
+                        <span class="text-slate-400">0</span>
+                        {% endif %}
+                    </td>
+                    <td class="px-4 py-2.5 text-slate-700 dark:text-slate-300">{{ row.pending_exeats_count }}</td>
+                    <td class="px-4 py-2.5 text-slate-700 dark:text-slate-300">{{ row.active_out_count }}</td>
+                    <td class="px-4 py-2.5">
+                        {% if row.overdue_count > 0 %}
+                        <span class="font-bold text-rose-600 dark:text-rose-400">{{ row.overdue_count }}</span>
+                        {% else %}
+                        <span class="text-slate-400">0</span>
+                        {% endif %}
+                    </td>
+                    <td class="px-4 py-2.5 text-slate-700 dark:text-slate-300">{{ row.active_conduct_count }}</td>
+                    <td class="px-4 py-2.5 text-right">
+                        <a href="{{ row.roster_url }}" class="font-semibold text-brand-700 hover:underline dark:text-sky-300">Open Roster &rarr;</a>
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="9" class="px-4 py-6 text-center text-slate-500 dark:text-slate-400">No houses configured yet.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+
+<section aria-labelledby="domestic-exeat-heading" class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-800/90">
+    <div class="flex flex-col justify-between gap-4 border-b border-slate-200/80 bg-slate-50/80 px-4 py-4 sm:px-5 xl:flex-row xl:items-center dark:border-slate-700 dark:bg-slate-800/70">
+        <div>
+            <div class="flex items-center gap-2">
+                <h2 id="domestic-exeat-heading" class="text-base font-bold tracking-tight text-slate-900 dark:text-slate-100">School-Wide Boarding Exeat Register</h2>
+                <span class="rounded-full border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 dark:border-slate-600 dark:bg-slate-700 dark:text-slate-200">
+                    {{ total_matching_exeats }} Total
+                </span>
+            </div>
+            <p class="mt-1 text-xs text-slate-600 dark:text-slate-300">Live boarder leave permissions, departures, and overdue returns across all houses.</p>
+        </div>
+        <div class="grid w-full grid-cols-1 gap-2.5 sm:grid-cols-[minmax(14rem,1fr)_auto] xl:flex xl:w-auto xl:items-center">
+            <div class="relative w-full xl:w-64">
+                <label for="domestic-exeat-search" class="sr-only">Search exeat register</label>
+                <input type="text"
+                       id="domestic-exeat-search"
+                       name="q"
+                       value="{{ search_query }}"
+                       placeholder="Search student, pass #, house..."
+                       hx-get="{% url 'core:domestic_head_dashboard' %}?table_only=1"
+                       hx-trigger="input changed delay:300ms, search"
+                       hx-target="#dashboard-table-container"
+                       hx-include="[name='status']"
+                       class="min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 pl-9 text-sm text-slate-900 placeholder-slate-500 shadow-sm focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-500/30 dark:border-slate-500 dark:bg-slate-900 dark:text-slate-100">
+                <svg class="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
+                </svg>
+            </div>
+            <div>
+                <label for="domestic-exeat-status" class="sr-only">Filter exeats by status</label>
+                <select name="status"
+                        id="domestic-exeat-status"
+                        hx-get="{% url 'core:domestic_head_dashboard' %}?table_only=1"
+                        hx-trigger="change"
+                        hx-target="#dashboard-table-container"
+                        hx-include="[name='q']"
+                        class="min-h-11 w-full rounded-lg border border-slate-300 bg-white py-2 pl-3 pr-8 text-sm font-medium text-slate-800 shadow-sm focus:border-brand-600 focus:outline-none sm:w-auto dark:border-slate-500 dark:bg-slate-900 dark:text-slate-100">
+                    <option value="all" {% if current_status_filter == 'all' %}selected{% endif %}>Show: All Leaves</option>
+                    <option value="active" {% if current_status_filter == 'active' %}selected{% endif %}>Show: Active (Out)</option>
+                    <option value="pending" {% if current_status_filter == 'pending' %}selected{% endif %}>Show: Pending Approval</option>
+                    <option value="overdue" {% if current_status_filter == 'overdue' %}selected{% endif %}>Show: Overdue</option>
+                    <option value="returned" {% if current_status_filter == 'returned' %}selected{% endif %}>Show: Returned</option>
+                </select>
+            </div>
+        </div>
+    </div>
+    <div id="dashboard-table-container">
+        {% include "core/partials/dashboard_table.html" %}
+    </div>
+</section>
+{% endblock %}

@@ -1,0 +1,179 @@
+<div id="gate-terminal-body" class="space-y-4">
+  
+  <!-- Fast Scanner / Pass Lookup Command Bar -->
+  <div class="bg-white dark:bg-slate-800 rounded-xl border border-slate-200/90 dark:border-slate-700 p-4 shadow-xs" x-data="gateTerminalScanner()">
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-3">
+      <div>
+        <h2 class="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
+          <svg class="w-4 h-4 text-brand-600 dark:text-brand-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v1m6 11h2m-6 0h-2v4m0-11v3m0 0h.01M12 12h4.01M16 20h4M4 12h4m12 0h.01M5 8h2a1 1 0 001-1V5a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1zm12 0h2a1 1 0 001-1V5a1 1 0 00-1-1h-2a1 1 0 00-1 1v2a1 1 0 001 1zM5 20h2a1 1 0 001-1v-2a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1z"/>
+          </svg>
+          <span>QR Code & Pass Scanner</span>
+        </h2>
+        <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Scan student pass QR code / barcode or enter admission number to verify pass and log movements.</p>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <span class="inline-flex items-center gap-1.5 px-2.5 py-1 {% if can_log_gate %}bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800{% else %}bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800{% endif %} border rounded-lg text-xs font-semibold" role="status">
+          <span class="w-2 h-2 rounded-full {% if can_log_gate %}bg-emerald-500{% else %}bg-amber-500{% endif %}"></span>
+          {% if can_log_gate %}Movement Logging Available{% else %}Verification Only &bull; Active duty assignment required{% endif %}
+        </span>
+        <span class="inline-flex items-center px-2.5 py-1 bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 rounded-lg text-xs font-medium" role="status" aria-live="polite">
+          <span x-text="cameraStatusLabel">Checking camera support</span>
+        </span>
+      </div>
+    </div>
+
+    <!-- Scanner Controls -->
+    <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 max-w-2xl">
+      <div class="relative flex-1">
+        <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+          <svg class="w-4 h-4 text-slate-400 dark:text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
+          </svg>
+        </div>
+        <input type="text" 
+               name="q"
+               id="gate-scan-input"
+               placeholder="Scan QR, barcode, enter exeat number (EXT-...), or admission number..." 
+               autocomplete="off"
+               autofocus
+               hx-get="{% url 'core:gate_verify_pass' %}"
+               hx-trigger="input changed delay:300ms, search"
+               hx-indicator="#gate-search-indicator"
+               hx-target="#gate-verification-result"
+               class="w-full pl-9 pr-16 py-2.5 bg-slate-50 dark:bg-slate-900 text-xs text-slate-800 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 rounded-lg border border-slate-300 dark:border-slate-600 focus:outline-none focus:bg-white dark:focus:bg-slate-850 focus:border-brand-500 dark:focus:border-brand-400 focus:ring-2 focus:ring-brand-100 dark:focus:ring-brand-900/40 transition shadow-xs">
+        <span id="gate-search-indicator"
+              class="htmx-indicator absolute right-3 top-1/2 -translate-y-1/2 text-xs text-slate-500 dark:text-slate-400"
+              role="status">Searching...</span>
+        <div class="absolute inset-y-0 right-0 pr-3 flex items-center pointer-events-none">
+          <kbd class="px-1.5 py-0.5 bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300 rounded text-[10px] font-mono font-semibold">SCAN</kbd>
+        </div>
+      </div>
+
+      <!-- Smartphone Camera QR Scanner Button -->
+      <button type="button" 
+              @click="toggleCamera()" 
+              class="inline-flex min-h-11 items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-brand-600 hover:bg-brand-700 active:scale-98 text-white text-xs font-semibold shadow-xs transition shrink-0 cursor-pointer">
+        <svg class="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/>
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"/>
+        </svg>
+        <span x-text="cameraOpen ? 'Close Camera' : 'Scan with Camera'">Scan with Camera</span>
+      </button>
+    </div>
+
+    <!-- Live Viewfinder Drawer (Mobile Smartphone Viewport) -->
+    <div x-show="cameraOpen" x-cloak class="mt-3 p-3 bg-slate-950 rounded-xl border border-slate-800 text-white relative">
+      <div id="gate-qr-reader" class="relative w-full max-w-xs mx-auto aspect-square bg-black rounded-lg overflow-hidden border border-slate-800"></div>
+      <div x-show="scanStatus" class="mt-2 text-center text-xs text-emerald-400 font-medium" x-text="scanStatus"></div>
+      <div class="flex items-center justify-between gap-2 mt-2 pt-2 border-t border-slate-800/80 max-w-xs mx-auto">
+        <span class="text-[11px] text-slate-400">Position student QR code within frame</span>
+        <div class="flex items-center gap-2">
+          <button type="button"
+                  x-show="hasTorch"
+                  @click="toggleTorch()"
+                  class="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-amber-300 text-xs rounded font-medium flex items-center gap-1 transition cursor-pointer">
+            <svg class="w-3.5 h-3.5 text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/>
+            </svg>
+            <span x-text="torchOn ? 'Turn Off Light' : 'Turn On Light'">Turn On Light</span>
+          </button>
+          <button type="button" @click="stopCamera()" class="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs rounded font-medium cursor-pointer">Cancel</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Live Search/Scan Verification Result -->
+    {% include "core/operations/partials/gate_verification_card.html" with exeat=None query="" %}
+  </div>
+
+  <!-- Session Scan History / Terminal Guide -->
+  <div class="bg-white dark:bg-slate-800 rounded-xl border border-slate-200/90 dark:border-slate-700 shadow-xs overflow-hidden">
+    <div class="px-4 py-3 bg-slate-50/70 dark:bg-slate-900/40 border-b border-slate-200/90 dark:border-slate-700 flex items-center justify-between">
+      <div class="flex items-center gap-2">
+        <svg class="w-4 h-4 text-slate-500 dark:text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/>
+        </svg>
+        <h3 class="text-xs font-bold text-slate-800 dark:text-white">Recent Scans This Session</h3>
+        {% if recent_scans %}
+          <span class="px-1.5 py-0.5 text-[10px] font-semibold bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300 rounded-full">
+            {{ recent_scans|length }}
+          </span>
+        {% endif %}
+      </div>
+      <span class="text-[10px] text-slate-500 dark:text-slate-400">Logged by {{ request.user.get_full_name|default:request.user.username }}</span>
+    </div>
+
+    {% if recent_scans %}
+      <div class="divide-y divide-slate-100 dark:divide-slate-700/70">
+        {% for scan in recent_scans %}
+        <div class="px-4 py-2.5 flex items-center justify-between gap-3 text-xs hover:bg-slate-50/60 dark:hover:bg-slate-750/50 transition">
+          <div class="flex items-center gap-3 min-w-0">
+            <span class="text-[10px] text-slate-500 dark:text-slate-400 font-mono shrink-0">
+              {{ scan.created_at|date:"H:i:s" }}
+            </span>
+            <div class="min-w-0">
+              {% if scan.student %}
+                <p class="font-semibold text-slate-800 dark:text-white truncate">{{ scan.student.full_name }}</p>
+                <p class="text-[10px] text-slate-500 dark:text-slate-400 truncate">
+                  {{ scan.student.admission_no }} &bull; {{ scan.student.house.name|default:"No House" }}
+                  {% if scan.exeat %}
+                    &bull; <span class="font-mono text-slate-500 dark:text-slate-400">{{ scan.exeat.exeat_number }}</span>
+                  {% endif %}
+                </p>
+              {% else %}
+                <p class="font-medium text-slate-700 dark:text-slate-200 truncate">Query: <span class="font-mono">{{ scan.raw_query }}</span></p>
+                <p class="text-[10px] text-slate-500 dark:text-slate-400">No matching student found</p>
+              {% endif %}
+            </div>
+          </div>
+
+          <div class="flex items-center gap-2 shrink-0">
+            {% if scan.scan_result == 'awaiting_exit' %}
+              <span class="px-2 py-0.5 text-[10px] font-semibold rounded-full bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
+                Departed / Ready
+              </span>
+            {% elif scan.scan_result == 'currently_out' %}
+              <span class="px-2 py-0.5 text-[10px] font-semibold rounded-full bg-sky-50 dark:bg-sky-950/50 text-sky-700 dark:text-sky-300 border border-sky-200 dark:border-sky-800">
+                Returned / Out
+              </span>
+            {% elif scan.scan_result == 'returned' %}
+              <span class="px-2 py-0.5 text-[10px] font-semibold rounded-full bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-600">
+                Completed
+              </span>
+            {% elif scan.scan_result == 'not_found' %}
+              <span class="px-2 py-0.5 text-[10px] font-semibold rounded-full bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800">
+                Not Found
+              </span>
+            {% else %}
+              <span class="px-2 py-0.5 text-[10px] font-semibold rounded-full bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
+                {{ scan.get_scan_result_display|default:scan.scan_result }}
+              </span>
+            {% endif %}
+
+            <button type="button"
+                    hx-get="{% url 'core:gate_verify_pass' %}?q={{ scan.raw_query }}"
+                    hx-target="#gate-verification-result"
+                    class="px-2 py-1 text-[10px] font-medium text-slate-600 dark:text-slate-300 hover:text-brand-600 dark:hover:text-brand-400 hover:bg-slate-100 dark:hover:bg-slate-700 rounded transition cursor-pointer">
+              Re-scan
+            </button>
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+    {% else %}
+      <div class="p-6 text-center">
+        <div class="w-10 h-10 rounded-full bg-slate-100 dark:bg-slate-700 text-slate-400 dark:text-slate-400 flex items-center justify-center mx-auto mb-2">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v1m6 11h2m-6 0h-2v4m0-11v3m0 0h.01M12 12h4.01M16 20h4M4 12h4m12 0h.01M5 8h2a1 1 0 001-1V5a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1zm12 0h2a1 1 0 001-1V5a1 1 0 00-1-1h-2a1 1 0 00-1 1v2a1 1 0 001 1zM5 20h2a1 1 0 001-1v-2a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1z"/>
+          </svg>
+        </div>
+        <p class="text-xs font-semibold text-slate-700 dark:text-slate-200">Scanner Ready</p>
+        <p class="text-[11px] text-slate-400 dark:text-slate-400 mt-0.5 max-w-sm mx-auto">
+          Scan student pass QR code or enter admission number above to begin verification. Repeat scans automatically reveal the student's last exeat status.
+        </p>
+      </div>
+    {% endif %}
+  </div>
+
+</div>

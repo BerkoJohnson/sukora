@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}Incident Report | SUKORA{% endblock %}
+{% block content %}
+<div class="mx-auto max-w-6xl space-y-6">
+  <header class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-700 dark:bg-slate-800">
+    <a href="{% url 'core:teacher_incident_list' %}" class="text-xs font-semibold text-brand-700 hover:underline dark:text-sky-300">{% if can_submit_teacher_incident %}My conduct reports{% else %}Teacher reports{% endif %}</a>
+    <div class="mt-2 flex flex-wrap items-center justify-between gap-3"><h1 class="text-2xl font-bold text-slate-900 dark:text-white">{{ report.offense }}</h1>{% include "core/teachers/partials/report_status.html" %}</div>
+    <p class="mt-2 text-sm text-slate-600 dark:text-slate-300">{{ report.student.full_name }} · {{ report.student.admission_no }} · {{ report.student.house.name|default:"Unassigned house" }}</p>
+  </header>
+  {% include "core/teachers/partials/form_errors.html" %}
+  <section class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-700 dark:bg-slate-800" aria-labelledby="report-observation-heading">
+    <h2 id="report-observation-heading" class="font-semibold text-slate-900 dark:text-white">Reported observations</h2>
+    <dl class="mt-4 grid gap-4 text-sm sm:grid-cols-3"><div><dt class="text-xs text-slate-500 dark:text-slate-400">Reported by</dt><dd class="mt-1 text-slate-800 dark:text-slate-200">{{ report.reported_by_display }} · {{ report.reported_by_role_snapshot }}</dd></div><div><dt class="text-xs text-slate-500 dark:text-slate-400">Submitted</dt><dd class="mt-1 text-slate-800 dark:text-slate-200">{{ report.created_at|date:"j M Y, g:i A" }}</dd></div><div><dt class="text-xs text-slate-500 dark:text-slate-400">Category severity / term</dt><dd class="mt-1 text-slate-800 dark:text-slate-200">{{ report.severity }} · {{ report.academic_term }}</dd></div></dl>
+    <div class="mt-5 whitespace-pre-wrap break-words rounded-lg bg-slate-50 p-4 text-sm text-slate-700 dark:bg-slate-900 dark:text-slate-200">{{ report.description }}</div>
+    {% if report.immediate_action %}<h3 class="mt-4 text-xs font-semibold text-slate-700 dark:text-slate-200">Immediate safety action reported</h3><p class="mt-1 whitespace-pre-wrap break-words text-sm text-slate-600 dark:text-slate-300">{{ report.immediate_action }}</p>{% endif %}
+  </section>
+  <section class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-700 dark:bg-slate-800" aria-labelledby="report-outcome-heading">
+    <h2 id="report-outcome-heading" class="font-semibold text-slate-900 dark:text-white">{% if report.status == 'pending' %}Awaiting leadership review{% else %}Outcome{% endif %}</h2>
+    {% if report.status == 'pending' %}<p class="mt-2 text-sm text-slate-600 dark:text-slate-300">This report has not been added to the student's official disciplinary record. Leadership will review the observations and record a decision.</p>
+    {% else %}
+      {% if report.reviewed_at %}<p class="mt-2 text-xs text-slate-500 dark:text-slate-400">Reviewed by {{ report.reviewed_by_display }}{% if report.reviewed_by_role_snapshot %} ({{ report.reviewed_by_role_snapshot }}){% endif %} · {{ report.reviewed_at|date:"j M Y, g:i A" }}</p><p class="mt-3 whitespace-pre-wrap break-words text-sm text-slate-700 dark:text-slate-200">{{ report.decision_notes }}</p>{% else %}<p class="mt-2 text-sm text-slate-600 dark:text-slate-300">Recorded automatically using the configured minor-incident action.</p>{% endif %}
+      {% if report.action_taken %}<h3 class="mt-4 text-xs font-semibold text-slate-700 dark:text-slate-200">Action recorded</h3><p class="mt-1 break-words text-sm text-slate-700 dark:text-slate-200">{{ report.action_taken }}</p>{% endif %}
+      {% if report.status == 'dismissed' %}<p class="mt-3 text-sm text-slate-600 dark:text-slate-300">Dismissed. No official disciplinary record was created.</p>{% endif %}
+    {% endif %}
+  </section>
+  {% if can_review_report %}
+  <form method="post" class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-700 dark:bg-slate-800">
+    {% csrf_token %}<h2 class="font-semibold text-slate-900 dark:text-white">Review decision</h2><p class="mt-2 text-xs text-slate-600 dark:text-slate-300">Review the reported facts before recording an official incident. A reason is required for either decision; an action is required when recording an incident.</p>
+    <div class="mt-4 space-y-4">{% for field in form %}<div><label for="{{ field.id_for_label }}" class="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-200">{{ field.label }}</label>{{ field }}{% if field.errors %}<div id="{{ field.auto_id }}_error">{% for error in field.errors %}<p class="mt-1 text-xs text-rose-700 dark:text-rose-300">{{ error }}</p>{% endfor %}</div>{% endif %}</div>{% endfor %}</div>
+    <p class="mt-4 text-xs text-slate-500 dark:text-slate-400">Your decision is final in this workflow. The teacher will receive an in-app notification; no SMS is sent.</p>
+    <button type="submit" class="mt-4 inline-flex min-h-11 items-center rounded-lg bg-brand-700 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 dark:bg-sky-700 dark:hover:bg-sky-600">Save decision</button>
+  </form>
+  {% endif %}
+</div>
+{% endblock %}

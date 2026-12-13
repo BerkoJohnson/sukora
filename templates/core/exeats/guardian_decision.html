@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <title>Exeat consent - {{ school_configuration.name }}</title>
+  <style nonce="{{ request.csp_nonce }}">
+    :root { color-scheme: light; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; color: #0f172a; background: #f1f5f9; }
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 24px 14px; }
+    main { width: min(100%, 560px); margin: 0 auto; }
+    header, section { border: 1px solid #e2e8f0; border-radius: 14px; background: white; box-shadow: 0 4px 16px rgb(15 23 42 / 6%); }
+    header { padding: 16px; }
+    header h1 { margin: 0; font-size: 16px; }
+    header p { margin: 4px 0 0; color: #64748b; font-size: 11px; }
+    section { margin-top: 14px; padding: 16px; }
+    h2 { margin: 0 0 10px; font-size: 15px; }
+    dl { margin: 0; display: grid; gap: 8px; }
+    dl div { display: flex; justify-content: space-between; gap: 12px; border-bottom: 1px solid #f1f5f9; padding-bottom: 8px; }
+    dt { color: #64748b; font-size: 12px; }
+    dd { margin: 0; font-size: 13px; font-weight: 600; text-align: right; }
+    .hint { margin: 14px 0 0; color: #475569; font-size: 12px; line-height: 1.55; }
+    form { display: grid; gap: 10px; margin-top: 16px; }
+    form button { border: 0; border-radius: 10px; padding: 13px 14px; font: inherit; font-weight: 700; cursor: pointer; }
+    .approve { background: #16a34a; color: white; }
+    .reject { background: white; color: #b91c1c; border: 1px solid #fecaca; }
+    .recorded { border-radius: 10px; padding: 12px; font-size: 13px; font-weight: 700; }
+    .recorded.approved { background: #dcfce7; color: #166534; }
+    .recorded.rejected { background: #fee2e2; color: #991b1b; }
+    .notice { border-radius: 10px; padding: 12px; background: #fef3c7; color: #92400e; font-size: 13px; line-height: 1.5; }
+    footer { padding: 16px 8px; color: #64748b; text-align: center; font-size: 11px; }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>{{ school_configuration.name }}</h1>
+      <p>Exeat consent request</p>
+    </header>
+
+    {% if unavailable_reason %}
+      <section>
+        <p class="notice">{{ unavailable_reason }}</p>
+        <p class="hint">Contact the school directly if you did not expect this message.</p>
+      </section>
+    {% elif recorded_decision %}
+      <section>
+        <h2>Your answer has been recorded</h2>
+        {% if recorded_decision == "approved" %}
+          <p class="recorded approved">You consented to this request.</p>
+        {% else %}
+          <p class="recorded rejected">You declined consent for this request.</p>
+        {% endif %}
+        <p class="hint">
+          {{ guardian_name }}, this consent is noted against
+          <strong>{{ exeat.student.full_name }}</strong> (ref {{ exeat.exeat_number }}).
+          {% if recorded_decision == "approved" %}
+            The Housemaster now decides whether the pass is issued.
+          {% else %}
+            The school will not issue the pass while your answer stands.
+          {% endif %}
+        </p>
+      </section>
+    {% else %}
+      <section>
+        <h2>{{ exeat.student.full_name }} has requested leave</h2>
+        <dl>
+          <div><dt>Reason</dt><dd>{{ exeat.reason }}</dd></div>
+          <div><dt>Destination</dt><dd>{{ exeat.destination }}</dd></div>
+          <div><dt>Departs</dt><dd>{{ exeat.expected_departure|date:"D d M Y, H:i" }}</dd></div>
+          <div><dt>Returns</dt><dd>{{ exeat.expected_return|date:"D d M Y, H:i" }}</dd></div>
+          <div><dt>Reference</dt><dd>{{ exeat.exeat_number }}</dd></div>
+        </dl>
+        <form method="post" action="">
+          {% csrf_token %}
+          <button class="approve" type="submit" name="decision" value="approved">I consent to this leave</button>
+          <button class="reject" type="submit" name="decision" value="rejected">I do not consent</button>
+        </form>
+        <p class="hint">
+          This records your consent only; the school still decides whether to issue a pass. One answer only, and it must be given before
+          {{ exeat.expected_departure|date:"H:i" }} on {{ exeat.expected_departure|date:"D d M Y" }}.
+          Declining consent tells the school that you do not consent, and the pass is not issued.
+        </p>
+      </section>
+    {% endif %}
+
+    <footer>Sent by {{ school_configuration.name }} on your ward's exeat request.</footer>
+  </main>
+</body>
+</html>

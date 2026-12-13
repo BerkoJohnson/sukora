@@ -1,0 +1,67 @@
+<section class="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-700 dark:bg-slate-800" aria-label="Tenant plan">
+  <div class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+    <div>
+      <h2 class="text-sm font-bold text-slate-900 dark:text-white">Subscription</h2>
+      <p class="mt-2 text-xl font-bold text-violet-700 dark:text-violet-300">{{ subscription.get_plan_tier_display|default:"Free / Trial" }}</p>
+    </div>
+    <a href="{% url 'platform_console:billing_rate_cards' %}" class="min-h-10 rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-700 dark:border-slate-600 dark:text-slate-200">View rate cards</a>
+  </div>
+  {% if subscription %}
+    <dl class="mt-5 grid gap-3 sm:grid-cols-3">
+      <div class="rounded-lg border border-slate-200 p-3 dark:border-slate-700"><dt class="text-[11px] uppercase tracking-wider text-slate-500">Billing cycle</dt><dd class="mt-1 text-sm font-semibold text-slate-800 dark:text-slate-100">{{ subscription.get_billing_cycle_display }}</dd></div>
+      <div class="rounded-lg border border-slate-200 p-3 dark:border-slate-700"><dt class="text-[11px] uppercase tracking-wider text-slate-500">Lifecycle</dt><dd class="mt-1 text-sm font-semibold text-slate-800 dark:text-slate-100">{{ subscription.get_lifecycle_status_display }}</dd></div>
+      <div class="rounded-lg border border-slate-200 p-3 dark:border-slate-700"><dt class="text-[11px] uppercase tracking-wider text-slate-500">Term dates</dt><dd class="mt-1 text-sm font-semibold text-slate-800 dark:text-slate-100">{{ subscription.subscription_start|date:"M j, Y"|default:"—" }} – {{ subscription.subscription_end|date:"M j, Y"|default:"—" }}</dd></div>
+      <div class="rounded-lg border border-slate-200 p-3 dark:border-slate-700"><dt class="text-[11px] uppercase tracking-wider text-slate-500">Extra +100 student blocks</dt><dd class="mt-1 text-sm font-semibold text-slate-800 dark:text-slate-100">{{ subscription.extra_student_blocks }}</dd></div>
+      <div class="rounded-lg border border-slate-200 p-3 dark:border-slate-700"><dt class="text-[11px] uppercase tracking-wider text-slate-500">Priority support</dt><dd class="mt-1 text-sm font-semibold text-slate-800 dark:text-slate-100">{% if subscription.priority_support_enabled or subscription.plan_tier == 'premium' %}Active{% else %}Standard{% endif %}</dd></div>
+      <div class="rounded-lg border border-slate-200 p-3 dark:border-slate-700"><dt class="text-[11px] uppercase tracking-wider text-slate-500">SMS prepaid wallet</dt><dd class="mt-1 text-sm font-semibold text-slate-800 dark:text-slate-100">{% if sms_wallet %}GH₵ {{ sms_wallet.balance_amount|floatformat:2 }} ({{ sms_wallet.balance_segments }} segs){% else %}GH₵ 0.00{% endif %}</dd></div>
+      <div class="rounded-lg border border-slate-200 p-3 dark:border-slate-700"><dt class="text-[11px] uppercase tracking-wider text-slate-500">Student capacity breakdown</dt><dd class="mt-1 text-xs font-semibold text-slate-800 dark:text-slate-100">Base: {{ usage.students.base_limit|default:"Unlimited" }} · Additional: +{{ usage.students.additional_limit|default:0 }} · Total: {{ usage.students.limit|default:"Unlimited" }}</dd></div>
+      <div class="rounded-lg border border-slate-200 p-3 dark:border-slate-700 sm:col-span-2"><dt class="text-[11px] uppercase tracking-wider text-slate-500">Staff capacity breakdown</dt><dd class="mt-1 text-xs font-semibold text-slate-800 dark:text-slate-100">Base: {{ usage.staff.base_limit|default:"Unlimited" }} · Additional: +{{ usage.staff.additional_limit|default:0 }} · Total: {{ usage.staff.limit|default:"Unlimited" }}</dd></div>
+    </dl>
+  {% endif %}
+
+  {% if capacity_exceptions %}
+    <div class="mt-5 rounded-lg border border-amber-200 bg-amber-50 p-4 dark:border-amber-800 dark:bg-amber-950/30">
+      <h3 class="text-xs font-bold uppercase tracking-wider text-amber-900 dark:text-amber-200">Active Capacity Exceptions</h3>
+      <ul class="mt-2 space-y-2 text-xs">
+        {% for exc in capacity_exceptions %}
+          <li class="flex flex-wrap items-center justify-between gap-2 text-amber-900 dark:text-amber-100">
+            <span>+{{ exc.extra_allowance }} {{ exc.get_dimension_display }} until {{ exc.ends_at|date:"M j, Y" }} — {{ exc.reason }}</span>
+            <form method="post" action="{% url 'platform_console:tenant_revoke_capacity_exception' tenant.schema_name exc.pk %}">
+              {% csrf_token %}
+              <button type="submit" class="rounded border border-rose-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-rose-700 hover:bg-rose-50 dark:border-rose-700 dark:bg-slate-900 dark:text-rose-300">Revoke</button>
+            </form>
+          </li>
+        {% endfor %}
+      </ul>
+    </div>
+  {% endif %}
+
+  <div class="mt-6 grid gap-6 border-t border-slate-200 pt-5 dark:border-slate-700 lg:grid-cols-3">
+    <form method="post" action="{% url 'platform_console:tenant_sms_topup' tenant.schema_name %}" class="space-y-2 rounded-lg border border-slate-200 p-4 dark:border-slate-700">
+      {% csrf_token %}
+      <h3 class="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-200">Credit Prepaid SMS Wallet</h3>
+      {% for field in sms_topup_form %}
+        <label class="block text-[11px] font-semibold text-slate-600 dark:text-slate-300">{{ field.label }}{{ field }}</label>
+      {% endfor %}
+      <button type="submit" class="mt-2 min-h-10 w-full rounded-lg bg-violet-600 px-3 text-xs font-semibold text-white">Credit SMS balance</button>
+    </form>
+
+    <form method="post" action="{% url 'platform_console:tenant_grant_capacity_exception' tenant.schema_name %}" class="space-y-2 rounded-lg border border-slate-200 p-4 dark:border-slate-700">
+      {% csrf_token %}
+      <h3 class="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-200">Grant Capacity Exception</h3>
+      {% for field in capacity_form %}
+        <label class="block text-[11px] font-semibold text-slate-600 dark:text-slate-300">{{ field.label }}{{ field }}</label>
+      {% endfor %}
+      <button type="submit" class="mt-2 min-h-10 w-full rounded-lg border border-slate-300 px-3 text-xs font-semibold text-slate-700 dark:border-slate-600 dark:text-slate-200">Grant exception</button>
+    </form>
+
+    <form method="post" action="{% url 'platform_console:tenant_add_professional_service' tenant.schema_name %}" class="space-y-2 rounded-lg border border-slate-200 p-4 dark:border-slate-700">
+      {% csrf_token %}
+      <h3 class="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-200">Add Professional Service</h3>
+      {% for field in service_form %}
+        <label class="block text-[11px] font-semibold text-slate-600 dark:text-slate-300">{{ field.label }}{{ field }}</label>
+      {% endfor %}
+      <button type="submit" class="mt-2 min-h-10 w-full rounded-lg border border-slate-300 px-3 text-xs font-semibold text-slate-700 dark:border-slate-600 dark:text-slate-200">Add billable service</button>
+    </form>
+  </div>
+</section>

@@ -1,0 +1,15 @@
+SCREEN STATE: Header notification popover
+WEB PAGE: Shared header on any signed-in screen
+IMAGE: notifications-panel.png
+PURPOSE: Shows the compact Active Alerts popover. In this capture it reports
+all clear and links to the inbox and related operations pages.
+
+KEEP: Alert summary, refresh, Inbox link, and direct links to relevant registers.
+When alerts exist, show only a short preview and open the full related task.
+
+API: GET /notifications/; POST /notifications/read-all/ or
+POST /notifications/<id>/read/ when the user explicitly marks items read.
+
+ANDROID DESIGN: Use a notification icon with an unread indicator and a clear
+empty state. Do not mark an alert read merely because a popover was opened.
+Preserve the notification kind and link to the related workflow.

@@ -1,0 +1,12 @@
+SCREEN: Boarding KPI report
+WEB PAGE: /reports/boarding-kpi/
+IMAGE: boarding-kpi.png
+PURPOSE: Term-based boarding operations and welfare metrics.
+
+DESIGN: Show the selected term/date range, headline measures, trend/comparison
+only where API data supports it, and paginated report rows. Include loading,
+no-data, and retry states. Do not derive new measures from unrelated counts.
+
+API: GET /reports/boarding-kpi/ accepts term, date_from, date_to, page, and
+page_size. Admin, senior housemaster, and housemaster access; housemasters are
+scoped to their assigned house.

@@ -1,0 +1,293 @@
+{% extends "base.html" %}
+
+{% block title %}Exeat Register | SUKORA{% endblock %}
+
+{% block content %}
+
+<div class="space-y-4">
+    <!-- TOOLBAR HEADER -->
+    <header
+        class="flex flex-col gap-3 p-4 bg-white border shadow-xs rounded-xl border-slate-200 sm:flex-row sm:items-center sm:justify-between dark:border-slate-700/80 dark:bg-[#131b2e]">
+        <div>
+            <div class="flex items-center gap-2">
+                <h1 class="text-base font-bold text-slate-900 dark:text-white">Exeat Register</h1>
+                <span id="exeat-total-count"
+                    class="px-2 py-0.5 text-[10px] font-semibold rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
+                    {{ total_count }} Total
+                </span>
+            </div>
+            <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                Manage student leave requests, gate checkout status, and return timestamps.
+            </p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+            {% if can_approve_exeat %}
+            <a href="{% url 'core:exeat_approvals' %}"
+                class="px-3 py-2 text-xs font-semibold border rounded-lg border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100 dark:bg-amber-950/40 dark:border-amber-800 dark:text-amber-300 transition inline-flex items-center gap-1.5">
+                <span>Pending Approvals</span>
+                <span class="rounded-full bg-amber-200 dark:bg-amber-900 px-1.5 py-0.5 text-[9px] font-bold">{{ count_pending_approvals }}</span>
+            </a>
+            {% endif %}
+            {% if can_create_exeat %}
+            <a href="{% url 'core:exeat_create' %}"
+                class="px-3 py-2 text-xs font-semibold text-white rounded-lg bg-slate-900 hover:bg-slate-800 dark:bg-[#0f172a] dark:border dark:border-slate-700/80 shadow-xs transition inline-flex items-center gap-1.5">
+                <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
+                </svg>
+                <span>New Exeat</span>
+            </a>
+            {% endif %}
+        </div>
+    </header>
+
+        <div
+        class="bg-white dark:bg-[#131b2e] border border-slate-200 dark:border-slate-700/80 rounded-xl shadow-xs overflow-hidden"
+        x-data="{ showFilters: {% if active_filters_count %}true{% else %}false{% endif %} }">
+
+        <!-- SEARCH & FILTER CONTROLS BAR -->
+        <form id="exeat-filter-form" hx-get="{% url 'core:exeat_list' %}"
+            hx-trigger="submit, change from:select, input changed delay:300ms from:input[name='q']"
+            hx-target="#exeat-table" hx-push-url="true"
+            class="p-3 bg-slate-50/60 dark:bg-[#0f172a]/50 border-b border-slate-200 dark:border-slate-800 space-y-3">
+
+            <!-- Search Bar + Filter Toggle Button -->
+            <div class="flex items-center gap-2">
+                <div class="relative flex-1">
+                    <input type="text" name="q" value="{{ query }}"
+                        placeholder="Search exeat number, student, admission no, or destination..."
+                        class="w-full px-3 py-2 text-xs bg-white border rounded-lg border-slate-300 text-slate-800 placeholder-slate-400 focus:border-brand-500 dark:bg-[#0f172a]/60 dark:border-slate-700/80 dark:text-white dark:placeholder-slate-500">
+                </div>
+
+                <a href="{% url 'core:exeat_list' %}{% if request.GET %}?{{ request.GET.urlencode }}{% endif %}"
+                    class="px-3 py-2 text-xs font-semibold border rounded-lg border-slate-300 text-slate-700 hover:bg-slate-50 dark:border-slate-700/80 dark:bg-slate-800/60 dark:text-slate-200 dark:hover:bg-slate-700/60 transition inline-flex shrink-0 items-center gap-1.5"
+                    title="Refresh exeat statuses" aria-label="Refresh exeat statuses">
+                    <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                            d="M20 7v5h-5M4 17v-5h5m-4.5-3a8 8 0 0113.2-3L20 12M4 12l2.3 2.5A8 8 0 0019.5 14" />
+                    </svg>
+                    <span class="hidden sm:inline">Refresh</span>
+                </a>
+
+                <!-- Interactive Filters Toggle Button -->
+                <button type="button" @click="showFilters = !showFilters"
+                    :class="showFilters || {{ active_filters_count|default:0 }} > 0 ? 'bg-brand-50 border-brand-300 text-brand-700 dark:bg-sky-950/60 dark:border-sky-700 dark:text-sky-300' : 'bg-white border-slate-300 text-slate-700 dark:bg-slate-800/60 dark:border-slate-700/80 dark:text-slate-200'"
+                    class="inline-flex shrink-0 items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium hover:bg-slate-50 dark:border-slate-700/80 dark:bg-slate-800/60 dark:text-slate-200 transition">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                            d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z" />
+                    </svg>
+                    <span>Filters</span>
+                    {% if active_filters_count %}
+                    <span
+                        class="w-4 h-4 rounded-full bg-brand-600 text-white font-bold text-[9px] flex items-center justify-center">
+                        {{ active_filters_count }}
+                    </span>
+                    {% endif %}
+                </button>
+            </div>
+
+            <!-- ====================================================== -->
+            <!-- TWO-STEP WORKFLOW QUICK-FILTER CHIPS (Step 1 / Step 2) -->
+            <!-- ====================================================== -->
+            {% comment %} <div class="flex items-center gap-1.5 pt-2 overflow-x-auto text-[10px] pb-0.5">
+                {% if can_approve_exeat %}
+                <a href="{% url 'core:exeat_list' %}?status=approvals"
+                    hx-get="{% url 'core:exeat_list' %}?status=approvals" hx-target="#exeat-table" hx-push-url="true"
+                    class="shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-full border transition font-semibold
+                   {% if selected_status == 'approvals' %}bg-amber-500 text-white border-amber-500 shadow-xs
+                   {% else %}bg-white border-amber-200 text-amber-700 hover:bg-amber-50{% endif %}">
+                    <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                            d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                    </svg>
+                    My Pending Approvals
+                    <span
+                        class="inline-flex items-center justify-center min-w-[16px] h-[16px] px-1 rounded-full text-[9px] font-bold
+                    {% if selected_status == 'approvals' %}bg-white/20 text-white{% else %}bg-amber-100 text-amber-800{% endif %}">
+                        {{ count_pending_approvals|default:0 }}
+                    </span>
+                </a>
+                {% endif %}
+
+                {% if can_create_exeat %}
+                <a href="{% url 'core:exeat_list' %}?status=mine" hx-get="{% url 'core:exeat_list' %}?status=mine"
+                    hx-target="#exeat-table" hx-push-url="true" class="shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-full border transition font-semibold
+                   {% if selected_status == 'mine' %}bg-indigo-500 text-white border-indigo-500 shadow-xs
+                   {% else %}bg-white border-indigo-200 text-indigo-700 hover:bg-indigo-50{% endif %}">
+                    <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                            d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
+                    </svg>
+                    Requests I Drafted
+                    <span
+                        class="inline-flex items-center justify-center min-w-[16px] h-[16px] px-1 rounded-full text-[9px] font-bold
+                    {% if selected_status == 'mine' %}bg-white/20 text-white{% else %}bg-indigo-100 text-indigo-800{% endif %}">
+                        {{ count_my_drafts|default:0 }}
+                    </span>
+                </a>
+                {% endif %}
+
+                <span class="shrink-0 h-4 w-px bg-slate-200 mx-0.5"></span>
+
+                <a href="{% url 'core:exeat_list' %}?status=Pending" hx-get="{% url 'core:exeat_list' %}?status=Pending"
+                    hx-target="#exeat-table" hx-push-url="true" class="shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-full border transition font-semibold
+                   {% if selected_status == 'Pending' %}bg-amber-600 text-white border-amber-600 shadow-xs
+                   {% else %}bg-white border-slate-200 text-slate-600 hover:bg-slate-50{% endif %}">
+                    All Pending
+                    <span
+                        class="inline-flex items-center justify-center min-w-[16px] h-[16px] px-1 rounded-full text-[9px] font-bold
+                    {% if selected_status == 'Pending' %}bg-white/20 text-white{% else %}bg-slate-100 text-slate-700{% endif %}">
+                        {{ count_pending_global|default:0 }}
+                    </span>
+                </a>
+
+                <a href="{% url 'core:exeat_list' %}?status=active_out"
+                    hx-get="{% url 'core:exeat_list' %}?status=active_out" hx-target="#exeat-table" hx-push-url="true"
+                    class="shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-full border transition font-semibold
+                   {% if selected_status == 'active_out' %}bg-sky-500 text-white border-sky-500 shadow-xs
+                   {% else %}bg-white border-slate-200 text-slate-600 hover:bg-slate-50{% endif %}">
+                    <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                            d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                            d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
+                    </svg>
+                    Active Out (On Leave)
+                    <span
+                        class="inline-flex items-center justify-center min-w-[16px] h-[16px] px-1 rounded-full text-[9px] font-bold
+                    {% if selected_status == 'active_out' %}bg-white/20 text-white{% else %}bg-sky-100 text-sky-800{% endif %}">
+                        {{ count_active_out|default:0 }}
+                    </span>
+                </a>
+
+                <a href="{% url 'core:exeat_list' %}?status=overdue" hx-get="{% url 'core:exeat_list' %}?status=overdue"
+                    hx-target="#exeat-table" hx-push-url="true" class="shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-full border transition font-semibold
+                   {% if selected_status == 'overdue' %}bg-rose-500 text-white border-rose-500 shadow-xs
+                   {% else %}bg-white border-slate-200 text-slate-600 hover:bg-slate-50{% endif %}">
+                    <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                            d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                    </svg>
+                    Overdue
+                    <span
+                        class="inline-flex items-center justify-center min-w-[16px] h-[16px] px-1 rounded-full text-[9px] font-bold
+                    {% if selected_status == 'overdue' %}bg-white/20 text-white{% else %}bg-rose-100 text-rose-800{% endif %}">
+                        {{ count_overdue|default:0 }}
+                    </span>
+                </a>
+
+                <a href="{% url 'core:exeat_list' %}?status=returned"
+                    hx-get="{% url 'core:exeat_list' %}?status=returned" hx-target="#exeat-table" hx-push-url="true"
+                    class="shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-full border transition font-semibold
+                   {% if selected_status == 'returned' %}bg-emerald-500 text-white border-emerald-500 shadow-xs
+                   {% else %}bg-white border-slate-200 text-slate-600 hover:bg-slate-50{% endif %}">
+                    <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                            d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                    </svg>
+                    Returned
+                </a>
+
+                <a href="{% url 'core:exeat_list' %}" hx-get="{% url 'core:exeat_list' %}" hx-target="#exeat-table"
+                    hx-push-url="true" class="ml-auto shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-full border transition font-semibold
+                   {% if not selected_status %}bg-slate-800 text-white border-slate-800 shadow-xs
+                   {% else %}bg-white border-slate-200 text-slate-500 hover:bg-slate-50{% endif %}">
+                    <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                            d="M4 6h16M4 10h16M4 14h16M4 18h16" />
+                    </svg>
+                    Show All
+                </a>
+            </div> {% endcomment %}
+
+            <!-- Collapsible Multi-Criteria Filter Drawer -->
+            <div x-show="showFilters" x-cloak x-transition:enter="transition ease-out duration-200"
+                x-transition:enter-start="opacity-0 -translate-y-2" x-transition:enter-end="opacity-100 translate-y-0"
+                class="pt-3 border-t border-slate-200 dark:border-slate-800 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-2.5">
+
+                <!-- Filter: Exeat Type -->
+                <div>
+                    <label
+                        class="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">Leave
+                        Category</label>
+                    <select name="type"
+                        class="w-full px-3 py-2 bg-white text-xs font-medium text-slate-800 dark:bg-[#0f172a]/60 dark:border-slate-700/80 dark:text-white rounded-lg border border-slate-300 focus:outline-none focus:border-brand-500 cursor-pointer transition">
+                        <option value="">All Categories</option>
+                        <option value="Medical" {% if selected_type == 'Medical' %}selected{% endif %}>Medical Exeat
+                        </option>
+                        <option value="Town" {% if selected_type == 'Town' %}selected{% endif %}>Town Day Exeat</option>
+                        <option value="Weekend" {% if selected_type == 'Weekend' %}selected{% endif %}>Weekend Exeat
+                        </option>
+                        <option value="Emergency" {% if selected_type == 'Emergency' %}selected{% endif %}>Emergency Leave
+                        </option>
+                        <option value="Vacation" {% if selected_type == 'Vacation' %}selected{% endif %}>Vacation Exeat
+                        </option>
+                    </select>
+                </div>
+
+                <!-- Filter: Status & Gate State -->
+                <div>
+                    <label
+                        class="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">State
+                        & Status</label>
+                    <select name="status"
+                        class="w-full px-3 py-2 bg-white text-xs font-medium text-slate-800 dark:bg-[#0f172a]/60 dark:border-slate-700/80 dark:text-white rounded-lg border border-slate-300 focus:outline-none focus:border-brand-500 cursor-pointer transition">
+                        <option value="">All States</option>
+                        <option value="active_out" {% if selected_status == 'active_out' %}selected{% endif %}>Active
+                            (Student Out)</option>
+                        <option value="overdue" {% if selected_status == 'overdue' %}selected{% endif %}>Overdue Returns
+                        </option>
+                        <option value="unresolved" {% if selected_status == 'unresolved' %}selected{% endif %}>Pass
+                            Unresolved (No Movement Record) — {{ count_unresolved }}</option>
+                        <option value="returned" {% if selected_status == 'returned' %}selected{% endif %}>Returned
+                        </option>
+                        <option value="Pending" {% if selected_status == 'Pending' %}selected{% endif %}>Pending Approval
+                        </option>
+                        <option value="Approved" {% if selected_status == 'Approved' %}selected{% endif %}>Approved (Pass
+                            Issued)</option>
+                        <option value="rejected" {% if selected_status == 'rejected' %}selected{% endif %}>Rejected
+                        </option>
+                        <option value="cancelled" {% if selected_status == 'cancelled' %}selected{% endif %}>Cancelled
+                        </option>
+                        <option value="pass_unused" {% if selected_status == 'pass_unused' %}selected{% endif %}>Pass
+                            Unused</option>
+                    </select>
+                </div>
+
+                <!-- Filter: House -->
+                <div>
+                    <label
+                        class="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">House</label>
+                    <select name="house"
+                        class="w-full px-3 py-2 bg-white text-xs font-medium text-slate-800 dark:bg-[#0f172a]/60 dark:border-slate-700/80 dark:text-white rounded-lg border border-slate-300 focus:outline-none focus:border-brand-500 cursor-pointer transition">
+                        <option value="">All Houses</option>
+                        {% for h in houses %}
+                        <option value="{{ h.id }}" {% if selected_house == h.id|stringformat:"s" %}selected{% endif %}>
+                            {{ h.name }}
+                        </option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <!-- Actions: Clear Filters -->
+                <div class="flex items-end">
+                    <a href="{% url 'core:exeat_list' %}"
+                        class="w-full py-2 px-3 border border-slate-300 dark:border-slate-700/80 bg-white dark:bg-slate-800/60 hover:bg-slate-50 dark:hover:bg-slate-700/60 text-slate-700 dark:text-slate-200 rounded-lg text-xs font-semibold text-center transition shadow-2xs">
+                        Reset All Filters
+                    </a>
+                </div>
+
+            </div>
+
+        </form>
+
+        <!-- TABLE -->
+        <div id="exeat-table">
+            {% include "core/exeats/partials/exeat_table.html" %}
+        </div>
+
+    </div>
+</div>
+
+{% endblock %}
