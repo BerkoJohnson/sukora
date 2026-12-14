@@ -1,0 +1,155 @@
+{% extends "base.html" %}
+
+{% block title %}{{ application.applicant_full_name }} | Admissions{% endblock %}
+
+{% block content %}
+<div class="mx-auto max-w-5xl space-y-4 p-4 sm:p-6">
+  <header class="flex flex-wrap items-start justify-between gap-3">
+    <div>
+      <a href="{% url 'core:admissions' %}" class="inline-flex min-h-10 items-center text-sm font-medium text-brand-700 hover:text-brand-900">Back to Admissions</a>
+      <p class="mt-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Application progress</p>
+      <h1 class="mt-1 text-xl font-bold text-slate-900">{{ application.applicant_full_name }}</h1>
+      <p class="mt-1 text-sm text-slate-600">{{ application.programme }} · {{ application.academic_year }}</p>
+    </div>
+    <span class="rounded-full px-3 py-1 text-xs font-semibold
+      {% if application.status == 'pending' %}bg-amber-50 text-amber-800
+      {% elif application.status == 'accepted' %}bg-emerald-50 text-emerald-800
+      {% elif application.status == 'registered' %}bg-sky-50 text-sky-800
+      {% else %}bg-rose-50 text-rose-800{% endif %}">
+      {{ application.get_status_display }}
+    </span>
+  </header>
+
+  <section class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm" aria-labelledby="progress-heading">
+    <h2 id="progress-heading" class="text-base font-semibold text-slate-900">From application to student</h2>
+    <ol class="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4" aria-label="Admission progress">
+      {% for stage in timeline %}
+      <li class="rounded-lg border p-3 {% if stage.complete %}border-emerald-200 bg-emerald-50{% else %}border-slate-200 bg-slate-50{% endif %}">
+        <p class="text-xs font-semibold {% if stage.complete %}text-emerald-800{% else %}text-slate-700{% endif %}">
+          {{ stage.label }}
+        </p>
+        {% if stage.timestamp %}
+        <time class="mt-1 block text-[11px] text-slate-500" datetime="{{ stage.timestamp|date:'c' }}">{{ stage.timestamp|date:"d M Y, H:i" }}</time>
+        {% else %}
+        <p class="mt-1 text-[11px] text-slate-500">Not complete</p>
+        {% endif %}
+      </li>
+      {% endfor %}
+    </ol>
+  </section>
+
+  <div class="grid gap-4 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)]">
+    <section class="space-y-3 rounded-xl border border-slate-200 bg-white p-5 shadow-sm" aria-labelledby="applicant-heading">
+      <h2 id="applicant-heading" class="text-base font-semibold text-slate-900">Applicant and guardian</h2>
+      <dl class="grid gap-3 text-sm sm:grid-cols-2">
+        <div><dt class="text-slate-500">Applicant</dt><dd class="mt-0.5 font-medium text-slate-800">{{ application.applicant_full_name }}</dd></div>
+        <div><dt class="text-slate-500">Gender</dt><dd class="mt-0.5 font-medium text-slate-800">{{ application.get_applicant_gender_display }}</dd></div>
+        <div><dt class="text-slate-500">Date of birth</dt><dd class="mt-0.5 font-medium text-slate-800">{{ application.date_of_birth|date:"d M Y"|default:"Not provided" }}</dd></div>
+        <div><dt class="text-slate-500">Programme / year</dt><dd class="mt-0.5 font-medium text-slate-800">{{ application.programme }} · {{ application.academic_year }}</dd></div>
+        <div><dt class="text-slate-500">Guardian</dt><dd class="mt-0.5 font-medium text-slate-800">{{ application.guardian_full_name }}</dd></div>
+        <div><dt class="text-slate-500">Guardian phone</dt><dd class="mt-0.5 font-medium text-slate-800">{{ application.guardian_phone_number }}</dd></div>
+      </dl>
+      <p class="border-t border-slate-100 pt-3 text-xs text-slate-500">
+        Received {{ application.created_at|date:"d M Y, H:i" }}
+        {% if application.created_by %}by {{ application.created_by.get_full_name|default:application.created_by.username }}{% endif %}
+      </p>
+      {% if application.decision_reason %}
+      <div class="rounded-lg bg-slate-50 p-3 text-sm">
+        <p class="font-semibold text-slate-700">Decision reason</p>
+        <p class="mt-1 text-slate-600">{{ application.decision_reason }}</p>
+        <p class="mt-1 text-xs text-slate-500">
+          {% if application.decided_by %}{{ application.decided_by.get_full_name|default:application.decided_by.username }}{% endif %}
+          {% if application.decided_at %} · {{ application.decided_at|date:"d M Y, H:i" }}{% endif %}
+        </p>
+      </div>
+      {% endif %}
+    </section>
+
+    <section class="space-y-3 rounded-xl border border-slate-200 bg-white p-5 shadow-sm" aria-labelledby="documents-heading">
+      <div class="flex flex-wrap items-start justify-between gap-2">
+        <div>
+          <h2 id="documents-heading" class="text-base font-semibold text-slate-900">Document checklist</h2>
+          <p class="mt-1 text-sm text-slate-600">
+            {{ verified_required_document_count }}/{{ required_document_count }} required documents verified. Files are not stored here.
+          </p>
+        </div>
+        <a href="{% url 'core:admission_requirements' %}" class="text-sm font-medium text-brand-700 hover:text-brand-900">Configure requirements</a>
+      </div>
+      <ul class="divide-y divide-slate-100">
+        {% for document in documents %}
+        <li class="flex flex-wrap items-center justify-between gap-3 py-3">
+          <div class="min-w-0">
+            <p class="text-sm font-semibold text-slate-800">
+              {{ document.name_snapshot }}
+              {% if document.is_required_snapshot %}<span class="text-rose-700">Required</span>{% else %}<span class="text-slate-500">Optional</span>{% endif %}
+            </p>
+            {% if document.description_snapshot %}<p class="mt-1 text-[11px] text-slate-500">{{ document.description_snapshot }}</p>{% endif %}
+            <p class="mt-1 text-[11px] text-slate-500">
+              {% if document.verified_at %}
+                Verified {{ document.verified_at|date:"d M Y, H:i" }}{% if document.verified_by %} by {{ document.verified_by.get_full_name|default:document.verified_by.username }}{% endif %}
+              {% elif document.received_at %}
+                Received {{ document.received_at|date:"d M Y, H:i" }}{% if document.received_by %} by {{ document.received_by.get_full_name|default:document.received_by.username }}{% endif %}
+              {% else %}
+                Not received
+              {% endif %}
+            </p>
+          </div>
+          {% if application.status != 'declined' and application.status != 'registered' %}
+            {% if not document.received_at %}
+            <form method="post" action="{% url 'core:admission_document_update' application.pk document.pk %}">
+              {% csrf_token %}
+              <button type="submit" name="action" value="received" class="inline-flex min-h-11 items-center justify-center rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">Mark received</button>
+            </form>
+            {% elif not document.verified_at %}
+            <form method="post" action="{% url 'core:admission_document_update' application.pk document.pk %}">
+              {% csrf_token %}
+              <button type="submit" name="action" value="verify" class="inline-flex min-h-11 items-center justify-center rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700">Verify</button>
+            </form>
+            {% endif %}
+          {% endif %}
+        </li>
+        {% empty %}
+        <li class="rounded-lg bg-amber-50 p-4 text-sm text-amber-900">
+          No document requirements were configured when this application was received. Configure requirements for future applications.
+        </li>
+        {% endfor %}
+      </ul>
+    </section>
+  </div>
+
+  <section class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm" aria-labelledby="next-step-heading">
+    <h2 id="next-step-heading" class="text-base font-semibold text-slate-900">Next step</h2>
+    {% if application.status == 'pending' %}
+      <p class="mt-1 text-sm text-slate-600">Record the admission decision when the application has been reviewed. Accepted applications require all required documents to be verified.</p>
+      <form method="post" action="{% url 'core:admission_decide' application.pk %}" class="mt-3 grid gap-3 sm:grid-cols-[12rem_minmax(0,1fr)_auto] sm:items-end">
+        {% csrf_token %}
+        <div>
+          <label for="decision-{{ application.pk }}" class="mb-1 block text-sm font-medium text-slate-700">Decision</label>
+          <select id="decision-{{ application.pk }}" name="decision" required class="student-form-control">
+            <option value="">Choose a decision</option>
+            <option value="accepted">Accept</option>
+            <option value="declined">Decline</option>
+          </select>
+        </div>
+        <div>
+          <label for="decision-reason-{{ application.pk }}" class="mb-1 block text-sm font-medium text-slate-700">Reason</label>
+          <textarea id="decision-reason-{{ application.pk }}" name="decision_reason" rows="2" maxlength="1000" required class="student-form-control"></textarea>
+        </div>
+        <button type="submit" class="inline-flex min-h-11 items-center justify-center rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700">Record decision</button>
+      </form>
+    {% elif application.status == 'accepted' %}
+      {% if required_documents_complete %}
+      <p class="mt-1 text-sm text-slate-600">The applicant is accepted. Complete the remaining student details and identifiers in Student Registration.</p>
+      <a href="{% url 'core:admission_register' application.pk %}" class="mt-3 inline-flex min-h-11 items-center justify-center rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700">Complete registration as student</a>
+      {% else %}
+      <p class="mt-1 text-xs text-amber-800">Verify every required document before registering this applicant as a student.</p>
+      {% endif %}
+    {% elif application.status == 'registered' and application.student_id %}
+      <p class="mt-1 text-xs text-emerald-800">Registration is complete. This application is linked to the student record.</p>
+      <a href="{% url 'core:student_record' application.student_id %}" class="mt-3 inline-flex min-h-11 items-center justify-center rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700">Open student record</a>
+    {% else %}
+      <p class="mt-1 text-sm text-slate-600">This application was declined and is closed.</p>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

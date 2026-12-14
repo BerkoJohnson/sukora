@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+
+{% block title %}Admissions | SUKORA{% endblock %}
+
+{% block content %}
+<div class="space-y-4 p-4 sm:p-6">
+  <header class="flex flex-wrap items-start justify-between gap-3">
+    <div>
+      <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Applicant to student</p>
+      <h1 class="mt-1 text-xl font-bold text-slate-900">Admissions</h1>
+      <p class="mt-1 max-w-3xl text-sm text-slate-600">
+        Track each application, verify required documents, record a decision, then complete student registration.
+      </p>
+    </div>
+    <div class="flex flex-wrap gap-2">
+      <a href="{% url 'core:admission_requirements' %}" class="inline-flex min-h-11 items-center justify-center rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">
+        Document requirements
+      </a>
+      <a href="{% url 'core:admission_create' %}" class="inline-flex min-h-11 items-center justify-center rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700">
+        New application
+      </a>
+    </div>
+  </header>
+
+  <section class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm" aria-labelledby="applications-heading">
+    <div class="border-b border-slate-200 bg-slate-50/60 px-5 py-4">
+      <h2 id="applications-heading" class="text-base font-semibold text-slate-900">Applications and registration progress</h2>
+    </div>
+    <div class="divide-y divide-slate-100">
+      {% for application in applications %}
+      <article class="flex flex-wrap items-start justify-between gap-4 px-5 py-4">
+        <div class="min-w-0 space-y-1 text-sm">
+          <h3 class="font-semibold text-slate-900">{{ application.applicant_full_name }}</h3>
+          <p class="text-slate-600">{{ application.programme }} · {{ application.academic_year }}</p>
+          <p class="text-slate-600">Guardian: {{ application.guardian_full_name }} · {{ application.guardian_phone_number }}</p>
+          <p class="text-xs text-slate-500">Application received {{ application.created_at|date:"d M Y, H:i" }}</p>
+        </div>
+        <div class="flex min-w-[12rem] flex-col items-start gap-2">
+          <span class="rounded-full px-2.5 py-1 text-xs font-semibold
+            {% if application.status == 'pending' %}bg-amber-50 text-amber-800
+            {% elif application.status == 'accepted' %}bg-emerald-50 text-emerald-800
+            {% elif application.status == 'registered' %}bg-sky-50 text-sky-800
+            {% else %}bg-rose-50 text-rose-800{% endif %}">
+            {{ application.get_status_display }}
+          </span>
+          <p class="text-xs text-slate-600">
+            {{ application.verified_required_document_count }}/{{ application.required_document_count }} required documents verified
+          </p>
+          {% if application.status == 'registered' and application.student_id %}
+          <a href="{% url 'core:student_record' application.student_id %}" class="text-sm font-semibold text-brand-700 hover:text-brand-900">
+            View student record
+          </a>
+          {% endif %}
+          <a href="{% url 'core:admission_detail' application.pk %}" class="inline-flex min-h-11 items-center justify-center rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">
+            View progress
+          </a>
+        </div>
+      </article>
+      {% empty %}
+      <p class="px-5 py-10 text-center text-sm text-slate-500">No applications have been recorded yet.</p>
+      {% endfor %}
+    </div>
+  </section>
+
+  {% if applications.has_other_pages %}
+  <nav class="flex items-center justify-between rounded-xl border border-slate-200 bg-white px-5 py-4 text-sm shadow-sm" aria-label="Admission application pages">
+    {% if applications.has_previous %}
+    <a class="font-semibold text-brand-700 hover:text-brand-900" href="?page={{ applications.previous_page_number }}">Previous</a>
+    {% else %}
+    <span class="text-slate-400">Previous</span>
+    {% endif %}
+    <span class="text-slate-600">Page {{ applications.number }} of {{ applications.paginator.num_pages }}</span>
+    {% if applications.has_next %}
+    <a class="font-semibold text-brand-700 hover:text-brand-900" href="?page={{ applications.next_page_number }}">Next</a>
+    {% else %}
+    <span class="text-slate-400">Next</span>
+    {% endif %}
+  </nav>
+  {% endif %}
+</div>
+{% endblock %}

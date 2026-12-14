@@ -72,6 +72,9 @@ from django.views.decorators.debug import sensitive_post_parameters
 from django.utils.http import url_has_allowed_host_and_scheme
 from tenancy.entitlements import feature_enabled, tenant_feature_required
 from .models import (
+    AdmissionApplication,
+    AdmissionApplicationDocument,
+    AdmissionDocumentRequirement,
     Student,
     Exeat,
     ExeatCategory,
@@ -132,6 +135,9 @@ from .models import (
     ScheduledReportEmail,
 )
 from .forms import (
+    AdmissionApplicationForm,
+    AdmissionDecisionForm,
+    AdmissionDocumentRequirementForm,
     ExeatCreateForm,
     ExeatApprovalForm,
     ExeatReconciliationForm,
@@ -3416,12 +3422,376 @@ def house_bunk_chart_view(request, house_pk):
 
 
 @login_required
+@role_required(*STUDENT_MANAGEMENT_ROLES)
+@require_GET
+def admission_applications_view(request):
+    applications = (
+        AdmissionApplication.objects.select_related(
+            "programme",
+            "academic_year",
+            "created_by",
+            "decided_by",
+            "student",
+        )
+        .prefetch_related("document_checklist")
+        .all()
+        .order_by("-created_at")
+    )
+    page = Paginator(applications, 50).get_page(request.GET.get("page"))
+    for application in page.object_list:
+        required_documents = [
+            document
+            for document in application.document_checklist.all()
+            if document.is_required_snapshot
+        ]
+        application.required_document_count = len(required_documents)
+        application.verified_required_document_count = sum(
+            bool(document.verified_at) for document in required_documents
+        )
+    return render(
+        request,
+        "core/admissions/list.html",
+        {"applications": page},
+    )
+
+
+@login_required
+@role_required(*STUDENT_MANAGEMENT_ROLES)
+@require_GET
+def admission_application_detail_view(request, application_pk):
+    application = get_object_or_404(
+        AdmissionApplication.objects.select_related(
+            "programme",
+            "academic_year",
+            "created_by",
+            "decided_by",
+            "student",
+            "registered_by",
+        ),
+        pk=application_pk,
+    )
+    documents = list(
+        application.document_checklist.select_related(
+            "requirement",
+            "received_by",
+            "verified_by",
+        )
+    )
+    required_documents = [
+        document for document in documents if document.is_required_snapshot
+    ]
+    required_documents_complete = all(
+        document.verified_at for document in required_documents
+    )
+    verified_timestamps = [
+        document.verified_at
+        for document in required_documents
+        if document.verified_at
+    ]
+    decision_complete = application.status in (
+        AdmissionApplication.Status.ACCEPTED,
+        AdmissionApplication.Status.DECLINED,
+        AdmissionApplication.Status.REGISTERED,
+    )
+    timeline = [
+        {
+            "label": "Application received",
+            "complete": True,
+            "timestamp": application.created_at,
+        },
+        {
+            "label": "Required documents verified",
+            "complete": required_documents_complete,
+            "timestamp": max(verified_timestamps, default=None),
+        },
+        {
+            "label": "Admission decision",
+            "complete": decision_complete,
+            "timestamp": application.decided_at,
+        },
+        {
+            "label": "Student registered",
+            "complete": application.status == AdmissionApplication.Status.REGISTERED,
+            "timestamp": application.registered_at,
+        },
+    ]
+    return render(
+        request,
+        "core/admissions/detail.html",
+        {
+            "application": application,
+            "documents": documents,
+            "required_documents_complete": required_documents_complete,
+            "required_document_count": len(required_documents),
+            "verified_required_document_count": sum(
+                bool(document.verified_at) for document in required_documents
+            ),
+            "timeline": timeline,
+        },
+    )
+
+
+@login_required
+@role_required(*STUDENT_MANAGEMENT_ROLES)
+@require_http_methods(["GET", "POST"])
+def admission_document_requirements_view(request):
+    form = AdmissionDocumentRequirementForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        with transaction.atomic():
+            requirement = form.save()
+            AuditEvent.record(
+                actor=request.user,
+                action=AuditEvent.Action.ADMIN_EDIT,
+                summary="Admission document requirement configured.",
+                target_type="AdmissionDocumentRequirement",
+                target_id=requirement.pk,
+                after={
+                    "name": requirement.name,
+                    "description": requirement.description,
+                    "is_required": requirement.is_required,
+                    "is_active": requirement.is_active,
+                    "sort_order": requirement.sort_order,
+                },
+                metadata={"event": "admission_document_requirement_created"},
+            )
+        messages.success(request, "Document requirement added.")
+        return redirect("core:admission_requirements")
+
+    requirements = AdmissionDocumentRequirement.objects.all()
+    return render(
+        request,
+        "core/admissions/requirements.html",
+        {
+            "form": form,
+            "requirements": requirements,
+        },
+    )
+
+
+@login_required
+@role_required(*STUDENT_MANAGEMENT_ROLES)
+@require_http_methods(["GET", "POST"])
+def admission_document_requirement_edit_view(request, requirement_pk):
+    requirement = get_object_or_404(
+        AdmissionDocumentRequirement,
+        pk=requirement_pk,
+    )
+    before = {
+        "name": requirement.name,
+        "description": requirement.description,
+        "is_required": requirement.is_required,
+        "is_active": requirement.is_active,
+        "sort_order": requirement.sort_order,
+    }
+    form = AdmissionDocumentRequirementForm(
+        request.POST or None,
+        instance=requirement,
+    )
+    if request.method == "POST" and form.is_valid():
+        with transaction.atomic():
+            requirement = form.save()
+            AuditEvent.record(
+                actor=request.user,
+                action=AuditEvent.Action.ADMIN_EDIT,
+                summary="Admission document requirement updated.",
+                target_type="AdmissionDocumentRequirement",
+                target_id=requirement.pk,
+                before=before,
+                after={
+                    "name": requirement.name,
+                    "description": requirement.description,
+                    "is_required": requirement.is_required,
+                    "is_active": requirement.is_active,
+                    "sort_order": requirement.sort_order,
+                },
+                metadata={"event": "admission_document_requirement_updated"},
+            )
+        messages.success(request, "Document requirement updated.")
+        return redirect("core:admission_requirements")
+
+    return render(
+        request,
+        "core/admissions/requirements.html",
+        {
+            "form": form,
+            "requirements": AdmissionDocumentRequirement.objects.all(),
+            "editing_requirement": requirement,
+        },
+    )
+
+
+@login_required
+@role_required(*STUDENT_MANAGEMENT_ROLES)
+@require_POST
+def admission_application_document_update_view(
+    request,
+    application_pk,
+    document_pk,
+):
+    try:
+        with transaction.atomic():
+            application = get_object_or_404(
+                AdmissionApplication.objects.select_for_update(),
+                pk=application_pk,
+            )
+            document = get_object_or_404(
+                AdmissionApplicationDocument.objects.select_for_update(),
+                pk=document_pk,
+                application=application,
+            )
+            if application.status in (
+                AdmissionApplication.Status.DECLINED,
+                AdmissionApplication.Status.REGISTERED,
+            ):
+                raise ValidationError(
+                    "Documents cannot be changed after an application is declined or registered."
+                )
+
+            action = request.POST.get("action")
+            if action == "received":
+                changed = document.received_at is None
+                document.record_received(actor=request.user)
+                event = "admission_document_received"
+                summary = "Admission document receipt recorded."
+            elif action == "verify":
+                changed = document.verified_at is None
+                document.verify(actor=request.user)
+                event = "admission_document_verified"
+                summary = "Admission document verified."
+            else:
+                raise ValidationError("Choose a valid document checklist action.")
+
+            if changed:
+                AuditEvent.record(
+                    actor=request.user,
+                    action=AuditEvent.Action.ADMIN_EDIT,
+                    summary=summary,
+                    target_type="AdmissionApplicationDocument",
+                    target_id=document.pk,
+                    after={"name": document.name_snapshot, "action": action},
+                    metadata={
+                        "event": event,
+                        "application_id": str(application.pk),
+                    },
+                )
+    except ValidationError as error:
+        messages.error(request, " ".join(error.messages))
+    else:
+        messages.success(request, "Document checklist updated.")
+
+    return redirect("core:admission_detail", application_pk=application_pk)
+
+
+@login_required
+@role_required(*STUDENT_MANAGEMENT_ROLES)
+@require_http_methods(["GET", "POST"])
+def admission_application_create_view(request):
+    form = AdmissionApplicationForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        with transaction.atomic():
+            application = form.save(commit=False)
+            application.created_by = request.user
+            application.save()
+            AdmissionApplicationDocument.objects.bulk_create(
+                [
+                    AdmissionApplicationDocument(
+                        application=application,
+                        requirement=requirement,
+                        name_snapshot=requirement.name,
+                        description_snapshot=requirement.description,
+                        is_required_snapshot=requirement.is_required,
+                        sort_order=requirement.sort_order,
+                    )
+                    for requirement in AdmissionDocumentRequirement.objects.filter(
+                        is_active=True
+                    ).order_by("sort_order", "name")
+                ]
+            )
+            AuditEvent.record(
+                actor=request.user,
+                action=AuditEvent.Action.ADMIN_EDIT,
+                summary="Admission application submitted.",
+                target_type="AdmissionApplication",
+                target_id=application.pk,
+                after={"status": application.status},
+                metadata={
+                    "event": "application_created",
+                    "actor_display_name": (
+                        request.user.get_full_name() or request.user.get_username()
+                    ),
+                },
+            )
+        messages.success(request, "Admission application recorded.")
+        return redirect("core:admission_detail", application_pk=application.pk)
+
+    return render(
+        request,
+        "core/admissions/form.html",
+        {"form": form},
+    )
+
+
+@login_required
+@role_required(*STUDENT_MANAGEMENT_ROLES)
+@require_POST
+def admission_application_decide_view(request, application_pk):
+    form = AdmissionDecisionForm(request.POST)
+    if not form.is_valid():
+        messages.error(request, "Choose a decision and provide its reason.")
+        return redirect("core:admission_detail", application_pk=application_pk)
+
+    try:
+        with transaction.atomic():
+            application = get_object_or_404(
+                AdmissionApplication.objects.select_for_update(),
+                pk=application_pk,
+            )
+            if (
+                form.cleaned_data["decision"]
+                == AdmissionApplication.Status.ACCEPTED
+                and not application.required_documents_verified()
+            ):
+                raise ValidationError(
+                    "Verify all required documents before accepting this application."
+                )
+            previous_status = application.status
+            application.decide(
+                decision=form.cleaned_data["decision"],
+                reason=form.cleaned_data["decision_reason"],
+                reviewer=request.user,
+            )
+            AuditEvent.record(
+                actor=request.user,
+                action=AuditEvent.Action.ADMIN_EDIT,
+                summary="Admission application decision recorded.",
+                target_type="AdmissionApplication",
+                target_id=application.pk,
+                before={"status": previous_status},
+                after={"status": application.status},
+                metadata={
+                    "event": "application_decision",
+                    "actor_display_name": (
+                        request.user.get_full_name() or request.user.get_username()
+                    ),
+                },
+            )
+    except ValidationError as error:
+        messages.error(request, " ".join(error.messages))
+        return redirect("core:admission_detail", application_pk=application_pk)
+
+    messages.success(request, "Admission decision recorded.")
+    return redirect("core:admission_detail", application_pk=application_pk)
+
+
+@login_required
 @role_required(*STUDENT_REGISTRY_ROLES)
-def student_registration_view(request, student_pk=None):
+def student_registration_view(request, student_pk=None, application_pk=None):
     profile = get_user_profile(request.user)
     _require_academic_head_workspace(
         request, other_roles=SCHOOL_WIDE_BOARDING_ROLES
     )
+    if student_pk and application_pk:
+        raise Http404
     if (
         student_pk is None
         and not request.user.is_superuser
@@ -3430,6 +3800,31 @@ def student_registration_view(request, student_pk=None):
         raise PermissionDenied(
             "Only school administrators can register new students; you may update existing student records."
         )
+    application = None
+    initial = None
+    if application_pk:
+        application = get_object_or_404(
+            AdmissionApplication.objects.select_related("programme", "student"),
+            pk=application_pk,
+        )
+        if (
+            application.status != AdmissionApplication.Status.ACCEPTED
+            or application.student_id
+            or not application.required_documents_verified()
+        ):
+            messages.error(
+                request,
+                "This accepted application is not ready for student registration.",
+            )
+            return redirect("core:admission_detail", application_pk=application.pk)
+        initial = {
+            "full_name": application.applicant_full_name,
+            "gender": application.applicant_gender,
+            "date_of_birth": application.date_of_birth,
+            "programme": application.programme_id,
+            "guardian_name": application.guardian_full_name,
+            "guardian_phone": application.guardian_phone_number,
+        }
     student = (
         get_object_or_404(
             Student.objects.select_related(
@@ -3446,30 +3841,84 @@ def student_registration_view(request, student_pk=None):
         request.POST or None,
         request.FILES or None,
         instance=student,
+        initial=initial,
         actor=request.user,
     )
     if request.method == "POST" and form.is_valid():
-        try:
-            saved_student = form.save()
-        except IntegrityError:
-            form.add_error(
-                None,
-                "A student identifier was just used by another record. "
-                "Refresh the registry and check the admission and index numbers.",
-            )
+        if application:
+            try:
+                with transaction.atomic():
+                    application = get_object_or_404(
+                        AdmissionApplication.objects.select_for_update(),
+                        pk=application.pk,
+                    )
+                    if (
+                        application.status != AdmissionApplication.Status.ACCEPTED
+                        or application.student_id
+                        or not application.required_documents_verified()
+                    ):
+                        raise ValidationError(
+                            "This application has changed and is no longer ready for registration."
+                        )
+                    saved_student = form.save()
+                    application.register_student(
+                        student=saved_student,
+                        actor=request.user,
+                    )
+                    AuditEvent.record(
+                        actor=request.user,
+                        action=AuditEvent.Action.ADMIN_EDIT,
+                        summary="Accepted applicant registered as a student.",
+                        target_type="AdmissionApplication",
+                        target_id=application.pk,
+                        before={"status": AdmissionApplication.Status.ACCEPTED},
+                        after={
+                            "status": AdmissionApplication.Status.REGISTERED,
+                            "student_id": str(saved_student.pk),
+                        },
+                        metadata={"event": "application_registered"},
+                    )
+            except IntegrityError:
+                form.add_error(
+                    None,
+                    "A student identifier was just used by another record. "
+                    "Refresh the registry and check the admission and index numbers.",
+                )
+            except ValidationError as error:
+                form.add_error(None, " ".join(error.messages))
+            else:
+                invalidate_header_context_cache(request.user, request=request)
+                messages.success(
+                    request,
+                    f"Student record saved for {saved_student.full_name}.",
+                )
+                return redirect(
+                    "core:admission_detail",
+                    application_pk=application.pk,
+                )
         else:
-            invalidate_header_context_cache(request.user, request=request)
-            messages.success(
-                request,
-                f"Student record saved for {saved_student.full_name}.",
-            )
-            return redirect("core:student_registry")
+            try:
+                saved_student = form.save()
+            except IntegrityError:
+                form.add_error(
+                    None,
+                    "A student identifier was just used by another record. "
+                    "Refresh the registry and check the admission and index numbers.",
+                )
+            else:
+                invalidate_header_context_cache(request.user, request=request)
+                messages.success(
+                    request,
+                    f"Student record saved for {saved_student.full_name}.",
+                )
+                return redirect("core:student_registry")
     return render(
         request,
         "core/students/registration_form.html",
         {
             "form": form,
             "student": student,
+            "admission_application": application,
         },
     )
 

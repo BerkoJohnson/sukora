@@ -160,6 +160,42 @@ urlpatterns = [
         views.house_student_assignment_view,
         name="house_student_assignment",
     ),
+    path("admissions/", views.admission_applications_view, name="admissions"),
+    path(
+        "admissions/new/",
+        views.admission_application_create_view,
+        name="admission_create",
+    ),
+    path(
+        "admissions/requirements/",
+        views.admission_document_requirements_view,
+        name="admission_requirements",
+    ),
+    path(
+        "admissions/requirements/<uuid:requirement_pk>/edit/",
+        views.admission_document_requirement_edit_view,
+        name="admission_requirement_edit",
+    ),
+    path(
+        "admissions/<uuid:application_pk>/",
+        views.admission_application_detail_view,
+        name="admission_detail",
+    ),
+    path(
+        "admissions/<uuid:application_pk>/documents/<uuid:document_pk>/",
+        views.admission_application_document_update_view,
+        name="admission_document_update",
+    ),
+    path(
+        "admissions/<uuid:application_pk>/register/",
+        views.student_registration_view,
+        name="admission_register",
+    ),
+    path(
+        "admissions/<uuid:application_pk>/decide/",
+        views.admission_application_decide_view,
+        name="admission_decide",
+    ),
     path("students/new/", views.student_registration_view, name="student_create"),
     path("students/promotion/", views.student_promotion_view, name="student_promotion"),
     path(

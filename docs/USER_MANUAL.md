@@ -99,6 +99,30 @@ roster, ask the Senior Housemaster or an administrator to cover the gate.
    school location and delete local copies under the school's document-handling
    rules. Do not send them to personal email or WhatsApp.
 
+### 2.9 Manage admissions through student registration
+
+1. In the administrator workspace, open **Student Registry → Admissions**.
+2. Before recording applications, open **Document requirements** and configure
+   the school's required and optional checklist items. Changes apply to new
+   applications; existing applications keep their original checklist.
+3. Choose **New application** to record the applicant, intended programme and
+   academic year, and primary guardian contact.
+4. Open the application, mark each document as received, then verify it after
+   checking the school's physical copy. SUKORA records checklist status only;
+   it does not store document files.
+5. Record an accept or decline decision with a reason. An application cannot be
+   accepted until all required documents are verified. The decision, reviewer
+   and time are audited.
+6. For an accepted application, choose **Complete registration as student**.
+   Applicant and guardian details are prefilled in the existing Student
+   Registration form. Confirm the school's admission and index numbers, class,
+   residency and any boarding placement, then submit to create the final student
+   record and link it to the application.
+
+The workflow is staff-managed. It does not provide public submissions or
+document uploads. Do not enter sensitive medical or disciplinary details in an
+application.
+
 ## 3. Capacity exceptions
 
 Dormitory capacity is blocked by default. Only the Headmaster/ADMIN or Senior

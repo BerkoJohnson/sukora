@@ -118,6 +118,41 @@
     }
     .htmx-indicator { display: none; }
     .htmx-request .htmx-indicator, .htmx-request.htmx-indicator { display: inline-flex !important; }
+    .student-form-control {
+      width: 100%;
+      height: 2.375rem;
+      border: 1px solid #cbd5e1;
+      border-radius: 0.5rem;
+      background: #ffffff;
+      padding: 0.45rem 0.75rem;
+      color: #0f172a;
+      font-size: 0.8125rem;
+      line-height: 1.25rem;
+      transition: border-color 0.15s ease-in-out, box-shadow 0.15s ease-in-out;
+    }
+    .student-form-control:focus {
+      border-color: #0d9488;
+      outline: none;
+      box-shadow: 0 0 0 3px rgba(13, 148, 136, 0.15);
+    }
+    .student-form-control:disabled {
+      background-color: #f1f5f9;
+      color: #94a3b8;
+      cursor: not-allowed;
+    }
+    html.dark .student-form-control {
+      background: #0f172a;
+      border-color: #334155;
+      color: #f8fafc;
+    }
+    html.dark .student-form-control:focus {
+      border-color: #14b8a6;
+      box-shadow: 0 0 0 3px rgba(20, 184, 166, 0.25);
+    }
+    html.dark .student-form-control:disabled {
+      background-color: #1e293b;
+      color: #64748b;
+    }
     /* Custom scrollbars for enterprise high-density feel */
     ::-webkit-scrollbar { width: 6px; height: 6px; }
     ::-webkit-scrollbar-track { background: transparent; }
@@ -321,6 +356,22 @@
         </svg>
         <span x-show="!sidebarCollapsed" class="truncate">Student Registry</span>
       </a>
+      {% if can_manage_students %}
+      <a href="{% url 'core:admissions' %}"
+         title="Admissions" aria-label="Admissions"
+         {% if current_url_name in 'admissions admission_create admission_detail admission_decide admission_document_update admission_register' %}aria-current="page"{% endif %}
+         class="group relative ml-7 flex items-center gap-3 rounded-lg px-2.5 py-2 text-[11px] font-medium transition-all {% if current_url_name in 'admissions admission_create admission_detail admission_decide admission_document_update admission_register' %}bg-slate-800 text-white font-semibold{% else %}text-slate-400 hover:bg-slate-800/70 hover:text-white{% endif %}">
+        {% if current_url_name in 'admissions admission_create admission_detail admission_decide admission_document_update admission_register' %}<span class="absolute left-0 top-1.5 bottom-1.5 w-1 bg-brand-500 rounded-r"></span>{% endif %}
+        <span class="truncate">Admissions</span>
+      </a>
+      <a href="{% url 'core:admission_requirements' %}"
+         title="Admission document requirements" aria-label="Admission document requirements"
+         {% if current_url_name in 'admission_requirements admission_requirement_edit' %}aria-current="page"{% endif %}
+         class="group relative ml-7 flex items-center gap-3 rounded-lg px-2.5 py-2 text-[11px] font-medium transition-all {% if current_url_name in 'admission_requirements admission_requirement_edit' %}bg-slate-800 text-white font-semibold{% else %}text-slate-400 hover:bg-slate-800/70 hover:text-white{% endif %}">
+        {% if current_url_name in 'admission_requirements admission_requirement_edit' %}<span class="absolute left-0 top-1.5 bottom-1.5 w-1 bg-brand-500 rounded-r"></span>{% endif %}
+        <span class="truncate">Document requirements</span>
+      </a>
+      {% endif %}
       {% endif %}
 
       {% if can_lookup_teacher_students and active_workspace == 'teaching' or can_lookup_teacher_students and active_workspace == 'admin' %}

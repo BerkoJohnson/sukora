@@ -12,6 +12,8 @@ from django.core.exceptions import ValidationError
 from django.db import transaction
 from tenancy.entitlements import feature_enabled
 from .models import (
+    AdmissionApplication,
+    AdmissionDocumentRequirement,
     DORMITORY_GENDER_BY_STUDENT_GENDER,
     DisputeCase,
     DisciplinaryCode,
@@ -820,6 +822,105 @@ class DisciplinaryRecordForm(forms.ModelForm):
             )
 
         return cleaned_data
+
+
+class AdmissionApplicationForm(forms.ModelForm):
+    class Meta:
+        model = AdmissionApplication
+        fields = (
+            "applicant_full_name",
+            "applicant_gender",
+            "date_of_birth",
+            "programme",
+            "academic_year",
+            "guardian_full_name",
+            "guardian_phone_number",
+        )
+        widgets = {
+            "applicant_full_name": forms.TextInput(
+                attrs={"class": "student-form-control", "autocomplete": "name"}
+            ),
+            "applicant_gender": forms.Select(
+                attrs={"class": "student-form-control"}
+            ),
+            "date_of_birth": forms.DateInput(
+                attrs={"type": "date", "class": "student-form-control"}
+            ),
+            "programme": forms.Select(
+                attrs={"class": "student-form-control"}
+            ),
+            "academic_year": forms.Select(
+                attrs={"class": "student-form-control"}
+            ),
+            "guardian_full_name": forms.TextInput(
+                attrs={"class": "student-form-control", "autocomplete": "name"}
+            ),
+            "guardian_phone_number": forms.TextInput(
+                attrs={
+                    "class": "student-form-control",
+                    "type": "tel",
+                    "autocomplete": "tel",
+                }
+            ),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["programme"].queryset = Programme.objects.order_by("name")
+        self.fields["academic_year"].queryset = AcademicYear.objects.order_by(
+            "-start_date"
+        )
+
+    def clean_guardian_phone_number(self):
+        from core.services.sms import normalize_phone_number
+
+        phone_number = normalize_phone_number(
+            self.cleaned_data["guardian_phone_number"]
+        )
+        if not phone_number:
+            raise ValidationError("Enter a valid phone number.")
+        return phone_number
+
+
+class AdmissionDecisionForm(forms.Form):
+    decision = forms.ChoiceField(
+        choices=(
+            (AdmissionApplication.Status.ACCEPTED, "Accept"),
+            (AdmissionApplication.Status.DECLINED, "Decline"),
+        ),
+        widget=forms.Select(attrs={"class": "student-form-control"}),
+    )
+    decision_reason = forms.CharField(
+        max_length=1000,
+        widget=forms.Textarea(
+            attrs={
+                "rows": 2,
+                "class": "student-form-control",
+                "autocomplete": "off",
+            }
+        ),
+    )
+
+
+class AdmissionDocumentRequirementForm(forms.ModelForm):
+    class Meta:
+        model = AdmissionDocumentRequirement
+        fields = ("name", "description", "is_required", "is_active", "sort_order")
+        widgets = {
+            "name": forms.TextInput(attrs={"class": "student-form-control"}),
+            "description": forms.Textarea(
+                attrs={
+                    "class": "student-form-control",
+                    "rows": 2,
+                }
+            ),
+            "sort_order": forms.NumberInput(
+                attrs={"class": "student-form-control", "min": 0}
+            ),
+        }
+
+    def clean_name(self):
+        return self.cleaned_data["name"].strip()
 
 
 class StudentRegistrationForm(forms.ModelForm):

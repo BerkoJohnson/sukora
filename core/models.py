@@ -1877,6 +1877,281 @@ class Student(BaseModel):
         return f"{self.full_name} ({self.admission_no})"
 
 
+class AdmissionApplication(BaseModel):
+    """Staff-recorded applicant awaiting a school admission decision."""
+
+    class Status(models.TextChoices):
+        PENDING = "pending", "Pending"
+        ACCEPTED = "accepted", "Accepted"
+        DECLINED = "declined", "Declined"
+        REGISTERED = "registered", "Registered"
+
+    applicant_full_name = models.CharField(max_length=200)
+    applicant_gender = models.CharField(
+        max_length=10,
+        choices=Student.Gender.choices,
+    )
+    date_of_birth = models.DateField(null=True, blank=True)
+    programme = models.ForeignKey(
+        Programme,
+        on_delete=models.PROTECT,
+        related_name="admission_applications",
+    )
+    academic_year = models.ForeignKey(
+        AcademicYear,
+        on_delete=models.PROTECT,
+        related_name="admission_applications",
+    )
+    guardian_full_name = models.CharField(max_length=150)
+    guardian_phone_number = models.CharField(
+        max_length=17,
+        validators=[Guardian.phone_regex],
+    )
+    status = models.CharField(
+        max_length=10,
+        choices=Status.choices,
+        default=Status.PENDING,
+    )
+    decision_reason = models.TextField(blank=True, default="")
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="created_admission_applications",
+    )
+    decided_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="decided_admission_applications",
+    )
+    decided_at = models.DateTimeField(null=True, blank=True)
+    student = models.OneToOneField(
+        Student,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="admission_application",
+    )
+    registered_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="registered_admission_applications",
+    )
+    registered_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [
+            models.Index(
+                fields=["status", "created_at"],
+                name="admission_status_created_idx",
+            ),
+            models.Index(
+                fields=["academic_year", "status"],
+                name="admission_year_status_idx",
+            ),
+        ]
+
+    def clean(self):
+        super().clean()
+        has_registration_details = bool(
+            self.student_id or self.registered_by_id or self.registered_at
+        )
+        if self.status == self.Status.PENDING:
+            if (
+                self.decided_by_id
+                or self.decided_at
+                or self.decision_reason.strip()
+                or has_registration_details
+            ):
+                raise ValidationError(
+                    "Pending applications cannot contain decision or registration details."
+                )
+        else:
+            if (
+                not self.decided_by_id
+                or not self.decided_at
+                or not self.decision_reason.strip()
+            ):
+                raise ValidationError(
+                    "A final admission decision requires a reviewer, time, and reason."
+                )
+            if self.status == self.Status.REGISTERED:
+                if not self.student_id or not self.registered_by_id or not self.registered_at:
+                    raise ValidationError(
+                        "A registered application requires a linked student, actor, and time."
+                    )
+            elif has_registration_details:
+                raise ValidationError(
+                    "Only registered applications can contain registration details."
+                )
+
+    def decide(self, *, decision, reason, reviewer):
+        if self.status != self.Status.PENDING:
+            raise ValidationError("Only pending applications can be decided.")
+        if decision not in (self.Status.ACCEPTED, self.Status.DECLINED):
+            raise ValidationError("Choose an accepted or declined decision.")
+        reason = (reason or "").strip()
+        if not reason:
+            raise ValidationError("A decision reason is required.")
+
+        self.status = decision
+        self.decision_reason = reason
+        self.decided_by = reviewer
+        self.decided_at = timezone.now()
+        self.full_clean()
+        self.save(
+            update_fields=(
+                "status",
+                "decision_reason",
+                "decided_by",
+                "decided_at",
+                "updated_at",
+            )
+        )
+
+    def required_documents_verified(self):
+        return not self.document_checklist.filter(
+            is_required_snapshot=True,
+            verified_at__isnull=True,
+        ).exists()
+
+    def register_student(self, *, student, actor):
+        if self.status != self.Status.ACCEPTED:
+            raise ValidationError("Only accepted applications can be registered.")
+        if self.student_id:
+            raise ValidationError("This application is already linked to a student.")
+        if not self.required_documents_verified():
+            raise ValidationError(
+                "Verify all required documents before registering this student."
+            )
+
+        self.status = self.Status.REGISTERED
+        self.student = student
+        self.registered_by = actor
+        self.registered_at = timezone.now()
+        self.full_clean()
+        self.save(
+            update_fields=(
+                "status",
+                "student",
+                "registered_by",
+                "registered_at",
+                "updated_at",
+            )
+        )
+
+    def __str__(self):
+        return f"{self.applicant_full_name} - {self.get_status_display()}"
+
+
+class AdmissionDocumentRequirement(BaseModel):
+    """A school-configured document requirement copied onto new applications."""
+
+    name = models.CharField(max_length=150, unique=True)
+    description = models.TextField(blank=True, default="")
+    is_required = models.BooleanField(default=True)
+    is_active = models.BooleanField(default=True)
+    sort_order = models.PositiveSmallIntegerField(default=0)
+
+    class Meta:
+        ordering = ["sort_order", "name"]
+
+    def clean(self):
+        super().clean()
+        self.name = self.name.strip()
+        if not self.name:
+            raise ValidationError({"name": "Enter a document name."})
+
+    def __str__(self):
+        return self.name
+
+
+class AdmissionApplicationDocument(BaseModel):
+    """Receipt and verification state for one application checklist item."""
+
+    application = models.ForeignKey(
+        AdmissionApplication,
+        on_delete=models.CASCADE,
+        related_name="document_checklist",
+    )
+    requirement = models.ForeignKey(
+        AdmissionDocumentRequirement,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="application_checklist_items",
+    )
+    name_snapshot = models.CharField(max_length=150)
+    description_snapshot = models.TextField(blank=True, default="")
+    is_required_snapshot = models.BooleanField(default=True)
+    sort_order = models.PositiveSmallIntegerField(default=0)
+    received_at = models.DateTimeField(null=True, blank=True)
+    received_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="received_admission_documents",
+    )
+    verified_at = models.DateTimeField(null=True, blank=True)
+    verified_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="verified_admission_documents",
+    )
+
+    class Meta:
+        ordering = ["sort_order", "name_snapshot"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=("application", "requirement"),
+                name="admission_app_document_req_unique",
+            ),
+        ]
+
+    def clean(self):
+        super().clean()
+        if bool(self.received_at) != bool(self.received_by_id):
+            raise ValidationError(
+                "Document receipt requires both an actor and a time."
+            )
+        if bool(self.verified_at) != bool(self.verified_by_id):
+            raise ValidationError(
+                "Document verification requires both an actor and a time."
+            )
+        if self.verified_at and not self.received_at:
+            raise ValidationError("A document must be received before it is verified.")
+
+    def record_received(self, *, actor):
+        if self.received_at:
+            return
+        self.received_at = timezone.now()
+        self.received_by = actor
+        self.full_clean()
+        self.save(update_fields=("received_at", "received_by", "updated_at"))
+
+    def verify(self, *, actor):
+        if not self.received_at:
+            raise ValidationError("Record receipt before verifying this document.")
+        if self.verified_at:
+            return
+        self.verified_at = timezone.now()
+        self.verified_by = actor
+        self.full_clean()
+        self.save(update_fields=("verified_at", "verified_by", "updated_at"))
+
+    def __str__(self):
+        return f"{self.name_snapshot} — {self.application}"
+
+
 class StudentProgressionRecord(BaseModel):
     """Auditable class promotion or end-of-school completion event."""
 
