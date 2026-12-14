@@ -6,9 +6,9 @@ from django_pgschemas.schema import activate_public
 from tenancy.models import (
     HelpArticle,
     SupportTicket,
-    Tenant,
     TenantSubscription,
 )
+from tenancy.testing import create_public_tenant
 
 
 class PlatformRequestMarkerMiddleware:
@@ -45,7 +45,8 @@ class PlatformSupportTests(TestCase):
         )
         self.operator.groups.add(Group.objects.create(name="platform_support"))
         self.client.force_login(self.operator)
-        self.tenant = Tenant.objects.create(
+        self.tenant = create_public_tenant(
+            self,
             name="North Senior High",
             schema_name="north_senior_high",
             is_active=True,

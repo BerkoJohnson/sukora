@@ -599,6 +599,8 @@ class TenantModelValidationTests(SimpleTestCase):
         )
 
 class CsrfCacheInvalidationSignalTests(SimpleTestCase):
+    databases = {"default"}
+
     @patch("tenancy.middleware.DynamicCsrfMiddleware.invalidate_cache")
     def test_signals_trigger_csrf_cache_invalidation(self, mock_invalidate):
         from django.db.models.signals import post_delete, post_save

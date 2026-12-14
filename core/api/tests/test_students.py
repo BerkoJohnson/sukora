@@ -789,9 +789,40 @@ class StudentAccessTests(TestCase):
             ],
         )
         self.assertNotIn("guardians", data)
-        forbidden = self.client.get(
+
+        other_dormitory = Dormitory.objects.create(
+            house=self.house_b,
+            name="B Block",
+            gender=Dormitory.GenderBlock.FEMALE,
+        )
+        other_room = DormitoryRoom.objects.create(
+            dormitory=other_dormitory,
+            name="B1",
+            capacity=10,
+        )
+        hm_response = self.client.get(
             "/api/v1/students/allocation-options/",
             **auth(self._token("hm-a")),
+        )
+        self.assertEqual(hm_response.status_code, 200, hm_response.content)
+        hm_data = hm_response.json()["data"]
+        self.assertEqual(
+            hm_data["rooms"],
+            [
+                {
+                    "id": str(self.room.pk),
+                    "dormitory_id": str(self.dormitory.pk),
+                    "name": "A1",
+                    "capacity": 20,
+                }
+            ],
+        )
+        self.assertNotIn(str(other_room.pk), [room["id"] for room in hm_data["rooms"]])
+        self.assertNotIn("guardians", hm_data)
+
+        forbidden = self.client.get(
+            "/api/v1/students/allocation-options/",
+            **auth(self._token("gate")),
         )
         self.assertEqual(forbidden.status_code, 403)
 

@@ -811,11 +811,15 @@ class EagerSMSDeferralTests(TestCase):
         SMS_DEFER_DISPATCH_IN_EAGER_MODE=True,
         SMS_ENABLED=True,
     )
-    @patch("core.services.sms.send_sms", return_value=True)
-    def test_cron_dispatcher_still_sends_queued_sms_when_defer_is_enabled(
-        self, mock_send_sms
-    ):
+    def test_cron_dispatcher_still_sends_queued_sms_when_defer_is_enabled(self):
         from core.tasks import dispatch_queued_sms_deliveries
+
+        def _fake_send_sms(phone_number, message, *, delivery_id=None):
+            if delivery_id:
+                self.SMSDelivery.objects.filter(pk=delivery_id).update(
+                    provider_reference="mock-provider-ref"
+                )
+            return True
 
         SMSConfiguration.objects.update_or_create(pk=1, defaults={"enabled": True})
         delivery = self.SMSDelivery.objects.create(
@@ -828,7 +832,8 @@ class EagerSMSDeferralTests(TestCase):
             dedupe_key=f"defer-cron:{self.exeat.pk}",
         )
 
-        dispatched = dispatch_queued_sms_deliveries.run()
+        with patch("core.services.sms.send_sms", side_effect=_fake_send_sms) as mock_send_sms:
+            dispatched = dispatch_queued_sms_deliveries.run()
         self.assertEqual(dispatched, 1)
         mock_send_sms.assert_called_once()
         delivery.refresh_from_db()

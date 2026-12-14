@@ -18,3 +18,16 @@ os.environ["TENANCY_ENABLED"] = "true"
 from .development import *  # noqa: F401,F403
 
 DATABASES["default"].setdefault("TEST", {})["NAME"] = "test_schoolsystem_tenancy"
+
+# Use a fast hasher in automated tests only; production/dev keep Django defaults.
+PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]
+
+# Keep automated tests isolated from local dev Redis and cross-process sessions.
+CACHES = {
+    "default": {
+        "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+        "LOCATION": "sukora-tenancy-test-cache",
+        "KEY_FUNCTION": "schoolsystem.cache.make_tenant_cache_key",
+    }
+}
+SESSION_ENGINE = "django.contrib.sessions.backends.db"

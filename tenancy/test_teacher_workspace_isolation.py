@@ -1,12 +1,12 @@
 """Teacher web/service boundaries on two real, disposable tenant schemas.
 
-Run only with the private scratch settings and --keepdb --noinput:
-    manage.py test tenancy.test_teacher_workspace_isolation \
-        --settings=shs_scratch_teacher_tenancy_20261117 --keepdb --noinput
+Run under ``schoolsystem.settings.tenancy_test`` or a private ``test_*``
+PostgreSQL database (never against the live school database).
 """
 from __future__ import annotations
 
 import json
+import os
 import unittest
 import uuid
 from io import BytesIO
@@ -44,12 +44,16 @@ from core.services.teacher_conduct import (
 )
 from core.services.teacher_lookup import lookup_teacher_students, teacher_students
 from core.testing import create_active_calendar
-from tenancy.models import Domain, Tenant
+from tenancy.models import Domain, PlanTier, Tenant, TenantSubscription
 
 
-PRIVATE_TEST_DATABASE = "test_shs_teacher_tenancy_20261117"
 PASSWORD = "TeacherIsolation!2026"
 QUERY = "Isolation Pupil"
+
+
+def _is_isolated_test_db(db_name: str | None) -> bool:
+    live_db = os.getenv("DB_NAME", "schoolsystem")
+    return bool(db_name and db_name.startswith("test_") and db_name != live_db)
 
 
 @override_settings(
@@ -67,12 +71,12 @@ class TeacherWorkspaceTenantIsolationTests(TransactionTestCase):
         super().setUpClass()
         if connection.vendor != "postgresql" or not settings.TENANCY_ENABLED:
             raise unittest.SkipTest("PostgreSQL tenancy settings are required.")
-        if connection.settings_dict["NAME"] != PRIVATE_TEST_DATABASE:
-            raise RuntimeError("Use the dedicated private teacher-tenancy test database.")
+        if not _is_isolated_test_db(connection.settings_dict.get("NAME")):
+            raise RuntimeError("Use an isolated test_* PostgreSQL database.")
         with connection.cursor() as cursor:
             cursor.execute("SELECT current_database()")
-            if cursor.fetchone()[0] != PRIVATE_TEST_DATABASE:
-                raise RuntimeError("Refusing to provision schemas outside the private test DB.")
+            if not _is_isolated_test_db(cursor.fetchone()[0]):
+                raise RuntimeError("Refusing to provision schemas outside an isolated test DB.")
 
         photos = TemporaryDirectory(prefix="teacher-tenancy-photos-")
         cls.addClassCleanup(photos.cleanup)
@@ -104,6 +108,11 @@ class TeacherWorkspaceTenantIsolationTests(TransactionTestCase):
             tenant = Tenant.objects.get(schema_name=schema)
             Tenant.objects.filter(pk=tenant.pk).update(is_active=True)
             tenant.refresh_from_db()
+            TenantSubscription.objects.update_or_create(
+                tenant=tenant,
+                defaults={"plan_tier": PlanTier.PREMIUM},
+            )
+            cache.clear()
             schools.append(cls._school_data(tenant, domain, label))
             activate_public()
         cls.school_a, cls.school_b = schools
@@ -268,8 +277,8 @@ class TeacherWorkspaceTenantIsolationTests(TransactionTestCase):
                     self.assertNotEqual(school.students[0].house_id, school.students[1].house_id)
                     for student in school.students:
                         self.assertContains(response, student.full_name)
-                        self.assertContains(response, student.guardian.full_name)
-                        self.assertContains(response, student.guardian.phone_number)
+                        self.assertNotContains(response, student.guardian.full_name)
+                        self.assertNotContains(response, student.guardian.phone_number)
                     self._assert_no_foreign_identity(response, foreign)
                     self.assertIn("no-store", response["Cache-Control"])
             for query in (foreign.students[0].admission_no, foreign.students[0].index_number):

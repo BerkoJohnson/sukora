@@ -64,3 +64,20 @@ class PublicTokenExpiryTests(TestCase):
         )
 
         self.assertEqual(response.status_code, 404)
+
+    def test_creating_or_updating_student_to_enrolled_with_preset_token_expiry_succeeds(
+        self,
+    ):
+        # Regression: Student.save previously imported settings inside the
+        # `if was_adding and not self.public_token_expires_at:` branch and later
+        # referenced `settings.TENANCY_ENABLED`, causing UnboundLocalError when
+        # creating an enrolled student with a preset expiry or updating to Enrolled.
+        student = self._student(
+            "TOK-005",
+            status=Student.EnrollmentStatus.APPROVED,
+            public_token_expires_at=timezone.now() + timedelta(days=30),
+        )
+        student.status = Student.EnrollmentStatus.ENROLLED
+        student.save()
+        student.refresh_from_db()
+        self.assertEqual(student.status, Student.EnrollmentStatus.ENROLLED)

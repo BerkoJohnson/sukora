@@ -1,6 +1,8 @@
 from pathlib import Path
 from types import SimpleNamespace
+from unittest import skipUnless
 
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.http import Http404
 from django.test.client import RequestFactory
@@ -34,6 +36,10 @@ class TenantSupportRequestMiddleware:
         return self.get_response(request)
 
 
+@skipUnless(
+    settings.TENANCY_ENABLED,
+    "Tenant support tests require schoolsystem.settings.tenancy_test.",
+)
 @override_settings(
     ALLOWED_HOSTS=["tenant.example.test"],
     TENANCY_ENABLED=True,

@@ -13,10 +13,10 @@ from tenancy.models import (
     PlanTier,
     PlatformAPIToken,
     SupportTicket,
-    Tenant,
     TenantInvoice,
     TenantSubscription,
 )
+from tenancy.testing import create_public_tenant
 
 
 class PublicPlatformAPIMarkerMiddleware:
@@ -48,7 +48,8 @@ class PlatformConsoleAPITests(TestCase):
         self.owner = self._operator("api-owner", "platform_owner")
         self.support = self._operator("api-support", "platform_support")
         self.billing = self._operator("api-billing", "platform_billing")
-        self.tenant = Tenant.objects.create(
+        self.tenant = create_public_tenant(
+            self,
             name="North Senior High",
             schema_name="north_senior_high",
             is_active=True,
@@ -72,7 +73,11 @@ class PlatformConsoleAPITests(TestCase):
         headers = {"HTTP_HOST": host or self.host}
         if token:
             headers["HTTP_AUTHORIZATION"] = f"Bearer {token}"
-        return getattr(self.client, method)(
+        request_fn = getattr(self.client, method)
+        if method.lower() == "get":
+            kwargs = {"data": payload} if payload is not None else {}
+            return request_fn(f"{self.api_root}{path}", **kwargs, **headers)
+        return request_fn(
             f"{self.api_root}{path}",
             data=json.dumps(payload or {}),
             content_type="application/json",

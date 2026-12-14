@@ -3,18 +3,20 @@ from datetime import timedelta
 from django.test import TestCase
 from django.utils import timezone
 
-from tenancy.models import PlatformAuditLog, Tenant, TenantSubscription
+from tenancy.models import PlatformAuditLog, TenantSubscription
 from tenancy.services.support_access import (
     generate_support_token,
     revoke_support_token,
     support_token_status,
     verify_support_token,
 )
+from tenancy.testing import create_public_tenant
 
 
 class SupportAccessServiceTests(TestCase):
     def setUp(self):
-        self.tenant = Tenant.objects.create(
+        self.tenant = create_public_tenant(
+            self,
             name="Support Test School",
             schema_name="support_test_school",
             is_active=True,

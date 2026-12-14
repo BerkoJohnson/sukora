@@ -16,6 +16,7 @@ from core.models import (
     House,
     Programme,
 )
+from tenancy.management.commands import _guided, _school_setup  # noqa: F401
 
 
 class SchoolSetupCommandGuardTests(SimpleTestCase):

@@ -591,7 +591,9 @@ class GuardianDecisionCreateTests(TestCase):
         )
 
     def test_creating_a_request_queues_a_guardian_link_on_the_school_host(self):
-        now = timezone.now().replace(hour=10, minute=0, second=0, microsecond=0)
+        now = (timezone.now() + timedelta(days=1)).replace(
+            hour=10, minute=0, second=0, microsecond=0
+        )
         payload = {
             "student_id": str(self.student.pk),
             "exeat_type": Exeat.ExeatType.TOWN,
@@ -1467,7 +1469,11 @@ class GuardianConsentPhase2WorkflowTests(_AnsweredRequest, TestCase):
                 notes="Mother revoked consent verbally.",
                 allow_update=True,
             )
-        self.assertIn("Only an Administrator or Senior Housemaster", str(ctx.exception))
+        self.assertIn(
+            "Only an Administrator, Assistant Headmaster (Domestic), "
+            "or Senior Housemaster",
+            str(ctx.exception),
+        )
 
         # 2. Admin cannot update without notes
         with self.assertRaises(GuardianDecisionError) as ctx:

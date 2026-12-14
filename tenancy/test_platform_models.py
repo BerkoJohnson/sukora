@@ -23,11 +23,11 @@ from tenancy.models import (
     InvoiceStatus,
     PlanTier,
     PlatformAuditLog,
-    Tenant,
     TenantInvoice,
     TenantInvoiceLineItem,
     TenantSubscription,
 )
+from tenancy.testing import create_public_tenant
 
 
 @skipUnless(settings.TENANCY_ENABLED, "Requires TENANCY_ENABLED=true")
@@ -35,7 +35,8 @@ class TenantSubscriptionModelTests(TestCase):
     """Unit tests for the TenantSubscription model."""
 
     def setUp(self):
-        self.tenant = Tenant.objects.create(
+        self.tenant = create_public_tenant(
+            self,
             name="Atebubu Senior High School",
             schema_name="atebubu_test",
             is_active=True,
@@ -127,7 +128,8 @@ class TenantInvoiceModelTests(TestCase):
     """Unit tests for TenantInvoice and TenantInvoiceLineItem."""
 
     def setUp(self):
-        self.tenant = Tenant.objects.create(
+        self.tenant = create_public_tenant(
+            self,
             name="Greenhill Academy",
             schema_name="greenhill_test",
             is_active=True,

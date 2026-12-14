@@ -5,6 +5,8 @@ from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.test import SimpleTestCase, override_settings
 
+from tenancy.management.commands import _guided, tenant_wizard  # noqa: F401
+
 
 class TenantWizardTests(SimpleTestCase):
     @override_settings(TENANCY_ENABLED=True)

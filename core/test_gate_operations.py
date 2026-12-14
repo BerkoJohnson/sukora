@@ -394,14 +394,14 @@ class GateOperationsTests(TestCase):
         self.assertEqual(response_verify.status_code, 200)
         self.assertContains(response_verify, photo_url)
         self.assertContains(response_verify, "Madam Akosua Mensah")
-        self.assertContains(response_verify, "tel:0244999888")
+        self.assertContains(response_verify, "tel:+233244999888")
 
         # 2. Find Student directory
         response_find = self.client.get("/operations/gate/students/?q=Owusu")
         self.assertEqual(response_find.status_code, 200)
         self.assertContains(response_find, photo_url)
         self.assertContains(response_find, "Madam Akosua Mensah")
-        self.assertContains(response_find, "tel:0244999888")
+        self.assertContains(response_find, "tel:+233244999888")
 
         # 3. Global search
         response_search = self.client.get("/search/?q=Owusu")

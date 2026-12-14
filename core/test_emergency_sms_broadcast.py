@@ -345,8 +345,12 @@ class EmergencyBroadcastPageTests(_SeniorStaffFixture):
 
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Emergency broadcast")
-        self.assertContains(response, "window.confirm")
-        self.assertContains(response, "$event.preventDefault()")
+        self.assertContains(
+            response,
+            'data-confirm-message="This emergency broadcast will be sent immediately and cannot be undone. Send it now?"',
+        )
+        self.assertContains(response, 'data-confirm-title="Send Emergency Broadcast"')
+        self.assertContains(response, 'data-confirm-button="Send Now"')
 
     def test_sending_from_the_page_stamps_the_account_that_sent_it(self):
         sender = self._domestic_head("page-sender")

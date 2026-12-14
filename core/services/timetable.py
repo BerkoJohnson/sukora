@@ -1392,6 +1392,10 @@ class GeneticTimetableGeneratorV2:
     # Initialization & Preloading
     # --------------------------------------------------------------------------
 
+    def _next_uid(self) -> str:
+        """Return a deterministic block identifier derived from ``self.rng``."""
+        return f"{self.rng.getrandbits(64):016x}"
+
     def _preload_curriculum_requirements(self) -> None:
         self._all_classifications = list(
             TeacherClassification.objects.filter(academic_year=self.academic_year)
@@ -1407,9 +1411,11 @@ class GeneticTimetableGeneratorV2:
         for alloc in allocations:
             self._allocations_cache[(str(alloc.subject_id), str(alloc.form))] = alloc
 
-        parallel_groups = ParallelSubjectGroup.objects.filter(
-            academic_year=self.academic_year
-        ).prefetch_related("subjects")
+        parallel_groups = (
+            ParallelSubjectGroup.objects.filter(academic_year=self.academic_year)
+            .prefetch_related("subjects")
+            .order_by("name", "pk")
+        )
         for pg in parallel_groups:
             self._parallel_groups_by_class[str(pg.class_group_id)].append(pg)
 
@@ -1460,11 +1466,14 @@ class GeneticTimetableGeneratorV2:
             grouped_subject_ids: Set[Any] = set()
 
             for group in self._parallel_groups_by_class.get(class_pk, []):
-                subjects = [
-                    subject
-                    for subject in group.subjects.all()
-                    if subject.pk in tc_by_subject
-                ]
+                subjects = sorted(
+                    (
+                        subject
+                        for subject in group.subjects.all()
+                        if subject.pk in tc_by_subject
+                    ),
+                    key=lambda subject: (subject.name, str(subject.pk)),
+                )
                 if len(subjects) < 2:
                     continue
                 subject_ids = {subject.pk for subject in subjects}
@@ -1721,11 +1730,11 @@ class GeneticTimetableGeneratorV2:
                 and durations == [2, 2]
                 and strategy in (Subject.SplitStrategy.AUTO, Subject.SplitStrategy.TWO_ONE_ONE)
             )
-            morph_group_uid = uuid.uuid4().hex[:16] if can_morph else ""
+            morph_group_uid = self._next_uid() if can_morph else ""
             for duration in durations:
                 blocks.append(
                     {
-                        "block_uid": uuid.uuid4().hex[:16],
+                        "block_uid": self._next_uid(),
                         "type": "joint",
                         "class_pks": class_pks,
                         "subjects": [subject],
@@ -1758,11 +1767,14 @@ class GeneticTimetableGeneratorV2:
 
             # 2a. Explicit ParallelSubjectGroups for this class
             for pg in self._parallel_groups_by_class.get(c_pk, []):
-                pg_subjects = [
-                    s
-                    for s in pg.subjects.all()
-                    if s.pk in tc_by_subject and s.pk not in used_subject_ids
-                ]
+                pg_subjects = sorted(
+                    (
+                        s
+                        for s in pg.subjects.all()
+                        if s.pk in tc_by_subject and s.pk not in used_subject_ids
+                    ),
+                    key=lambda s: (s.name, str(s.pk)),
+                )
                 if len(pg_subjects) < 2:
                     continue
                 for s in pg_subjects:
@@ -1785,12 +1797,12 @@ class GeneticTimetableGeneratorV2:
                     and durations == [2, 2]
                     and strategy in (Subject.SplitStrategy.AUTO, Subject.SplitStrategy.TWO_ONE_ONE)
                 )
-                morph_group_uid = uuid.uuid4().hex[:16] if can_morph else ""
+                morph_group_uid = self._next_uid() if can_morph else ""
                 pg_teachers = [tc_by_subject[s.pk].teacher for s in pg_subjects]
                 for duration in durations:
                     blocks.append(
                         {
-                            "block_uid": uuid.uuid4().hex[:16],
+                            "block_uid": self._next_uid(),
                             "type": "parallel",
                             "class_pks": [c_pk],
                             "subjects": pg_subjects,
@@ -1838,11 +1850,11 @@ class GeneticTimetableGeneratorV2:
                     and durations == [2, 2]
                     and strategy in (Subject.SplitStrategy.AUTO, Subject.SplitStrategy.TWO_ONE_ONE)
                 )
-                morph_group_uid = uuid.uuid4().hex[:16] if can_morph else ""
+                morph_group_uid = self._next_uid() if can_morph else ""
                 for duration in durations:
                     blocks.append(
                         {
-                            "block_uid": uuid.uuid4().hex[:16],
+                            "block_uid": self._next_uid(),
                             "type": "parallel",
                             "class_pks": [c_pk],
                             "subjects": alt_subjects,
@@ -1876,11 +1888,11 @@ class GeneticTimetableGeneratorV2:
                     and durations == [2, 2]
                     and strategy in (Subject.SplitStrategy.AUTO, Subject.SplitStrategy.TWO_ONE_ONE)
                 )
-                morph_group_uid = uuid.uuid4().hex[:16] if can_morph else ""
+                morph_group_uid = self._next_uid() if can_morph else ""
                 for duration in durations:
                     blocks.append(
                         {
-                            "block_uid": uuid.uuid4().hex[:16],
+                            "block_uid": self._next_uid(),
                             "type": "single",
                             "class_pks": [c_pk],
                             "subjects": [tc.subject],
@@ -2254,12 +2266,12 @@ class GeneticTimetableGeneratorV2:
                 and morph_group_uid not in morph_attempts
             ):
                 single_a = copy.copy(block)
-                single_a["block_uid"] = uuid.uuid4().hex[:16]
+                single_a["block_uid"] = self._next_uid()
                 single_a["duration"] = 1
                 single_a["can_morph_to_singles"] = False
 
                 single_b = copy.copy(block)
-                single_b["block_uid"] = uuid.uuid4().hex[:16]
+                single_b["block_uid"] = self._next_uid()
                 single_b["duration"] = 1
                 single_b["can_morph_to_singles"] = False
 
@@ -2355,7 +2367,7 @@ class GeneticTimetableGeneratorV2:
                 if impossible:
                     continue
 
-                blocker_uids: Set[str] = set()
+                blocker_uids: List[str] = []
                 for c_pk in class_pks:
                     for pid in pids:
                         entries = chrom.genes.get(c_pk, {}).get(pid, [])
@@ -2363,7 +2375,8 @@ class GeneticTimetableGeneratorV2:
                             if e.get("is_fixed") or not e.get("block_id"):
                                 impossible = True
                                 break
-                            blocker_uids.add(e["block_id"])
+                            if e["block_id"] not in blocker_uids:
+                                blocker_uids.append(e["block_id"])
                         if impossible:
                             break
                     if impossible:
@@ -3034,10 +3047,8 @@ class GeneticTimetableGeneratorV2:
         for idx in range(self.population_size):
             if progress_callback:
                 progress_callback(
-                    idx + 1,
-                    self.population_size,
+                    int(((idx + 1) / self.population_size) * 25),
                     f"Creating initial schedule candidate {idx + 1}/{self.population_size}",
-                    override_percent=int(((idx + 1) / self.population_size) * 25),
                 )
             chrom = self._create_random_chromosome()
             chrom.fitness = self._calculate_fitness(chrom)
@@ -3056,10 +3067,8 @@ class GeneticTimetableGeneratorV2:
             generations_executed = gen + 1
             if progress_callback:
                 progress_callback(
-                    gen + 1,
-                    self.generations,
+                    25 + int(((gen + 1) / self.generations) * 55),
                     f"Optimizing schedule & teacher preferences (Gen {gen + 1}/{self.generations})",
-                    override_percent=25 + int(((gen + 1) / self.generations) * 55),
                 )
 
             conflicts_now = self._find_all_conflicts(best_ever)

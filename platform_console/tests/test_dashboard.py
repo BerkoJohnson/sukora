@@ -16,6 +16,7 @@ from tenancy.models import (
     TenantInvoice,
     TenantSubscription,
 )
+from tenancy.testing import create_public_tenant
 from website.models import DemoRequest, DemoRequestStatus, GhanaRegion
 
 
@@ -91,7 +92,8 @@ class PlatformDashboardTests(TestCase):
 
     @skipUnless(settings.TENANCY_ENABLED, "Requires tenancy-enabled settings")
     def test_dashboard_renders_fleet_billing_and_demo_metrics(self):
-        tenant = Tenant.objects.create(
+        tenant = create_public_tenant(
+            self,
             name="North Senior High",
             schema_name="north_senior_high",
             is_active=True,

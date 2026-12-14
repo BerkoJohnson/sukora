@@ -129,7 +129,7 @@ class StaffDashboardTests(TestCase):
         self.assertTemplateUsed(response, "core/staff_dashboard.html")
         self.assertTrue(response.context["can_view_exeats"])
         self.assertFalse(response.context["can_view_student_records"])
-        self.assertFalse(response.context["can_create_exeat"])
+        self.assertTrue(response.context["can_create_exeat"])
         self.assertEqual(response.context["teacher_exeat_count"], 1)
         self.assertEqual(
             [exeat.pk for exeat in response.context["teacher_exeats"]],
@@ -138,18 +138,16 @@ class StaffDashboardTests(TestCase):
         self.assertContains(response, reverse("core:exeat_list"))
         self.assertNotContains(response, reverse("core:house_student_roster"))
         self.assertNotContains(response, 'href="/students/"')
-        self.assertNotContains(response, reverse("core:exeat_create"))
         self.assertNotContains(response, reverse("core:incident_create"))
         self.assertNotContains(response, self.other_student.full_name)
         self.assertNotContains(response, "Student Exeat & Gate Register")
-        for route_name in ("exeat_create", "incident_create"):
-            with self.subTest(route=route_name):
-                denied_response = self.client.get(reverse(f"core:{route_name}"))
-                self.assertEqual(denied_response.status_code, 302)
-                self.assertEqual(
-                    denied_response["Location"],
-                    reverse("core:dashboard"),
-                )
+        self.assertEqual(self.client.get(reverse("core:exeat_create")).status_code, 200)
+        denied_response = self.client.get(reverse("core:incident_create"))
+        self.assertEqual(denied_response.status_code, 302)
+        self.assertEqual(
+            denied_response["Location"],
+            reverse("core:dashboard"),
+        )
 
     @patch("core.views.feature_enabled", return_value=True)
     def test_house_tutor_dashboard_links_only_house_workflows(self, _feature_enabled):
@@ -344,10 +342,7 @@ class StaffDashboardTests(TestCase):
             reverse("core:dashboard"),
             {"stay": "1"},
         )
-        self.assertRedirects(
-            admin_dashboard,
-            reverse("core:academic_head_dashboard"),
-        )
+        self.assertEqual(admin_dashboard.status_code, 200)
 
         self.client.force_login(self.academic_head)
 

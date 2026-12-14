@@ -1,5 +1,6 @@
 import csv
 import tempfile
+from datetime import date
 from io import StringIO
 from pathlib import Path
 from unittest import skipUnless
@@ -11,6 +12,8 @@ from django.core.management.base import CommandError
 from django.test import SimpleTestCase, TestCase, override_settings
 
 from core.models import (
+    AcademicTerm,
+    AcademicYear,
     ClassGroup,
     Dormitory,
     House,
@@ -21,6 +24,7 @@ from core.services.student_import import (
     RosterValidation,
     summarize_roster_validation,
 )
+from tenancy.management.commands import _roster_import  # noqa: F401
 
 ROSTER_HEADERS = [
     "Admission No.",
@@ -127,13 +131,13 @@ class TenantRosterImportGuardTests(SimpleTestCase):
             )
 
     @override_settings(TENANCY_ENABLED=True)
-    @patch("tenancy.management.commands._roster_import.commit_student_roster")
-    @patch("tenancy.management.commands._roster_import.validate_student_roster")
+    @patch("tenancy.management.commands._roster_import.commit_tenant_roster")
+    @patch("tenancy.management.commands._roster_import.preview_tenant_roster")
     @patch("tenancy.models.Tenant.objects")
     def test_import_runs_inside_the_selected_tenant(
         self,
         tenant_objects,
-        validate_roster,
+        preview_roster,
         commit_roster,
     ):
         tenant = MagicMock()
@@ -146,7 +150,7 @@ class TenantRosterImportGuardTests(SimpleTestCase):
         validation.sample_rows = []
         validation.row_count = 2
         validation.staged = [object(), object()]
-        validate_roster.return_value = validation
+        preview_roster.return_value = validation
         commit_roster.return_value = (2, [])
 
         with tempfile.TemporaryDirectory() as directory:
@@ -168,7 +172,7 @@ class TenantRosterImportGuardTests(SimpleTestCase):
         )
         tenant.__enter__.assert_called_once_with()
         tenant.__exit__.assert_called_once()
-        validate_roster.assert_called_once()
+        preview_roster.assert_called_once()
         commit_roster.assert_called_once()
         self.assertIn(
             "2 student record(s) imported",
@@ -183,6 +187,19 @@ class TenantRosterImportGuardTests(SimpleTestCase):
 @override_settings(TENANCY_ENABLED=False)
 class TenantRosterImportCommandTests(TestCase):
     def setUp(self):
+        self.year = AcademicYear.objects.create(
+            start_date=date(2026, 1, 1),
+            end_date=date(2026, 12, 31),
+            is_current=True,
+        )
+        AcademicTerm.objects.create(
+            academic_year=self.year,
+            term=AcademicTerm.TermChoice.TERM_1,
+            level=AcademicTerm.LevelChoice.ALL,
+            start_date=date(2026, 1, 1),
+            end_date=date(2026, 12, 31),
+            is_current=True,
+        )
         self.programme = Programme.objects.create(
             name="General Science",
             code="GSCI",

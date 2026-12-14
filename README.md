@@ -2988,15 +2988,26 @@ token if a card is lost. The public verification page requires the `student_id_c
 ### 13.12 Tests
 
 - **`relation "auth_user" does not exist`** when running the standard suite in tenancy mode → run
-  `core` tests with tenancy-off settings, and tenancy suites with tenancy-on settings:
+  the single-school suite under `schoolsystem.settings.test` and the multi-tenant suite under
+  `schoolsystem.settings.tenancy_test`:
   ```powershell
-  .\.venv\Scripts\python.exe .\manage.py test --settings=schoolsystem.settings.test
-  .\.venv\Scripts\python.exe .\manage.py test tenancy --settings=schoolsystem.settings.tenancy_test
+  .\.venv\Scripts\python.exe .\manage.py test core website schoolsystem tenancy.test_create_school_user tenancy.test_roster_import_command tenancy.test_school_setup_commands tenancy.test_tenant_wizard --settings=schoolsystem.settings.test --noinput
+  .\.venv\Scripts\python.exe .\manage.py test tenancy platform_console core.test_tenant_support --settings=schoolsystem.settings.tenancy_test --noinput
   ```
-  `test.py` uses `test_schoolsystem_core`; `tenancy_test.py` uses `test_schoolsystem_tenancy`, so
-  they do not collide. **Tests need PostgreSQL and use the configured `PG*` connection values.**
-  Point those values at a local PostgreSQL test instance before running them; do not run tests
-  against a production database.
+  When also verifying multi-tenant admissions isolation explicitly, run
+  `core.test_admissions.AdmissionApplicationTenantIsolationTests` under
+  `schoolsystem.settings.tenancy_test`.
+  `test.py` uses `test_schoolsystem_core` (`LOCMEM` cache `sukora-core-test-cache`) and
+  `tenancy_test.py` uses `test_schoolsystem_tenancy` (`LOCMEM` cache
+  `sukora-tenancy-test-cache`), with `MD5PasswordHasher` and database-backed sessions so test
+  runs do not collide with each other or with a local Redis dev server. CI enforces this same split
+  across the `core-regression`, `tenant-provisioning`, and `frontend` jobs in
+  `.github/workflows/tenant-postgres-integration.yml`. **Tests need PostgreSQL and use the
+  configured `PG*` connection values.** Point those values at a local PostgreSQL test instance
+  before running them; do not run tests against a production database. For scratch isolation on a
+  shared workstation without touching `test_schoolsystem_*`, point `DJANGO_SETTINGS_MODULE` and
+  `PYTHONPATH` at a tiny wrapper module inheriting `schoolsystem.settings.test` or `tenancy_test`
+  with its own `DATABASES["default"]["TEST"]["NAME"]`.
 
 ---
 

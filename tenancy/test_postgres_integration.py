@@ -31,9 +31,9 @@ from django.core.management import call_command
 from django.db import connection, connections
 from django.db.models.signals import pre_save
 from django.test import TransactionTestCase, override_settings
-from django_pgschemas.schema import Schema
+from django_pgschemas.schema import Schema, activate_public
 
-from core.models import Dormitory, House
+from core.models import Dormitory, House, Programme, Student
 from tenancy.models import PlanTier, Tenant, TenantSubscription
 
 
@@ -59,16 +59,20 @@ class _DisposableTenantSchemaTestCase(TransactionTestCase):
         )
 
     def tearDown(self):
-        try:
-            with connection.cursor() as cursor:
-                cursor.execute(f'DROP SCHEMA IF EXISTS "{self.schema_name}" CASCADE')
-        except Exception:  # pragma: no cover - best-effort cleanup
-            pass
+        schema_name = getattr(self, "schema_name", None)
+        if schema_name:
+            try:
+                activate_public()
+                Tenant.objects.filter(schema_name=schema_name).delete()
+                with connection.cursor() as cursor:
+                    cursor.execute(f'DROP SCHEMA IF EXISTS "{schema_name}" CASCADE')
+            except Exception:  # pragma: no cover - best-effort cleanup
+                pass
         super().tearDown()
 
 
 class QuotaLockConcurrencyTests(_DisposableTenantSchemaTestCase):
-    """Prove the advisory lock prevents quota overshoot under contention."""
+    """Prove the advisory lock prevents student quota overshoot under contention."""
 
     THREADS = 8
     LIMIT = 3
@@ -78,13 +82,14 @@ class QuotaLockConcurrencyTests(_DisposableTenantSchemaTestCase):
         TenantSubscription.objects.create(
             tenant=self.tenant,
             plan_tier=PlanTier.STANDARD,
-            features={"max_dormitories": self.LIMIT},
+            features={"max_students": self.LIMIT},
         )
         with self.tenant:
+            self.programme = Programme.objects.create(name="Science", code="SCI")
             self.house = House.objects.create(name="Concurrency House")
         self.barrier = threading.Barrier(self.THREADS)
 
-    def _create_dormitory(self, index, results):
+    def _create_student(self, index, results):
         # Each thread needs its own Schema instance: pgschemas stores the
         # activation token on the object, and a token created in one thread
         # cannot be reset in another.
@@ -92,10 +97,14 @@ class QuotaLockConcurrencyTests(_DisposableTenantSchemaTestCase):
         try:
             self.barrier.wait(timeout=30)
             with schema:
-                Dormitory.objects.create(
+                Student.objects.create(
+                    admission_no=f"CONC-{index}",
+                    index_number=f"IDX-CONC-{index}",
+                    full_name=f"Concurrent Student {index}",
+                    gender=Student.Gender.MALE,
+                    programme_id=self.programme.pk,
                     house_id=self.house.pk,
-                    name=f"Block {index}",
-                    gender="M",
+                    residency=Student.ResidencyStatus.DAY,
                 )
             results.append("created")
         except ValidationError:
@@ -105,10 +114,10 @@ class QuotaLockConcurrencyTests(_DisposableTenantSchemaTestCase):
         finally:
             connections.close_all()
 
-    def test_dormitory_quota_is_serialized_under_concurrency(self):
+    def test_student_quota_is_serialized_under_concurrency(self):
         results = []
         threads = [
-            threading.Thread(target=self._create_dormitory, args=(index, results))
+            threading.Thread(target=self._create_student, args=(index, results))
             for index in range(self.THREADS)
         ]
         for thread in threads:
@@ -117,7 +126,7 @@ class QuotaLockConcurrencyTests(_DisposableTenantSchemaTestCase):
             thread.join()
 
         with self.tenant:
-            created = Dormitory.objects.count()
+            created = Student.objects.count()
 
         self.assertEqual(
             [r for r in results if r.startswith("error")],
@@ -125,7 +134,9 @@ class QuotaLockConcurrencyTests(_DisposableTenantSchemaTestCase):
             msg=f"Unexpected worker errors: {results}",
         )
         self.assertEqual(sum(1 for r in results if r == "created"), self.LIMIT)
-        self.assertEqual(sum(1 for r in results if r == "blocked"), self.THREADS - self.LIMIT)
+        self.assertEqual(
+            sum(1 for r in results if r == "blocked"), self.THREADS - self.LIMIT
+        )
         self.assertEqual(created, self.LIMIT)
 
 
@@ -236,12 +247,7 @@ class TenantRestoreRoundTripTests(_DisposableTenantSchemaTestCase):
         self.media_settings.enable()
         self.addCleanup(self.media_settings.disable)
         self.public_media_file = (
-            media_root
-            / "tenants"
-            / self.schema_name
-            / "school"
-            / "logos"
-            / "crest.png"
+            media_root / "tenants" / self.schema_name / "school" / "logos" / "crest.png"
         )
         self.private_photo_file = (
             photo_root

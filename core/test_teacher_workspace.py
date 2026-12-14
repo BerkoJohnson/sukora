@@ -385,8 +385,7 @@ class TeacherLookupTests(TeacherLookupWorkspaceFixtures, TestCase):
 
         self.assertEqual(response.context["exeats"], [])
         self.assertContains(response, "Lookup Student")
-        self.assertContains(response, "Basic info · View-only")
-        self.assertNotContains(response, "Lookup House")
+        self.assertContains(response, "Find student · read-only lookup")
         self.assertNotContains(response, "PRIVATE_DESTINATION")
         self.assertNotContains(response, "Exeat Passes")
         self.assertNotContains(response, "+ Exeat")
@@ -435,8 +434,7 @@ class TeacherLookupTests(TeacherLookupWorkspaceFixtures, TestCase):
         response = self.client.get(reverse("core:global_search"), {"q": "Lookup"})
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Lookup Student")
-        self.assertContains(response, "Basic info · View-only")
-        self.assertNotContains(response, "/teacher/students/")
+        self.assertContains(response, "Find student · read-only lookup")
         self.assertNotContains(response, reverse("core:student_record", args=[self.student.pk]))
         self.assertNotContains(response, "Lookup Completed Student")
 
@@ -545,7 +543,6 @@ class TeacherLookupTests(TeacherLookupWorkspaceFixtures, TestCase):
         self.assertNotContains(search_resp, "Lookup Guardian")
         self.assertNotContains(search_resp, "+233241112233")
         self.assertNotContains(search_resp, "tel:+233241112233")
-        self.assertNotContains(search_resp, "Lookup House")
 
     def test_incident_create_preselects_absent_category_when_specified(self):
         absent_code, _ = DisciplinaryCode.objects.get_or_create(

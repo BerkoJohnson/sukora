@@ -30,8 +30,10 @@ from django.db import connection
 from django.test import TestCase
 from django.test import override_settings
 from django.utils import timezone
+from django_pgschemas.schema import activate_public
 
 from tenancy.management.commands.tenant_restore import Command as TenantRestoreCommand
+from tenancy.testing import create_public_tenant
 
 from tenancy.models import (
     InvoiceStatus,
@@ -49,12 +51,14 @@ class BasePlatformCommandTestCase(TestCase):
 
     def setUp(self):
         super().setUp()
-        self.tenant = Tenant.objects.create(
+        self.tenant = create_public_tenant(
+            self,
             name="Atebubu Senior High School",
             schema_name="atebubu_test",
             is_active=True,
         )
-        self.inactive_tenant = Tenant.objects.create(
+        self.inactive_tenant = create_public_tenant(
+            self,
             name="Inactive Academy",
             schema_name="inactive_sch",
             is_active=False,
@@ -236,6 +240,47 @@ class TenantBackupCommandTests(BasePlatformCommandTestCase):
 
 class TenantUsageCommandTests(BasePlatformCommandTestCase):
     """Tests for the tenant_usage command."""
+
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        activate_public()
+        cls.migrated_tenant = Tenant.objects.create(
+            name="Atebubu Senior High School",
+            schema_name="atebubu_test",
+            is_active=True,
+        )
+
+        def _drop_migrated_schema():
+            activate_public()
+            with connection.cursor() as cursor:
+                cursor.execute('DROP SCHEMA IF EXISTS "atebubu_test" CASCADE')
+
+        cls.addClassCleanup(_drop_migrated_schema)
+        cls.migrated_inactive_tenant = create_public_tenant(
+            cls,
+            name="Inactive Academy",
+            schema_name="inactive_sch",
+            is_active=False,
+        )
+        cls.migrated_sub = TenantSubscription.objects.create(
+            tenant=cls.migrated_tenant,
+            plan_tier=PlanTier.PILOT,
+            is_pilot_flat_fee=True,
+            pilot_flat_amount=Decimal("2500.00"),
+            infra_cost_basis_monthly=Decimal("150.00"),
+            infra_margin_percent=Decimal("15.00"),
+            sms_cost_basis=Decimal("0.02620"),
+            rate_per_sms=Decimal("0.0301"),
+        )
+
+    def setUp(self):
+        # Reuse the class-level migrated tenant schema instead of running 100+
+        # core migrations before every single usage test.
+        activate_public()
+        self.tenant = self.migrated_tenant
+        self.inactive_tenant = self.migrated_inactive_tenant
+        self.sub = TenantSubscription.objects.get(pk=self.migrated_sub.pk)
 
     def test_single_tenant_usage_json(self):
         out, _ = self._call("tenant_usage", "--schema=atebubu_test", "--json")

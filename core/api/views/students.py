@@ -1229,7 +1229,7 @@ def student_options(request):
     )
 
 
-@api_endpoint(["GET"], roles=STUDENT_MANAGEMENT_ROLES, features=("boarding_management",))
+@api_endpoint(["GET"], roles=ROOM_ALLOCATION_ROLES, features=("boarding_management",))
 def allocation_options(request):
     """Return only dormitory rooms needed by the mobile allocation workflow."""
     rooms = filter_queryset_by_house(

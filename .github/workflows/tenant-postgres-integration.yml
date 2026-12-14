@@ -46,17 +46,11 @@ jobs:
           pg_dump --version
           pg_restore --version
       - name: Check Django configuration
-        run: python manage.py check
-      - name: Run single-school provisioning command tests
-        run: >-
-          python manage.py test
-          tenancy.test_create_school_user
-          --settings=schoolsystem.settings.test
-          --noinput
+        run: python manage.py check --settings=schoolsystem.settings.tenancy_test
       - name: Run multi-tenant test suite
         run: >-
           python manage.py test
-          tenancy
+          tenancy platform_console core.test_tenant_support
           --settings=schoolsystem.settings.tenancy_test
           --noinput
 
@@ -116,7 +110,11 @@ jobs:
       - name: Run full Django test suite
         run: >-
           python manage.py test
-          core tenancy website schoolsystem
+          core website schoolsystem
+          tenancy.test_create_school_user
+          tenancy.test_roster_import_command
+          tenancy.test_school_setup_commands
+          tenancy.test_tenant_wizard
           --settings=schoolsystem.settings.test
           --noinput
       - name: Check production security configuration

@@ -13,11 +13,11 @@ from tenancy.models import (
     PlatformAuditLog,
     SMSPlatformPricing,
     SubscriptionPackageConfig,
-    Tenant,
     TenantInvoice,
     TenantSubscription,
 )
 from tenancy.services.subscriptions import get_package_price
+from tenancy.testing import create_public_tenant
 
 
 class PlatformRequestMarkerMiddleware:
@@ -54,7 +54,8 @@ class PlatformBillingTests(TestCase):
         )
         operator.groups.add(Group.objects.create(name="platform_owner"))
         self.client.force_login(operator)
-        self.tenant = Tenant.objects.create(
+        self.tenant = create_public_tenant(
+            self,
             name="North Senior High",
             schema_name="north_senior_high",
             is_active=True,

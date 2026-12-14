@@ -36,7 +36,7 @@ class AcademicFeatureEntitlementTests(SimpleTestCase):
 
     def test_plan_defaults_registration(self):
         self.assertFalse(PLAN_DEFAULTS["free"]["academic_features"])
-        self.assertFalse(PLAN_DEFAULTS["starter"]["academic_features"])
+        self.assertTrue(PLAN_DEFAULTS["starter"]["academic_features"])
         self.assertTrue(PLAN_DEFAULTS["standard"]["academic_features"])
         self.assertTrue(PLAN_DEFAULTS["premium"]["academic_features"])
         self.assertTrue(PLAN_DEFAULTS["pilot"]["academic_features"])
@@ -101,7 +101,10 @@ class AcademicPermissionsAndWorkspacesTests(SimpleTestCase):
             self.assertFalse(is_subject_teacher_user(user))
             self.assertFalse(can_submit_classroom_conduct(user))
 
-    @patch("core.permissions.feature_enabled", return_value=False)
+    @patch(
+        "core.permissions.feature_enabled",
+        side_effect=lambda key, **kwargs: key != "academic_features",
+    )
     def test_get_available_workspaces_omits_academic_workspaces_when_disabled(self, mock_feature):
         user = MagicMock()
         user.is_authenticated = True

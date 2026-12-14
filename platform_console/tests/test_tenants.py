@@ -34,24 +34,35 @@ class PlatformRequestMarkerMiddleware:
     ],
 )
 class PlatformTenantManagementTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        activate_public()
+        cls.tenant = Tenant.objects.create(
+            name="North Senior High",
+            schema_name="north_senior_high",
+            is_active=False,
+        )
+        TenantSubscription.objects.create(
+            tenant=cls.tenant,
+            plan_tier=PlanTier.STANDARD,
+        )
+        cls.tenant_without_subscription = Tenant.objects.create(
+            name="No Subscription School",
+            schema_name="no_subscription_school",
+            is_active=False,
+        )
+        activate_public()
+
     def setUp(self):
         activate_public()
+        self.tenant.refresh_from_db()
+        self.tenant_without_subscription.refresh_from_db()
         operator = get_user_model().objects.create_user(
             username="tenant-owner",
             password="a-strong-test-password",
         )
         operator.groups.add(Group.objects.create(name="platform_owner"))
         self.client.force_login(operator)
-        self.tenant = Tenant.objects.create(
-            name="North Senior High",
-            schema_name="north_senior_high",
-            is_active=False,
-        )
-        TenantSubscription.objects.create(
-            tenant=self.tenant,
-            plan_tier=PlanTier.STANDARD,
-        )
-        activate_public()
 
     def test_directory_and_detail_render(self):
         response = self.client.get(
@@ -120,11 +131,7 @@ class PlatformTenantManagementTests(TestCase):
         self.assertEqual(subscription.features["max_students"], 1750)
 
     def test_non_owner_can_read_tenant_but_cannot_change_it(self):
-        tenant_without_subscription = Tenant.objects.create(
-            name="No Subscription School",
-            schema_name="no_subscription_school",
-            is_active=False,
-        )
+        tenant_without_subscription = self.tenant_without_subscription
         activate_public()
         operator = get_user_model().objects.create_user(
             username="support-read-only",

@@ -12,6 +12,7 @@ from django_pgschemas.schema import activate_public
 from tenancy.entitlements import feature_enabled, subscription_cache_key
 from tenancy.middleware import VerifiedDomainRoutingMiddleware, domain_cache_key
 from tenancy.models import Domain, PlanTier, Tenant, TenantSubscription
+from tenancy.testing import create_public_tenant
 
 
 @skipUnless(settings.TENANCY_ENABLED, "Requires TENANCY_ENABLED=true")
@@ -23,7 +24,8 @@ class DomainRoutingAndEntitlementCachingTests(TransactionTestCase):
         suffix = uuid.uuid4().hex[:8]
         self.schema_name = f"perf_tenant_{suffix}"
         self.host = f"perf-{suffix}.example.org"
-        self.tenant = Tenant.objects.create(
+        self.tenant = create_public_tenant(
+            None,
             name="Perf Tenant High",
             schema_name=self.schema_name,
             is_active=True,
@@ -115,11 +117,12 @@ class DomainRoutingAndEntitlementCachingTests(TransactionTestCase):
         key = subscription_cache_key(self.tenant.schema_name)
         self.assertIsNone(cache.get(key))
 
+        # Cold lookup reads TenantSubscription, active feature grants, and
+        # package capacities (plus SET search_path = public when limit disabled).
         expected_sub_queries = (
-            1 if getattr(settings, "PGSCHEMAS_LIMIT_SET_CALLS", False) else 2
+            3 if getattr(settings, "PGSCHEMAS_LIMIT_SET_CALLS", False) else 4
         )
         with self.assertNumQueries(expected_sub_queries):
-            # SELECT tenancy_tenantsubscription (plus SET search_path = public when limit disabled)
             self.assertTrue(
                 feature_enabled("sms_dispatch", schema_name=self.tenant.schema_name)
             )

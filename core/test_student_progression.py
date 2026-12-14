@@ -326,7 +326,9 @@ class StudentProgressionTests(TestCase):
         self.client.force_login(self.admin)
         dashboard = self.client.get(reverse("core:dashboard"))
         self.assertEqual(dashboard.context["total_boarders"], 1)
-        registry = self.client.get(reverse("core:student_registry"))
+        registry = self.client.get(
+            reverse("core:student_registry") + "?status=Completed"
+        )
         self.assertContains(registry, graduating_student.full_name)
 
         # Calendar enforcement requires an active year/term for a new muster.

@@ -760,14 +760,25 @@ class RollCallCorrectionTests(TestCase):
                 review_note="Self approval is not allowed.",
             )
 
-        reviewed = review_roll_call_correction(
+        awaiting = review_roll_call_correction(
             correction,
             reviewer=self.f.senior_user,
             approve=True,
             review_note="Evidence checked against the dormitory register.",
         )
+        self.assertEqual(
+            awaiting.status,
+            RollCallCorrection.Status.AWAITING_SECOND_APPROVAL,
+        )
+
+        reviewed = review_roll_call_correction(
+            awaiting,
+            reviewer=self.f.admin_user,
+            approve=True,
+            review_note="Second approval after evidence review.",
+        )
         self.entry.refresh_from_db()
-        self.assertEqual(reviewed.status, "approved")
+        self.assertEqual(reviewed.status, RollCallCorrection.Status.APPROVED)
         self.assertEqual(self.entry.status, RollCallEntry.Status.PRESENT)
 
     def test_housemaster_can_view_but_not_decide_a_correction(self):
@@ -966,7 +977,8 @@ class DisputeWorkflowTests(TestCase):
         self.client.force_login(self.f.hm_user)
         response = self.client.get(reverse("core:dispute_cases"))
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "Formal dispute cases")
+        self.assertContains(response, "Disputes")
+        self.assertContains(response, "A house-scoped dispute.")
 
     def test_dispute_register_renders_modal_and_searchable_student_picker(self):
         self.client.force_login(self.f.admin_user)
@@ -1174,7 +1186,7 @@ class DisputeWorkflowTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertTemplateUsed(response, "core/operations/disputes.html")
         self.assertTrue(response.context["open_dispute_modal"])
-        self.assertContains(response, 'data-auto-open="true"')
+        self.assertContains(response, 'data-modal-auto-open="true"')
         self.assertRegex(
             response.content.decode(),
             r'<input[^>]*name="include_supporting_record"[^>]*checked',

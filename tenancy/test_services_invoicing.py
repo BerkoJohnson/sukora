@@ -10,7 +10,6 @@ from tenancy.models import (
     InvoiceStatus,
     PlanTier,
     SubscriptionPackageConfig,
-    Tenant,
     TenantInvoice,
     TenantSubscription,
 )
@@ -22,11 +21,13 @@ from tenancy.services.invoicing import (
     issue_invoice,
     mark_overdue_invoices,
 )
+from tenancy.testing import create_public_tenant
 
 
 class InvoiceServiceTests(TestCase):
     def setUp(self):
-        self.tenant = Tenant.objects.create(
+        self.tenant = create_public_tenant(
+            self,
             name="Billing Test School",
             schema_name="billing_test_school",
             is_active=True,

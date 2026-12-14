@@ -9,6 +9,7 @@ from django.conf import settings
 from django.test import TestCase, override_settings
 
 from core.models import House, HouseMaster, StaffRole
+from tenancy.management.commands import create_school_user  # noqa: F401
 
 
 @override_settings(TENANCY_ENABLED=False)

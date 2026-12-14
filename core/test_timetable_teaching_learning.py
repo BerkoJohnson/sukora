@@ -1578,7 +1578,7 @@ class TimetableAndTeachingViewsTests(TestCase):
         hod_response = self.client.get(hod_url)
         self._assert_clean_html(hod_response)
 
-    @override_settings(BACKGROUND_JOBS_ENABLED=False)
+    @override_settings(BACKGROUND_JOBS_ENABLED=True, CELERY_TASK_ALWAYS_EAGER=True)
     def test_academic_head_and_timetable_studio_ui_workflow(self):
         # Plain teacher cannot access Academic Head or Timetable Studio
         self.client.force_login(self.teacher_user)

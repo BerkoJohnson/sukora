@@ -15,6 +15,9 @@ from django_pgschemas.schema import Schema, activate_public
 class TenantPostgresSchemaIntegrationTests(TransactionTestCase):
     databases = {"default"}
 
+    def _fixture_teardown(self):
+        activate_public()
+
     def test_schema_switching_isolates_data_and_routes_tenant_apps(self):
         quote = connection.ops.quote_name
         schemas = [
@@ -46,10 +49,12 @@ class TenantPostgresSchemaIntegrationTests(TransactionTestCase):
                         router.allow_migrate("default", "contenttypes")
                     )
                     self.assertTrue(router.allow_migrate("default", "auth"))
+                    self.assertTrue(router.allow_migrate("default", "core"))
 
             with Schema.create("public"):
                 self.assertTrue(router.allow_migrate("default", "contenttypes"))
-                self.assertFalse(router.allow_migrate("default", "auth"))
+                self.assertTrue(router.allow_migrate("default", "auth"))
+                self.assertFalse(router.allow_migrate("default", "core"))
 
             for schema_name, expected_value in zip(schemas, ("one", "two")):
                 with Schema.create(schema_name):

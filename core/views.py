@@ -6416,12 +6416,14 @@ def global_search_view(request):
     if is_admin_search:
         student_results = base_student_results
     elif house_scope is not None:
-        student_results = filter_queryset_by_roll_call_dormitory(
-            request.user,
-            base_student_results.filter(house_id=house_scope.pk),
-            "dormitory_id",
-        )
+        student_results = base_student_results.filter(house_id=house_scope.pk)
     elif role == StaffRole.GATE_OFFICER and feature_enabled("exeat_gate"):
+        student_results = base_student_results.filter(
+            status=Student.EnrollmentStatus.ENROLLED
+        )
+    elif role == StaffRole.MEDICAL and (
+        feature_enabled("student_welfare") or feature_enabled("movement_safety")
+    ):
         student_results = base_student_results.filter(
             status=Student.EnrollmentStatus.ENROLLED
         )

@@ -417,7 +417,7 @@ class ProductionSettingsTests(SimpleTestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("Content-Security-Policy-Report-Only", result.stdout)
         self.assertIn("script-src 'self'", result.stdout)
-        self.assertIn("style-src 'self' 'unsafe-inline'", result.stdout)
+        self.assertIn("style-src 'self' 'nonce-{nonce}'", result.stdout)
         self.assertIn("True", result.stdout)
 
     def test_csp_reporting_endpoint_must_be_same_origin_path_or_https(self):
