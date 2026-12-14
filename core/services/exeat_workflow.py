@@ -22,6 +22,7 @@ from core.models import (
     UserProfile,
     get_user_profile,
 )
+from core.services.calendar_guard import assert_active_term
 from core.services.guardian_decisions import guardian_rejected
 from core.services.exeat_policy import evaluate_exeat_policy
 from core.services.exeat_times import (
@@ -149,6 +150,10 @@ def cancel_exeat(exeat, *, actor):
         raise ValueError(
             "An exeat pass cannot be cancelled after gate departure has been recorded."
         )
+    try:
+        assert_active_term(locked.academic_term)
+    except ValidationError as error:
+        raise ValueError(error.messages[0]) from error
 
     previous_status = locked.status
     locked.status = Exeat.Status.CANCELLED
@@ -183,6 +188,10 @@ def reject_exeat(exeat, *, actor, remarks):
     )
     if locked.status != Exeat.Status.PENDING:
         raise ValueError("Only pending requests can be rejected.")
+    try:
+        assert_active_term(locked.academic_term)
+    except ValidationError as error:
+        raise ValueError(error.messages[0]) from error
 
     locked.status = Exeat.Status.REJECTED
     locked.approved_by = None

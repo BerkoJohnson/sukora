@@ -16,6 +16,8 @@ from core.api.tests.factories import (
     token_from,
 )
 from core.models import (
+    AcademicTerm,
+    AcademicYear,
     AuditEvent,
     ClassGroup,
     Exeat,
@@ -515,11 +517,49 @@ class ExeatLifecycleTests(TestCase):
             event.after["rejection_reason"], "No guardian confirmation."
         )
 
+    def test_reject_closed_calendar_returns_conflict_without_changing_exeat(self):
+        exeat_data = self._create_exeat()
+        AcademicTerm.objects.update(is_current=False)
+        AcademicYear.objects.update(is_current=False)
+
+        response = self._post(
+            "hm",
+            f"/api/v1/exeats/{exeat_data['id']}/reject/",
+            {"approval_remarks": "No guardian confirmation."},
+        )
+
+        self.assertEqual(response.status_code, 409, response.content)
+        exeat = Exeat.objects.get(pk=exeat_data["id"])
+        self.assertEqual(exeat.status, Exeat.Status.PENDING)
+        self.assertFalse(
+            AuditEvent.objects.filter(
+                action=AuditEvent.Action.EXEAT_REJECTED,
+                target_id=exeat_data["id"],
+            ).exists()
+        )
+
     def test_cancel_approved_pass(self):
         exeat = self._approved_exeat()
         response = self._post("hm", f"/api/v1/exeats/{exeat.pk}/cancel/")
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["data"]["status"], Exeat.Status.CANCELLED)
+
+    def test_cancel_closed_calendar_returns_conflict_without_changing_exeat(self):
+        exeat = self._approved_exeat()
+        AcademicTerm.objects.update(is_current=False)
+        AcademicYear.objects.update(is_current=False)
+
+        response = self._post("hm", f"/api/v1/exeats/{exeat.pk}/cancel/")
+
+        self.assertEqual(response.status_code, 409, response.content)
+        exeat.refresh_from_db()
+        self.assertEqual(exeat.status, Exeat.Status.APPROVED)
+        self.assertFalse(
+            AuditEvent.objects.filter(
+                action=AuditEvent.Action.EXEAT_CANCELLED,
+                target_id=str(exeat.pk),
+            ).exists()
+        )
 
     def test_reschedule_preserves_previous_window(self):
         exeat = self._approved_exeat()
