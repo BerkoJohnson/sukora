@@ -188,7 +188,7 @@ class StudentRecordViewTests(TestCase):
 
     def test_summary_is_initially_collapsed_and_shows_record_counts(self):
         now = timezone.now()
-        Exeat.objects.create(
+        exeat = Exeat.objects.create(
             student=self.student,
             exeat_type=Exeat.ExeatType.TOWN,
             expected_departure=now + timezone.timedelta(hours=1),
@@ -233,6 +233,14 @@ class StudentRecordViewTests(TestCase):
         self.assertEqual(response.context["pending_absence_follow_up_count"], 1)
         self.assertIn(b"<details", response.content)
         self.assertNotIn(b"<details open", response.content)
+        self.assertIn(b'<details data-table-pagination-index="0"', response.content)
+        self.assertIn(b"<summary", response.content)
+        self.assertContains(response, f"{exeat.get_exeat_type_display()} · {exeat.current_state}")
+        self.assertNotContains(
+            response,
+            f"{exeat.get_exeat_type_display()} · {exeat.get_status_display()} · {exeat.current_state}",
+        )
+        self.assertContains(response, "Open Exeat record")
         self.assertContains(response, "Record destination")
         self.assertContains(response, "Record infraction")
         self.assertContains(response, "Record attendance note")
