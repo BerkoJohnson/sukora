@@ -1,0 +1,12 @@
+<div class="space-y-1.5" {% if field.errors %}data-field-errors{% endif %}>
+  <label for="{{ field.id_for_label }}" class="block text-sm font-medium text-slate-700">
+    {{ field.label }}{% if field.field.required %}<span class="text-rose-600" aria-hidden="true"> *</span>{% endif %}
+  </label>
+  {{ field }}
+  {% if field.help_text %}
+  <p class="text-xs text-slate-500">{{ field.help_text }}</p>
+  {% endif %}
+  {% for error in field.errors %}
+  <p class="text-xs font-medium text-rose-700" role="alert">{{ error }}</p>
+  {% endfor %}
+</div>

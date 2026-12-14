@@ -87,6 +87,20 @@ class AdmissionApplicationWorkflowTests(TestCase):
         )
         return application
 
+    def test_new_application_form_renders_wizard_and_local_draft_actions(self):
+        response = self.client.get(reverse("core:admission_create"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'aria-label="Admission application progress"')
+        self.assertContains(response, "Applicant details")
+        self.assertContains(response, "Intended entry")
+        self.assertContains(response, "Guardian and review")
+        self.assertContains(response, "data-dirty-form")
+        self.assertContains(response, "data-save-draft")
+        self.assertContains(response, "data-draft-exit-save")
+        self.assertContains(response, "data-draft-exit-discard")
+        self.assertContains(response, "data-draft-exit-stay")
+
     def test_admin_can_submit_and_list_an_admission_application(self):
         application = self._create_pending_application()
         self.assertEqual(
@@ -161,6 +175,26 @@ class AdmissionApplicationWorkflowTests(TestCase):
             {"Birth certificate"},
         )
         self.assertEqual(application.document_checklist.count(), 2)
+
+    def test_document_requirement_sort_order_must_be_positive(self):
+        response = self.client.get(reverse("core:admission_requirements"))
+        self.assertEqual(response.context["form"]["sort_order"].value(), 1)
+
+        response = self.client.post(
+            reverse("core:admission_requirements"),
+            {
+                "name": "Invalid order",
+                "sort_order": "0",
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.context["form"].has_error("sort_order"))
+        self.assertFalse(
+            AdmissionDocumentRequirement.objects.filter(
+                name="Invalid order",
+            ).exists()
+        )
 
     def test_admin_can_decide_once_and_decision_is_audited(self):
         application = self._create_pending_application()

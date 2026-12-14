@@ -903,6 +903,15 @@ class AdmissionDecisionForm(forms.Form):
 
 
 class AdmissionDocumentRequirementForm(forms.ModelForm):
+    sort_order = forms.IntegerField(
+        min_value=1,
+        initial=1,
+        help_text="Use a positive number to set this item's checklist order.",
+        widget=forms.NumberInput(
+            attrs={"class": "student-form-control", "min": 1}
+        ),
+    )
+
     class Meta:
         model = AdmissionDocumentRequirement
         fields = ("name", "description", "is_required", "is_active", "sort_order")
@@ -913,9 +922,6 @@ class AdmissionDocumentRequirementForm(forms.ModelForm):
                     "class": "student-form-control",
                     "rows": 2,
                 }
-            ),
-            "sort_order": forms.NumberInput(
-                attrs={"class": "student-form-control", "min": 0}
             ),
         }
 

@@ -1717,8 +1717,6 @@ class Student(BaseModel):
         with transaction.atomic():
             was_adding = self._state.adding
             if was_adding and not self.public_token_expires_at:
-                from django.conf import settings
-
                 ttl_days = getattr(
                     settings,
                     "STUDENT_ID_PUBLIC_TOKEN_TTL_DAYS",
@@ -2057,7 +2055,10 @@ class AdmissionDocumentRequirement(BaseModel):
     description = models.TextField(blank=True, default="")
     is_required = models.BooleanField(default=True)
     is_active = models.BooleanField(default=True)
-    sort_order = models.PositiveSmallIntegerField(default=0)
+    sort_order = models.PositiveSmallIntegerField(
+        default=1,
+        validators=[MinValueValidator(1)],
+    )
 
     class Meta:
         ordering = ["sort_order", "name"]

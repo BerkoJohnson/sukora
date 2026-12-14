@@ -28,6 +28,7 @@
     const payload = {};
     Array.from(form.elements).forEach(function (field) {
       if (!field.name || field.disabled) return;
+      if (field.name === "csrfmiddlewaretoken") return;
       if (field.type === "submit" || field.type === "button" || field.type === "reset") return;
       if (field.type === "file") return;
       if (field.tagName === "SELECT" && field.multiple) {
@@ -105,6 +106,7 @@
       const saved = JSON.parse(raw);
       const values = saved && saved.values ? saved.values : {};
       Object.entries(values).forEach(function ([name, value]) {
+        if (name === "csrfmiddlewaretoken") return;
         const element = form.elements.namedItem(name);
         if (!element) return;
         if (element.multiple) {
@@ -186,6 +188,95 @@
         });
       }
 
+      const exitDialog = form.querySelector("[data-draft-exit-dialog]");
+      if (exitDialog) {
+        let pendingNavigation = null;
+        const saveAndLeaveButton = exitDialog.querySelector("[data-draft-exit-save]");
+        const discardAndLeaveButton = exitDialog.querySelector("[data-draft-exit-discard]");
+        const stayButton = exitDialog.querySelector("[data-draft-exit-stay]");
+        const leaveForPendingNavigation = function () {
+          const destination = pendingNavigation;
+          pendingNavigation = null;
+          if (destination) window.location.assign(destination);
+        };
+        const closeExitDialog = function () {
+          if (exitDialog.open) exitDialog.close();
+        };
+
+        if (saveAndLeaveButton) {
+          saveAndLeaveButton.addEventListener("click", function () {
+            if (!saveDraftState(form)) return;
+            clearDirtyState();
+            closeExitDialog();
+            leaveForPendingNavigation();
+          });
+        }
+        if (discardAndLeaveButton) {
+          discardAndLeaveButton.addEventListener("click", function () {
+            clearDraftState(form);
+            clearDirtyState();
+            closeExitDialog();
+            leaveForPendingNavigation();
+          });
+        }
+        if (stayButton) {
+          stayButton.addEventListener("click", function () {
+            pendingNavigation = null;
+            closeExitDialog();
+          });
+        }
+        exitDialog.addEventListener("cancel", function () {
+          pendingNavigation = null;
+        });
+
+        document.addEventListener(
+          "click",
+          function (event) {
+            const target = event.target;
+            const link = target && typeof target.closest === "function"
+              ? target.closest("a")
+              : null;
+            if (!link || link.closest("[data-no-dirty-check]") || !isDirty) return;
+            const href = typeof link.getAttribute === "function"
+              ? link.getAttribute("href")
+              : link.href;
+            if (
+              !href ||
+              href.startsWith("#") ||
+              link.target === "_blank" ||
+              (typeof link.hasAttribute === "function" && link.hasAttribute("download"))
+            ) {
+              return;
+            }
+
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            pendingNavigation = link.href;
+            if (typeof exitDialog.showModal === "function") {
+              exitDialog.showModal();
+            } else if (window.confirm(message)) {
+              if (!saveDraftState(form)) return;
+              clearDirtyState();
+              leaveForPendingNavigation();
+            }
+          },
+          true,
+        );
+      } else {
+        form.addEventListener("click", function (event) {
+          const link = event.target.closest("a");
+          if (!link || link.closest("[data-no-dirty-check]") || !isDirty) {
+            return;
+          }
+
+          const shouldLeave = window.confirm(message);
+          if (!shouldLeave) {
+            event.preventDefault();
+            event.stopPropagation();
+          }
+        });
+      }
+
       form.addEventListener("input", updateDirtyState);
       form.addEventListener("change", updateDirtyState);
       form.addEventListener("reset", function () {
@@ -197,19 +288,6 @@
       form.addEventListener("submit", function () {
         clearDirtyState();
         clearDraftState(form);
-      });
-
-      form.addEventListener("click", function (event) {
-        const link = event.target.closest("a");
-        if (!link || link.closest("[data-no-dirty-check]") || !isDirty) {
-          return;
-        }
-
-        const shouldLeave = window.confirm(message);
-        if (!shouldLeave) {
-          event.preventDefault();
-          event.stopPropagation();
-        }
       });
 
       window.addEventListener("beforeunload", function (event) {

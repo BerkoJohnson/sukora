@@ -29,13 +29,27 @@ function createListeners() {
   };
 }
 
-function loadScript({ storage = new Map(), failSet = false } = {}) {
+function loadScript({
+  storage = new Map(),
+  failSet = false,
+  withExitDialog = false,
+} = {}) {
   const documentListeners = createListeners();
   const formListeners = createListeners();
   const buttonListeners = createListeners();
+  const exitButtonListeners = {
+    save: createListeners(),
+    discard: createListeners(),
+    stay: createListeners(),
+  };
   const windowListeners = createListeners();
   const toasts = [];
   const alpineState = { selectedStudent: null };
+  const csrfField = {
+    name: "csrfmiddlewaretoken",
+    type: "hidden",
+    value: "fresh-csrf-token",
+  };
   const studentField = { name: "student", type: "hidden", value: "" };
   const reasonField = { name: "reason", type: "textarea", value: "" };
   const radioAMorning = {
@@ -54,7 +68,7 @@ function loadScript({ storage = new Map(), failSet = false } = {}) {
   };
   class TestRadioNodeList extends Array {}
   const radioGroup = new TestRadioNodeList(radioAMorning, radioAEvening);
-  const fields = [studentField, reasonField, radioAMorning, radioAEvening];
+  const fields = [csrfField, studentField, reasonField, radioAMorning, radioAEvening];
   fields.namedItem = (name) => {
     if (name === "departure_period") return radioGroup;
     return fields.find((field) => field.name === name) ?? null;
@@ -62,10 +76,39 @@ function loadScript({ storage = new Map(), failSet = false } = {}) {
   const saveButton = {
     addEventListener: buttonListeners.add,
   };
+  const exitButtons = {
+    "[data-draft-exit-save]": {
+      addEventListener: exitButtonListeners.save.add,
+    },
+    "[data-draft-exit-discard]": {
+      addEventListener: exitButtonListeners.discard.add,
+    },
+    "[data-draft-exit-stay]": {
+      addEventListener: exitButtonListeners.stay.add,
+    },
+  };
+  const exitDialog = withExitDialog
+    ? {
+        open: false,
+        addEventListener() {},
+        close() {
+          this.open = false;
+        },
+        querySelector(selector) {
+          return exitButtons[selector] ?? null;
+        },
+        showModal() {
+          this.open = true;
+        },
+      }
+    : null;
   const form = {
     id: "exeat-form",
     action: "/exeats/new/",
-    dataset: { draftToast: "true" },
+    dataset: {
+      draftToast: "true",
+      draftExitDialog: withExitDialog ? "true" : undefined,
+    },
     elements: fields,
     addEventListener: formListeners.add,
     dispatchEvent(event) {
@@ -73,7 +116,11 @@ function loadScript({ storage = new Map(), failSet = false } = {}) {
       return true;
     },
     getAttribute: () => null,
-    querySelector: () => saveButton,
+    querySelector(selector) {
+      if (selector === "[data-save-draft]") return saveButton;
+      if (selector === "[data-draft-exit-dialog]") return exitDialog;
+      return null;
+    },
   };
 
   formListeners.add("draft-save", (event) => {
@@ -104,6 +151,7 @@ function loadScript({ storage = new Map(), failSet = false } = {}) {
   const document = {
     addEventListener: documentListeners.add,
     body: {
+      dataset: { userScope: "anon" },
       dispatchEvent(event) {
         toasts.push(event);
         return true;
@@ -114,7 +162,14 @@ function loadScript({ storage = new Map(), failSet = false } = {}) {
   const window = {
     addEventListener: windowListeners.add,
     confirm: () => true,
-    location: { pathname: "/exeats/new/" },
+    location: {
+      assigned: null,
+      assign(path) {
+        this.assigned = path;
+      },
+      host: "school.example",
+      pathname: "/exeats/new/",
+    },
   };
   class TestFormData {
     constructor(sourceForm) {
@@ -146,6 +201,10 @@ function loadScript({ storage = new Map(), failSet = false } = {}) {
   return {
     alpineState,
     buttonListeners,
+    csrfField,
+    documentListeners,
+    exitButtonListeners,
+    exitDialog,
     fields,
     form,
     formListeners,
@@ -154,6 +213,7 @@ function loadScript({ storage = new Map(), failSet = false } = {}) {
     studentField,
     storage,
     toasts,
+    window,
   };
 }
 
@@ -163,6 +223,24 @@ function clickSave(state) {
     preventDefault() {
       defaultPrevented = true;
     },
+  });
+  assert.equal(defaultPrevented, true);
+}
+
+function clickNavigationLink(state) {
+  let defaultPrevented = false;
+  const link = {
+    href: "/admissions/",
+    closest(selector) {
+      return selector === "a" ? this : null;
+    },
+  };
+  state.documentListeners.dispatch("click", {
+    target: link,
+    preventDefault() {
+      defaultPrevented = true;
+    },
+    stopImmediatePropagation() {},
   });
   assert.equal(defaultPrevented, true);
 }
@@ -225,5 +303,79 @@ describe("form drafts", () => {
     assert.equal(state.form.dataset.savedDraft, undefined);
     assert.equal(state.toasts[0].detail.level, "error");
     assert.match(state.toasts[0].detail.message, /could not be saved/i);
+  });
+
+  it("does not save or restore a CSRF token", () => {
+    const saved = loadScript();
+    saved.reasonField.value = "Clinic appointment";
+
+    clickSave(saved);
+
+    const key = "dirty-form-draft:school.example:anon:exeat-form";
+    const payload = JSON.parse(saved.storage.get(key));
+    assert.equal(payload.values.csrfmiddlewaretoken, undefined);
+
+    const oldDraft = new Map([
+      [
+        key,
+        JSON.stringify({
+          values: { csrfmiddlewaretoken: "stale-csrf-token" },
+          state: {},
+        }),
+      ],
+    ]);
+    const restored = loadScript({ storage: oldDraft });
+    assert.equal(restored.csrfField.value, "fresh-csrf-token");
+  });
+
+  it("offers save and leave, discard and leave, or stay for a dirty draft", () => {
+    const saved = loadScript({ withExitDialog: true });
+    saved.reasonField.value = "Clinic appointment";
+    saved.formListeners.dispatch("input");
+
+    clickNavigationLink(saved);
+    assert.equal(saved.exitDialog.open, true);
+    assert.equal(saved.window.location.assigned, null);
+
+    saved.exitButtonListeners.stay.dispatch("click");
+    assert.equal(saved.exitDialog.open, false);
+    assert.equal(saved.form.dataset.dirty, "true");
+    assert.equal(saved.window.location.assigned, null);
+
+    clickNavigationLink(saved);
+    saved.exitButtonListeners.save.dispatch("click");
+
+    assert.equal(saved.exitDialog.open, false);
+    assert.equal(saved.form.dataset.dirty, "false");
+    assert.equal(saved.window.location.assigned, "/admissions/");
+    assert.equal(saved.storage.size, 1);
+  });
+
+  it("clears the local draft when leaving without saving", () => {
+    const saved = loadScript({ withExitDialog: true });
+    saved.reasonField.value = "Clinic appointment";
+    saved.formListeners.dispatch("input");
+
+    clickNavigationLink(saved);
+    saved.exitButtonListeners.discard.dispatch("click");
+
+    assert.equal(saved.exitDialog.open, false);
+    assert.equal(saved.form.dataset.dirty, "false");
+    assert.equal(saved.form.dataset.savedDraft, "false");
+    assert.equal(saved.window.location.assigned, "/admissions/");
+    assert.equal(saved.storage.size, 0);
+  });
+
+  it("stays on the form when a save-before-leave attempt cannot persist", () => {
+    const saved = loadScript({ failSet: true, withExitDialog: true });
+    saved.reasonField.value = "Clinic appointment";
+    saved.formListeners.dispatch("input");
+
+    clickNavigationLink(saved);
+    saved.exitButtonListeners.save.dispatch("click");
+
+    assert.equal(saved.exitDialog.open, true);
+    assert.equal(saved.form.dataset.dirty, "true");
+    assert.equal(saved.window.location.assigned, null);
   });
 });
