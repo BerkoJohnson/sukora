@@ -10,7 +10,10 @@
 
   function getDraftStorageKey(form) {
     const base = form.id || form.getAttribute("name") || form.action || window.location.pathname;
-    return `dirty-form-draft:${getUserScope()}:${base}`;
+    const scope = form.dataset.currentStudentId
+      ? `${base}:${form.dataset.currentStudentId}`
+      : base;
+    return `dirty-form-draft:${getUserScope()}:${scope}`;
   }
 
   function getFormSignature(form) {

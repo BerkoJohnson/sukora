@@ -721,7 +721,7 @@ class StudentPhotoOptimizationTests(TestCase):
         response = self.client.get(reverse("core:pwa_service_worker"))
         self.assertEqual(response.status_code, 200)
         body = response.content.decode("utf-8")
-        self.assertIn("shs-boarding-static-v3", body)
+        self.assertIn("shs-boarding-static-v4", body)
         self.assertIn("url.pathname.startsWith('/static/')", body)
         self.assertNotIn("OFFLINE_PRINT_PATHS", body)
         self.assertIn("PRECACHE_ASSETS", body)

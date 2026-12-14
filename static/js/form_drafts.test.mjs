@@ -33,6 +33,7 @@ function loadScript({
   storage = new Map(),
   failSet = false,
   withExitDialog = false,
+  currentStudentId = "",
 } = {}) {
   const documentListeners = createListeners();
   const formListeners = createListeners();
@@ -108,6 +109,7 @@ function loadScript({
     dataset: {
       draftToast: "true",
       draftExitDialog: withExitDialog ? "true" : undefined,
+      currentStudentId,
     },
     elements: fields,
     addEventListener: formListeners.add,
@@ -246,6 +248,32 @@ function clickNavigationLink(state) {
 }
 
 describe("form drafts", () => {
+  it("keeps saved drafts isolated between student edit forms", () => {
+    const firstStudent = loadScript({ currentStudentId: "student-1" });
+    firstStudent.reasonField.value = "First student's draft";
+    clickSave(firstStudent);
+
+    const secondStudent = loadScript({
+      storage: firstStudent.storage,
+      currentStudentId: "student-2",
+    });
+    assert.equal(secondStudent.reasonField.value, "");
+    secondStudent.reasonField.value = "Second student's draft";
+    clickSave(secondStudent);
+
+    const restoredFirstStudent = loadScript({
+      storage: firstStudent.storage,
+      currentStudentId: "student-1",
+    });
+    const restoredSecondStudent = loadScript({
+      storage: firstStudent.storage,
+      currentStudentId: "student-2",
+    });
+
+    assert.equal(restoredFirstStudent.reasonField.value, "First student's draft");
+    assert.equal(restoredSecondStudent.reasonField.value, "Second student's draft");
+  });
+
   it("restores a selected radio button", () => {
     const saved = loadScript();
     const group = saved.fields.filter((field) => field.name === "departure_period");

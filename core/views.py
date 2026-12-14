@@ -12689,7 +12689,7 @@ def pwa_service_worker_view(request):
             shell_assets.append(f"{settings.STATIC_URL}{asset_path}")
 
     precache_assets_json = json.dumps(shell_assets)
-    sw_script = f"""const CACHE_NAME = 'shs-boarding-static-v3';
+    sw_script = f"""const CACHE_NAME = 'shs-boarding-static-v4';
 const LEGACY_CACHE_PREFIXES = ['shs-boarding-pwa-'];
 const PRECACHE_ASSETS = {precache_assets_json};
 
