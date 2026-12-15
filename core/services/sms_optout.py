@@ -1,10 +1,11 @@
 """The manual SMS opt-out register that DECISIONS.md D6 requires."""
 
 from django.core.exceptions import ValidationError
+from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 
-from core.models import Guardian, SMSOptOut, Student
+from core.models import AuditEvent, Guardian, SMSOptOut, Student
 
 
 ACTIVE_STUDENT_STATUSES = {
@@ -104,6 +105,89 @@ def revoke_opt_out(*, phone_number=None, guardian=None, actor):
     entry.revoked_by = actor
     entry.save(update_fields=("active", "revoked_at", "revoked_by", "updated_at"))
     return entry
+
+
+@transaction.atomic
+def process_inbound_sms_keyword(*, sender_phone, message_text):
+    """Apply supported inbound SMS consent keywords without duplicating audit events."""
+    normalized = _normalize(sender_phone)
+    if not normalized:
+        raise ValidationError("The sender phone number is invalid.")
+
+    keyword = str(message_text or "").strip().upper()
+    if keyword not in {"STOP", "UNSUBSCRIBE", "START", "UNSTOP"}:
+        return "ignored"
+
+    if keyword in {"STOP", "UNSUBSCRIBE"}:
+        entry, created = SMSOptOut.objects.get_or_create(
+            phone_number=normalized,
+            defaults={
+                "reason": f"Inbound SMS {keyword} keyword",
+                "active": True,
+            },
+        )
+        if created:
+            AuditEvent.record(
+                actor=None,
+                action=AuditEvent.Action.SMS_OPT_OUT,
+                target_type="SMSOptOut",
+                target_id=entry.pk,
+                summary=f"Inbound SMS {keyword} processed",
+                after={"phone_number": normalized, "active": True},
+            )
+            return "opted_out"
+
+        entry = SMSOptOut.objects.select_for_update().get(pk=entry.pk)
+        if entry.active:
+            return "already_opted_out"
+        entry.active = True
+        entry.reason = f"Inbound SMS {keyword} keyword"
+        entry.recorded_by = None
+        entry.revoked_at = None
+        entry.revoked_by = None
+        entry.save(
+            update_fields=[
+                "active",
+                "reason",
+                "recorded_by",
+                "revoked_at",
+                "revoked_by",
+                "updated_at",
+            ]
+        )
+        AuditEvent.record(
+            actor=None,
+            action=AuditEvent.Action.SMS_OPT_OUT,
+            target_type="SMSOptOut",
+            target_id=entry.pk,
+            summary=f"Inbound SMS {keyword} processed",
+            before={"active": False},
+            after={"phone_number": normalized, "active": True},
+        )
+        return "opted_out"
+
+    entry = (
+        SMSOptOut.objects.select_for_update()
+        .filter(phone_number=normalized, active=True)
+        .first()
+    )
+    if entry is None:
+        return "not_opted_out"
+
+    entry.active = False
+    entry.revoked_at = timezone.now()
+    entry.revoked_by = None
+    entry.save(update_fields=["active", "revoked_at", "revoked_by", "updated_at"])
+    AuditEvent.record(
+        actor=None,
+        action=AuditEvent.Action.SMS_OPT_IN,
+        target_type="SMSOptOut",
+        target_id=entry.pk,
+        summary=f"Inbound SMS {keyword} processed",
+        before={"active": True},
+        after={"phone_number": normalized, "active": False},
+    )
+    return "opted_in"
 
 
 def is_opted_out(phone_number):

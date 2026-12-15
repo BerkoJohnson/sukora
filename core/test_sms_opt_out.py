@@ -6,6 +6,7 @@ These tests cover the register itself, the two outbound paths that must consult
 it, and the page a Headmaster uses to keep it.
 """
 
+import json
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
@@ -15,6 +16,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from core.models import (
+    AuditEvent,
     Dormitory,
     Exeat,
     GroupSMSCampaign,
@@ -37,6 +39,7 @@ from core.services.sms import enqueue_exeat_event_sms
 from core.services.sms_optout import (
     is_opted_out,
     opted_out_numbers,
+    process_inbound_sms_keyword,
     record_opt_out,
     revoke_opt_out,
 )
@@ -408,3 +411,123 @@ class OptOutRegisterPageTests(_School):
 
         self.assertEqual(response.status_code, 302)
         self.assertEqual(response["Location"], reverse("core:dashboard"))
+
+
+class InboundSMSOptOutTests(_School):
+    def test_stop_keywords_are_normalized_and_audited_once(self):
+        for phone, keyword in (
+            (GUARDIAN_PRIMARY, "STOP"),
+            ("0240000003", " unsubscribe "),
+        ):
+            with self.subTest(keyword=keyword):
+                result = process_inbound_sms_keyword(
+                    sender_phone=phone,
+                    message_text=keyword,
+                )
+                self.assertEqual(result, "opted_out")
+                self.assertEqual(
+                    process_inbound_sms_keyword(
+                        sender_phone=phone,
+                        message_text="STOP",
+                    ),
+                    "already_opted_out",
+                )
+
+        self.assertEqual(SMSOptOut.objects.filter(active=True).count(), 2)
+        self.assertEqual(
+            AuditEvent.objects.filter(action=AuditEvent.Action.SMS_OPT_OUT).count(),
+            2,
+        )
+
+    def test_start_keywords_revoke_active_opt_out_and_are_idempotent(self):
+        for phone, keyword in (
+            (GUARDIAN_PRIMARY, "START"),
+            ("0240000003", "UNSTOP"),
+        ):
+            with self.subTest(keyword=keyword):
+                process_inbound_sms_keyword(
+                    sender_phone=phone,
+                    message_text="STOP",
+                )
+                self.assertEqual(
+                    process_inbound_sms_keyword(
+                        sender_phone=phone,
+                        message_text=keyword,
+                    ),
+                    "opted_in",
+                )
+                self.assertEqual(
+                    process_inbound_sms_keyword(
+                        sender_phone=phone,
+                        message_text="START",
+                    ),
+                    "not_opted_out",
+                )
+
+        self.assertFalse(SMSOptOut.objects.filter(active=True).exists())
+        self.assertEqual(
+            AuditEvent.objects.filter(action=AuditEvent.Action.SMS_OPT_IN).count(),
+            2,
+        )
+
+    def test_unknown_keyword_is_ignored_and_invalid_sender_is_rejected(self):
+        self.assertEqual(
+            process_inbound_sms_keyword(
+                sender_phone=GUARDIAN_PRIMARY,
+                message_text="HELP",
+            ),
+            "ignored",
+        )
+        with self.assertRaises(ValidationError):
+            process_inbound_sms_keyword(sender_phone="not-a-phone", message_text="STOP")
+
+    @override_settings(SMS_WEBHOOK_SECRET="test-inbound-secret")
+    def test_webhook_authenticates_and_processes_keyword_payload(self):
+        response = self.client.post(
+            reverse("core:sms_inbound_webhook"),
+            data=json.dumps(
+                {
+                    "sender_phone": GUARDIAN_PRIMARY,
+                    "message_text": "STOP",
+                }
+            ),
+            content_type="application/json",
+            HTTP_AUTHORIZATION="Bearer test-inbound-secret",
+        )
+
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(response.json(), {"status": "opted_out"})
+        self.assertTrue(is_opted_out(GUARDIAN_PRIMARY))
+
+    def test_webhook_fails_closed_when_secret_missing_or_invalid(self):
+        with self.settings(SMS_WEBHOOK_SECRET=""):
+            missing = self.client.post(reverse("core:sms_inbound_webhook"))
+        with self.settings(SMS_WEBHOOK_SECRET="configured-secret"):
+            invalid = self.client.post(
+                reverse("core:sms_inbound_webhook"),
+                HTTP_AUTHORIZATION="Bearer wrong-secret",
+            )
+
+        self.assertEqual(missing.status_code, 503)
+        self.assertEqual(invalid.status_code, 403)
+
+    @override_settings(SMS_WEBHOOK_SECRET="test-inbound-secret")
+    @patch("tenancy.entitlements.is_subscription_read_only", return_value=True)
+    def test_authenticated_webhook_is_not_blocked_by_read_only_mode(
+        self, _read_only
+    ):
+        self.client.force_login(self._admin("inbound-read-only"))
+        response = self.client.post(
+            reverse("core:sms_inbound_webhook"),
+            data=json.dumps(
+                {
+                    "sender_phone": GUARDIAN_PRIMARY,
+                    "message_text": "STOP",
+                }
+            ),
+            content_type="application/json",
+            HTTP_AUTHORIZATION="Bearer test-inbound-secret",
+        )
+
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertTrue(is_opted_out(GUARDIAN_PRIMARY))

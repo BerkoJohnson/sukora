@@ -378,6 +378,11 @@ urlpatterns = [
         roll_call.decide_correction,
         name="roll_call_correction_decision",
     ),
+    path(
+        "roll-call/corrections/<uuid:correction_id>/cancel/",
+        roll_call.cancel_correction,
+        name="roll_call_correction_cancel",
+    ),
     # Notifications
     path("notifications/", notifications.notifications, name="notifications"),
     path(

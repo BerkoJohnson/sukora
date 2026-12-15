@@ -1,7 +1,7 @@
 # SUKORA Phase 0 — Repository Traceability Audit
 
-- **Status:** Discovery complete; **P0.1/P0.2 test baseline & CI verified green (2026-12-14); D-A / P0.3 Option A commercial & entitlement migration implemented (2026-12-15 / Decision D10)**; P1 stabilization next.
-- **Date:** 2026-12-14
+- **Status:** Discovery complete; **P0.1/P0.2 test baseline & CI verified green (2026-12-14); D-A / P0.3 Option A commercial & entitlement migration implemented (2026-12-15 / Decision D10); P1 boarding-pilot stabilization tranche implemented and verified (2026-12-15)**; deployment checks remain.
+- **Date:** 2026-12-15 (P1 verification update)
 - **Workspace:** `C:\RebuildEden\django\sukura`
 - **Branch / HEAD at audit close:** `feature/platform-console-phase-0` / `b2e0565`
 - **Source of truth:** `SUKORA_MASTER_SPEC.md` (1,772 lines)
@@ -274,7 +274,7 @@ academic year and class structure for KG/Primary/JHS without code changes, so
 | GUA-04 | Primary and emergency contact designations | Partial | Primary vs secondary FK implies priority; no emergency-contact flag or ordering. |
 | GUA-05 | Permitted pickup/collection authority | Missing | No field or verification record. |
 | GUA-06 | Communication channels and preferences | Partial | Phone, alternate phone, WhatsApp opt-in; no per-channel preference or language. |
-| GUA-07 | Consent/notice records and opt-out | Partial | WhatsApp consent timestamp/actor and `SMSOptOut`; no general consent/notice register or inbound STOP automation. |
+| GUA-07 | Consent/notice records and opt-out | Partial | WhatsApp consent timestamp/actor and `SMSOptOut`; inbound STOP/START automation is available, but no general consent/notice register. |
 | GUA-08 | Verified contact details and verification history | Missing | No verification state or history. |
 | GUA-09 | Restricted-contact/safeguarding flags | Missing | No restricted-contact flag or access rule. |
 | GUA-10 | Guardian portal/mobile identity lifecycle | Missing | No guardian account, invitation, terms acceptance, or revocation. |
@@ -431,7 +431,7 @@ settlement timing, callback security, and commercial terms are open per spec
 | COM-11 | Delivery status and provider reference | Implemented | `SMSDelivery`, `WhatsAppDelivery`, provider references. |
 | COM-12 | Retry policy and duplicate suppression | Implemented | Dedupe keys, retry/ambiguous-state handling. |
 | COM-13 | Usage quota and cost tracking | Implemented | SMS wallet, usage summary, platform pricing. |
-| COM-14 | Opt-out/suppression register | Partial | Manual `SMSOptOut` register and withholding; inbound STOP automation absent. |
+| COM-14 | Opt-out/suppression register | Implemented | `SMSOptOut` register and withholding; authenticated inbound STOP/UNSUBSCRIBE and START/UNSTOP updates are idempotent and audited. |
 | COM-15 | Contact verification | Missing | No guardian contact verification state. |
 | COM-16 | Message history and audit | Implemented | Campaign/delivery records and audit events. |
 | COM-17 | Emergency broadcast and post-event review | Implemented | Emergency SMS service, review queue/decisions. |
@@ -489,7 +489,7 @@ worker/scheduler, and quota controls are verified. "Queued" is not "delivered."
 | ROL-04 | Absence follow-up | Implemented | `RollCallAbsenceFollowUp`, notifications. |
 | ROL-05 | Post-closure correction request | Implemented | `RollCallCorrection` and API/web workflows. |
 | ROL-06 | Append-only history | Implemented | Correction records preserve original/new values; void retains entries. |
-| ROL-07 | Evidence and second approval for sensitive corrections | Partial | Model/flow exists, but the regression test fails; cancellation is documented as absent. |
+| ROL-07 | Evidence and second approval for sensitive corrections | Implemented | Correction requests retain evidence and second-approval flow; requester or boarding leadership can cancel only pending/awaiting-second-approval requests, with append-only audit history and Web/API coverage. |
 | ROL-08 | Preserve original/new/actor/approver/time | Implemented | Correction model fields and audit events. |
 
 ### 4.16 Discipline, behaviour and safeguarding (DIS)
@@ -510,12 +510,12 @@ worker/scheduler, and quota controls are verified. "Queued" is not "delivered."
 
 | ID | Requirement | Status | Evidence / gap |
 |---|---|---|---|
-| WEL-01 | Sickbay visit and attendance | Implemented | `SickBayVisit` check-in/out, medical role access. |
+| WEL-01 | Sickbay visit and attendance | Implemented | `SickBayVisit` Web/API check-in/out and reconciliation; API restricted to ADMIN/MEDICAL with audit parity. |
 | WEL-02 | Basic clinical encounter record | Partial | Only notes and timestamps; no structured complaint, diagnosis, treatment, or clinician. |
 | WEL-03 | Medication administration record | Missing | No medication model. |
 | WEL-04 | Emergency contact and referral record | Missing | No referral/emergency-contact workflow. |
 | WEL-05 | Return-to-class/dormitory instruction | Missing | No instruction/clearance state. |
-| WEL-06 | Restricted medical notes and attachments | Partial | Medical role gate and report excludes clinical notes; no attachment model or field-level restriction. |
+| WEL-06 | Restricted medical notes and attachments | Partial | API is limited to ADMIN/MEDICAL and rejects diagnosis/medication fields pending policy approval; no attachment model or broader field-level clinical workflow. |
 | WEL-07 | Welfare follow-up | Partial | Welfare/infirmary report and absence follow-up; no dedicated welfare case. |
 | WEL-08 | Aggregate de-identified reporting | Implemented | `welfare_infirmary` report deliberately avoids clinical notes. |
 
@@ -687,7 +687,7 @@ without an approved access/retention policy.
 | OPS-08 | SMS disabled until prerequisites pass | Implemented | Explicit setting and deployment notes. |
 | OPS-09 | Private tenant-safe media | Implemented | Private storage classes and tenant-scoped paths. |
 | OPS-10 | Encrypted backup and offsite copy | Implemented | `tenant_backup --offsite` with S3/KMS settings; runbook. |
-| OPS-11 | Restore drill completed and measured | Unverified | No dated result; integration test is not a production drill. |
+| OPS-11 | Restore drill completed and measured | Implemented | Local disposable PostgreSQL 18.3 media-inclusive drill completed 2026-12-15; restore command wall time 12.08 s and controlled post-backup marker window 23 min 33.698 s. This is not a production SLA or scheduled-backup guarantee; see `RESTORE_RUNBOOK.md` section 9.2. |
 | OPS-12 | Logs, monitoring, error alerting | Partial | Logging/health checks; alerting not verified. |
 | OPS-13 | Migrations tested on staging and rollback documented | Partial | Migration commands and runbooks; staging evidence absent. |
 | OPS-14 | Data processing terms and privacy notice | Partial | Privacy page; DPA/processor terms not verified. |
@@ -805,19 +805,24 @@ becomes necessary, stop for approval.
 - `DECISIONS.md` (`D10`) adopts Option A across software tiers while preserving Founding Pilot freeze, historical invoice immutability, separate SMS/WhatsApp/service billing, `TAXABLE=False`, and `PRICING_PUBLIC_ENABLED=False`.
 - `tenancy/migrations/0019_option_a_commercial_catalog.py`, `tenancy/feature_defaults.py`, `tenancy/entitlements.py`, `tenancy/services/{subscriptions,invoicing,features,onboarding}.py`, `platform_console/` onboarding/rate cards UI, and `website/pricing.py` are migrated and verified.
 
-### P1 — Stabilise the SHS/SHTS boarding foundation (next; target 1–2 weeks)
+### P1 — Stabilise the SHS/SHTS boarding foundation (in progress; first tranche verified 2026-12-15)
 
-- Permission matrix tests for every boarding/gate/medical action (allowed and
-  denied).
-- Correction cancellation; confirm append-only evidence and second approval.
-- Medical access review: formalise sickbay fields, return-to-class, referral,
-  and restricted notes before adding clinical data.
-- Communication prerequisites: provider verification, sender ID, worker/Beat,
-  inbound STOP, delivery-status honesty, contact verification.
-- Backup/restore drill with dated evidence and measured RTO/RPO.
-- Production checklist walk-through: TLS, SMTP, media privacy, monitoring,
-  offboarding, incident contact.
-- Fix any remaining P1 regressions found by the matrix tests.
+- Implemented and tested the focused API/Web permission matrix for roll-call,
+  boarding, exeat, gate, corrections, and sick bay.
+- Implemented correction cancellation with append-only audit history and
+  preserved second-approval flow.
+- Restricted sick-bay API access to ADMIN/MEDICAL and rejected unapproved
+  diagnosis/medication API fields. Return-to-class, referral, and a broader
+  clinical-data policy remain open.
+- Implemented authenticated inbound STOP/UNSUBSCRIBE and START/UNSTOP handling.
+  Provider verification, sender ID, worker/Beat, delivery-status honesty, and
+  contact verification remain open.
+- Completed a local disposable media-inclusive backup/restore drill with
+  measured results; production/staging recovery guarantees remain unverified.
+- Production checklist walk-through (TLS, SMTP, media privacy, monitoring,
+  offboarding, incident contact) remains open.
+- Focused verification: 88 Django tests passed; both Django system-check
+  profiles, migration consistency, and 61 JavaScript tests passed.
 
 **Exit criteria:** a pilot school can complete critical boarding workflows with
 auditable results, a green regression suite, and a tested restore.

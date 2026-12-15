@@ -2,7 +2,7 @@
 
 **System:** SHS Boarding & Dorm Management System (Eden Sys)
 **Applies to:** `tenant_backup`, `tenant_restore`, and full-database PostgreSQL recovery
-**Last drill:** 2026-10-20 (local PostgreSQL 18.3; see section 9)
+**Last drill:** 2026-12-15 (local PostgreSQL 18.3; see section 9.2)
 **Owner:** Platform operator on duty; recovery switch requires the school's authorised contact.
 
 > This runbook deliberately does **not** claim an in-place live-tenant restore. The
@@ -309,8 +309,8 @@ In-place restore of one schema is **not supported** by `tenant_restore`. Choose 
   `--allow-empty-media` at backup time only when the school genuinely has no media.
 - Filesystem mode writes under the tenant media root; S3 mode writes to the tenant prefix. Verify
   the destination backend and free space/bucket permissions before restoring.
-- The 2026-10-20 drill was **database-only**; the sample tenant had no media files. Run a separate
-  media drill with at least one photo and one ID export before claiming media recovery is tested.
+- The 2026-12-15 drill restored a student photo and student-ID export; see section 9.2. This
+  verifies local media archive recovery, not an offsite or production restore.
 
 ---
 
@@ -326,7 +326,9 @@ In-place restore of one schema is **not supported** by `tenant_restore`. Choose 
 
 ---
 
-## 9. Drill evidence — 2026-10-20 (local, disposable)
+## 9. Drill evidence
+
+### 9.1 PostgreSQL-only drill — 2026-10-20 (local, disposable)
 
 | Item | Result |
 | :--- | :--- |
@@ -347,6 +349,30 @@ In-place restore of one schema is **not supported** by `tenant_restore`. Choose 
 
 The drill used the application's normal `tenant_backup`/`tenant_restore` commands and the local
 PostgreSQL client tools. It did not touch production or remote data.
+
+### 9.2 Database and media drill — 2026-12-15 (local, disposable)
+
+| Item | Result |
+| :--- | :--- |
+| PostgreSQL | 18.3 (local disposable cluster, port 55432) |
+| Source database | `sukora_p1_20261215_source` |
+| Target database | `sukora_p1_20261215_target` |
+| Tenant schema | `p1restore20261215` |
+| Backup | `p1restore20261215_20261215_131404.dump` (505,878 bytes; SHA-256 `081d12a88088c8fe231b812ffd8011c6d6c41bc50d1d224b5a93e3fd6af3326e`) |
+| Media archive | `p1restore20261215_media_20261215_131404.tar.gz` (527 bytes; 2 files; SHA-256 `3B903552F8F7A638596A96DBF83EC19F134F9F800CA9197C01BFBFDD27D8A87B`) |
+| Backup verification | `tenant_backup --include-media --verify` succeeded; command duration 0.72 s (3.73 s wall time) |
+| Restore dry run | Succeeded with the media archive; 1.98 s |
+| Restore | Database and media restore succeeded; 12.08 s wall time (command-reported duration 4.25 s) |
+| Data validation | Source and target each contained 1 student and 1 `StudentIDExport` |
+| Photo validation | Source/restored photo SHA-256 matched: `80EA79CE26DA13EADE3EC9E4427B0037F71F5F61085121FEC68E08A3CDFFEF74` |
+| Export validation | Source/restored export SHA-256 matched: `65399B15F1B86A89A81411E522EB82759A1465092C3782BBA95FEB5888E9BDB0` |
+| RTO | 12.08 s for the actual restore command, measured wall-clock; this is a local drill result, not a production SLA |
+| RPO probe | Backup generated at `2026-12-15 13:14:05.140066 UTC`; a synthetic source-only audit marker written at `13:37:38.837739 UTC` was absent from the restored target. Observed snapshot age at that marker: 1,413.698 s (23 min 33.698 s). This controlled point-in-time result is not a production RPO guarantee or evidence of a scheduled backup interval. |
+
+The drill exercised the media-inclusive application backup and restore commands and verified both
+database rows and restored file hashes. It used synthetic data only and did not touch production or
+remote storage. The disposable cluster, databases, archives, and synthetic files were removed after
+the evidence was recorded.
 
 ---
 

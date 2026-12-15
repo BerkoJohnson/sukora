@@ -34,6 +34,9 @@
           {% if correction.requires_second_approval %}
           <span class="inline-flex shrink-0 rounded-full border border-rose-200 bg-rose-50 px-2.5 py-1 text-[10px] font-semibold text-rose-800">Evidence required</span>
           {% endif %}
+          {% if correction.status == 'awaiting_second' %}
+          <span class="inline-flex shrink-0 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 text-[10px] font-semibold text-amber-800">Awaiting 2nd approval</span>
+          {% endif %}
         </div>
       </a>
       {% empty %}

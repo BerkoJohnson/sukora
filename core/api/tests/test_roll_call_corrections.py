@@ -518,3 +518,96 @@ class RollCallCorrectionApiTests(TestCase):
             second.json()["data"]["status"],
             RollCallCorrection.Status.REJECTED,
         )
+
+    def test_requester_can_cancel_and_idempotent_replay_records_once(self):
+        session = self._closed_session()
+        created = self._create_correction("hm", session).json()["data"]
+        path = f"/api/v1/roll-call/corrections/{created['id']}/cancel/"
+
+        first = self._post(
+            "hm",
+            path,
+            {"reason": "The original register was corrected."},
+            HTTP_IDEMPOTENCY_KEY="cancel-requester-1",
+        )
+        replay = self._post(
+            "hm",
+            path,
+            {"reason": "The original register was corrected."},
+            HTTP_IDEMPOTENCY_KEY="cancel-requester-1",
+        )
+
+        self.assertEqual(first.status_code, 200, first.content)
+        self.assertEqual(
+            first.json()["data"]["status"], RollCallCorrection.Status.CANCELLED
+        )
+        self.assertEqual(replay.status_code, 200, replay.content)
+        self.assertEqual(replay["Idempotent-Replayed"], "true")
+        self.assertEqual(
+            AuditEvent.objects.filter(
+                action=AuditEvent.Action.ROLL_CALL_CORRECTION_CANCELLED,
+                target_id=created["id"],
+            ).count(),
+            1,
+        )
+
+    def test_school_wide_leader_can_cancel_awaiting_second_approval(self):
+        session = self._closed_session()
+        created = self._create_correction("hm", session).json()["data"]
+        first_approval = self._post(
+            "senior",
+            f"/api/v1/roll-call/corrections/{created['id']}/decision/",
+            {"decision": "approve"},
+        )
+        self.assertEqual(first_approval.status_code, 200, first_approval.content)
+        self.assertEqual(
+            first_approval.json()["data"]["status"],
+            RollCallCorrection.Status.AWAITING_SECOND_APPROVAL,
+        )
+
+        cancelled = self._post(
+            "admin",
+            f"/api/v1/roll-call/corrections/{created['id']}/cancel/",
+        )
+
+        self.assertEqual(cancelled.status_code, 200, cancelled.content)
+        self.assertEqual(
+            cancelled.json()["data"]["status"],
+            RollCallCorrection.Status.CANCELLED,
+        )
+
+    def test_non_requester_and_cross_house_users_cannot_cancel(self):
+        session = self._closed_session()
+        created = self._create_correction("hm", session).json()["data"]
+        path = f"/api/v1/roll-call/corrections/{created['id']}/cancel/"
+
+        same_house = self._post("tutor", path)
+        other_house = self._post("other-hm", path)
+
+        self.assertEqual(same_house.status_code, 403, same_house.content)
+        self.assertEqual(
+            same_house.json()["error"]["code"], "cancellation_forbidden"
+        )
+        self.assertEqual(other_house.status_code, 404, other_house.content)
+
+    def test_decided_correction_cannot_be_cancelled(self):
+        session = self._closed_session()
+        created = self._create_correction("hm", session).json()["data"]
+        self._post(
+            "senior",
+            f"/api/v1/roll-call/corrections/{created['id']}/decision/",
+            {"decision": "approve"},
+        )
+        self._post(
+            "admin",
+            f"/api/v1/roll-call/corrections/{created['id']}/decision/",
+            {"decision": "approve"},
+        )
+
+        response = self._post(
+            "admin",
+            f"/api/v1/roll-call/corrections/{created['id']}/cancel/",
+        )
+
+        self.assertEqual(response.status_code, 409, response.content)
+        self.assertEqual(response.json()["error"]["code"], "correction_decided")

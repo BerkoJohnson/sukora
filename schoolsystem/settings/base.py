@@ -533,6 +533,7 @@ LOGOUT_REDIRECT_URL = "core:login"
 
 # SMS Configuration (SMSOnlineGH)
 SMS_ONLINE_GH_API_KEY = os.getenv("SMS_ONLINE_GH_API_KEY", "")
+SMS_WEBHOOK_SECRET = os.getenv("SMS_WEBHOOK_SECRET", "").strip()
 # Whitespace around a sender ID is rejected by the gateway, and it is easy to
 # introduce by accident in a dashboard or .env file, so it is trimmed here.
 SMS_SENDER_ID = os.getenv("SMS_SENDER_ID", "ATSEC").strip() or "ATSEC"

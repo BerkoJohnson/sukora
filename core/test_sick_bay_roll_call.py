@@ -1,3 +1,4 @@
+import json
 from datetime import datetime, time, timedelta
 
 from django.test import TestCase
@@ -5,20 +6,33 @@ from django.urls import reverse
 from django.utils import timezone
 
 from core.api.tests.factories import (
+    auth,
     create_house,
     create_school,
     create_staff,
     create_student,
+    login,
+    token_from,
 )
 from core.models import (
+    AuditEvent,
     Exeat,
     ExeatMovement,
+    RollCallCorrection,
     RollCallEntry,
     RollCallSession,
     SickBayVisit,
     StaffRole,
 )
-from core.services.roll_call import create_roll_call_session, update_entry_status
+from core.services.roll_call import (
+    complete_roll_call_session,
+    create_roll_call_session,
+    update_entry_status,
+)
+from core.services.roll_call_corrections import (
+    request_roll_call_correction,
+    review_roll_call_correction,
+)
 
 
 class SickBayRollCallTests(TestCase):
@@ -41,6 +55,56 @@ class SickBayRollCallTests(TestCase):
             "sick-bay-housemaster",
             role=StaffRole.HOUSEMASTER,
             house=self.house,
+        )
+        self.admin = create_staff("sick-bay-admin", role=StaffRole.ADMIN)
+        self.domestic = create_staff(
+            "sick-bay-domestic", role=StaffRole.DOMESTIC_HEAD
+        )
+        self.senior = create_staff(
+            "sick-bay-senior",
+            role=StaffRole.SENIOR_HOUSEMASTER,
+            senior=True,
+        )
+        self.tutor = create_staff(
+            "sick-bay-tutor",
+            role=StaffRole.HOUSE_TUTOR,
+            house=self.house,
+        )
+        self.gate = create_staff("sick-bay-gate", role=StaffRole.GATE_OFFICER)
+        self.teacher = create_staff("sick-bay-teacher", role=StaffRole.TEACHER)
+        self.form_master = create_staff(
+            "sick-bay-form-master",
+            role=StaffRole.FORM_MASTER,
+        )
+        self.staff_by_role = {
+            StaffRole.ADMIN: self.admin,
+            StaffRole.DOMESTIC_HEAD: self.domestic,
+            StaffRole.SENIOR_HOUSEMASTER: self.senior,
+            StaffRole.HOUSEMASTER: self.housemaster,
+            StaffRole.HOUSE_TUTOR: self.tutor,
+            StaffRole.MEDICAL: self.medical,
+            StaffRole.GATE_OFFICER: self.gate,
+            StaffRole.TEACHER: self.teacher,
+            StaffRole.FORM_MASTER: self.form_master,
+        }
+        self._api_tokens = {}
+
+    def _api_token(self, user):
+        if user.username not in self._api_tokens:
+            response = login(self.client, user.username)
+            self.assertEqual(response.status_code, 200, response.content)
+            self._api_tokens[user.username] = token_from(response)
+        return self._api_tokens[user.username]
+
+    def _api_get(self, user, path):
+        return self.client.get(path, **auth(self._api_token(user)))
+
+    def _api_post(self, user, path, payload=None):
+        return self.client.post(
+            path,
+            data=json.dumps(payload or {}),
+            content_type="application/json",
+            **auth(self._api_token(user)),
         )
 
     def start_roll_call(self):
@@ -79,6 +143,13 @@ class SickBayRollCallTests(TestCase):
         self.assertIsNone(visit.checked_out_at)
         self.assertEqual(entry.status, RollCallEntry.Status.INFIRMARY)
         self.assertEqual(entry.status_source, RollCallEntry.StatusSource.SICK_BAY)
+        self.assertTrue(
+            AuditEvent.objects.filter(
+                action=AuditEvent.Action.SICK_BAY_CHECKIN,
+                target_id=visit.pk,
+                actor=self.medical,
+            ).exists()
+        )
 
         with self.assertRaisesMessage(ValueError, "open sick-bay visit"):
             update_entry_status(
@@ -93,6 +164,13 @@ class SickBayRollCallTests(TestCase):
         self.assertRedirects(response, reverse("core:sick_bay_visits"))
         visit.refresh_from_db()
         self.assertIsNotNone(visit.checked_out_at)
+        self.assertTrue(
+            AuditEvent.objects.filter(
+                action=AuditEvent.Action.SICK_BAY_CHECKOUT,
+                target_id=visit.pk,
+                actor=self.medical,
+            ).exists()
+        )
         entry.refresh_from_db()
         update_entry_status(
             entry,
@@ -265,3 +343,213 @@ class SickBayRollCallTests(TestCase):
         )
         entry = session.entries.get(student=self.student)
         self.assertEqual(entry.status, RollCallEntry.Status.UNMARKED)
+
+    def test_web_and_api_permission_matrix_for_boarding_exeat_gate_and_care(self):
+        web_matrix = {
+            "core:roll_call_sessions": {
+                StaffRole.ADMIN,
+                StaffRole.DOMESTIC_HEAD,
+                StaffRole.SENIOR_HOUSEMASTER,
+                StaffRole.HOUSEMASTER,
+                StaffRole.HOUSE_TUTOR,
+            },
+            "core:exeat_list": set(self.staff_by_role) - {StaffRole.GATE_OFFICER},
+            "core:gate_security": {
+                StaffRole.ADMIN,
+                StaffRole.GATE_OFFICER,
+            },
+            "core:roll_call_corrections": {
+                StaffRole.ADMIN,
+                StaffRole.DOMESTIC_HEAD,
+                StaffRole.SENIOR_HOUSEMASTER,
+                StaffRole.HOUSEMASTER,
+            },
+            "core:sick_bay_visits": {
+                StaffRole.ADMIN,
+                StaffRole.MEDICAL,
+            },
+        }
+        for route_name, allowed_roles in web_matrix.items():
+            for role, user in self.staff_by_role.items():
+                with self.subTest(surface="web", route=route_name, role=role):
+                    self.client.force_login(user)
+                    response = self.client.get(reverse(route_name))
+                    if role in allowed_roles:
+                        self.assertEqual(response.status_code, 200)
+                    else:
+                        self.assertIn(response.status_code, (302, 403))
+
+        api_matrix = {
+            "/api/v1/roll-call/sessions/": {
+                StaffRole.ADMIN,
+                StaffRole.DOMESTIC_HEAD,
+                StaffRole.SENIOR_HOUSEMASTER,
+                StaffRole.HOUSEMASTER,
+                StaffRole.HOUSE_TUTOR,
+            },
+            "/api/v1/exeats/": set(self.staff_by_role) - {StaffRole.GATE_OFFICER},
+            "/api/v1/gate/overview/": {
+                StaffRole.ADMIN,
+                StaffRole.GATE_OFFICER,
+            },
+            "/api/v1/roll-call/corrections/": {
+                StaffRole.ADMIN,
+                StaffRole.DOMESTIC_HEAD,
+                StaffRole.SENIOR_HOUSEMASTER,
+                StaffRole.HOUSEMASTER,
+            },
+            "/api/v1/sick-bay/": {
+                StaffRole.ADMIN,
+                StaffRole.MEDICAL,
+            },
+        }
+        for path, allowed_roles in api_matrix.items():
+            for role, user in self.staff_by_role.items():
+                with self.subTest(surface="api", path=path, role=role):
+                    response = self._api_get(user, path)
+                    expected = 200 if role in allowed_roles else 403
+                    self.assertEqual(
+                        response.status_code,
+                        expected,
+                        response.content,
+                    )
+
+    def test_sick_bay_api_mutations_are_medical_only_and_reconcile_roll_call(self):
+        session = self.start_roll_call()
+        api_student = create_student(
+            "SICK-API-003",
+            full_name="Yaw Mensah",
+            house=self.house,
+            dormitory=self.student.dormitory,
+        )
+        denied_roles = set(self.staff_by_role) - {
+            StaffRole.ADMIN,
+            StaffRole.MEDICAL,
+        }
+        for role in denied_roles:
+            response = self._api_post(
+                self.staff_by_role[role],
+                "/api/v1/sick-bay/",
+                {"student_id": str(self.student.pk)},
+            )
+            self.assertEqual(response.status_code, 403, response.content)
+
+        clinical_fields = self._api_post(
+            self.admin,
+            "/api/v1/sick-bay/",
+            {
+                "student_id": str(self.student.pk),
+                "diagnosis": "not permitted",
+                "medication": "not permitted",
+            },
+        )
+        self.assertEqual(clinical_fields.status_code, 400, clinical_fields.content)
+        self.assertEqual(
+            clinical_fields.json()["error"]["code"],
+            "clinical_fields_unavailable",
+        )
+        self.assertFalse(SickBayVisit.objects.exists())
+
+        admin_checkin = self._api_post(
+            self.admin,
+            "/api/v1/sick-bay/",
+            {"student_id": str(self.student.pk), "notes": "Resting"},
+        )
+        medical_checkin = self._api_post(
+            self.medical,
+            "/api/v1/sick-bay/",
+            {"student_id": str(api_student.pk), "notes": "Resting"},
+        )
+        self.assertEqual(admin_checkin.status_code, 201, admin_checkin.content)
+        self.assertEqual(medical_checkin.status_code, 201, medical_checkin.content)
+        self.assertNotIn("diagnosis", admin_checkin.json()["data"])
+        self.assertNotIn("medication", admin_checkin.json()["data"])
+
+        admin_visit_id = admin_checkin.json()["data"]["id"]
+        medical_visit_id = medical_checkin.json()["data"]["id"]
+        for role in denied_roles:
+            response = self._api_post(
+                self.staff_by_role[role],
+                f"/api/v1/sick-bay/{admin_visit_id}/checkout/",
+            )
+            self.assertEqual(response.status_code, 403, response.content)
+
+        entry = session.entries.get(student=self.student)
+        self.assertEqual(entry.status, RollCallEntry.Status.INFIRMARY)
+        self.assertEqual(entry.status_source, RollCallEntry.StatusSource.SICK_BAY)
+        self.assertEqual(
+            self._api_post(
+                self.admin,
+                f"/api/v1/sick-bay/{admin_visit_id}/checkout/",
+            ).status_code,
+            200,
+        )
+        self.assertEqual(
+            self._api_post(
+                self.medical,
+                f"/api/v1/sick-bay/{medical_visit_id}/checkout/",
+            ).status_code,
+            200,
+        )
+        entry.refresh_from_db()
+        self.assertEqual(entry.status, RollCallEntry.Status.UNMARKED)
+        self.assertEqual(entry.status_source, RollCallEntry.StatusSource.STAFF)
+
+    def test_pending_web_queue_shows_second_approval_and_requester_can_cancel(self):
+        session = self.start_roll_call()
+        for entry in session.entries.all():
+            update_entry_status(
+                entry,
+                RollCallEntry.Status.PRESENT,
+                updated_by=self.housemaster,
+            )
+        complete_roll_call_session(session)
+        entry = session.entries.get(student=self.student)
+        correction = request_roll_call_correction(
+            entry,
+            requested_status=RollCallEntry.Status.ABSENT,
+            reason="Attendance record was entered incorrectly.",
+            evidence="Dormitory register verified.",
+            actor=self.housemaster,
+        )
+        review_roll_call_correction(
+            correction,
+            reviewer=self.senior,
+            approve=True,
+        )
+        correction.refresh_from_db()
+        self.assertEqual(
+            correction.status,
+            RollCallCorrection.Status.AWAITING_SECOND_APPROVAL,
+        )
+
+        self.client.force_login(self.admin)
+        queue = self.client.get(reverse("core:roll_call_corrections"))
+        self.assertEqual(queue.status_code, 200)
+        self.assertIn(correction, queue.context["pending_corrections"])
+        self.assertContains(queue, "Awaiting 2nd approval")
+
+        self.client.force_login(self.housemaster)
+        detail_url = reverse(
+            "core:roll_call_correction_review",
+            args=[correction.pk],
+        )
+        detail = self.client.get(detail_url)
+        self.assertEqual(detail.status_code, 200)
+        self.assertContains(detail, "First approver")
+        self.assertContains(detail, self.senior.username)
+
+        cancelled = self.client.post(
+            reverse("core:roll_call_correction_cancel", args=[correction.pk]),
+            {"reason": "The original source record has been verified."},
+        )
+
+        self.assertRedirects(cancelled, detail_url)
+        correction.refresh_from_db()
+        self.assertEqual(correction.status, RollCallCorrection.Status.CANCELLED)
+        self.assertTrue(
+            AuditEvent.objects.filter(
+                action=AuditEvent.Action.ROLL_CALL_CORRECTION_CANCELLED,
+                target_id=correction.pk,
+            ).exists()
+        )

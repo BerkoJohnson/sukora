@@ -4815,6 +4815,14 @@ class AuditEvent(models.Model):
             "roll_call_correction_decided",
             "Roll-call correction decided",
         )
+        ROLL_CALL_CORRECTION_CANCELLED = (
+            "roll_call_correction_cancelled",
+            "Roll-call correction cancelled",
+        )
+        SICK_BAY_CHECKIN = "sick_bay_checkin", "Sick-bay check-in"
+        SICK_BAY_CHECKOUT = "sick_bay_checkout", "Sick-bay check-out"
+        SMS_OPT_OUT = "sms_opt_out", "SMS opt-out recorded"
+        SMS_OPT_IN = "sms_opt_in", "SMS opt-out revoked"
         ROLL_CALL_SESSION_VOIDED = (
             "roll_call_session_voided",
             "Roll-call session voided",

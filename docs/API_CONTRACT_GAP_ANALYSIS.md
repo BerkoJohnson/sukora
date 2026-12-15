@@ -28,14 +28,15 @@ actually needs, renders, or retries is an assumption unless it is written in
 | Exeat workflow parity | Individual and bulk decisions, role-required confirmations, public guardian consent, and post-hoc review queue/decisions are exposed through shared policies and services. Emergency passes remain individually reviewed. | Cross-client acceptance remains open; the web workflow remains authoritative for policy and side effects. |
 | Gate terminal overview | A scoped overview returns presence counts, active and recent movements, awaiting-departure requests, and current-year activity. | Gate officer movement history is account-scoped; external client acceptance remains open. |
 | Housing occupancy and global search | Admin/senior occupancy data and role-scoped cross-workflow search now have API routes with pagination and category-level scope. | These are newly added API read surfaces; client acceptance and performance on representative production-sized data remain open. |
-| Roll-call workflows | Session start/list/detail, marking, bulk present, completion, voiding, absence follow-up resolution, and post-closure correction request/review are available in the API. The routes reuse services and retain house/owner scope and attendance audit records. | Correction cancellation remains unimplemented. The `cancelled` status has no service or route. The underlying correction service trusts the caller for role/house scope; the API applies that scope before calling it. |
+| Roll-call workflows | Session start/list/detail, marking, bulk present, completion, voiding, absence follow-up resolution, and post-closure correction request/review/cancellation are available in the API. The routes reuse services, retain house/owner scope, and record append-only audit events. The pending queue includes requests awaiting second approval. | External client acceptance remains open. Correction cancellation is limited to the requester or school-wide boarding leadership and only while pending or awaiting second approval. |
+| Sick-bay visits | Web and API access is limited to administrators and medical staff. API check-in/out share roll-call reconciliation and audit behavior with the Web workflow. The current record stores only brief notes and timestamps. | Clinical diagnosis and medication data remain intentionally out of scope until school medical policy is approved. |
 | Reports and exports | Detailed reports, boarding KPI read/export, point-in-time boarding demographics, SMS usage, administrator-only configuration audit, and CSV/XLSX/PDF export are exposed. Report access is house-scoped where applicable; exports write `DataExportLog` and `AuditEvent`. Staff can manage their own scheduled report email subscriptions through the API. | There is no report-template metadata or asynchronous/signed download flow; scheduled delivery uses the existing background email service. |
 | Report and audit filters | Reports support `report`, `date_from`, `date_to`, and `term`; the `AuditEvent` feed supports `action`, `date_from`, and `date_to`; configuration audit supports `date_from` and `date_to`. Housemasters are scoped to their house on operational reports. | No caller-selected house, form/class, or status report filters. No house/form/status audit filters. Point-in-time reports accept date/term filters but ignore them through the API. |
 | Guardian SMS campaigns | Campaign list and preview, all four recipient scopes, standard admin approval, emergency send and second-person review, paused-SMS guards, shared quota/opt-out resolution, and campaign audit/delivery services are exposed. Preview and campaign responses do not reveal guardian phone numbers. | External client acceptance and tenant-enabled verification remain open; the web workflow remains authoritative for copy and interaction design. |
 | Student lifecycle and form choices | Registration/edit, import preview/commit/template, progression preview/confirm, allocation, and dependent class/dormitory/room choices are exposed with shared form/service validation. | Actual mobile-client acceptance and tenant-enabled verification remain open. |
 | Gate verification and pass tokens | Verify/depart/return exist; movements are idempotent and server-recorded. Departure/return call `can_log_gate_check()`; admission and index numbers are unique model fields. The QR identifier is a rotatable UUID `public_token` with optional expiry. | The token is not signed or short-lived; expiry defaults to never. Only successful student scans produce `STUDENT_SCAN` events. Verification does not require active gate duty. |
 | Notifications and FCM | Notification feeds and device registration/deactivation exist. Logout deactivates push registrations. | No FCM/APNs sender, provider configuration, push outbox, retry task, or delivery audit exists in this checkout. |
-| SMS opt-out register | Admin-only list, record/reactivate, and revoke API endpoints reuse the existing form and service, preserve actor/history fields, and return only the final four phone digits. | No inbound STOP processor; staff must still record requests manually, as in the web workflow. |
+| SMS opt-out register | Admin-only list, record/reactivate, and revoke API endpoints reuse the existing form and service, preserve actor/history fields, and return only the final four phone digits. A token-authenticated inbound webhook processes STOP/UNSUBSCRIBE and START/UNSTOP idempotently and records consent transitions. | The inbound webhook contract uses `Authorization: Bearer <SMS_WEBHOOK_SECRET>` and JSON `sender_phone` / `message_text`; provider-specific payload adaptation and external delivery acceptance remain unverified. |
 | Public token workflows | Guardian consent previews a pending request and records a one-time answer through `record_guardian_decision`. Student-pass status and movement-concern reporting are also available through a public JSON endpoint. Both use feature gates, per-IP POST throttling where applicable, no-store/noindex headers, and avoid returning bearer tokens or unnecessary student identity. | No external guardian/client acceptance has been verified. The student token is rotatable and optionally expiring, but is not signed or short-lived by default. |
 | Authorization and audit | Tenant-bound bearer tokens, role checks, house scoping, and `AuditEvent` model methods exist. Gate-duty management and capacity-exception list/create API routes enforce their role policies; API departure/return enforce the shared gate-duty policy. | Audit immutability is application-level only. Gate officers have no self-service shift-list API. Whether verification should require active duty remains a policy choice. |
 | Configuration and staff accounts | Admin-only operational settings, SMS state, school identity, academic year/term activation, allowlisted entity CRUD, and staff-account list/create/update/remove are exposed. These endpoints reuse existing forms and activation services, enforce dependent-record deletion guards, and audit mutations. | Arbitrary configuration/model access remains excluded. Staff account removal prevents self-deletion and superuser deletion, matching the configuration hub. |
@@ -56,10 +57,17 @@ actually needs, renders, or retries is an assumption unless it is written in
 - `request_roll_call_correction()` and `review_roll_call_correction()` implement
   the workflow (`core/services/roll_call_corrections.py`).
 - Present/Absent changes and conduct-linked entries require evidence.
-- The reviewer must be an administrator or Senior Housemaster and cannot be the
-  requester.
+- The reviewer must be an administrator, Domestic Head, or Senior Housemaster
+  and cannot be the requester.
 - Requests and decisions create `AuditEvent` rows; request and decision also
   create in-app `StaffNotification` rows.
+- `cancel_roll_call_correction()` permits the requester or school-wide boarding
+  leadership to cancel only `pending` or `awaiting_second` corrections. Web and
+  API cancellation record `ROLL_CALL_CORRECTION_CANCELLED`; API cancellation
+  supports idempotent replay and returns `409 correction_decided` after a
+  terminal decision.
+- The web pending queue includes both initial and second-approval requests and
+  shows first-approver metadata on the review page.
 - Ordinary entry updates on completed or expired sessions raise a state error
   from `update_entry_status()` and are returned by the API as `409
   roll_call_state_error`.
@@ -68,12 +76,9 @@ actually needs, renders, or retries is an assumption unless it is written in
 
 **Gaps**
 
-- The API now exposes list, detail, request, and decision routes. They apply
-  house scope before calling the shared services and map domain errors to stable
-  codes. Cancellation is still absent.
-- The model exposes `RollCallCorrection.Status.CANCELLED`, but no service or web
-  route transitions a request to cancelled. Do not describe cancellation as
-  implemented.
+- The API exposes list, detail, request, decision, and cancellation routes.
+  They apply house scope before calling the shared services and map domain
+  errors to stable codes.
 - The request service does not enforce the caller’s role or house scope; the
   review service checks the reviewer role but not the reviewer’s house. The API
   endpoints apply house scope before calling either service.
@@ -89,8 +94,8 @@ actually needs, renders, or retries is an assumption unless it is written in
 
 - The client needs list, detail, request, and decision operations. This is likely
   because the API already exposes every other roll-call action.
-- Whether the client needs a requester-cancel operation is unknown; the model
-  suggests it was intended, but no workflow exists.
+- Client adoption of the cancellation route remains unverified because the
+  Android client is outside this checkout.
 - Whether housemasters should see the evidence text in list responses is a
   privacy decision; the current web review page shows it to authorized viewers.
 
@@ -362,6 +367,16 @@ The current API work adds:
 - `GET/POST /sms/opt-outs/` and
   `POST /sms/opt-outs/<id>/revoke/` for administrator-only manual consent
   register management, without returning complete phone numbers.
+- `POST /webhooks/sms/inbound/` for provider callbacks authenticated by the
+  configured `SMS_WEBHOOK_SECRET`; JSON payloads use `sender_phone` and
+  `message_text`. STOP/UNSUBSCRIBE opt out; START/UNSTOP revoke the active
+  opt-out. Repeated keywords do not duplicate transition audit events.
+- `POST /roll-call/corrections/<id>/cancel/` for requester or school-wide
+  boarding-leadership cancellation of pending or second-approval corrections.
+- `/sick-bay/` and `/sick-bay/<id>/checkout/` are restricted to ADMIN and
+  MEDICAL roles, and use the same roll-call reconciliation/audit side effects
+  as the Web workflow. The payload does not include diagnosis or medication
+  fields.
 - `GET/POST /conduct/` and `GET /conduct/<id>/` for scoped conduct register
   access and creation. Creation uses the existing form and records audit
   attribution.

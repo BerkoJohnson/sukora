@@ -27,15 +27,13 @@ from core.models import (
     Student,
 )
 from core.permissions import GATE_ROLES, filter_queryset_by_house
-
-
-MEDICAL_ROLES = (
-    StaffRole.ADMIN,
-    StaffRole.DOMESTIC_HEAD,
-    StaffRole.SENIOR_HOUSEMASTER,
-    StaffRole.HOUSEMASTER,
-    StaffRole.MEDICAL,
+from core.services.roll_call import (
+    reconcile_sick_bay_checkout_with_roll_calls,
+    reconcile_sick_bay_visit_with_roll_calls,
 )
+
+
+MEDICAL_ROLES = (StaffRole.ADMIN, StaffRole.MEDICAL)
 
 
 def _sick_bay_payload(visit):
@@ -84,12 +82,7 @@ def sick_bay_visits(request):
             request.api_user,
             qs,
             "student__house_id",
-            school_wide_roles=(
-                StaffRole.ADMIN,
-                StaffRole.DOMESTIC_HEAD,
-                StaffRole.SENIOR_HOUSEMASTER,
-                StaffRole.MEDICAL,
-            ),
+            school_wide_roles=MEDICAL_ROLES,
         )
         if (request.GET.get("status") or "").strip().lower() == "open":
             qs = qs.filter(checked_out_at__isnull=True)
@@ -97,6 +90,18 @@ def sick_bay_visits(request):
         return success(request, items, pagination=pagination)
 
     payload = parse_json(request)
+    clinical_fields = [
+        field for field in ("diagnosis", "medication") if field in payload
+    ]
+    if clinical_fields:
+        raise APIError(
+            "clinical_fields_unavailable",
+            "Diagnosis and medication fields are unavailable pending school medical policy approval.",
+            fields={
+                field: ["This field is not available."]
+                for field in clinical_fields
+            },
+        )
     try:
         student_id = uuid.UUID(str(payload.get("student_id") or "").strip())
     except (ValueError, TypeError):
@@ -109,12 +114,7 @@ def sick_bay_visits(request):
         request.api_user,
         Student.objects.select_related("house").filter(pk=student_id),
         "house_id",
-        school_wide_roles=(
-            StaffRole.ADMIN,
-            StaffRole.DOMESTIC_HEAD,
-            StaffRole.SENIOR_HOUSEMASTER,
-            StaffRole.MEDICAL,
-        ),
+        school_wide_roles=MEDICAL_ROLES,
     ).first()
     if student is None:
         raise NotFound("Student was not found in your scope.")
@@ -133,6 +133,7 @@ def sick_bay_visits(request):
             checked_in_by=request.api_user,
             notes=str(payload.get("notes") or "").strip(),
         )
+        reconcile_sick_bay_visit_with_roll_calls(visit)
         AuditEvent.record(
             actor=request.api_user,
             action=AuditEvent.Action.SICK_BAY_CHECKIN,
@@ -148,7 +149,7 @@ def sick_bay_visits(request):
 def sick_bay_checkout(request, visit_id):
     with transaction.atomic():
         visit = (
-            SickBayVisit.objects.select_for_update()
+            SickBayVisit.objects.select_for_update(of=("self",))
             .select_related("student", "student__house")
             .filter(pk=visit_id)
             .first()
@@ -162,6 +163,7 @@ def sick_bay_checkout(request, visit_id):
         visit.save(
             update_fields=["checked_out_at", "checked_out_by", "updated_at"]
         )
+        reconcile_sick_bay_checkout_with_roll_calls(visit)
         AuditEvent.record(
             actor=request.api_user,
             action=AuditEvent.Action.SICK_BAY_CHECKOUT,

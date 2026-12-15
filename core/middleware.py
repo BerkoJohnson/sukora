@@ -14,6 +14,7 @@ READ_ONLY_EXEMPT_CORE_ROUTES = frozenset(
         "password_change",
         "password_reset",
         "whatsapp_webhook",
+        "sms_inbound_webhook",
     }
 )
 

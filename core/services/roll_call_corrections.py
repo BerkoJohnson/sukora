@@ -384,6 +384,57 @@ def review_roll_call_correction(correction, *, reviewer, approve, review_note=""
     return locked
 
 
+@transaction.atomic
+def cancel_roll_call_correction(correction, *, actor, reason=""):
+    """Cancel a pending correction by its requester or school-wide leadership."""
+    reason = (reason or "").strip()[:2000]
+    locked = (
+        RollCallCorrection.objects.select_for_update()
+        .select_related("entry__student")
+        .get(pk=correction.pk)
+    )
+    profile = get_user_profile(actor)
+    is_leader = bool(
+        getattr(actor, "is_superuser", False)
+        or (
+            profile
+            and profile.role
+            in (
+                StaffRole.ADMIN,
+                StaffRole.DOMESTIC_HEAD,
+                StaffRole.SENIOR_HOUSEMASTER,
+            )
+        )
+    )
+    if locked.requested_by_id != getattr(actor, "pk", None) and not is_leader:
+        raise RollCallCorrectionError(
+            "Only the requester or school-wide boarding leadership can cancel this correction.",
+            code="cancellation_forbidden",
+        )
+    if locked.status not in (
+        RollCallCorrection.Status.PENDING,
+        RollCallCorrection.Status.AWAITING_SECOND_APPROVAL,
+    ):
+        raise RollCallCorrectionError(
+            "This correction has already been decided.",
+            code="correction_decided",
+        )
+
+    previous_status = locked.status
+    locked.status = RollCallCorrection.Status.CANCELLED
+    locked.save(update_fields=["status", "updated_at"])
+    AuditEvent.record(
+        actor=actor,
+        action=AuditEvent.Action.ROLL_CALL_CORRECTION_CANCELLED,
+        target_type="RollCallCorrection",
+        target_id=locked.pk,
+        summary=f"Correction cancelled for {locked.entry.student.full_name}",
+        before={"status": previous_status},
+        after={"status": locked.status, "reason": reason},
+    )
+    return locked
+
+
 def _notify_requester(correction, *, approved):
     if not correction.requested_by_id:
         return

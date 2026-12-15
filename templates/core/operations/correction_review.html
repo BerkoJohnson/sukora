@@ -19,8 +19,13 @@
       <div><dt class="text-slate-500">Reason</dt><dd class="mt-1 whitespace-pre-line text-slate-800">{{ correction.reason }}</dd></div>
       <div><dt class="text-slate-500">Evidence</dt><dd class="mt-1 whitespace-pre-line text-slate-800">{{ correction.evidence|default:"No evidence supplied." }}</dd></div>
       <div><dt class="text-slate-500">Requested by</dt><dd class="mt-1 text-slate-800">{{ correction.requested_by_display }} · {{ correction.created_at|date:"d M Y, H:i" }}</dd></div>
+      <div><dt class="text-slate-500">Status</dt><dd class="mt-1 text-slate-800">{{ correction.get_status_display }}</dd></div>
       {% if correction.requires_second_approval %}
       <div><span class="rounded-full bg-rose-100 px-2.5 py-1 text-[11px] font-semibold text-rose-800">Sensitive correction — second approval required</span></div>
+      {% endif %}
+      {% if correction.status == 'awaiting_second' %}
+      <div><dt class="text-slate-500">First approver</dt><dd class="mt-1 text-slate-800">{{ correction.reviewed_by_display }}{% if correction.reviewed_at %} · {{ correction.reviewed_at|date:"d M Y, H:i" }}{% endif %}</dd></div>
+      {% if correction.review_note %}<div><dt class="text-slate-500">First review note</dt><dd class="mt-1 whitespace-pre-line text-slate-800">{{ correction.review_note }}</dd></div>{% endif %}
       {% endif %}
     </dl>
   </div>
@@ -38,12 +43,20 @@
       <button type="submit" name="decision" value="approve" class="inline-flex min-h-11 items-center justify-center rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700">Approve and apply</button>
     </div>
   </form>
-  {% else %}
+  {% elif not can_cancel %}
   <div class="rounded-xl border border-amber-200 bg-amber-50 p-5 text-sm text-amber-900">
     <p class="font-semibold">Read-only review</p>
     <p class="mt-1">Only a Senior Housemaster or Headmaster can decide a closed-session correction.</p>
     <a href="{% url 'core:roll_call_corrections' %}" class="mt-4 inline-flex min-h-11 items-center justify-center rounded-lg border border-amber-300 px-4 py-2 font-medium text-amber-900 hover:bg-amber-100">Back to corrections</a>
   </div>
+  {% endif %}
+  {% if can_cancel %}
+  <form method="post" action="{% url 'core:roll_call_correction_cancel' correction.pk %}" class="space-y-3 rounded-xl border border-rose-200 bg-white p-5 shadow-sm">
+    {% csrf_token %}
+    <label for="cancel_reason" class="block text-sm font-medium text-slate-700">Cancellation reason (optional)</label>
+    <textarea id="cancel_reason" name="reason" rows="2" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"></textarea>
+    <button type="submit" class="inline-flex min-h-11 items-center justify-center rounded-lg border border-rose-300 px-4 py-2 text-sm font-semibold text-rose-700 hover:bg-rose-50">Cancel correction</button>
+  </form>
   {% endif %}
 </div>
 {% endblock %}

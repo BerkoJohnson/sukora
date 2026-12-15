@@ -1060,6 +1060,7 @@ _WORKSPACE_URL_ROUTE_MAP = {
     "roll_call_corrections": ("admin", "domestic_head", "boarding"),
     "roll_call_correction_request": ("admin", "domestic_head", "boarding"),
     "roll_call_correction_review": ("admin", "domestic_head", "boarding"),
+    "roll_call_correction_cancel": ("admin", "domestic_head", "boarding"),
     "roll_call_staff_assignments": ("admin", "domestic_head", "boarding"),
     "conduct_list": ("admin", "domestic_head", "boarding", "academic_head"),
     "conduct_export": ("admin", "domestic_head", "boarding", "academic_head"),

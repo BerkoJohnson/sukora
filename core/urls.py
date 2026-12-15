@@ -24,6 +24,11 @@ urlpatterns = [
         name="tenant_support_article_detail",
     ),
     path("webhooks/whatsapp/", views.whatsapp_webhook_view, name="whatsapp_webhook"),
+    path(
+        "webhooks/sms/inbound/",
+        views.sms_inbound_webhook_view,
+        name="sms_inbound_webhook",
+    ),
     path("", views.dashboard_view, name="dashboard"),
     path("domestic/", views.domestic_head_dashboard_view, name="domestic_head_dashboard"),
     path("workspace/switch/", teacher_views.switch_workspace_view, name="switch_workspace"),
@@ -381,6 +386,11 @@ urlpatterns = [
         "operations/roll-call/corrections/<uuid:correction_pk>/",
         views.roll_call_correction_review_view,
         name="roll_call_correction_review",
+    ),
+    path(
+        "operations/roll-call/corrections/<uuid:correction_pk>/cancel/",
+        views.roll_call_correction_cancel_view,
+        name="roll_call_correction_cancel",
     ),
     path(
         "operations/capacity-exceptions/",

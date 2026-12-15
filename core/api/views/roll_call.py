@@ -53,6 +53,7 @@ from core.services.roll_call import (
 )
 from core.services.roll_call_corrections import (
     RollCallCorrectionError,
+    cancel_roll_call_correction,
     request_roll_call_correction,
     review_roll_call_correction,
 )
@@ -640,7 +641,7 @@ def _uuid_filter(request, name):
 
 def _raise_correction_error(error):
     status = 400
-    if error.code == "approval_forbidden":
+    if error.code in {"approval_forbidden", "cancellation_forbidden"}:
         status = 403
     elif error.code != "validation_error":
         status = 409
@@ -813,6 +814,32 @@ def decide_correction(request, correction_id):
             reviewer=request.api_user,
             approve=decision == "approve",
             review_note=review_note,
+        )
+    except RollCallCorrectionError as error:
+        _raise_correction_error(error)
+
+    correction = _get_correction(request.api_user, correction.pk)
+    return success(request, roll_call_correction_detail(request, correction))
+
+
+@api_endpoint(["POST"], roles=ROLL_CALL_ROLES, features=("roll_call",))
+@idempotent
+def cancel_correction(request, correction_id):
+    correction = _get_correction(request.api_user, correction_id)
+    payload = parse_json(request)
+    reason = str(payload.get("reason") or "").strip()
+    if len(reason) > 2000:
+        raise APIError(
+            "validation_error",
+            "Keep the cancellation reason under 2000 characters.",
+            fields={"reason": ["Keep the reason under 2000 characters."]},
+        )
+
+    try:
+        correction = cancel_roll_call_correction(
+            correction,
+            actor=request.api_user,
+            reason=reason,
         )
     except RollCallCorrectionError as error:
         _raise_correction_error(error)

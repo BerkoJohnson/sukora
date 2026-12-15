@@ -265,7 +265,11 @@ from .services.group_sms import (
     get_group_sms_recipients,
     send_emergency_sms_campaign,
 )
-from .services.sms_optout import record_opt_out, revoke_opt_out
+from .services.sms_optout import (
+    process_inbound_sms_keyword,
+    record_opt_out,
+    revoke_opt_out,
+)
 from .services.scheduled_reports import next_report_run
 from .services.student_import import (
     commit_student_roster,
@@ -304,6 +308,8 @@ from .services.late_returns import (
     resolve_late_return_incident,
 )
 from .services.roll_call_corrections import (
+    RollCallCorrectionError,
+    cancel_roll_call_correction,
     request_roll_call_correction,
     review_roll_call_correction,
 )
@@ -6998,6 +7004,13 @@ def sick_bay_visits_view(request):
                 visit.checked_in_by = request.user
                 visit.save()
                 reconcile_sick_bay_visit_with_roll_calls(visit)
+                AuditEvent.record(
+                    actor=request.user,
+                    action=AuditEvent.Action.SICK_BAY_CHECKIN,
+                    target_type="SickBayVisit",
+                    target_id=visit.pk,
+                    summary=f"Admitted {student.full_name} to Sick Bay",
+                )
 
         if visit is not None:
             messages.success(
@@ -7053,6 +7066,13 @@ def sick_bay_visit_checkout_view(request, visit_pk):
             update_fields=["checked_out_at", "checked_out_by", "updated_at"]
         )
         reconcile_sick_bay_checkout_with_roll_calls(visit)
+        AuditEvent.record(
+            actor=request.user,
+            action=AuditEvent.Action.SICK_BAY_CHECKOUT,
+            target_type="SickBayVisit",
+            target_id=visit.pk,
+            summary=f"Discharged {visit.student.full_name} from Sick Bay",
+        )
 
     messages.success(
         request,
@@ -11413,9 +11433,14 @@ def roll_call_correction_request_view(request, entry_pk):
             )
             profile = get_user_profile(request.user)
             if profile and profile.role == StaffRole.HOUSE_TUTOR:
+                correction = RollCallCorrection.objects.get(
+                    entry=entry,
+                    requested_by=request.user,
+                    status=RollCallCorrection.Status.PENDING,
+                )
                 return redirect(
-                    f"{reverse('core:roll_call_sessions')}"
-                    f"?session_id={entry.session_id}"
+                    "core:roll_call_correction_review",
+                    correction_pk=correction.pk,
                 )
             return redirect("core:roll_call_corrections")
     return render(
@@ -11449,10 +11474,16 @@ def roll_call_corrections_view(request):
         "core/operations/corrections.html",
         {
             "pending_corrections": corrections.filter(
-                status=RollCallCorrection.Status.PENDING
+                status__in=(
+                    RollCallCorrection.Status.PENDING,
+                    RollCallCorrection.Status.AWAITING_SECOND_APPROVAL,
+                )
             ),
             "recent_corrections": corrections.exclude(
-                status=RollCallCorrection.Status.PENDING
+                status__in=(
+                    RollCallCorrection.Status.PENDING,
+                    RollCallCorrection.Status.AWAITING_SECOND_APPROVAL,
+                )
             )[:100],
         },
     )
@@ -11461,8 +11492,7 @@ def roll_call_corrections_view(request):
 @login_required
 @tenant_feature_required("boarding_management")
 @role_required(
-    *SCHOOL_WIDE_BOARDING_ROLES,
-    StaffRole.HOUSEMASTER,
+    *ROLL_CALL_ROLES,
 )
 @require_http_methods(["GET", "POST"])
 def roll_call_correction_review_view(request, correction_pk):
@@ -11489,16 +11519,41 @@ def roll_call_correction_review_view(request, correction_pk):
                 corrections,
                 "entry__session__dormitory_id",
             )
+        if profile and profile.role == StaffRole.HOUSE_TUTOR:
+            corrections = corrections.filter(requested_by=request.user)
     correction = get_object_or_404(corrections, pk=correction_pk)
     profile = get_user_profile(request.user)
     can_decide = bool(
-        request.user.is_superuser
-        or (
-            profile
-            and (
-                profile.is_admin
-                or profile.is_domestic_head
-                or profile.is_senior_housemaster
+        correction.status
+        in (
+            RollCallCorrection.Status.PENDING,
+            RollCallCorrection.Status.AWAITING_SECOND_APPROVAL,
+        )
+        and correction.requested_by_id != request.user.pk
+        and (
+            request.user.is_superuser
+            or (
+                profile
+                and (
+                    profile.is_admin
+                    or profile.is_domestic_head
+                    or profile.is_senior_housemaster
+                )
+            )
+        )
+    )
+    can_cancel = bool(
+        correction.status
+        in (
+            RollCallCorrection.Status.PENDING,
+            RollCallCorrection.Status.AWAITING_SECOND_APPROVAL,
+        )
+        and (
+            request.user.is_superuser
+            or correction.requested_by_id == request.user.pk
+            or (
+                profile
+                and profile.role in SCHOOL_WIDE_BOARDING_ROLES
             )
         )
     )
@@ -11522,8 +11577,91 @@ def roll_call_correction_review_view(request, correction_pk):
     return render(
         request,
         "core/operations/correction_review.html",
-        {"correction": correction, "can_decide": can_decide},
+        {
+            "correction": correction,
+            "can_decide": can_decide,
+            "can_cancel": can_cancel,
+        },
     )
+
+
+@login_required
+@tenant_feature_required("boarding_management")
+@role_required(*ROLL_CALL_ROLES)
+@require_POST
+def roll_call_correction_cancel_view(request, correction_pk):
+    corrections = RollCallCorrection.objects.select_related(
+        "entry",
+        "entry__student",
+        "entry__session",
+        "requested_by",
+    )
+    profile = get_user_profile(request.user)
+    if not request.user.is_superuser and not (
+        profile and profile.role in SCHOOL_WIDE_BOARDING_ROLES
+    ):
+        corrections = filter_queryset_by_roll_call_dormitory(
+            request.user,
+            corrections,
+            "entry__session__dormitory_id",
+        )
+        if profile and profile.role == StaffRole.HOUSE_TUTOR:
+            corrections = corrections.filter(requested_by=request.user)
+    correction = get_object_or_404(corrections, pk=correction_pk)
+    try:
+        cancel_roll_call_correction(
+            correction,
+            actor=request.user,
+            reason=request.POST.get("reason", ""),
+        )
+    except RollCallCorrectionError as error:
+        messages.error(request, str(error))
+    else:
+        messages.success(request, "Correction request cancelled.")
+    return redirect(
+        "core:roll_call_correction_review",
+        correction_pk=correction.pk,
+    )
+
+
+@csrf_exempt
+@require_POST
+def sms_inbound_webhook_view(request):
+    expected = (getattr(settings, "SMS_WEBHOOK_SECRET", "") or "").strip()
+    if not expected:
+        return HttpResponse("SMS webhook is not configured.", status=503)
+
+    scheme, separator, supplied = request.headers.get(
+        "Authorization", ""
+    ).partition(" ")
+    if (
+        not separator
+        or scheme.lower() != "bearer"
+        or not hmac.compare_digest(supplied, expected)
+    ):
+        return HttpResponseForbidden("Invalid webhook token.")
+
+    try:
+        payload = json.loads(request.body)
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        return HttpResponseBadRequest("Invalid JSON payload.")
+    if not isinstance(payload, dict):
+        return HttpResponseBadRequest("Invalid JSON payload.")
+
+    sender_phone = payload.get("sender_phone")
+    message_text = payload.get("message_text")
+    if not isinstance(sender_phone, str) or not isinstance(message_text, str):
+        return HttpResponseBadRequest(
+            "sender_phone and message_text must be strings."
+        )
+    try:
+        result = process_inbound_sms_keyword(
+            sender_phone=sender_phone,
+            message_text=message_text,
+        )
+    except ValidationError as error:
+        return HttpResponseBadRequest(str(error))
+    return JsonResponse({"status": result})
 
 
 @login_required
