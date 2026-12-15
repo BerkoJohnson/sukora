@@ -113,31 +113,10 @@ PUBLISHED_PACKAGE_PRICES = {
 }
 
 
-ADD_ON_PRICES_PER_TERM = {
-    "student_identity": {
-        PlanTier.STARTER: Decimal("150.00"),
-    },
-    "boarding_management": {
-        PlanTier.STARTER: Decimal("300.00"),
-        PlanTier.STANDARD: Decimal("300.00"),
-    },
-    "movement_safety": {
-        PlanTier.STARTER: Decimal("300.00"),
-        PlanTier.STANDARD: Decimal("300.00"),
-    },
-    "student_welfare": {
-        PlanTier.STARTER: Decimal("200.00"),
-        PlanTier.STANDARD: Decimal("200.00"),
-    },
-    "guardian_communication": {
-        PlanTier.STARTER: Decimal("300.00"),
-        PlanTier.STANDARD: Decimal("300.00"),
-    },
-    "insights_reporting": {
-        PlanTier.STARTER: Decimal("350.00"),
-        PlanTier.STANDARD: Decimal("350.00"),
-    },
-}
+# Under Decision D10 (Option A), all canonical software module groups are included
+# in every subscription band at GH₵0 recurring module add-on cost. Keep the empty
+# map exported so billing views and platform API callers remain compatible.
+ADD_ON_PRICES_PER_TERM: dict[str, dict[str, Decimal]] = {}
 
 
 def get_package_price(plan_tier: str, billing_cycle: str) -> Decimal | None:
@@ -158,7 +137,12 @@ def get_package_price(plan_tier: str, billing_cycle: str) -> Decimal | None:
 
 
 def get_addon_termly_price(feature_key: str, plan_tier: str) -> Decimal | None:
-    """Resolve termly add-on price from FeatureGroupPrice or fallback table."""
+    """
+    Resolve termly software module add-on price.
+
+    Under Option A (Decision D10), canonical module groups are included at GH₵0.00
+    across all tiers, returning ``None`` so no module add-on line item is billed.
+    """
     from tenancy.models import FeatureGroupPrice
 
     row = (
@@ -167,7 +151,7 @@ def get_addon_termly_price(feature_key: str, plan_tier: str) -> Decimal | None:
         .first()
     )
     if row is not None:
-        if row.is_included:
+        if row.is_included or not row.termly_price or row.termly_price <= 0:
             return None
         return row.termly_price
     return ADD_ON_PRICES_PER_TERM.get(feature_key, {}).get(plan_tier)
@@ -334,15 +318,6 @@ def update_subscription(
             and subscription.plan_tier in {PlanTier.STARTER, PlanTier.STANDARD}
         ):
             raise ValueError("Recurring priority support is termly or annual only.")
-        if getattr(tenant, "pk", None) and TenantFeatureEntitlement.objects.filter(
-            tenant=tenant,
-            source=TenantFeatureEntitlement.Source.PAID_ADDON,
-            is_active=True,
-            revoked_at__isnull=True,
-        ).exists():
-            raise ValueError(
-                "Optional paid feature groups are termly or annual only until monthly pricing is approved."
-            )
 
     if feature_overrides:
         allowed_features = set(PLAN_DEFAULTS["free"])

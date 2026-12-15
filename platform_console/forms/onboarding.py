@@ -121,18 +121,19 @@ class OnboardingPlanForm(StyledOnboardingForm):
 
 class OnboardingFeaturesForm(StyledOnboardingForm):
     ADDON_CHOICES = (
-        ("student_identity", "Student Identity (Starter GH₵150/term; Included Standard/Premium)"),
-        ("boarding_management", "Boarding Management (GH₵300/term; Included Premium)"),
-        ("movement_safety", "Movement & Safety (GH₵300/term; Included Premium)"),
-        ("student_welfare", "Student Welfare (GH₵200/term; Included Premium)"),
-        ("guardian_communication", "Guardian Communication (GH₵300/term; Included Premium)"),
-        ("insights_reporting", "Insights & Reporting incl. Daily Digest (GH₵350/term; Included Premium)"),
+        ("student_identity", "Student Identity (Included in all plans)"),
+        ("boarding_management", "Boarding Management (Included — uncheck for pure day schools)"),
+        ("movement_safety", "Movement & Safety (Included in all plans)"),
+        ("student_welfare", "Student Welfare / Sick Bay (Included in all plans)"),
+        ("guardian_communication", "Guardian Communication (Included; SMS/WhatsApp usage billed separately)"),
+        ("insights_reporting", "Insights & Reporting incl. Daily Digest (Included in all plans)"),
     )
     addon_features = forms.MultipleChoiceField(
         choices=ADDON_CHOICES,
         required=False,
         widget=forms.CheckboxSelectMultiple,
-        label="Optional feature groups",
+        label="Enabled software module groups (all included)",
+        help_text="All module groups are included in every subscription band at no extra software fee. Uncheck any workflow this school does not operate.",
     )
     max_students = forms.IntegerField(min_value=0, required=False)
     max_staff = forms.IntegerField(min_value=0, required=False)
@@ -172,20 +173,7 @@ class OnboardingFeaturesForm(StyledOnboardingForm):
             ]
 
     def clean(self):
-        cleaned = super().clean()
-        selected = set(cleaned.get("addon_features") or [])
-        if self.billing_cycle == BillingCycle.MONTHLY:
-            paid_choices = set()
-            if self.plan_tier == PlanTier.STARTER:
-                paid_choices = selected
-            elif self.plan_tier == PlanTier.STANDARD:
-                paid_choices = selected - {"student_identity"}
-            if paid_choices:
-                self.add_error(
-                    "addon_features",
-                    "Optional paid feature groups are termly or annual only until monthly add-on pricing is approved.",
-                )
-        return cleaned
+        return super().clean()
 
 
 class OnboardingAdminForm(StyledOnboardingForm):

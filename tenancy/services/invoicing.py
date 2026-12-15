@@ -5,10 +5,9 @@ from decimal import Decimal, ROUND_HALF_UP
 from typing import Any
 
 from django.db import connection, transaction
-from django.db.models import Q
 from django.utils import timezone
 
-from tenancy.entitlements import CANONICAL_FEATURE_GROUPS, effective_quota_limit
+from tenancy.entitlements import effective_quota_limit
 from tenancy.models import (
     BillingCycle,
     InvoiceStatus,
@@ -16,7 +15,6 @@ from tenancy.models import (
     ProfessionalServiceItem,
     SMSPlatformPricing,
     Tenant,
-    TenantFeatureEntitlement,
     TenantInvoice,
     TenantInvoiceLineItem,
     TenantSubscription,
@@ -62,39 +60,45 @@ def _active_paid_addons_for_tenant(
     tenant: Tenant, subscription: TenantSubscription
 ) -> list[tuple[str, Decimal | None]]:
     """
-    Determine which optional feature groups should be billed as recurring add-ons.
-    Admin-granted or package-included entitlements are NOT billed as paid add-ons.
-    Expired or future entitlements are never billed.
+    Return billable recurring software module add-on items for new draft invoices.
+
+    Under Option A (Decision D10), all six canonical software module groups are
+    included in every student-count subscription band at GH₵0 module add-on cost,
+    so new invoices never add recurring software module fees (while historical
+    issued/paid/overdue invoices preserve their saved line items untouched).
     """
-    if subscription.plan_tier in {PlanTier.PREMIUM, PlanTier.PILOT, PlanTier.FREE}:
-        return []
+    return []
 
-    today = timezone.localdate()
-    active_entitlements: dict[str, TenantFeatureEntitlement] = {}
-    ineffective_groups: set[str] = set()
-    for row in TenantFeatureEntitlement.objects.filter(
-        tenant=tenant, is_active=True, revoked_at__isnull=True
-    ):
-        starts_ok = row.starts_at is None or row.starts_at <= today
-        ends_ok = row.expires_at is None or row.expires_at >= today
-        if starts_ok and ends_ok:
-            active_entitlements[row.feature_group_key] = row
-        else:
-            ineffective_groups.add(row.feature_group_key)
 
-    features = subscription.features or {}
-    paid_items: list[tuple[str, Decimal | None]] = []
-    for group_key in CANONICAL_FEATURE_GROUPS:
-        if group_key == "student_identity" and subscription.plan_tier == PlanTier.STANDARD:
-            continue
-        ent = active_entitlements.get(group_key)
-        if ent is not None:
-            if ent.source == TenantFeatureEntitlement.Source.PAID_ADDON:
-                paid_items.append((group_key, ent.termly_price_override))
-        elif group_key not in ineffective_groups and features.get(group_key) is True:
-            if subscription.plan_tier != PlanTier.ENTERPRISE:
-                paid_items.append((group_key, None))
-    return paid_items
+def _enrolled_student_census_for_tenant(tenant: Tenant) -> int | None:
+    """
+    Count active enrolled students (`Student.status == ENROLLED`) in `tenant`.
+
+    Matches `Student.save()` quota checks and `collect_tenant_usage()` so Day
+    and Boarding students are counted once and pre-enrolment `AdmissionApplication`
+    records plus non-enrolled statuses (`Approved`, `Completed`, `Graduated`,
+    `Transferred`, `Withdrawn`, `Archived`) are excluded. Returns ``None`` when
+    the tenant schema is an unmigrated stub without a `core_student` table.
+    """
+    with connection.cursor() as cursor:
+        cursor.execute(
+            """
+            SELECT 1
+            FROM information_schema.tables
+            WHERE table_schema = %s AND table_name = 'core_student'
+            LIMIT 1
+            """,
+            [tenant.schema_name],
+        )
+        if not cursor.fetchone():
+            return None
+
+    from core.models import Student
+
+    with tenant:
+        return Student.objects.filter(
+            status=Student.EnrollmentStatus.ENROLLED
+        ).count()
 
 
 def calculate_three_pillar_charges(
@@ -451,6 +455,7 @@ def calculate_three_pillar_charges(
         "billing_cycle": subscription.billing_cycle,
         "billing_period_start": start_date.isoformat(),
         "billing_period_end": end_date.isoformat(),
+        "enrolled_student_count": _enrolled_student_census_for_tenant(tenant),
         "extra_student_blocks": int(subscription.extra_student_blocks or 0),
         "permitted_student_capacity": effective_quota_limit(
             "max_students", schema_name=tenant.schema_name

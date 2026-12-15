@@ -35,7 +35,7 @@ class AcademicFeatureEntitlementTests(SimpleTestCase):
         self.assertIn("timetable", BOOLEAN_FEATURES["academic_features"].lower())
 
     def test_plan_defaults_registration(self):
-        self.assertFalse(PLAN_DEFAULTS["free"]["academic_features"])
+        self.assertTrue(PLAN_DEFAULTS["free"]["academic_features"])
         self.assertTrue(PLAN_DEFAULTS["starter"]["academic_features"])
         self.assertTrue(PLAN_DEFAULTS["standard"]["academic_features"])
         self.assertTrue(PLAN_DEFAULTS["premium"]["academic_features"])

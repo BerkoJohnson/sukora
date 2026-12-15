@@ -263,11 +263,22 @@ class PublishedPriceListConsistencyTests(TestCase):
             with self.subTest(marker=marker):
                 self.assertNotIn(marker, published)
 
+    def test_published_limits_reflect_uncapped_staff_accounts_on_paid_tiers(self):
+        for tier in self.priced_tiers:
+            with self.subTest(tier=tier.value):
+                plan = self._plan_for(tier)
+                self.assertIsNotNone(plan)
+                self.assertIsNone(self.quotas[tier.value]["max_staff"])
+                self.assertIn("no staff", plan["limits"].lower())
+
     @override_settings(ROOT_URLCONF="schoolsystem.urls_public", PRICING_PUBLIC_ENABLED=True)
     def test_published_excludes_render_as_full_items_not_characters(self):
         standard = next(p for p in pricing.APPROVED_PRICE_LIST if p["name"] == "Standard")
         self.assertIsInstance(standard["excludes"], tuple)
-        self.assertEqual(standard["excludes"], ("Five feature add-ons are optional",))
+        self.assertEqual(
+            standard["excludes"],
+            ("Prepaid SMS and pay-as-you-go WhatsApp consumption",),
+        )
         resp = self.client.get("/pricing/")
         self.assertEqual(resp.status_code, 200)
-        self.assertContains(resp, "Five feature add-ons are optional")
+        self.assertContains(resp, "Prepaid SMS and pay-as-you-go WhatsApp consumption")

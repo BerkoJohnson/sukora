@@ -194,7 +194,9 @@ def entitlement_value(key, *, schema_name=None):
         if canonical in grants:
             return True
         if canonical in ineffective_groups:
-            return bool(plan_defaults.get(canonical, False))
+            # Explicit expired or future-dated grant rows must fail closed even
+            # when plan defaults include the module group under Option A.
+            return False
 
     if key in features:
         val = features[key]

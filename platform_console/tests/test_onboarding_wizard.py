@@ -212,6 +212,57 @@ class PlatformOnboardingWizardTests(TestCase):
         self.assertEqual(session.step_data["schema_name"], "north_senior_high")
         self.assertEqual(session.current_step, 2)
 
+    def test_features_step_defaults_all_modules_and_allows_monthly_day_school_opt_out(self):
+        session = OnboardingSession.objects.create(
+            operator="onboarding-owner",
+            current_step=4,
+            completed_step=3,
+            status=OnboardingStatus.IN_PROGRESS,
+            step_data={
+                "school_name": "Sunyani Day Senior High",
+                "schema_name": "sunyani_day_shs",
+                "domain": "sunyani.example.test",
+                "plan_tier": "starter",
+                "billing_cycle": "monthly",
+                "currency": "GHS",
+            },
+        )
+
+        get_response = self.client.get(
+            f"/onboarding/{session.pk}/",
+            HTTP_HOST="platform.example.test",
+        )
+        self.assertEqual(get_response.status_code, 200)
+        self.assertContains(get_response, "All software module groups are included")
+
+        selected_without_boarding = [
+            "student_identity",
+            "movement_safety",
+            "student_welfare",
+            "guardian_communication",
+            "insights_reporting",
+        ]
+        post_response = self.client.post(
+            f"/onboarding/{session.pk}/",
+            {
+                "step": "4",
+                "addon_features": selected_without_boarding,
+                "max_students": "500",
+                "extra_student_blocks": "0",
+            },
+            HTTP_HOST="platform.example.test",
+        )
+
+        self.assertRedirects(
+            post_response,
+            f"/onboarding/{session.pk}/",
+            fetch_redirect_response=False,
+        )
+        session.refresh_from_db()
+        self.assertEqual(session.completed_step, 4)
+        self.assertEqual(session.current_step, 5)
+        self.assertEqual(session.step_data["addon_features"], selected_without_boarding)
+
     @patch("platform_console.views.onboarding.apply_onboarding_step")
     def test_admin_step_saves_after_provisioning_without_completing_session(
         self,

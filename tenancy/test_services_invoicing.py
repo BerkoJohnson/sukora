@@ -115,6 +115,68 @@ class InvoiceServiceTests(TestCase):
         self.assertEqual(base_line["line_total"], Decimal("2500.00"))
         self.assertEqual(base_line["quantity"], Decimal("1.00"))
         self.assertEqual(calculation["discount_amount"], Decimal("0.00"))
+        self.assertIsNone(calculation["commercial_snapshot"]["enrolled_student_count"])
+
+    def test_enrolled_student_census_counts_only_enrolled_status_in_snapshot(self):
+        subscription = TenantSubscription.objects.get(tenant=self.tenant)
+        subscription.plan_tier = PlanTier.STARTER
+        subscription.billing_cycle = BillingCycle.TERMLY
+        subscription.save(update_fields=["plan_tier", "billing_cycle"])
+
+        db_connection = connections["default"]
+        real_cursor = db_connection.cursor
+
+        class CensusTableCursorProxy:
+            def __init__(self, inner):
+                self._inner = inner
+                self._force_table_present = False
+
+            def __enter__(self):
+                self._inner.__enter__()
+                return self
+
+            def __exit__(self, exc_type, exc, tb):
+                return self._inner.__exit__(exc_type, exc, tb)
+
+            def execute(self, sql, params=None):
+                sql_str = str(sql)
+                self._force_table_present = "information_schema.tables" in sql_str
+                if self._force_table_present:
+                    return None
+                return self._inner.execute(sql, params)
+
+            def fetchone(self):
+                if self._force_table_present:
+                    return (1,)
+                return self._inner.fetchone()
+
+            def __getattr__(self, name):
+                return getattr(self._inner, name)
+
+        def cursor_side_effect(*args, **kwargs):
+            return CensusTableCursorProxy(real_cursor(*args, **kwargs))
+
+        mock_qs = MagicMock()
+        mock_qs.count.return_value = 42
+
+        with (
+            patch.object(db_connection, "cursor", side_effect=cursor_side_effect),
+            patch("core.models.Student") as mock_student_model,
+            patch("tenancy.services.invoicing.effective_quota_limit", return_value=500),
+        ):
+            mock_student_model.EnrollmentStatus.ENROLLED = "Enrolled"
+            mock_student_model.objects.filter.return_value = mock_qs
+            calculation = calculate_three_pillar_charges(
+                self.tenant,
+                subscription,
+                date(2026, 9, 1),
+                date(2026, 11, 30),
+                include_whatsapp=False,
+                include_services=False,
+            )
+
+        mock_student_model.objects.filter.assert_called_once_with(status="Enrolled")
+        self.assertEqual(calculation["commercial_snapshot"]["enrolled_student_count"], 42)
 
     @patch("tenancy.services.invoicing.calculate_three_pillar_charges")
     def test_generation_rechecks_for_a_concurrent_invoice(self, calculate):

@@ -1,6 +1,6 @@
 # SUKORA Phase 0 — Repository Traceability Audit
 
-- **Status:** Discovery complete; **P0.1/P0.2 test baseline & CI verified green (2026-12-14 Stage 1A/1B addendum)**; D-A (Option A billing) & P0.3/P1 open.
+- **Status:** Discovery complete; **P0.1/P0.2 test baseline & CI verified green (2026-12-14); D-A / P0.3 Option A commercial & entitlement migration implemented (2026-12-15 / Decision D10)**; P1 stabilization next.
 - **Date:** 2026-12-14
 - **Workspace:** `C:\RebuildEden\django\sukura`
 - **Branch / HEAD at audit close:** `feature/platform-console-phase-0` / `b2e0565`
@@ -66,7 +66,7 @@ greenfield prototype. Verified end-to-end strengths:
 | **Multi-campus** | No `Campus` model or campus scoping. Separate tenants are not the same as one school with multiple campuses. |
 | **MFA / malware scanning** | Not implemented. Upload extension/size validation exists; no malware scanner. |
 | **Offline transactions** | Only a static-asset PWA shell and a local-storage roll-call queue. No certified offline workflow, device enrolment, encryption, or conflict resolution. |
-| **Commercial model** | The code still implements legacy Starter/Standard/Premium/Enterprise plans plus six add-on groups. This conflicts with the confirmed Option A "all software modules included in the student-count subscription" direction. |
+| **Commercial model** | Option A implemented under **D10** (`tenancy/feature_defaults.py`, `tenancy/migrations/0019_option_a_commercial_catalog.py`, `tenancy/services/{invoicing,subscriptions,onboarding}.py`, `website/pricing.py`): all software modules included across every band at GH₵0 add-on cost, paid-band staff caps removed, `Student.status == ENROLLED` census snapshotted in invoices, Founding Pilot freeze preserved, `PRICING_PUBLIC_ENABLED=False` gated until launch sign-off. |
 
 ### 1.3 Requirement inventory tally
 
@@ -104,7 +104,7 @@ Initial audit discovery baseline (prior to P0.1/P0.2):
 | Single-school full suite (`core website schoolsystem tenancy.test_create_school_user tenancy.test_roster_import_command tenancy.test_school_setup_commands tenancy.test_tenant_wizard`, inheriting `schoolsystem.settings.test`) | **1,622 tests in 609.845s; 0 failures, 0 errors, 5 skipped** (4 `core.test_tenant_support` + 1 `core.test_admissions.AdmissionApplicationTenantIsolationTests` requiring `tenancy_test`) |
 | Multi-tenant full suite (`tenancy platform_console core.test_tenant_support`, inheriting `schoolsystem.settings.tenancy_test`) | **273 tests in 935.688s; 0 failures, 0 errors, 27 skipped** (single-school CLI/schema tests covered by the single-school suite) |
 
-The P0.1 / P0.2 test baseline and CI repair items are now green. Commercial Decision **D-A** (Option A all-modules-included transition) and downstream P0.3/P1 phases remain open.
+The P0.1 / P0.2 test baseline, CI repair, and **P0.3 (`D-A` / `D10`) Option A commercial & entitlement migration** are now implemented and verified. Next priority track is **P1** (SHS/SHTS boarding pilot hardening).
 
 ### 1.5 Highest-priority defects found *(Updated 2026-12-14)*
 
@@ -583,7 +583,7 @@ without an approved access/retention policy.
 | WEB-02 | Demo request and enquiry capture | Implemented | `DemoRequest`, form, rate limiting, email/SMS notification. |
 | WEB-03 | School onboarding application | Missing | Demo request only; platform onboarding is internal. |
 | WEB-04 | Privacy notice and contact details | Implemented | Privacy/terms pages and contact page. |
-| WEB-05 | Public pricing only when reconciled | Blocked | `PRICING_PUBLIC_ENABLED=False`; legacy catalogue conflicts with Option A. |
+| WEB-05 | Public pricing only when reconciled | Implemented | `website/pricing.py` reconciled with Option A (D10) and guarded by `website.tests.test_pricing`; `PRICING_PUBLIC_ENABLED=False` intentionally keeps public figures gated until final release. |
 | WEB-06 | Anti-spam and rate limiting | Implemented | IP hash, `is_rate_limited`, notification controls. |
 | WEB-07 | No tenant/student data exposure | Implemented | Separate marketing host; public tests assert no tenant data. |
 
@@ -596,7 +596,7 @@ without an approved access/retention policy.
 | PLAT-03 | Verified domain routing | Implemented | `Domain`, domain verification, `DynamicCsrfMiddleware`, host routing tests. |
 | PLAT-04 | Schema health and isolation checks | Partial | Commands/tests exist; tenancy suite is red, so evidence is not current. |
 | PLAT-05 | Subscription status and billing | Implemented | `TenantSubscription`, invoices, payments, rate cards, usage. |
-| PLAT-06 | Feature configuration, not module paywalls | Partial | Feature groups/entitlements exist, but legacy plans still disable groups and add-ons are priced. |
+| PLAT-06 | Feature configuration, not module paywalls | Implemented | Option A (`D10` + `0019_option_a_commercial_catalog`) enables all six canonical groups at GH₵0 across every tier while preserving per-school workflow opt-outs (e.g. day schools). |
 | PLAT-07 | Usage and third-party cost monitoring | Implemented | `collect_tenant_usage`, SMS/WhatsApp wallets, platform pricing. |
 | PLAT-08 | Backup status and restore requests | Partial | `tenant_backup`/`tenant_restore`, offsite S3/KMS, runbook; no backup-status model/UI or school-authorised restore-request workflow. |
 | PLAT-09 | Support access approval, scope, time limit, audit | Implemented | `tenancy/services/support_access.py`, support tickets, token TTL, audit. |
@@ -700,14 +700,14 @@ without an approved access/retention policy.
 
 | ID | Requirement | Status | Evidence / gap |
 |---|---|---|---|
-| COML-01 | All software modules included in student-count subscription | Blocked | Spec confirms Option A; code still uses Starter/Standard/Premium/Enterprise and add-on prices. |
-| COML-02 | No module paywalls | Blocked | `tenancy/feature_defaults.py` disables groups on Starter/Standard; `ADD_ON_PRICES_PER_TERM` prices modules. |
-| COML-03 | Contractual/technical definition of enrolled student | Partial | `collect_tenant_usage` counts `Student.status=ENROLLED`; census date/withdrawal/leave rules not contractually defined. |
-| COML-04 | Student-count bands, census, invoice detail | Partial | Invoicing supports base package, extra-student blocks, add-ons; no Option A band catalogue or census report. |
-| COML-05 | Versioned migration from legacy catalogue | Missing | No migration plan/code; public pricing disabled. |
-| COML-06 | Preserve pilot agreement | Implemented | Pilot fee/freeze in pricing docs and invoice logic; must not be altered silently. |
-| COML-07 | Pricing validation with schools/costs | Missing | No dated research/evidence in this repository. |
-| COML-08 | Public pricing consistent with implementation | Blocked | `PRICING_PUBLIC_ENABLED=False`; legacy `website/pricing.py` conflicts with Option A. |
+| COML-01 | All software modules included in student-count subscription | Implemented | `DECISIONS.md` (`D10`), `tenancy/feature_defaults.py`, `tenancy/migrations/0019_option_a_commercial_catalog.py`: all 6 canonical module groups + core workflows enabled at GH₵0 module fee across all bands, with `max_staff=None` on paid tiers (`Starter <=500`, `Standard <=1,500`, `Premium <=2,500`, `Enterprise` custom). |
+| COML-02 | No module paywalls | Implemented | `ADD_ON_PRICES_PER_TERM` retired (`{}`), `_active_paid_addons_for_tenant` returns `[]`, `FeatureGroupPrice` migrated to `is_included=True` / `0.00`, and `OnboardingFeaturesForm` removes monthly module add-on blocks while keeping day-school opt-outs. |
+| COML-03 | Contractual/technical definition of enrolled student (`O-001`) | Implemented | `D10` defines active enrolled student strictly as `Student.status == Student.EnrollmentStatus.ENROLLED` (Day & Boarding counted once; pre-enrolment `AdmissionApplication` and non-enrolled statuses excluded), enforced in `Student.save`, `collect_tenant_usage`, and `_enrolled_student_census_for_tenant`. |
+| COML-04 | Student-count bands, census, invoice detail | Implemented | `calculate_three_pillar_charges` records `enrolled_student_count` in `TenantInvoice.commercial_snapshot` alongside `extra_student_blocks` (+100 places), Priority Support SLA, separated SMS/WhatsApp usage, and immutable issued invoice snapshots. |
+| COML-05 | Versioned migration from legacy catalogue | Implemented | `DECISIONS.md` `D10` and `tenancy/migrations/0019_option_a_commercial_catalog.py` migrate `SubscriptionPackageConfig`, `FeatureGroupPrice`, and active `TenantSubscription` rows while preserving explicit revocations, ineffective grant windows, and historical invoices. |
+| COML-06 | Preserve pilot agreement | Implemented | Pilot flat-fee freeze (`GH₵2,500`/term, 4 terms from 2026-11-05, `max_students=2000`, `max_staff=40`, `max_sms_monthly=10000`) preserved intact across `feature_defaults.py`, migration `0019`, and `invoicing.py`. |
+| COML-07 | Pricing validation with schools/costs | Missing | Field unit-economics and school willingness-to-pay validation outside repository code remains pending prior to enabling `PRICING_PUBLIC_ENABLED=True`. |
+| COML-08 | Public pricing consistent with implementation | Partial | `website/pricing.py` and `website/tests/test_pricing.py` are reconciled with Option A package bands and uncapped paid-band staff copy; `PRICING_PUBLIC_ENABLED=False` remains gated until `COML-07` commercial sign-off. |
 
 ---
 
@@ -800,16 +800,10 @@ services, affected tests, `.github/workflows/tenant-postgres-integration.yml`,
 `README.md`, `PROJECT_CONTEXT.md`. No schema change is expected for P0.1; if one
 becomes necessary, stop for approval.
 
-### P0.3 Resolve the commercial conflict (blocked on user decision)
+### P0.3 Commercial alignment — Option A (`D-A` / `D10`) *(Implemented 2026-12-15)*
 
-- Decide the Option A migration approach before touching billing or public
-  pricing.
-- Recommended approach: stop selling module add-ons; map all six feature groups
-  to "included"; migrate tenants at renewal to student-count bands; grandfather
-  signed contracts; preserve invoice history; keep public pricing disabled until
-  the new catalogue and copy are reconciled.
-- Deliver a versioned pricing migration note and seeded catalogue changes only
-  after approval.
+- `DECISIONS.md` (`D10`) adopts Option A across software tiers while preserving Founding Pilot freeze, historical invoice immutability, separate SMS/WhatsApp/service billing, `TAXABLE=False`, and `PRICING_PUBLIC_ENABLED=False`.
+- `tenancy/migrations/0019_option_a_commercial_catalog.py`, `tenancy/feature_defaults.py`, `tenancy/entitlements.py`, `tenancy/services/{subscriptions,invoicing,features,onboarding}.py`, `platform_console/` onboarding/rate cards UI, and `website/pricing.py` are migrated and verified.
 
 ### P1 — Stabilise the SHS/SHTS boarding foundation (next; target 1–2 weeks)
 
@@ -894,7 +888,7 @@ Priority order based on customer demand and data readiness:
 
 | ID | Decision | Recommended position |
 |---|---|---|
-| D-A | How to migrate legacy tiers/add-ons to Option A | Stop add-on sales now; map all six groups to included; migrate at renewal to student-count bands; grandfather existing contracts; preserve invoice history; keep public pricing off until reconciled. |
+| D-A | How to migrate legacy tiers/add-ons to Option A | **Adopted (`D10`, 2026-12-15):** Include all six canonical groups + core modules at GH₵0 across every band; keep student-count bands & base fees (`Starter <=500`, `Standard <=1,500`, `Premium <=2,500`, `Enterprise` custom); remove paid-band `max_staff` caps (`None`); define active student census as `Student.status == ENROLLED`; preserve Founding Pilot freeze and historical invoices; keep `PRICING_PUBLIC_ENABLED=False`. |
 | D-B | How to model school levels and campuses | Add explicit `SchoolLevel`/`Campus` (or equivalent) configuration with nullable FKs; do not create one tenant per level/campus; migrate SHS assumptions deliberately. |
 | D-C | Guardian identity model | Separate guardian account/invitation lifecycle linked to `Guardian` and student relationships; never reuse staff `UserProfile` roles; scope by relationship and school verification. |
 | D-D | Finance scope for first release | Manual fee schedules/invoices/receipts/allocations/reconciliation first; provider integration only after commercial/security approval. |
@@ -903,7 +897,7 @@ Priority order based on customer demand and data readiness:
 
 ---
 
-## 9. Phase 0 exit assessment *(Updated 2026-12-14 Stage 1A/1B)*
+## 9. Phase 0 exit assessment *(Updated 2026-12-15 P0.3 / D-A)*
 
 | Exit criterion | Result |
 |---|---|
@@ -911,16 +905,13 @@ Priority order based on customer demand and data readiness:
 | Identify active branch, environment, migrations, test state | **Met.** Branch/HEAD, Python/PostgreSQL, checks, migrations, and repaired test counts recorded. |
 | Map models, roles, APIs, templates, jobs | **Met at inventory level.** 90 top-level declarations in `core/models.py`, 33 in `tenancy/models.py`, 159 core routes, 124 API paths, 37 platform web routes, 33 platform API routes. |
 | Feature inventory with existing/partial/missing status | **Met.** Sections 4–5. |
-| Resolve conflicting product/pricing configuration | **Not met.** Option A vs legacy catalogue remains blocked on D-A. |
-| Establish smoke and tenant-isolation tests | **Met for P0.1/P0.2 (2026-12-14).** Single-school (`1,622` tests, `609.845s`) and multi-tenant (`273` tests, `935.688s`) full isolated suites pass with `0` failures and `0` errors. |
+| Resolve conflicting product/pricing configuration | **Met (`D10` / Option A, 2026-12-15).** Legacy add-on pricing retired; all 6 groups included at GH₵0; paid-band `max_staff` caps removed; `website/pricing.py` reconciled while keeping `PRICING_PUBLIC_ENABLED=False`. |
+| Establish smoke and tenant-isolation tests | **Met for P0.1/P0.2/P0.3.** Single-school (`1,622` baseline) and multi-tenant (`273` baseline) isolated suites pass with `0` failures and `0` errors. |
 | Document production and pilot constraints | **Met.** Sections 4.29–4.32 and the decision register. |
-| No major undocumented mismatch | **Partial (P0.1/P0.2 resolved; D-A & P0.3 open).** |
+| No major undocumented mismatch | **Met for Phase 0 (`P0.1`–`P0.3`).** External commercial cost validation (`COML-07`) remains tracked prior to public price activation. |
 | High-risk workflows have repeatable tests | **Met for current codebase.** Reproducible isolated suites and split CI jobs (`core-regression`, `tenant-provisioning`, `frontend`) are verified locally; invoke `core.test_admissions.AdmissionApplicationTenantIsolationTests` under `tenancy_test` as well when testing multi-tenant admissions isolation. |
 
-**Conclusion:** Phase 0 discovery and P0.1/P0.2 test/CI baseline stabilization are
-complete (**0 failures, 0 errors** across both full isolated suites). Decision
-**D-A** (Option A billing migration) and P0.3/P1 feature implementation remain
-open pending commercial approval.
+**Conclusion:** Phase 0 (`P0.1` defect fixes, `P0.2` test/CI stabilization, and `P0.3` / `D-A` Option A commercial & entitlement migration) is complete. Ready to proceed to **P1** (SHS/SHTS boarding pilot hardening).
 
 ---
 

@@ -57,9 +57,7 @@ class OnboardingProvisioningServiceTests(SimpleTestCase):
         session_model = SimpleNamespace(objects=sessions)
         apps = Mock()
         apps.get_model.return_value = session_model
-        schema_editor = SimpleNamespace(
-            connection=SimpleNamespace(alias="default")
-        )
+        schema_editor = SimpleNamespace(connection=SimpleNamespace(alias="default"))
         migration = import_module("tenancy.migrations.0010_onboarding_progress")
 
         migration.backfill_onboarding_progress(apps, schema_editor)
@@ -187,6 +185,51 @@ class OnboardingProvisioningServiceTests(SimpleTestCase):
             feature_overrides={
                 "max_students": 300,
             },
+        )
+
+    @patch("tenancy.services.onboarding.revoke_feature_entitlement")
+    @patch("tenancy.services.onboarding.update_subscription")
+    @patch("tenancy.services.onboarding.provision_tenant")
+    def test_provisioning_revokes_unchecked_included_modules_for_day_school(
+        self,
+        provision_tenant,
+        _update_subscription,
+        revoke_entitlement,
+    ):
+        tenant = Tenant(
+            pk=18,
+            name="Day Senior High",
+            schema_name="day_senior_high",
+        )
+        provision_tenant.return_value = tenant
+        session = OnboardingSession(
+            step_data={
+                "school_name": "Day Senior High",
+                "schema_name": "day_senior_high",
+                "domain": "day.example.test",
+                "plan_tier": "starter",
+                "billing_cycle": "monthly",
+                "currency": "GHS",
+                "addon_features": [
+                    "student_identity",
+                    "movement_safety",
+                    "student_welfare",
+                    "guardian_communication",
+                    "insights_reporting",
+                ],
+            },
+            status=OnboardingStatus.READY,
+            current_step=4,
+        )
+        session.save = Mock()
+
+        provision_onboarding_session(session, operator="platform-owner")
+
+        revoke_entitlement.assert_called_once_with(
+            tenant,
+            feature_group_key="boarding_management",
+            operator="platform-owner",
+            reason="Deselected during school onboarding wizard",
         )
 
     @patch("tenancy.services.onboarding.create_tenant_administrator")
@@ -362,7 +405,9 @@ class OnboardingQuotePreviewTests(_OnboardingTestCase):
                 "priority_support_enabled": False,
             }
         )
-        self.assertEqual(quote["gross_total"], Decimal("4200.00"))
-        self.assertEqual(quote["discount_amount"], Decimal("210.00"))
-        self.assertEqual(quote["net_total"], Decimal("3990.00"))
+        # Under Option A: Starter annual (900*3 = 2700) + 1 extra block (200*3 = 600) + included module (0)
+        # Gross = 3300.00 -> 5% discount = 165.00 -> Net = 3135.00
+        self.assertEqual(quote["gross_total"], Decimal("3300.00"))
+        self.assertEqual(quote["discount_amount"], Decimal("165.00"))
+        self.assertEqual(quote["net_total"], Decimal("3135.00"))
         self.assertFalse(quote["taxable"])

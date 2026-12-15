@@ -127,11 +127,13 @@ def provision_onboarding_session(
     selected_addons = set(data.get("addon_features") or [])
     addons_submitted = "addon_features" in data
     for group_key in CANONICAL_FEATURE_GROUPS:
-        if group_key in selected_addons and defaults.get(group_key) is not True:
+        if group_key in selected_addons and (
+            defaults.get(group_key) is not True or plan_tier == PlanTier.ENTERPRISE
+        ):
             source = (
                 TenantFeatureEntitlement.Source.ENTERPRISE
                 if plan_tier == PlanTier.ENTERPRISE
-                else TenantFeatureEntitlement.Source.PAID_ADDON
+                else TenantFeatureEntitlement.Source.PACKAGE
             )
             grant_feature_entitlement(
                 tenant,
@@ -142,7 +144,6 @@ def provision_onboarding_session(
             )
         elif (
             addons_submitted
-            and plan_tier == PlanTier.ENTERPRISE
             and group_key not in selected_addons
             and defaults.get(group_key) is True
         ):
@@ -150,7 +151,7 @@ def provision_onboarding_session(
                 tenant,
                 feature_group_key=group_key,
                 operator=operator,
-                reason="Deselected during Enterprise onboarding wizard",
+                reason="Deselected during school onboarding wizard",
             )
     session.tenant = tenant
     session.status = OnboardingStatus.PROVISIONING
@@ -261,7 +262,7 @@ def preview_onboarding_quote(step_data: dict) -> dict:
 
     for group_key in data.get("addon_features") or []:
         price = get_addon_termly_price(group_key, plan_tier)
-        if price:
+        if price and price > 0:
             lines.append(
                 {
                     "label": group_key.replace("_", " ").title(),

@@ -121,7 +121,7 @@ def grant_feature_entitlement(
     tenant: Tenant,
     *,
     feature_group_key: str,
-    source: str = TenantFeatureEntitlement.Source.PAID_ADDON,
+    source: str = TenantFeatureEntitlement.Source.PACKAGE,
     operator: str = "cli",
     starts_at: date | None = None,
     expires_at: date | None = None,

@@ -14,8 +14,11 @@ Rules this module exists to enforce
 
 Why these figures
 -----------------
-The approved published packages are Starter GH₵900 termly, Standard GH₵2,500
-termly, and Premium GH₵4,500 termly. Monthly and annual figures are fixed
+Under Decision D10 (Option A), all SUKORA software modules are included in every
+student-count subscription band (`Starter` GH₵900 termly for up to 500 enrolled
+students, `Standard` GH₵2,500 termly for up to 1,500 enrolled students, and
+`Premium` GH₵4,500 termly for up to 2,500 enrolled students, with uncapped
+active staff accounts on paid tiers). Monthly and annual figures are fixed
 alternatives. Enterprise is negotiated and is not published as a list price.
 
 ``APPROVED_PRICE_LIST`` is the public source of truth, while
@@ -48,61 +51,71 @@ PRICING_STATUS_AWAITING_APPROVAL = "awaiting_approval"
 APPROVED_PRICE_LIST: tuple[dict, ...] = (
     {
         "name": "Starter",
-        "tier_note": "Core school operations for up to 500 students.",
+        "tier_note": "Full school platform for up to 500 enrolled students.",
         "base_fee": "GH₵900 per term",
         "monthly_fee": "GH₵350 per month",
         "annual_fee": "GH₵2,565 per year",
-        "per_student": "500 student capacity",
-        "limits": "Up to 500 students, 40 staff",
-        "includes": ("Core administration", "Student and staff management", "Timetables", "Teaching and learning", "Assessments and examinations", "Ordinary attendance", "Basic reports", "Roster import"),
-        "excludes": (
-            "Feature add-ons are optional",
-        ),
-    },
-    {
-        "name": "Standard",
-        "tier_note": "Core operations with Student Identity included.",
-        "base_fee": "GH₵2,500 per term",
-        "monthly_fee": "GH₵950 per month",
-        "annual_fee": "GH₵7,125 per year",
-        "per_student": "1,500 student capacity",
-        "limits": "Up to 1,500 students, 100 staff",
+        "per_student": "500 enrolled student capacity",
+        "limits": "Up to 500 enrolled students, no staff account cap",
         "includes": (
-            "All Starter core features",
-            "Student Identity",
-        ),
-        "excludes": ("Five feature add-ons are optional",),
-    },
-    {
-        "name": "Premium",
-        "tier_note": "All core features and all six feature groups.",
-        "base_fee": "GH₵4,500 per term",
-        "monthly_fee": "GH₵1,700 per month",
-        "annual_fee": "GH₵12,825 per year",
-        "per_student": "2,500 student capacity",
-        "limits": "Up to 2,500 students, 200 staff",
-        "includes": (
-            "All core features",
-            "Student Identity",
-            "Boarding Management",
+            "Core administration, timetables, teaching, and assessments",
+            "Student Identity and roster import",
+            "Boarding Management (optional for day schools)",
             "Movement and Safety",
             "Student Welfare",
             "Guardian Communication",
             "Insights and Reporting",
         ),
-        "excludes": (),
+        "excludes": (
+            "Prepaid SMS and pay-as-you-go WhatsApp consumption",
+        ),
+    },
+    {
+        "name": "Standard",
+        "tier_note": "Full school platform for growing schools up to 1,500 enrolled students.",
+        "base_fee": "GH₵2,500 per term",
+        "monthly_fee": "GH₵950 per month",
+        "annual_fee": "GH₵7,125 per year",
+        "per_student": "1,500 enrolled student capacity",
+        "limits": "Up to 1,500 enrolled students, no staff account cap",
+        "includes": (
+            "All core academic and administrative workflows",
+            "All six operational, welfare, boarding, and reporting module groups",
+            "Uncapped active staff accounts",
+        ),
+        "excludes": (
+            "Prepaid SMS and pay-as-you-go WhatsApp consumption",
+        ),
+    },
+    {
+        "name": "Premium",
+        "tier_note": "Full school platform with Priority Support for up to 2,500 enrolled students.",
+        "base_fee": "GH₵4,500 per term",
+        "monthly_fee": "GH₵1,700 per month",
+        "annual_fee": "GH₵12,825 per year",
+        "per_student": "2,500 enrolled student capacity",
+        "limits": "Up to 2,500 enrolled students, no staff account cap",
+        "includes": (
+            "All core academic and administrative workflows",
+            "All six operational, welfare, boarding, and reporting module groups",
+            "Priority Support SLA included",
+            "Uncapped active staff accounts",
+        ),
+        "excludes": (
+            "Prepaid SMS and pay-as-you-go WhatsApp consumption",
+        ),
     },
     {
         "name": "Enterprise",
-        "tier_note": "For a school larger than Premium, or several at once.",
+        "tier_note": "For larger schools, multi-campus institutions, or school groups.",
         "base_fee": "Custom agreement",
         "monthly_fee": "Custom agreement",
         "annual_fee": "Custom agreement",
-        "per_student": "Custom student capacity",
+        "per_student": "Custom enrolled student capacity",
         "limits": "No student cap, no staff cap, no monthly message cap",
         "includes": (
-            "Custom school administration and feature entitlements",
-            "Negotiated capacity and support arrangements",
+            "All software module groups and custom workflow entitlements",
+            "Negotiated enrolled student capacity and dedicated support arrangements",
         ),
         "excludes": (),
     },
@@ -111,36 +124,48 @@ APPROVED_PRICE_LIST: tuple[dict, ...] = (
 # Shown beneath the price list once published, to explain the calculation, what
 # is included, and what is billed separately.
 BILLING_EXPLANATION = (
-    "Starter, Standard, and Premium are available monthly, termly, or annually. "
-    "Core hosting, database infrastructure, routine maintenance, and ordinary "
-    "platform operation are included. SMS and WhatsApp consumption is charged "
-    "separately when used. Optional feature groups are listed separately for "
-    "Starter and Standard; Premium includes all feature groups. "
+    "Starter, Standard, and Premium are available monthly, termly, or annually and "
+    "include all SUKORA software modules with no per-module software fees or staff "
+    "account caps. Core hosting, database infrastructure, routine maintenance, and "
+    "ordinary platform operation are included. Extra student capacity blocks, optional "
+    "Priority Support on Starter or Standard, SMS/WhatsApp message consumption, and "
+    "agreed onboarding services are billed separately when used. "
     "Prices exclude applicable statutory taxes unless stated otherwise on your invoice."
 )
 
 PUBLIC_DISCLAIMER = (
     "All base subscriptions include managed hosting, database infrastructure, "
-    "routine backups, and core academic and administrative workflows. Final figures "
-    "reflect your chosen package, billing period, and any optional modules."
+    "routine backups, and all SUKORA academic, boarding, welfare, movement, "
+    "communication, and reporting software workflows. Final figures reflect your "
+    "enrolled student capacity band, billing period, and any optional capacity "
+    "blocks or support SLA."
 )
 
 CONTACT_FOR_PRICING_HEADLINE = "Contact us for pricing"
 
 CONTACT_FOR_PRICING_BODY = (
     "Pricing details are not yet published on this page. Contact our team with "
-    "your student capacity and optional feature needs for an exact Starter, Standard, "
-    "Premium, or Enterprise quote."
+    "your enrolled student capacity and billing cycle preference for an exact "
+    "Starter, Standard, Premium, or Enterprise quote."
 )
 
 # Facts that hold regardless of whether figures are published. Each is verified
 # in the codebase; none of them discloses internal costs or margins.
 COMMERCIAL_STRUCTURE = (
     {
-        "title": "Four clear subscription packages",
+        "title": "Four clear enrolled-student packages",
         "body": (
-            "Starter, Standard, Premium, and negotiated Enterprise tiers "
-            "are available monthly, termly, or annually with an agreed annual discount."
+            "Starter, Standard, Premium, and negotiated Enterprise tiers scale by "
+            "enrolled student capacity and are available monthly, termly, or annually "
+            "with an agreed annual discount."
+        ),
+    },
+    {
+        "title": "All software modules included",
+        "body": (
+            "Core academics, Student Identity, Boarding Management, Movement & Safety, "
+            "Student Welfare, Guardian Communication, and Insights & Reporting are "
+            "included in every band with no per-module software surcharge or staff cap."
         ),
     },
     {
@@ -159,11 +184,10 @@ COMMERCIAL_STRUCTURE = (
         ),
     },
     {
-        "title": "Optional feature groups & extra student blocks",
+        "title": "Extra student capacity blocks & SLA options",
         "body": (
-            "Add Boarding Management, Movement & Safety, Student Welfare, "
-            "Guardian Communication, Insights & Reporting, or extra student "
-            "capacity blocks as your school grows."
+            "Add extra student capacity blocks as enrolment grows, or opt into "
+            "Priority Support SLA on Starter or Standard."
         ),
     },
     {
@@ -190,19 +214,18 @@ COMMERCIAL_STRUCTURE = (
 )
 
 BILLING_QUESTIONS = (
-    "Will your school start on Starter, Standard, Premium, or a custom Enterprise contract?",
+    "Will your school start on Starter, Standard, Premium, or a custom Enterprise contract based on enrolled student count?",
     "Do you prefer monthly, per-term, or annual upfront billing?",
-    "Which optional feature groups (such as Boarding Management or Movement & Safety) do you need?",
-    "Do you need additional student capacity blocks above your package limit?",
+    "Which included workflows (such as Boarding Management or Movement & Safety) will your school actively operate?",
+    "Do you need additional student capacity blocks above your package threshold?",
     "What prepaid SMS credit top-up or WhatsApp volume do you expect per term?",
 )
 
 # Stated explicitly so nobody assumes these are bundled.
 NOT_INCLUDED_IN_SUBSCRIPTION = (
     "Prepaid SMS segment consumption and pay-as-you-go WhatsApp usage.",
-    "Optional paid feature groups outside your package tier.",
     "Additional student capacity blocks beyond base package capacity.",
-    "Separate Enterprise agreement terms and custom development.",
+    "Optional Priority Support SLA upgrades (included in Premium) and custom Enterprise terms.",
     "Additional data migrations beyond initial roster import, remote/on-site extra training, or hardware/network equipment at the school.",
 )
 

@@ -111,84 +111,122 @@ class MultiTenantCommercialSystemTests(TestCase):
     def setUp(self):
         activate_public()
 
-    def test_starter_core_features_enabled_and_paid_addons_excluded(self):
+    def test_all_tiers_include_canonical_modules_and_paid_tiers_remove_staff_caps(self):
+        # Free sandbox includes all software modules, capped at 50 students / 5 staff / 0 SMS.
         update_subscription(
             self.tenant_a,
             operator="test",
-            plan_tier=PlanTier.STARTER,
+            plan_tier=PlanTier.FREE,
             apply_plan_defaults=True,
             billing_cycle=BillingCycle.TERMLY,
         )
-        self.assertTrue(feature_enabled("academic_features", schema_name=self.tenant_a.schema_name))
-        self.assertTrue(feature_enabled("roster_import", schema_name=self.tenant_a.schema_name))
-        for paid_group in (
+        for group_key in (
             "student_identity",
             "boarding_management",
             "movement_safety",
             "student_welfare",
             "guardian_communication",
             "insights_reporting",
+            "academic_features",
+            "roster_import",
+            "roll_call",
+            "exeat_gate",
+            "sick_bay",
+            "student_id_cards",
+            "sms_dispatch",
+            "advanced_reports",
         ):
-            self.assertFalse(
-                feature_enabled(paid_group, schema_name=self.tenant_a.schema_name),
-                f"{paid_group} should default False on Starter",
+            self.assertTrue(
+                feature_enabled(group_key, schema_name=self.tenant_a.schema_name),
+                f"{group_key} should be included on Free sandbox under Option A",
             )
-        # Legacy aliases resolve cleanly onto canonical groups
-        self.assertFalse(feature_enabled("roll_call", schema_name=self.tenant_a.schema_name))
-        self.assertFalse(feature_enabled("exeat_gate", schema_name=self.tenant_a.schema_name))
-        self.assertFalse(feature_enabled("sick_bay", schema_name=self.tenant_a.schema_name))
-        self.assertFalse(feature_enabled("sms_dispatch", schema_name=self.tenant_a.schema_name))
-        self.assertFalse(feature_enabled("advanced_reports", schema_name=self.tenant_a.schema_name))
-
-    def test_standard_includes_only_student_identity_and_premium_includes_all(self):
-        update_subscription(
-            self.tenant_a,
-            operator="test",
-            plan_tier=PlanTier.STANDARD,
-            apply_plan_defaults=True,
-        )
-        self.assertTrue(feature_enabled("student_identity", schema_name=self.tenant_a.schema_name))
-        self.assertTrue(feature_enabled("student_id_cards", schema_name=self.tenant_a.schema_name))
-        self.assertFalse(feature_enabled("boarding_management", schema_name=self.tenant_a.schema_name))
-        self.assertFalse(feature_enabled("movement_safety", schema_name=self.tenant_a.schema_name))
-        self.assertFalse(feature_enabled("guardian_communication", schema_name=self.tenant_a.schema_name))
         self.assertFalse(feature_enabled("priority_support", schema_name=self.tenant_a.schema_name))
+        self.assertEqual(effective_quota_limit("max_students", schema_name=self.tenant_a.schema_name), 50)
+        self.assertEqual(effective_quota_limit("max_staff", schema_name=self.tenant_a.schema_name), 5)
+        self.assertEqual(effective_quota_limit("max_sms_monthly", schema_name=self.tenant_a.schema_name), 0)
 
+        # Starter & Standard include all 6 canonical groups at GH₵0 add-on cost and remove max_staff cap.
+        for tier, expected_students in ((PlanTier.STARTER, 500), (PlanTier.STANDARD, 1500)):
+            update_subscription(
+                self.tenant_a,
+                operator="test",
+                plan_tier=tier,
+                apply_plan_defaults=True,
+                billing_cycle=BillingCycle.TERMLY,
+            )
+            for grp in (
+                "student_identity",
+                "boarding_management",
+                "movement_safety",
+                "student_welfare",
+                "guardian_communication",
+                "insights_reporting",
+                "academic_features",
+                "roster_import",
+            ):
+                self.assertTrue(
+                    feature_enabled(grp, schema_name=self.tenant_a.schema_name),
+                    f"{grp} should default True on {tier}",
+                )
+            self.assertFalse(feature_enabled("priority_support", schema_name=self.tenant_a.schema_name))
+            self.assertEqual(
+                effective_quota_limit("max_students", schema_name=self.tenant_a.schema_name),
+                expected_students,
+            )
+            self.assertIsNone(effective_quota_limit("max_staff", schema_name=self.tenant_a.schema_name))
+
+        # Premium includes Priority Support SLA and removes max_staff cap; Pilot preserves 2,000 / 40 caps.
         update_subscription(
             self.tenant_b,
             operator="test",
             plan_tier=PlanTier.PREMIUM,
             apply_plan_defaults=True,
         )
-        for grp in (
-            "student_identity",
-            "boarding_management",
-            "movement_safety",
-            "student_welfare",
-            "guardian_communication",
-            "insights_reporting",
-            "priority_support",
-        ):
-            self.assertTrue(feature_enabled(grp, schema_name=self.tenant_b.schema_name))
+        self.assertTrue(feature_enabled("priority_support", schema_name=self.tenant_b.schema_name))
+        self.assertEqual(effective_quota_limit("max_students", schema_name=self.tenant_b.schema_name), 2500)
+        self.assertIsNone(effective_quota_limit("max_staff", schema_name=self.tenant_b.schema_name))
 
-    def test_admin_grant_and_expiry_and_revocation(self):
+        update_subscription(
+            self.tenant_b,
+            operator="test",
+            plan_tier=PlanTier.PILOT,
+            apply_plan_defaults=True,
+        )
+        self.assertTrue(feature_enabled("priority_support", schema_name=self.tenant_b.schema_name))
+        self.assertEqual(effective_quota_limit("max_students", schema_name=self.tenant_b.schema_name), 2000)
+        self.assertEqual(effective_quota_limit("max_staff", schema_name=self.tenant_b.schema_name), 40)
+        self.assertEqual(effective_quota_limit("max_sms_monthly", schema_name=self.tenant_b.schema_name), 10000)
+
+        # Enterprise removes default student and staff caps.
+        update_subscription(
+            self.tenant_a,
+            operator="test",
+            plan_tier=PlanTier.ENTERPRISE,
+            apply_plan_defaults=True,
+        )
+        self.assertIsNone(effective_quota_limit("max_students", schema_name=self.tenant_a.schema_name))
+        self.assertIsNone(effective_quota_limit("max_staff", schema_name=self.tenant_a.schema_name))
+
+    def test_day_school_opt_out_revocation_and_regrant(self):
         update_subscription(
             self.tenant_a,
             operator="test",
             plan_tier=PlanTier.STARTER,
             apply_plan_defaults=True,
         )
-        grant_feature_entitlement(
-            self.tenant_a,
-            feature_group_key="boarding_management",
-            source=TenantFeatureEntitlement.Source.ADMIN_GRANT,
-            operator="test",
-            grant_reason="Trial house setup",
-        )
         self.assertTrue(feature_enabled("boarding_management", schema_name=self.tenant_a.schema_name))
         self.assertTrue(feature_enabled("roll_call", schema_name=self.tenant_a.schema_name))
 
-        # Admin-granted entitlements do NOT generate paid add-on charges
+        # Day schools can revoke boarding_management without changing subscription fee
+        revoke_feature_entitlement(
+            self.tenant_a,
+            feature_group_key="boarding_management",
+            operator="test",
+            reason="Day school opt-out",
+        )
+        self.assertFalse(feature_enabled("boarding_management", schema_name=self.tenant_a.schema_name))
+        self.assertFalse(feature_enabled("roll_call", schema_name=self.tenant_a.schema_name))
+
         calc = calculate_three_pillar_charges(
             self.tenant_a,
             self.tenant_a.subscription,
@@ -197,15 +235,24 @@ class MultiTenantCommercialSystemTests(TestCase):
         )
         self.assertEqual(calc["subtotal"], Decimal("900.00"))
 
-        revoke_feature_entitlement(
+        # Re-enabling a previously revoked module incurs zero add-on fee
+        grant_feature_entitlement(
             self.tenant_a,
             feature_group_key="boarding_management",
             operator="test",
-            reason="Trial ended",
+            grant_reason="Opened boarding wing",
         )
-        self.assertFalse(feature_enabled("boarding_management", schema_name=self.tenant_a.schema_name))
+        self.assertTrue(feature_enabled("boarding_management", schema_name=self.tenant_a.schema_name))
+        self.assertTrue(feature_enabled("roll_call", schema_name=self.tenant_a.schema_name))
+        calc_after = calculate_three_pillar_charges(
+            self.tenant_a,
+            self.tenant_a.subscription,
+            date(2026, 9, 1),
+            date(2026, 11, 30),
+        )
+        self.assertEqual(calc_after["subtotal"], Decimal("900.00"))
 
-    def test_expired_or_future_paid_addons_are_not_added_to_invoices(self):
+    def test_expired_future_and_legacy_addon_entitlements_do_not_bypass_window_or_add_fees(self):
         update_subscription(
             self.tenant_a,
             operator="test",
@@ -234,6 +281,21 @@ class MultiTenantCommercialSystemTests(TestCase):
                 "expires_at": today - timedelta(days=1),
             },
         )
+        TenantFeatureEntitlement.objects.update_or_create(
+            tenant=self.tenant_a,
+            feature_group_key="movement_safety",
+            defaults={
+                "source": TenantFeatureEntitlement.Source.PAID_ADDON,
+                "is_active": True,
+                "revoked_at": None,
+            },
+        )
+
+        # Future and expired windows must fail closed even when PLAN_DEFAULTS enables modules
+        self.assertFalse(feature_enabled("boarding_management", schema_name=self.tenant_a.schema_name))
+        self.assertFalse(feature_enabled("roll_call", schema_name=self.tenant_a.schema_name))
+        self.assertFalse(feature_enabled("student_welfare", schema_name=self.tenant_a.schema_name))
+        self.assertFalse(feature_enabled("sick_bay", schema_name=self.tenant_a.schema_name))
 
         calc = calculate_three_pillar_charges(
             self.tenant_a,
@@ -242,6 +304,7 @@ class MultiTenantCommercialSystemTests(TestCase):
             date(2026, 11, 30),
         )
         self.assertEqual(calc["subtotal"], Decimal("900.00"))
+        self.assertFalse(any(item["category"] == "addon" for item in calc["line_items"]))
 
     def test_annual_5_percent_discount_across_all_recurring_and_excludes_non_recurring(self):
         update_subscription(
@@ -253,6 +316,7 @@ class MultiTenantCommercialSystemTests(TestCase):
             extra_student_blocks=2,
             priority_support_enabled=True,
         )
+        # Even if legacy PAID_ADDON rows exist, Option A bills GH₵0 for software modules
         grant_feature_entitlement(
             self.tenant_a,
             feature_group_key="boarding_management",
@@ -289,11 +353,10 @@ class MultiTenantCommercialSystemTests(TestCase):
             meta_cost_usd=Decimal("0.010000"),
             occurred_at=timezone.now(),
         )
-        # Recurring gross for 3 terms:
-        # Starter (900*3 = 2700) + Boarding (300*3 = 900) + Welfare (200*3 = 600)
-        # + 2 Extra capacity blocks (2*200*3 = 1200) + Priority support (300*3 = 900)
-        # Total recurring gross = 6300.00 -> 5% discount = 315.00 -> net recurring = 5985.00
-        # + WhatsApp (0.01 * 15 * 1.30 = 0.20) + Service (500.00) -> 6485.20
+        # Recurring gross for 3 terms under Option A:
+        # Starter (900*3 = 2700) + 2 Extra capacity blocks (2*200*3 = 1200) + Priority support (300*3 = 900)
+        # Total recurring gross = 4800.00 -> 5% discount = 240.00 -> net recurring = 4560.00
+        # + WhatsApp (0.01 * 15 * 1.30 = 0.20) + Service (500.00) + SMS top-up (100.00) -> 5160.20
         invoice = generate_invoice(
             self.tenant_a,
             start_date=date.today() - timedelta(days=1),
@@ -301,10 +364,11 @@ class MultiTenantCommercialSystemTests(TestCase):
             operator="test",
             sms_topup_amount=Decimal("100.00"),
         )
-        self.assertEqual(invoice.discount_amount, Decimal("315.00"))
-        self.assertEqual(invoice.subtotal, Decimal("6585.20"))
+        self.assertEqual(invoice.line_items.filter(category="addon").count(), 0)
+        self.assertEqual(invoice.discount_amount, Decimal("240.00"))
+        self.assertEqual(invoice.subtotal, Decimal("5160.20"))
         self.assertEqual(invoice.tax_amount, Decimal("0.00"))
-        self.assertEqual(invoice.total_amount, Decimal("6585.20"))
+        self.assertEqual(invoice.total_amount, Decimal("5160.20"))
 
         # Historical snapshot preserves terms if package price changes later
         issue_invoice(invoice, operator="test")
@@ -313,7 +377,7 @@ class MultiTenantCommercialSystemTests(TestCase):
         self.assertEqual(invoice.total_amount, old_total)
         self.assertEqual(invoice.commercial_snapshot["plan_tier"], PlanTier.STARTER)
 
-    def test_monthly_rejects_extra_capacity_and_paid_addons(self):
+    def test_monthly_allows_included_modules_while_rejecting_extra_blocks_and_support(self):
         update_subscription(
             self.tenant_a,
             operator="test",
@@ -327,19 +391,25 @@ class MultiTenantCommercialSystemTests(TestCase):
                 operator="test",
                 extra_student_blocks=1,
             )
+        with self.assertRaises(ValueError):
+            update_subscription(
+                self.tenant_a,
+                operator="test",
+                priority_support_enabled=True,
+            )
         grant_feature_entitlement(
             self.tenant_a,
             feature_group_key="boarding_management",
-            source=TenantFeatureEntitlement.Source.PAID_ADDON,
+            source=TenantFeatureEntitlement.Source.PACKAGE,
             operator="test",
         )
-        with self.assertRaises(ValueError):
-            calculate_three_pillar_charges(
-                self.tenant_a,
-                self.tenant_a.subscription,
-                date(2026, 9, 1),
-                date(2026, 9, 30),
-            )
+        calc = calculate_three_pillar_charges(
+            self.tenant_a,
+            self.tenant_a.subscription,
+            date(2026, 9, 1),
+            date(2026, 9, 30),
+        )
+        self.assertEqual(calc["subtotal"], Decimal("350.00"))
 
     def test_tax_configuration_disabled_vs_enabled_components(self):
         update_subscription(
@@ -479,11 +549,11 @@ class MultiTenantCommercialSystemTests(TestCase):
         res = recalculate_and_notify_capacity(
             tenant=self.tenant_a,
             current_students=405,  # 81% of 500
-            current_staff=36,      # 90% of 40
+            current_staff=36,      # uncapped on Starter under Option A
         )
         self.assertEqual(res["max_students"]["status"], "warning")
-        self.assertEqual(res["max_staff"]["status"], "critical")
-        self.assertEqual(CapacityWarningLog.objects.filter(tenant=self.tenant_a).count(), 2)
+        self.assertEqual(res["max_staff"]["status"], "unlimited")
+        self.assertEqual(CapacityWarningLog.objects.filter(tenant=self.tenant_a).count(), 1)
 
         # Repeated run in same period does NOT create duplicate warning rows
         recalculate_and_notify_capacity(
@@ -491,7 +561,22 @@ class MultiTenantCommercialSystemTests(TestCase):
             current_students=410,
             current_staff=36,
         )
-        self.assertEqual(CapacityWarningLog.objects.filter(tenant=self.tenant_a).count(), 2)
+        self.assertEqual(CapacityWarningLog.objects.filter(tenant=self.tenant_a).count(), 1)
+
+        # Explicitly capped Pilot tier still tracks staff capacity warnings without duplication
+        update_subscription(
+            self.tenant_b,
+            operator="test",
+            plan_tier=PlanTier.PILOT,
+            apply_plan_defaults=True,
+        )
+        pilot_res = recalculate_and_notify_capacity(
+            tenant=self.tenant_b,
+            current_students=500,
+            current_staff=36,      # 90% of 40
+        )
+        self.assertEqual(pilot_res["max_staff"]["status"], "critical")
+        self.assertEqual(CapacityWarningLog.objects.filter(tenant=self.tenant_b).count(), 1)
 
         # Grant capacity exception increases effective_quota_limit
         grant_capacity_exception(
@@ -693,3 +778,85 @@ class MultiTenantCommercialSystemTests(TestCase):
         for tx in snap_a["sms_transactions"]:
             self.assertNotIn("provider_unit_cost", tx)
             self.assertNotIn("total_provider_cost", tx)
+
+    def test_migration_0019_applies_option_a_while_preserving_revocations_and_invoices(self):
+        from importlib import import_module
+        from django.apps import apps as django_apps
+        from django.db import connection
+        from tenancy.models import FeatureGroupPrice, SubscriptionPackageConfig
+
+        # Catalog rows seeded/migrated by 0019 remove paid-band staff caps and module add-on prices.
+        self.assertIsNone(
+            SubscriptionPackageConfig.objects.get(plan_tier=PlanTier.STARTER).base_staff_capacity
+        )
+        self.assertIsNone(
+            SubscriptionPackageConfig.objects.get(plan_tier=PlanTier.STANDARD).base_staff_capacity
+        )
+        self.assertIsNone(
+            SubscriptionPackageConfig.objects.get(plan_tier=PlanTier.PREMIUM).base_staff_capacity
+        )
+        self.assertIsNone(
+            SubscriptionPackageConfig.objects.get(plan_tier=PlanTier.ENTERPRISE).base_staff_capacity
+        )
+        self.assertEqual(
+            SubscriptionPackageConfig.objects.get(plan_tier=PlanTier.FREE).base_staff_capacity,
+            5,
+        )
+        self.assertEqual(
+            SubscriptionPackageConfig.objects.get(plan_tier=PlanTier.PILOT).base_staff_capacity,
+            40,
+        )
+        self.assertEqual(
+            FeatureGroupPrice.objects.filter(is_included=False).count(),
+            0,
+        )
+        self.assertEqual(
+            FeatureGroupPrice.objects.filter(termly_price__gt=Decimal("0.00")).count(),
+            0,
+        )
+
+        # Simulate a legacy Starter subscription with a day-school boarding revocation and issued invoice.
+        update_subscription(
+            self.tenant_a,
+            operator="test",
+            plan_tier=PlanTier.STARTER,
+            apply_plan_defaults=True,
+        )
+        revoke_feature_entitlement(
+            self.tenant_a,
+            feature_group_key="boarding_management",
+            operator="test",
+            reason="Day school opt-out before Option A migration",
+        )
+        TenantSubscription.objects.filter(tenant=self.tenant_a).update(
+            features={
+                "student_identity": False,
+                "boarding_management": False,
+                "roll_call": False,
+                "movement_safety": False,
+                "max_students": 500,
+                "max_staff": 40,
+            }
+        )
+        issued = TenantInvoice.objects.create(
+            tenant=self.tenant_a,
+            invoice_number="INV-ALPHA-LEGACY-001",
+            status=InvoiceStatus.ISSUED,
+            billing_period_start=date(2026, 1, 1),
+            billing_period_end=date(2026, 3, 31),
+            subtotal=Decimal("1200.00"),
+            total_amount=Decimal("1200.00"),
+        )
+
+        migration = import_module("tenancy.migrations.0019_option_a_commercial_catalog")
+        schema_editor = type("SchemaEditor", (), {"connection": connection})()
+        migration.migrate_to_option_a_catalog(django_apps, schema_editor)
+
+        sub = TenantSubscription.objects.get(tenant=self.tenant_a)
+        self.assertTrue(sub.features["student_identity"])
+        self.assertTrue(sub.features["movement_safety"])
+        self.assertFalse(sub.features["boarding_management"])
+        self.assertFalse(sub.features["roll_call"])
+        self.assertNotIn("max_staff", sub.features)
+        issued.refresh_from_db()
+        self.assertEqual(issued.total_amount, Decimal("1200.00"))

@@ -186,15 +186,50 @@ Published tiers (per academic term, three months):
 
 **Implementation status:** Price list and consistency tests recorded on 2026-11-05. `PRICING_PUBLIC_ENABLED` is still unset in the deployment environment, so the pricing page continues to show "Contact us for pricing" until the owner switches it on. Invoice mechanics exist (`tenant_invoice`, `tenant_subscription`); no payment gateway does.
 
-### D9 planning addendum — Option A migration (not effective)
+**Status:** Partially superseded by **D10** on 2026-12-15 (module add-on fees and paid-band staff caps retired under Option A; student-count package fees, billing cycles, SMS/WhatsApp usage separation, tax lock, and Founding Pilot flat-fee freeze remain active).
+
+### D9 planning addendum — Option A migration (superseded by D10)
 
 The 2026-12-07 `SUKORA_MASTER_SPEC.md` records Option A as the future product direction: software modules are included in a student-count subscription, with separately disclosed third-party usage and agreed professional services. This conflicts with the tier and optional feature-group pricing recorded in D9.
 
-This addendum records the migration requirement only. It does not supersede D9, approve new rates, change the public price list, or alter any subscription, invoice, or signed customer agreement. D9 and existing executed agreements remain the operative commercial baseline until an authorized superseding decision records its approver, effective date, student-count rules, rates, and transition terms.
+**Status:** Superseded and implemented by **D10** on 2026-12-15 after owner confirmation of Option A commercial rules (`COML-01..15`, `O-001`). Historical invoices, active pilot agreements, and `PlatformAuditLog` history are preserved without silent customer repricing.
 
-Before implementation, prepare and approve a versioned migration plan covering existing contracts and grandfathering, student census and capacity rules, feature entitlements, invoice history, public pricing, tax and provider charges, tests/catalog data, and rollback. Preserve historical invoices and audit records; do not silently migrate or reprice active customers.
+---
 
-**Status:** Option A migration is planned but blocked on the approvals and commercial terms above. No billing or entitlement behavior changes are authorized by this addendum.
+## D10 — Option A student-count subscription & all-modules-included entitlement model
+
+- **Status:** Adopted
+- **Date:** 2026-12-15
+- **References:** `SUKORA_MASTER_SPEC.md` §12, §15.3 `P0.3`, Decision `D-A`, `COML-01`..`COML-15`, `O-001`
+
+**Decision:** Migrate SUKORA commercial entitlements and billing catalog to **Option A**: all software module groups are included in every student-count subscription band with zero recurring module add-on fees, paid bands impose no active-staff account cap, and billing scales cleanly by active enrolled student capacity plus disclosed third-party messaging consumption and approved one-off professional services.
+
+### Approved commercial rules
+
+1. **Software modules included across all tiers (`COML-01`, `COML-02`):**
+   - Core academic/administrative workflows (`academic_features`, `roster_import`) and all six canonical software module groups (`student_identity`, `boarding_management`, `movement_safety`, `student_welfare`, `guardian_communication`, `insights_reporting`, together with legacy aliases `roll_call`, `exeat_gate`, `sick_bay`, `student_id_cards`, `sms_dispatch`, `advanced_reports`) are included at **GH₵0** module add-on cost across `Free` sandbox, `Starter`, `Standard`, `Premium`, `Pilot`, and `Enterprise`.
+   - Individual schools (for example, pure day schools) may still opt out of unused operational workflows such as `boarding_management` through explicit per-tenant revocation (`revoke_feature_entitlement` or onboarding deselection) without changing subscription pricing.
+   - `ADD_ON_PRICES_PER_TERM` and recurring software add-on billing on new draft invoices are retired (`tenancy/services/invoicing.py`, `tenancy/migrations/0019_option_a_commercial_catalog.py`).
+2. **Student-count bands & package pricing (`A1`):**
+   - `Starter` (`<= 500` enrolled students): `GH₵900` termly / `GH₵350` monthly / `GH₵2,565` annual (`5%` annual discount across eligible recurring charges).
+   - `Standard` (`<= 1,500` enrolled students): `GH₵2,500` termly / `GH₵950` monthly / `GH₵7,125` annual.
+   - `Premium` (`<= 2,500` enrolled students): `GH₵4,500` termly / `GH₵1,700` monthly / `GH₵12,825` annual (Priority Support SLA included).
+   - `Enterprise`: Custom negotiated student capacity and contract pricing.
+   - `Free` sandbox: All software modules enabled for evaluation, capped at `50` enrolled students, `5` active staff accounts, `0` monthly SMS, and `priority_support=False`.
+3. **Active enrolled student census rule (`A3`, `COML-03`, `O-001`):**
+   - Enrolled student census counts strictly `Student.status == Student.EnrollmentStatus.ENROLLED` within the tenant schema (`Student.save`, `collect_tenant_usage`, and `_enrolled_student_census_for_tenant`).
+   - Day and boarding students are counted identically once; pre-enrolment `AdmissionApplication` records and non-enrolled statuses (`Approved`, `Completed`, `Graduated`, `Transferred`, `Withdrawn`, `Archived`) are excluded.
+   - New invoice calculations snapshot `enrolled_student_count` into `TenantInvoice.commercial_snapshot`.
+4. **Paid-band staff caps removed (`A4`, `COML-07`):**
+   - `Starter`, `Standard`, `Premium`, and `Enterprise` set `max_staff = None` and `SubscriptionPackageConfig.base_staff_capacity = None` unless an explicit custom staff cap (`custom_staff_capacity` or per-tenant override) is configured.
+   - `Free` retains `max_staff = 5`; `Pilot` retains `max_staff = 40` under the pilot agreement.
+   - `max_dormitories = None` remains uncapped across all plans.
+5. **Preserved commercial & transition commitments (`A2`, `A4`, `COML-04`..`15`):**
+   - **Founding Pilot agreement:** `Pilot` tier flat-fee `GH₵2,500`/term (`4`-term freeze from 2026-11-05, `max_students=2000`, `max_staff=40`, `max_sms_monthly=10000`, `priority_support=True`) is preserved intact.
+   - **Historical immutability:** Issued, paid, and overdue `TenantInvoice` and `TenantInvoiceLineItem` rows are never altered retroactively.
+   - **Growth blocks & optional SLA:** `+100`-student capacity blocks (`GH₵200`/term, termly/annual) and optional Priority Support SLA (`GH₵300`/term on `Starter`/`Standard`, included on `Premium`/`Pilot`) remain supported.
+   - **Usage & services separation:** Prepaid SMS wallets (`SMSOnlineGH`), pay-as-you-go WhatsApp usage (`Meta`), and approved one-off professional services remain billed separately; `TAXABLE=False` launch lock remains unchanged.
+   - **Public pricing gate:** `PRICING_PUBLIC_ENABLED` remains `False` until final launch approval, while `website/pricing.py` stays aligned with Option A copy and internal pricing guards (`website.tests.test_pricing`).
 
 ---
 
