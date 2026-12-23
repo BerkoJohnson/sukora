@@ -329,10 +329,10 @@
       </button>
     </div>
 
-    <div x-data="tablePagination(12)" class="mt-4 space-y-4">
+    <div x-data="tablePagination({{ department_reminders|length }}, 12)" class="mt-4 space-y-4">
       <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 text-xs">
         {% for rem in department_reminders %}
-        <div data-page-item class="rounded-xl border border-slate-200 bg-slate-50/70 p-3 dark:border-slate-700/80 dark:bg-[#0f172a]/50">
+        <div data-table-pagination-index="{{ forloop.counter0 }}" x-show="rowIsVisible({{ forloop.counter0 }})" class="rounded-xl border border-slate-200 bg-slate-50/70 p-3 dark:border-slate-700/80 dark:bg-[#0f172a]/50">
           <div class="flex items-start justify-between gap-2">
             <span class="font-bold text-slate-900 dark:text-white">{{ rem.title }}</span>
             <span class="shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold {% if rem.is_completed %}bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300{% elif rem.is_overdue %}bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300{% else %}bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300{% endif %}">{% if rem.is_completed %}Done{% elif rem.is_overdue %}Overdue{% else %}Due {{ rem.due_date|date:"d M" }}{% endif %}</span>

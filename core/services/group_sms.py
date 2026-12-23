@@ -637,6 +637,9 @@ def decide_emergency_sms_review(*, campaign_id, actor, outcome, note=""):
     ).get(pk=campaign_id)
     if campaign.status != GroupSMSCampaign.Status.EMERGENCY_SENT:
         raise ValidationError("Only an emergency broadcast is reviewed here.")
+    # The date outlives the reviewer's account, so it is what marks a review as done.
+    if campaign.reviewed_at is not None:
+        raise ValidationError("This broadcast has already been reviewed.")
     if campaign.created_by_id == actor.pk:
         raise ValidationError(
             "A different senior account must review this emergency broadcast."

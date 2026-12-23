@@ -15,12 +15,18 @@ from core.models import (
     DormitoryCapacityException,
     ExeatReview,
     ExeatScheduleChange,
+    GroupSMSCampaign,
+    SMSConfiguration,
     SMSOptOut,
     StaffRole,
     TeacherIncidentReport,
     WhatsAppConfiguration,
     WhatsAppConversation,
     WhatsAppMessage,
+)
+from core.services.group_sms import (
+    decide_emergency_sms_review,
+    send_emergency_sms_campaign,
 )
 from core.test_campus_access_control import CampusAcademicsBaseTestCase
 
@@ -121,3 +127,26 @@ class DeletedStaffPageTests(CampusAcademicsBaseTestCase):
             headers={"HX-Request": "true"},
         )
         self._assert_page("Leaver Snapshot", "academic_head_dashboard")
+
+    def test_an_emergency_review_stays_finished(self):
+        SMSConfiguration.objects.update_or_create(pk=1, defaults={"enabled": True})
+        reviewer = create_staff("sms_leaver", role=StaffRole.ADMIN)
+        campaign = send_emergency_sms_campaign(
+            actor=self.admin,
+            scope=GroupSMSCampaign.Scope.ALL_BOARDERS,
+            house=None,
+            message="Urgent",
+            reason="Flood warning",
+        )
+        decide_emergency_sms_review(
+            campaign_id=campaign.pk,
+            actor=reviewer,
+            outcome=GroupSMSCampaign.ReviewOutcome.UPHELD,
+        )
+        get_user_model().objects.get(pk=reviewer.pk).delete()
+
+        self.client.force_login(self.admin)
+        response = self.client.get(reverse("core:group_sms"))
+        self.assertEqual(list(response.context["pending_reviews"]), [])
+        self.assertEqual(list(response.context["reviewed_broadcasts"]), [campaign])
+        self.assertContains(response, "by Former user on")

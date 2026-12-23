@@ -26,14 +26,14 @@
     </div>
   </header>
 
-  <section x-data="tablePagination(15)" class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs dark:border-slate-700/80 dark:bg-[#131b2e]">
+  <section x-data="tablePagination({{ incidents|length }}, 15)" class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs dark:border-slate-700/80 dark:bg-[#131b2e]">
     <div class="flex items-center justify-between border-b border-slate-200 bg-slate-50/60 dark:border-slate-800 dark:bg-[#0f172a]/50 px-4 py-3">
       <h2 class="text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">{% if status_filter == 'open' %}Alerts Needing Action{% else %}All Automatic Alerts{% endif %}</h2>
       <span class="text-xs text-slate-500 dark:text-slate-400">{{ incidents|length }} total</span>
     </div>
     <div class="divide-y divide-slate-100 dark:divide-slate-800" id="late-return-list">
       {% for incident in incidents %}
-      <button data-page-item type="button"
+      <button data-table-pagination-index="{{ forloop.counter0 }}" x-show="rowIsVisible({{ forloop.counter0 }})" type="button"
          hx-get="{% url 'core:late_return_incident_resolve' incident.pk %}"
          hx-target="#incident-modal-content"
          hx-swap="innerHTML"

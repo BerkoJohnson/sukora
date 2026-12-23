@@ -293,6 +293,29 @@ class EmergencyReviewTests(_SeniorStaffFixture):
         )
         self.assertEqual(reviewed.review_note, "Correct call. Infirmary log matches.")
 
+    def test_a_recorded_review_cannot_be_replaced(self):
+        campaign = self._sent(self._domestic_head("final-sender"))
+        reviewer = self._headmaster("final-reviewer")
+        decide_emergency_sms_review(
+            campaign_id=campaign.pk,
+            actor=reviewer,
+            outcome=GroupSMSCampaign.ReviewOutcome.REJECTED,
+            note="Not justified.",
+        )
+
+        with self.assertRaisesMessage(ValidationError, "already been reviewed"):
+            decide_emergency_sms_review(
+                campaign_id=campaign.pk,
+                actor=reviewer,
+                outcome=GroupSMSCampaign.ReviewOutcome.UPHELD,
+            )
+
+        campaign.refresh_from_db()
+        self.assertEqual(
+            campaign.review_outcome, GroupSMSCampaign.ReviewOutcome.REJECTED
+        )
+        self.assertEqual(campaign.review_note, "Not justified.")
+
     def test_an_ordinary_housemaster_cannot_review_a_broadcast(self):
         campaign = self._sent()
 

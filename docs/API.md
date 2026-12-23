@@ -557,6 +557,7 @@ required `reason`; emergency broadcasts dispatch immediately and must be
 reviewed by a different senior-authorized account through
 `POST /sms/campaigns/<id>/emergency-review/` with an `outcome` (`upheld`,
 `escalated`, or `rejected`) and a required `note` for escalation or rejection.
+A recorded review is final; a second one is refused.
 The existing server SMS configuration, recipient opt-outs, quota checks,
 durable delivery queue, and audit trail remain authoritative. Paused SMS blocks
 preview and all new sends; campaign listing and emergency review remain

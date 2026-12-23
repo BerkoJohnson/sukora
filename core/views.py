@@ -9577,12 +9577,12 @@ def group_sms_view(request):
         )[:30],
         "pending_reviews": visible_group_sms_campaigns(request.user).filter(
             status=GroupSMSCampaign.Status.EMERGENCY_SENT,
-            reviewed_by__isnull=True,
+            reviewed_at__isnull=True,
         ).select_related("created_by", "house", "campus"),
         "review_deadline": timezone.now() - timezone.timedelta(hours=24),
         "reviewed_broadcasts": visible_group_sms_campaigns(request.user).filter(
             status=GroupSMSCampaign.Status.EMERGENCY_SENT,
-            reviewed_by__isnull=False,
+            reviewed_at__isnull=False,
         ).select_related("created_by", "reviewed_by", "house", "campus")[:10],
         "review_outcomes": GroupSMSCampaign.ReviewOutcome.choices,
         "can_approve_campaigns": request.user.is_superuser

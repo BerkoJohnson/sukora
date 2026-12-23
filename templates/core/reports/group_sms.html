@@ -84,7 +84,7 @@
               <span class="ml-1 font-normal text-slate-600">({{ campaign.get_scope_display }}{% if campaign.form %} · Form {{ campaign.form }}{% endif %}{% if campaign.house %} · {{ campaign.house.name }}{% endif %}{% if campaign.campus %} · {{ campaign.campus.name }}{% endif %})</span>
             </p>
             <p class="mt-1 text-slate-700"><span class="font-semibold">Reason:</span> {{ campaign.emergency_reason }}</p>
-            <p class="mt-1 text-slate-700"><span class="font-semibold">Outcome:</span> {{ campaign.get_review_outcome_display }} by {{ campaign.reviewed_by.get_full_name|default:campaign.reviewed_by.username }} on {{ campaign.reviewed_at|date:"Y-m-d H:i" }}</p>
+            <p class="mt-1 text-slate-700"><span class="font-semibold">Outcome:</span> {{ campaign.get_review_outcome_display }} by {% firstof campaign.reviewed_by.get_full_name campaign.reviewed_by.username "Former user" %} on {{ campaign.reviewed_at|date:"Y-m-d H:i" }}</p>
             {% if campaign.review_note %}<p class="mt-1 text-slate-700"><span class="font-semibold">Review note:</span> {{ campaign.review_note }}</p>{% endif %}
           </li>
         {% endfor %}
