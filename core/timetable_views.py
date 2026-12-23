@@ -1549,10 +1549,7 @@ def print_all_timetables_view(request):
             "selected_year": selected_year,
             "timetable": timetable,
             "scope": scope,
-            # The sheet header reads "Form 2", which only names an SHS year.
-            "level_filter": (
-                print_year.value if print_year and print_year.value.isdigit() else ""
-            ),
+            "level_filter": print_year.label if print_year else "",
             "sheets": sheets,
             "generated_at": timezone.localtime(),
         },

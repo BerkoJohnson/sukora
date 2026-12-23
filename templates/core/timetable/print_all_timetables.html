@@ -36,7 +36,7 @@
   <div class="no-print max-w-6xl mx-auto flex items-center justify-between rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
     <div>
       <h2 class="text-sm font-bold text-slate-900">Timetable Print Booklet ({{ sheets|length }} sheet{{ sheets|length|pluralize }})</h2>
-      <p class="text-xs text-slate-500">Scope: {{ scope|title }}{% if level_filter %} · Form {{ level_filter }}{% endif %}</p>
+      <p class="text-xs text-slate-500">Scope: {{ scope|title }}{% if level_filter %} · {{ level_filter }}{% endif %}</p>
     </div>
     <div class="flex items-center gap-2">
       <button type="button" id="print-booklet-btn" class="px-4 py-2 bg-slate-900 text-white rounded-lg text-xs font-semibold hover:bg-slate-800">Print All Sheets</button>

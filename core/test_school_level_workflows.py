@@ -932,6 +932,23 @@ class TimetablePrintTests(SchoolLevelFixture):
             with self.subTest(level=level):
                 self.assertEqual(self.printed(level), names)
 
+    def test_the_booklet_names_the_class_year(self):
+        for level, label in (
+            ("2", "SHS 2"),
+            ("SHTS2", "SHTS 2"),
+            ("P4", "Primary 4"),
+        ):
+            with self.subTest(level=level):
+                page = self.client.get(
+                    reverse("core:print_all_timetables"),
+                    {"scope": "classes", "level": level},
+                )
+                self.assertContains(page, f"Scope: Classes · {label}</p>")
+        page = self.client.get(
+            reverse("core:print_all_timetables"), {"scope": "classes"}
+        )
+        self.assertContains(page, "Scope: Classes</p>")
+
     def test_the_dashboard_links_to_the_years_that_have_classes(self):
         page = self.client.get(reverse("core:timetable_dashboard"))
         self.assertEqual(
