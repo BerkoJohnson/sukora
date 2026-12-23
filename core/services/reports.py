@@ -1514,9 +1514,9 @@ def get_detailed_report(
     }
 
 
-def _resolve_report_period(term=None, date_from=None, date_to=None):
-    start = term.start_date if term is not None else date_from
-    end = term.end_date if term is not None else date_to
+def _resolve_report_period(terms=(), date_from=None, date_to=None):
+    start = min((term.start_date for term in terms), default=date_from)
+    end = max((term.end_date for term in terms), default=date_to)
     if date_from is not None and (start is None or date_from > start):
         start = date_from
     if date_to is not None and (end is None or date_to < end):
@@ -1524,10 +1524,17 @@ def _resolve_report_period(term=None, date_from=None, date_to=None):
     return start, end
 
 
-def get_boarding_kpi_pack(house_id=None, term=None, date_from=None, date_to=None, campus_id=None):
-    """Build a scoped boarding and student-welfare KPI pack."""
+def get_boarding_kpi_pack(
+    house_id=None, term=None, date_from=None, date_to=None, campus_id=None, terms=()
+):
+    """Build a scoped boarding and student-welfare KPI pack.
+
+    Pass ``terms`` instead of ``term`` to total several calendars together.
+    """
     now = timezone.now()
-    start, end = _resolve_report_period(term, date_from, date_to)
+    if term is not None:
+        terms = (term,)
+    start, end = _resolve_report_period(terms, date_from, date_to)
 
     student_scope_qs = Student.objects.exclude(
         status=Student.EnrollmentStatus.COMPLETED
@@ -1594,8 +1601,8 @@ def get_boarding_kpi_pack(house_id=None, term=None, date_from=None, date_to=None
     exeats = _apply_campus_filter(
         exeats, campus_id, "student__campus_id", fallback_lookups=("student__house__campus_id",)
     )
-    if term is not None:
-        exeats = exeats.filter(academic_term=term)
+    if terms:
+        exeats = exeats.filter(academic_term__in=terms)
     if start is not None:
         exeats = exeats.filter(expected_departure__date__gte=start)
     if end is not None:
@@ -1648,8 +1655,8 @@ def get_boarding_kpi_pack(house_id=None, term=None, date_from=None, date_to=None
     if house_id is not None:
         sessions = sessions.filter(house_id=house_id)
     sessions = _apply_campus_filter(sessions, campus_id, "house__campus_id")
-    if term is not None:
-        sessions = sessions.filter(academic_term=term)
+    if terms:
+        sessions = sessions.filter(academic_term__in=terms)
     if start is not None:
         sessions = sessions.filter(date__gte=start)
     if end is not None:
@@ -1661,8 +1668,8 @@ def get_boarding_kpi_pack(house_id=None, term=None, date_from=None, date_to=None
     incidents = _apply_campus_filter(
         incidents, campus_id, "student__campus_id", fallback_lookups=("student__house__campus_id",)
     )
-    if term is not None:
-        incidents = incidents.filter(academic_term=term)
+    if terms:
+        incidents = incidents.filter(academic_term__in=terms)
     if start is not None:
         incidents = incidents.filter(created_at__date__gte=start)
     if end is not None:

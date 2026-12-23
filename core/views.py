@@ -291,6 +291,7 @@ from .services.student_import import (
 )
 from .services.student_id import make_qr_data_uri
 from .services.public_student_pass import public_student_pass_state
+from .services.calendar_guard import active_academic_terms, describe_terms
 from .services.teacher_lookup import lookup_teacher_students, teacher_students
 from .services.exeat_workflow import (
     MAX_BULK_APPROVALS,
@@ -5060,28 +5061,25 @@ def _get_conduct_filtered_queryset(request):
         records_qs = records_qs.filter(student__house_id=house_id)
 
     # 6. Period Scope
-    current_term = (
-        AcademicTerm.objects.filter(is_current=True)
-        .select_related("academic_year")
-        .first()
-    )
+    active_terms = active_academic_terms()
     period_kind = "all"
-    period_term = None
+    period_terms = []
     period_year = None
     if period.startswith("term:"):
         period_term = AcademicTerm.objects.filter(pk=period[5:].strip()).first()
         if period_term is not None:
+            period_terms = [period_term]
             period_kind = "term"
     elif period.startswith("year:"):
         period_year = AcademicYear.objects.filter(pk=period[5:].strip()).first()
         if period_year is not None:
             period_kind = "year"
-    elif period == "current" and current_term is not None:
-        period_term = current_term
+    elif period == "current" and active_terms:
+        period_terms = active_terms
         period_kind = "current"
 
-    if period_term is not None:
-        records_qs = records_qs.filter(academic_term=period_term)
+    if period_terms:
+        records_qs = records_qs.filter(academic_term__in=period_terms)
     elif period_year is not None:
         records_qs = records_qs.filter(academic_term__academic_year=period_year)
 
@@ -5094,9 +5092,9 @@ def _get_conduct_filtered_queryset(request):
             "source": source,
             "house_id": house_id,
             "period": period,
-            "current_term": current_term,
+            "active_terms": active_terms,
             "period_kind": period_kind,
-            "period_term": period_term,
+            "period_terms": period_terms,
             "period_year": period_year,
         },
     )
@@ -5121,11 +5119,11 @@ def conduct_list_view(request):
     source = filter_meta["source"]
     house_id = filter_meta["house_id"]
     period = filter_meta["period"]
-    current_term = filter_meta["current_term"]
+    active_terms = filter_meta["active_terms"]
     period_kind = filter_meta["period_kind"]
-    period_term = filter_meta["period_term"]
+    period_terms = filter_meta["period_terms"]
     period_year = filter_meta["period_year"]
-    period_scope_active = period_term is not None or period_year is not None
+    period_scope_active = bool(period_terms) or period_year is not None
 
     # Top stats aggregations (follow the same period scope and exclude corrected)
     all_records = filter_queryset_by_house(
@@ -5134,8 +5132,8 @@ def conduct_list_view(request):
         "student__house_id",
         school_wide_roles=_academic_head_scope_roles(request),
     )
-    if period_term is not None:
-        all_records = all_records.filter(academic_term=period_term)
+    if period_terms:
+        all_records = all_records.filter(academic_term__in=period_terms)
     elif period_year is not None:
         all_records = all_records.filter(academic_term__academic_year=period_year)
     stat_counts = all_records.aggregate(
@@ -5159,12 +5157,12 @@ def conduct_list_view(request):
     if period_scope_active:
         active_filters_count += 1
 
-    if period_kind == "current" and current_term is not None:
-        period_label = f"Current term · {current_term.get_term_display()} · {current_term.academic_year.name}"
-    elif period_kind == "term" and period_term is not None:
-        period_label = (
-            f"{period_term.get_term_display()} · {period_term.academic_year.name}"
-        )
+    active_terms_label = describe_terms(active_terms)
+    if period_kind == "current":
+        plural = "s" if len(active_terms) > 1 else ""
+        period_label = f"Current term{plural} · {active_terms_label}"
+    elif period_kind == "term":
+        period_label = describe_terms(period_terms)
     elif period_kind == "year" and period_year is not None:
         period_label = period_year.name
     else:
@@ -5172,8 +5170,8 @@ def conduct_list_view(request):
 
     # Annotate repeat-offender count for students within the current period scope
     repeat_filter = Q(student=OuterRef("student"), corrected_at__isnull=True)
-    if period_term is not None:
-        repeat_filter &= Q(academic_term=period_term)
+    if period_terms:
+        repeat_filter &= Q(academic_term__in=period_terms)
     elif period_year is not None:
         repeat_filter &= Q(academic_term__academic_year=period_year)
     records_qs = records_qs.annotate(
@@ -5324,9 +5322,10 @@ def conduct_list_view(request):
         "query": query,
         "academic_years": academic_years,
         "academic_terms": academic_terms,
-        "current_term": current_term,
+        "active_terms": active_terms,
+        "active_terms_label": active_terms_label,
         "period_kind": period_kind,
-        "period_term_id": period_term.pk if period_term else None,
+        "period_term_id": period_terms[0].pk if period_kind == "term" else None,
         "period_year_id": period_year.pk if period_year else None,
         "period_scope_active": period_scope_active,
         "period_label": period_label,
@@ -5426,7 +5425,7 @@ def conduct_export_view(request):
         report_name="Conduct records",
         file_format="csv",
         filters={
-            str(key): str(value)
+            str(key): describe_terms(value) if isinstance(value, list) else str(value)
             for key, value in (
                 filter_meta.items()
                 if isinstance(filter_meta, dict)
@@ -5493,10 +5492,8 @@ def incident_create_view(request):
             school_wide_roles=school_wide_roles,
         )
         if form.is_valid():
+            # Validating the form has already set the student's own term.
             record = form.save(commit=False)
-            current_term = AcademicTerm.objects.filter(is_current=True).first()
-            if current_term:
-                record.academic_term = current_term
             record.logged_by = HouseMaster.objects.filter(user=request.user).first()
             record.save()
 
@@ -8902,13 +8899,9 @@ def _reports_context(request, paginate=True):
     )
 
     if not paginate or request.htmx:
-        metrics = {"current_term": None, "total_boarders": 0}
+        metrics = {"current_term": None, "active_terms": [], "total_boarders": 0}
     else:
-        current_term = (
-            AcademicTerm.objects.filter(is_current=True)
-            .select_related("academic_year")
-            .first()
-        )
+        active_terms = active_academic_terms()
         total_boarders = 0
         if not report.get("point_in_time"):
             boarders_qs = Student.objects.filter(
@@ -8924,7 +8917,9 @@ def _reports_context(request, paginate=True):
             )
             total_boarders = boarders_qs.count()
         metrics = {
-            "current_term": current_term,
+            "current_term": next(iter(active_terms), None),
+            "active_terms": active_terms,
+            "active_terms_label": describe_terms(active_terms),
             "total_boarders": total_boarders,
         }
 
@@ -9123,6 +9118,38 @@ def scheduled_report_emails_view(request):
     return render(request, "core/reports/scheduled_emails.html", context)
 
 
+# The KPI "Academic term" choice that totals every active term.
+ALL_ACTIVE_TERMS = "active"
+
+
+def _kpi_report_filters(request, filter_data):
+    """Return the KPI filter form and the terms it covers (none means all time).
+
+    With no filters the pack covers whatever is active: the current term, or all
+    of them when levels follow different calendars.
+    """
+    active_terms = active_academic_terms()
+    use_active = not filter_data or filter_data.get("term") == ALL_ACTIVE_TERMS
+    if use_active:
+        filter_data["term"] = (
+            str(active_terms[0].pk) if len(active_terms) == 1 else ""
+        )
+    report_filters = ReportFilterForm(filter_data, user=request.user)
+    term = report_filters.cleaned_data.get("term") if report_filters.is_valid() else None
+    terms = [term] if term else []
+    if len(active_terms) > 1:
+        term_field = report_filters.fields["term"]
+        term_field.choices = [
+            (ALL_ACTIVE_TERMS, "All active terms"),
+            *term_field.choices,
+        ]
+        if use_active:
+            terms = active_terms
+            # The form validates real terms only, so show the choice afterwards.
+            filter_data["term"] = ALL_ACTIVE_TERMS
+    return report_filters, terms
+
+
 @login_required
 @role_required(*REPORT_ROLES)
 @tenant_feature_required("insights_reporting")
@@ -9138,30 +9165,13 @@ def boarding_kpi_view(request):
     filter_data = request.GET.copy()
     filter_data.pop("print", None)
     _drop_pagination_params(filter_data)
-    all_terms = list(
-        AcademicTerm.objects.select_related("academic_year").order_by("-start_date")
-    )
-    if not filter_data and (
-        current_term := next((t for t in all_terms if t.is_current), None)
-    ):
-        filter_data["term"] = str(current_term.pk)
-
-    report_filters = ReportFilterForm(filter_data, user=request.user)
+    report_filters, terms = _kpi_report_filters(request, filter_data)
     report_filters_valid = report_filters.is_valid()
     cleaned_data = report_filters.cleaned_data
-    term = cleaned_data.get("term") if report_filters_valid else None
-    term_field = report_filters.fields["term"]
-    term_choices = []
-    if term_field.empty_label is not None:
-        term_choices.append(("", term_field.empty_label))
-    term_choices.extend(
-        (str(t.pk), term_field.label_from_instance(t)) for t in all_terms
-    )
-    term_field.choices = term_choices
     report = (
         get_boarding_kpi_pack(
             house_id=house_scope.pk if house_scope is not None else None,
-            term=term,
+            terms=terms,
             date_from=cleaned_data.get("date_from"),
             date_to=cleaned_data.get("date_to"),
             campus_id=campus_scope.pk if campus_scope is not None else None,
@@ -9182,7 +9192,7 @@ def boarding_kpi_view(request):
         "report_filter_fields": ("term", "date_from", "date_to"),
         "report_filters_valid": report_filters_valid,
         "user_house_scope": house_scope,
-        "selected_term": term,
+        "selected_term": describe_terms(terms),
         "selected_date_from": (
             cleaned_data.get("date_from") if report_filters_valid else None
         ),
@@ -9220,21 +9230,18 @@ def boarding_kpi_export_view(request):
     house_scope = get_house_scope(request.user)
     campus_scope = get_campus_scope(request.user)
     filter_data = request.GET.copy()
-    filter_data.pop("print", None)
+    # These are not filters; left in, they would skip the default term.
+    for parameter in ("print", "format", "purpose"):
+        filter_data.pop(parameter, None)
     _drop_pagination_params(filter_data)
-    if not filter_data and (
-        current_term := AcademicTerm.objects.filter(is_current=True).first()
-    ):
-        filter_data["term"] = str(current_term.pk)
-    report_filters = ReportFilterForm(filter_data, user=request.user)
+    report_filters, terms = _kpi_report_filters(request, filter_data)
     if not report_filters.is_valid():
         return HttpResponseBadRequest("Invalid KPI report filters.")
 
     cleaned_data = report_filters.cleaned_data
-    term = cleaned_data.get("term")
     report = get_boarding_kpi_pack(
         house_id=house_scope.pk if house_scope is not None else None,
-        term=term,
+        terms=terms,
         date_from=cleaned_data.get("date_from"),
         date_to=cleaned_data.get("date_to"),
         campus_id=campus_scope.pk if campus_scope is not None else None,
@@ -9252,7 +9259,7 @@ def boarding_kpi_export_view(request):
                 "report": "boarding_kpi",
                 "scope": house_scope.name if house_scope else "School-wide",
                 "campus": campus_scope.name if campus_scope else "All campuses",
-                "academic_term": str(term) if term else "All terms",
+                "academic_term": describe_terms(terms) or "All terms",
                 "date_from": cleaned_data.get("date_from"),
                 "date_to": cleaned_data.get("date_to"),
             },

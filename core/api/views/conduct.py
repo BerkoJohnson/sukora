@@ -25,7 +25,6 @@ from core.forms import (
     DisputeDecisionForm,
 )
 from core.models import (
-    AcademicTerm,
     AuditEvent,
     DisciplinaryRecord,
     DisputeCase,
@@ -198,10 +197,8 @@ def _create_conduct_record(request):
 
     try:
         with transaction.atomic():
+            # Validating the form has already set the student's own term.
             record = form.save(commit=False)
-            record.academic_term = AcademicTerm.objects.filter(
-                is_current=True
-            ).first()
             record.logged_by = HouseMaster.objects.filter(
                 user=request.api_user
             ).first()

@@ -9,10 +9,12 @@ from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.core.exceptions import ValidationError
 from django.core.management import call_command
+from django.http import HttpResponse
 from django.test import SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
+from core.api.tests.factories import auth
 from core.forms import (
     BulkRoomAssignmentForm,
     ClassGroupForm,
@@ -29,14 +31,19 @@ from core.models import (
     ClassGroup,
     ClassYear,
     Department,
+    DisciplinaryRecord,
     Dormitory,
     Examination,
+    Exeat,
     GradeBand,
     GradingScale,
     GroupSMSCampaign,
     Guardian,
     House,
     Programme,
+    RollCallAbsenceFollowUp,
+    RollCallEntry,
+    RollCallSession,
     SchoolConfiguration,
     SchoolLevel,
     StaffRole,
@@ -49,6 +56,11 @@ from core.models import (
     TotalAssessment,
     UserProfile,
 )
+from core.services.calendar_guard import (
+    active_academic_terms,
+    describe_terms,
+    get_active_academic_term,
+)
 from core.services.group_sms import (
     count_unreachable_for_form,
     create_group_sms_campaign,
@@ -56,6 +68,7 @@ from core.services.group_sms import (
     get_group_sms_recipients,
 )
 from core.services.placement import student_form_key
+from core.services.roll_call import convert_absence_to_disciplinary_record
 from core.services.school_levels import (
     Cohort,
     class_cohort,
@@ -69,6 +82,7 @@ from core.services.student_progression import (
     execute_academic_year_rollover,
     promote_student_cohort,
 )
+from core.services.teacher_lookup import lookup_teacher_students, validate_lookup_at
 from core.services.teaching_learning import (
     get_student_terminal_report_card,
     grade_for_score,
@@ -1151,4 +1165,291 @@ class GradingTests(SchoolLevelFixture):
         self.assertEqual(add(("Good", 50), ("Fair", 0)).status_code, 302)
         self.assertEqual(
             self.grades(self.make_class("KG1A", "KG", 1), "50", "49"), ["Good", "Fair"]
+        )
+
+
+class MixedCalendarTests(SchoolLevelFixture):
+    """Primary follows terms while SHS 1 follows semesters, both active."""
+
+    def setUp(self):
+        super().setUp()
+        self.today = timezone.localdate()
+        AcademicTerm.objects.all().delete()
+        self.primary_term = self.make_term("1", "PRIMARY", self.year, days_ago=100)
+        self.semester = self.make_term("SEM1", "SHS1", self.year, days_ago=2)
+        self.house = House.objects.create(name="Mixed House")
+        dormitory = Dormitory.objects.create(
+            house=self.house, name="Mixed Block", gender="M", capacity=10
+        )
+        placed = {"residency": "Boarding", "house": self.house, "dormitory": dormitory}
+        self.pupil = self.make_student(self.make_class("P4A", "PRIMARY", 4), **placed)
+        self.senior = self.make_student(self.make_class("1AT1", "SHS", 1), **placed)
+        self.expected = {
+            self.pupil: self.primary_term,
+            self.senior: self.semester,
+        }
+        self.client.force_login(self.admin)
+
+    def make_term(self, term, level, year, days_ago):
+        return AcademicTerm.objects.create(
+            academic_year=year,
+            term=term,
+            level=level,
+            start_date=self.today - timedelta(days=days_ago),
+            end_date=self.today + timedelta(days=60),
+            is_current=True,
+        )
+
+    def add_last_year(self):
+        """An older term that was never switched off, with one incident."""
+        old_year = AcademicYear.objects.create(
+            start_date=self.today - timedelta(days=700),
+            end_date=self.today - timedelta(days=400),
+        )
+        old_term = self.make_term("1", "JHS", old_year, days_ago=600)
+        record = DisciplinaryRecord.objects.create(
+            student=self.pupil, offense="Old incident", action_taken="Warning"
+        )
+        DisciplinaryRecord.objects.filter(pk=record.pk).update(academic_term=old_term)
+        return old_term
+
+    def add_incidents(self):
+        for student in self.expected:
+            DisciplinaryRecord.objects.create(
+                student=student, offense="Lateness", action_taken="Warning"
+            )
+
+    def tiles(self, report):
+        return {label: value for label, value, _tone in report["kpi_tiles"]}
+
+    def test_each_web_incident_uses_the_students_own_term(self):
+        for student, term in self.expected.items():
+            with self.subTest(student=student.class_group.name):
+                response = self.client.post(
+                    reverse("core:incident_create"),
+                    {
+                        "student": str(student.pk),
+                        "offense": "Lateness",
+                        "severity": "Minor",
+                        "action_taken": "Warning",
+                    },
+                )
+                self.assertRedirects(response, reverse("core:conduct_list"))
+                self.assertEqual(
+                    DisciplinaryRecord.objects.get(student=student).academic_term, term
+                )
+
+    def test_a_web_incident_needs_an_active_term(self):
+        AcademicTerm.objects.update(is_current=False)
+        response = self.client.post(
+            reverse("core:incident_create"),
+            {
+                "student": str(self.pupil.pk),
+                "offense": "Lateness",
+                "severity": "Minor",
+                "action_taken": "Warning",
+            },
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(DisciplinaryRecord.objects.exists())
+
+    def api_headers(self):
+        response = self.client.post(
+            "/api/v1/auth/login/",
+            {"username": "levels-admin", "password": "password123"},
+            content_type="application/json",
+        )
+        return auth(response.json()["data"]["token"])
+
+    def test_each_mobile_incident_uses_the_students_own_term(self):
+        headers = self.api_headers()
+        for student, term in self.expected.items():
+            with self.subTest(student=student.class_group.name):
+                response = self.client.post(
+                    "/api/v1/conduct/",
+                    {
+                        "student_id": str(student.pk),
+                        "offense": "Lateness",
+                        "severity": "Minor",
+                        "action_taken": "Warning",
+                    },
+                    content_type="application/json",
+                    HTTP_IDEMPOTENCY_KEY=f"mixed-{student.pk}",
+                    **headers,
+                )
+                self.assertEqual(response.status_code, 201, response.content)
+                self.assertEqual(
+                    response.json()["data"]["academic_term"]["id"], str(term.pk)
+                )
+
+    def confirmed_absence(self, session, student):
+        entry = RollCallEntry.objects.create(
+            session=session, student=student, status=RollCallEntry.Status.ABSENT
+        )
+        follow_up = RollCallAbsenceFollowUp.objects.create(entry=entry)
+        RollCallAbsenceFollowUp.objects.filter(pk=follow_up.pk).update(
+            status=RollCallAbsenceFollowUp.Status.CONFIRMED,
+            resolution_note="Checked",
+        )
+        return entry
+
+    def test_a_missed_roll_call_uses_the_students_own_term(self):
+        session = RollCallSession.objects.create(house=self.house, date=self.today)
+        entries = {
+            student: self.confirmed_absence(session, student)
+            for student in self.expected
+        }
+        for student, term in self.expected.items():
+            with self.subTest(student=student.class_group.name):
+                record, created = convert_absence_to_disciplinary_record(
+                    entries[student]
+                )
+                self.assertTrue(created)
+                self.assertEqual(record.academic_term, term)
+
+    def test_a_roll_call_from_a_closed_term_is_still_refused(self):
+        session = RollCallSession.objects.create(house=self.house, date=self.today)
+        entry = self.confirmed_absence(session, self.pupil)
+        AcademicTerm.objects.filter(pk=session.academic_term_id).update(
+            is_current=False
+        )
+        entry = RollCallEntry.objects.get(pk=entry.pk)
+        with self.assertRaises(ValidationError):
+            convert_absence_to_disciplinary_record(entry)
+        self.assertFalse(DisciplinaryRecord.objects.exists())
+
+    def test_the_conduct_page_counts_every_active_term(self):
+        self.add_incidents()
+        old_term = self.add_last_year()
+        page = self.client.get(reverse("core:conduct_list"), {"period": "current"})
+        self.assertEqual(page.context["total_incidents"], 2)
+        self.assertEqual(page.context["total_matching"], 2)
+        self.assertContains(page, "Current Terms (")
+        self.assertContains(page, "Semester 1 [SHS 1], Term 1 [Primary]")
+
+        for term in self.expected.values():
+            page = self.client.get(
+                reverse("core:conduct_list"), {"period": f"term:{term.pk}"}
+            )
+            self.assertEqual(page.context["total_matching"], 1)
+            self.assertEqual(page.context["period_term_id"], term.pk)
+        page = self.client.get(
+            reverse("core:conduct_list"), {"period": f"term:{old_term.pk}"}
+        )
+        self.assertEqual(page.context["total_matching"], 1)
+
+    def test_boarding_totals_cover_every_active_term(self):
+        self.add_incidents()
+        self.add_last_year()
+        url = reverse("core:boarding_kpi")
+        for params, incidents, selected in (
+            ({}, 2, "active"),
+            ({"section1_page": "1"}, 2, "active"),
+            ({"term": "active", "date_from": "", "date_to": ""}, 2, "active"),
+            ({"term": "active", "date_from": str(self.today + timedelta(1))}, 0, "active"),
+            ({"term": str(self.semester.pk)}, 1, str(self.semester.pk)),
+            ({"term": ""}, 3, ""),
+        ):
+            with self.subTest(params=params):
+                page = self.client.get(url, params)
+                self.assertEqual(
+                    self.tiles(page.context["report"])["Active incidents"], incidents
+                )
+                self.assertEqual(
+                    page.context["report_filters"]["term"].value(), selected
+                )
+                self.assertContains(page, "All active terms")
+        printed = self.client.get(url, {"print": "1"})
+        self.assertContains(printed, "Semester 1 [SHS 1], Term 1 [Primary]")
+
+    def test_the_boarding_export_covers_every_active_term(self):
+        self.add_incidents()
+        for params in ({"format": "csv"}, {"format": "csv", "term": "active"}):
+            with patch(
+                "core.services.report_export.export_report_response"
+            ) as export:
+                export.return_value = HttpResponse("ok")
+                self.client.get(reverse("core:boarding_kpi_export"), params)
+            report = export.call_args.args[0]
+            with self.subTest(params=params):
+                self.assertEqual(self.tiles(report)["Active incidents"], 2)
+                self.assertIn(
+                    "Semester 1 [SHS 1]",
+                    export.call_args.kwargs["filters"]["academic_term"],
+                )
+
+    def test_mobile_boarding_totals_cover_every_active_term(self):
+        self.add_incidents()
+        self.add_last_year()
+        headers = self.api_headers()
+        for params, incidents in (({}, 2), ({"term": str(self.semester.pk)}, 1)):
+            response = self.client.get(
+                "/api/v1/reports/boarding-kpi/", params, **headers
+            )
+            self.assertEqual(response.status_code, 200, response.content)
+            with self.subTest(params=params):
+                self.assertEqual(
+                    self.tiles(response.json()["data"])["Active incidents"], incidents
+                )
+
+    def test_a_single_calendar_school_sees_no_new_choice(self):
+        self.semester.delete()
+        for params in ({}, {"term": "active"}):
+            page = self.client.get(reverse("core:boarding_kpi"), params)
+            with self.subTest(params=params):
+                self.assertEqual(
+                    page.context["report_filters"]["term"].value(),
+                    str(self.primary_term.pk),
+                )
+                self.assertNotContains(page, "All active terms")
+        page = self.client.get(reverse("core:conduct_list"))
+        self.assertContains(page, "Current Term (")
+
+    def test_the_reports_page_names_every_active_term(self):
+        page = self.client.get(reverse("core:reports"))
+        self.assertContains(page, "Active Terms:")
+        self.assertContains(page, "Semester 1 [SHS 1], Term 1 [Primary]")
+
+    def test_last_years_terms_count_only_when_this_year_has_none(self):
+        old_term = self.add_last_year()
+        self.assertEqual(
+            active_academic_terms(), [self.semester, self.primary_term]
+        )
+        AcademicTerm.objects.exclude(pk=old_term.pk).delete()
+        self.assertEqual(active_academic_terms(), [old_term])
+        with self.assertRaises(ValidationError):
+            get_active_academic_term(self.pupil)
+        self.assertEqual(describe_terms([]), "")
+
+    def test_a_past_pass_check_uses_each_students_own_term(self):
+        at = timezone.now() - timedelta(days=4)
+        for student in self.expected:
+            exeat = Exeat.objects.create(
+                student=student,
+                exeat_type=Exeat.ExeatType.TOWN,
+                reason="Errand",
+                destination="Town",
+                expected_departure=timezone.now() + timedelta(hours=1),
+                expected_return=timezone.now() + timedelta(hours=3),
+            )
+            Exeat.objects.filter(pk=exeat.pk).update(
+                status=Exeat.Status.APPROVED,
+                expected_departure=at - timedelta(hours=1),
+                expected_return=at + timedelta(hours=1),
+            )
+        # SHS 1 began two days ago, but Primary was already in session.
+        states = {
+            row["id"]: row["pass_status"]["state"]
+            for row in lookup_teacher_students(self.superuser(), "Level", at=at)
+        }
+        self.assertEqual(
+            states, {self.pupil.pk: "awaiting_exit", self.senior.pk: "unavailable"}
+        )
+        AcademicTerm.objects.update(start_date=self.today - timedelta(days=2))
+        with self.assertRaises(ValidationError):
+            validate_lookup_at(at)
+
+    def superuser(self):
+        return get_user_model().objects.create_superuser(
+            username="mixed-super", password="password123"
         )

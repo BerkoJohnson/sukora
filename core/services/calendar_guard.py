@@ -34,43 +34,79 @@ def get_active_academic_year():
     return active_year
 
 
+def active_academic_terms():
+    """Return every active term or semester, newest first.
+
+    Levels may follow different calendars, so several can be active at once.
+    Starting a new year leaves the old year's terms marked current, so those
+    count only when the current year has none; then the newest is used alone.
+    """
+
+    terms = list(
+        AcademicTerm.objects.filter(is_current=True)
+        .select_related("academic_year")
+        .order_by("-start_date")
+    )
+    return [term for term in terms if term.academic_year.is_current] or terms[:1]
+
+
+def describe_terms(terms):
+    """Name terms together, e.g. "2026/2027 Academic Year - Term 1 [Primary]"."""
+
+    if not terms:
+        return ""
+    levels_by_term = {}
+    for term in terms:
+        levels = levels_by_term.setdefault(term.get_term_display(), [])
+        if term.level != AcademicTerm.LevelChoice.ALL:
+            levels.append(term.get_level_display())
+    names = [
+        f"{name} [{', '.join(levels)}]" if levels else name
+        for name, levels in levels_by_term.items()
+    ]
+    return f"{terms[0].academic_year.name} - {', '.join(names)}"
+
+
+def term_for_student(student, terms):
+    """Pick the student's own term from ``terms``, or None when it is empty.
+
+    The class year's term is preferred, then the school level's, then an ``ALL``
+    term, and finally the first term.
+    """
+
+    term_by_level = {term.level: term for term in terms}
+    level = getattr(student, "level", None)
+    if level == AcademicTerm.LevelChoice.ALL:
+        level = None
+    for choice in (
+        level,
+        getattr(student, "school_level", None),
+        AcademicTerm.LevelChoice.ALL,
+    ):
+        if choice and choice in term_by_level:
+            return term_by_level[choice]
+    return next(iter(terms), None)
+
+
 def get_active_academic_term(student=None):
     """Resolve the active term, preferring the student's form-level calendar.
 
     A school using a Double Track calendar may have separate current terms for
-    SHS 1, SHS 2, and SHS 3. When a student is supplied, their level's term is
-    preferred, followed by an ``ALL`` term and finally any current term. This
-    keeps an exeat or conduct record on the same calendar as the student it
-    belongs to instead of arbitrarily choosing the first active term.
+    SHS 1, SHS 2, and SHS 3. This keeps an exeat or conduct record on the same
+    calendar as the student it belongs to instead of arbitrarily choosing the
+    first active term.
     """
 
     active_year = get_active_academic_year()
-    term_qs = AcademicTerm.objects.filter(
-        academic_year=active_year,
-        is_current=True,
-    ).select_related("academic_year")
-
-    student_level = None
-    school_level = None
-    if student is not None:
-        student_level = getattr(student, "level", None)
-        school_level = getattr(student, "school_level", None)
-
-    if student_level and student_level != AcademicTerm.LevelChoice.ALL:
-        level_term = term_qs.filter(level=student_level).first()
-        if level_term is not None:
-            return level_term
-
-    if school_level:
-        level_term = term_qs.filter(level=school_level).first()
-        if level_term is not None:
-            return level_term
-
-    all_level_term = term_qs.filter(level=AcademicTerm.LevelChoice.ALL).first()
-    if all_level_term is not None:
-        return all_level_term
-
-    term = term_qs.first()
+    term = term_for_student(
+        student,
+        list(
+            AcademicTerm.objects.filter(
+                academic_year=active_year,
+                is_current=True,
+            ).select_related("academic_year")
+        ),
+    )
     if term is None:
         raise ValidationError(
             NO_ACTIVE_TERM_MESSAGE.format(year=active_year.name)

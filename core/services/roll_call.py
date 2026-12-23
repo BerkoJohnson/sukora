@@ -767,12 +767,17 @@ def convert_absence_to_disciplinary_record(
             "An absence must be reviewed and confirmed before it is logged."
         )
 
+    # The incident goes under the student's own term, which saving fills in. A
+    # closed roll-call term is passed on so that saving still refuses it.
+    term = entry.session.academic_term
+    if term is not None and term.is_current and term.academic_year.is_current:
+        term = None
     record, created = DisciplinaryRecord.objects.get_or_create(
         roll_call_follow_up=follow_up,
         defaults={
             "roll_call_entry": entry,
             "student": entry.student,
-            "academic_term": entry.session.academic_term,
+            "academic_term": term,
             "offense": f"Missing {entry.session.get_session_type_display()}",
             "description": (
                 f"Student was marked absent (unexcused) during the {entry.session.get_session_type_display()} "

@@ -15,7 +15,7 @@ from core.forms import (
     ReportFilterForm,
     StudentScopeFilterForm,
 )
-from core.models import AcademicTerm, AuditEvent, SMSDelivery
+from core.models import AuditEvent, SMSDelivery
 from core.permissions import (
     ADMIN_ROLES,
     INSIGHTS_ONLY_REPORT_TYPES,
@@ -25,6 +25,7 @@ from core.permissions import (
     get_campus_scope,
     get_house_scope,
 )
+from core.services.calendar_guard import active_academic_terms, describe_terms
 
 
 def _require_report_access(user, report_type):
@@ -123,13 +124,14 @@ def boarding_kpi(request):
         )
     filters = form.cleaned_data
     term = filters.get("term")
+    terms = [term] if term else []
     if not any(filters.get(field) for field in ("term", "date_from", "date_to")):
-        term = AcademicTerm.objects.filter(is_current=True).first()
+        terms = active_academic_terms()
     house = get_house_scope(request.api_user)
     campus = get_campus_scope(request.api_user)
     report = get_boarding_kpi_pack(
         house_id=house.pk if house else None,
-        term=term,
+        terms=terms,
         date_from=filters.get("date_from"),
         date_to=filters.get("date_to"),
         campus_id=campus.pk if campus else None,
@@ -173,13 +175,14 @@ def export_boarding_kpi(request):
         )
     filters = form.cleaned_data
     term = filters.get("term")
+    terms = [term] if term else []
     if not any(filters.get(field) for field in ("term", "date_from", "date_to")):
-        term = AcademicTerm.objects.filter(is_current=True).first()
+        terms = active_academic_terms()
     house = get_house_scope(request.api_user)
     campus = get_campus_scope(request.api_user)
     report = get_boarding_kpi_pack(
         house_id=house.pk if house else None,
-        term=term,
+        terms=terms,
         date_from=filters.get("date_from"),
         date_to=filters.get("date_to"),
         campus_id=campus.pk if campus else None,
@@ -194,7 +197,7 @@ def export_boarding_kpi(request):
                 "report": "boarding_kpi",
                 "scope": house.name if house else "School-wide",
                 "campus": campus.name if campus else "All campuses",
-                "academic_term": str(term) if term else "All terms",
+                "academic_term": describe_terms(terms) or "All terms",
                 "date_from": filters.get("date_from"),
                 "date_to": filters.get("date_to"),
             },

@@ -520,6 +520,33 @@ needs its own weekly periods.
 
 ---
 
+## D21 — Records and totals follow every active calendar
+
+- **Status:** Implemented
+- **Approved by:** Project owner (2026-12-23)
+- **Date:** 2026-12-23
+- **References:** `core/services/calendar_guard.py`, `core/services/roll_call.py`, `core/services/reports.py`, `core/services/teacher_lookup.py`
+
+**Old rule:** When levels had different active terms or semesters, incidents, boarding
+totals, and pass checks all used whichever one started last.
+
+**New rule:**
+
+- A new conduct incident goes under the student's own term, whether it is entered on the
+  web, sent through the API, or created from a missed roll call. Older records are not
+  moved.
+- The Boarding KPI Pack and "Current Terms" on the conduct page cover every active term by
+  default. One term can still be chosen.
+- KPI exports use the same default as the page. They used to cover all time.
+- A past pass check is refused only for students whose own term had not started.
+- Last year's terms are ignored once the new year has an active term.
+- A house roll call still stores one term, because the house may hold several levels.
+  Attendance for a single term therefore counts only the roll calls stored under it.
+
+**Reason:** Choosing one calendar hid records from the others.
+
+---
+
 ## Role model
 
 The following role mapping is approved:

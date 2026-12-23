@@ -12,11 +12,12 @@ from django.urls import reverse
 from django.utils import timezone
 from django.utils.dateparse import parse_date, parse_datetime
 
-from core.models import AcademicTerm, Exeat, ExeatReconciliation, HouseMaster, StaffRole
+from core.models import Exeat, ExeatReconciliation, HouseMaster, StaffRole
 from core.permissions import (
     can_submit_classroom_conduct,
     filter_queryset_by_student_campus,
 )
+from core.services.calendar_guard import active_academic_terms, term_for_student
 from core.services.occupancy import active_students
 
 
@@ -29,8 +30,19 @@ def teacher_students(user):
     return filter_queryset_by_student_campus(user, active_students())
 
 
+def _term_start(term):
+    return timezone.make_aware(
+        datetime.datetime.combine(term.start_date, datetime.time.min),
+        timezone.get_current_timezone(),
+    )
+
+
 def validate_lookup_at(at, now=None):
-    """Validate that 'at' falls within the last 7 days and not before term start or in future."""
+    """Validate that 'at' falls within the last 7 days and is not in the future.
+
+    It must also follow the start of at least one active term. Each student's own
+    term is checked in ``lookup_teacher_students``.
+    """
     if at is None:
         return None
     if now is None:
@@ -58,14 +70,9 @@ def validate_lookup_at(at, now=None):
     if at < now - datetime.timedelta(days=7):
         raise ValidationError("Pass checks are limited to the last 7 days.")
 
-    current_term = AcademicTerm.objects.filter(is_current=True).order_by("-start_date").first()
-    if current_term and current_term.start_date:
-        term_start = timezone.make_aware(
-            datetime.datetime.combine(current_term.start_date, datetime.time.min),
-            timezone.get_current_timezone(),
-        )
-        if at < term_start:
-            raise ValidationError("Cannot check a time before the current term started.")
+    terms = active_academic_terms()
+    if terms and at < min(_term_start(term) for term in terms):
+        raise ValidationError("Cannot check a time before the current term started.")
     return at
 
 
@@ -164,8 +171,22 @@ def lookup_teacher_students(user, query, *, include_passes=True, limit=20, at=No
             "movement", "reconciliation", "approved_by", "approved_by_user"
         ).order_by("-expected_departure", "-created_at", "-pk"):
             passes[exeat.student_id].append(exeat)
+    terms = active_academic_terms() if is_historical and include_passes else []
     results = []
     for student in students:
+        own_term = term_for_student(student, terms)
+        if not include_passes:
+            pass_status = {
+                "state": "unavailable", "label": "Pass verification unavailable",
+            }
+        elif own_term and check_time < _term_start(own_term):
+            pass_status = {
+                "state": "unavailable", "label": "Before this student's term started",
+            }
+        else:
+            pass_status = _pass_status(
+                passes[student.pk], check_time, is_historical=is_historical
+            )
         staff = student.house.lookup_housemasters if student.house else []
         housemaster = staff[0] if staff else None
         results.append({
@@ -181,8 +202,6 @@ def lookup_teacher_students(user, query, *, include_passes=True, limit=20, at=No
             "programme": student.programme.name if student.programme else "Unassigned",
             "housemaster_name": housemaster.full_name if housemaster else "",
             "housemaster_phone": housemaster.phone_number if housemaster else "",
-            "pass_status": _pass_status(passes[student.pk], check_time, is_historical=is_historical) if include_passes else {
-                "state": "unavailable", "label": "Pass verification unavailable",
-            },
+            "pass_status": pass_status,
         })
     return results

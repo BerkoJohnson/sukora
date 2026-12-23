@@ -18,9 +18,9 @@
         {% endif %}
       </p>
     </div>
-    {% if metrics.current_term %}
+    {% if metrics.active_terms %}
       <div class="inline-flex items-center px-3 py-1.5 bg-brand-50 border border-brand-200 text-brand-700 text-xs font-semibold rounded-lg dark:bg-sky-950/40 dark:border-sky-800 dark:text-sky-300">
-        Active Term: {{ metrics.current_term.academic_year.name }} - {{ metrics.current_term.get_term_display }}
+        Active Term{{ metrics.active_terms|length|pluralize }}: {{ metrics.active_terms_label }}
       </div>
     {% endif %}
   </div>

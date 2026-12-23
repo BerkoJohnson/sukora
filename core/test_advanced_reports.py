@@ -338,6 +338,53 @@ class AdvancedReportsTests(TestCase):
         self.assertEqual(tiles["Students with incidents"], 1)
         self.assertEqual(tiles["Repeat students (2+)"], 1)
 
+    def test_kpi_pack_totals_several_terms_together(self):
+        semester = AcademicTerm.objects.create(
+            academic_year=self.academic_year,
+            term=AcademicTerm.TermChoice.SEM_1,
+            level=AcademicTerm.LevelChoice.SHS_1,
+            start_date=self.start_date,
+            end_date=self.end_date,
+            is_current=True,
+        )
+        for student, term in (
+            (self.student, self.term),
+            (self.second_student, semester),
+        ):
+            exeat = self.create_exeat(student, expected_return=timezone.now())
+            Exeat.objects.filter(pk=exeat.pk).update(academic_term=term)
+            DisciplinaryRecord.objects.create(
+                student=student,
+                academic_term=term,
+                offense="Lateness",
+                action_taken="Warning",
+            )
+        self.create_roll_call(
+            self.house, [self.student], [RollCallEntry.Status.PRESENT]
+        )
+
+        for terms, expected in (
+            ([self.term], (1, 1, "100.0%")),
+            ([semester], (1, 1, "0%")),
+            ([self.term, semester], (2, 2, "100.0%")),
+            ([], (2, 2, "100.0%")),
+        ):
+            tiles = {
+                label: value
+                for label, value, _tone in get_boarding_kpi_pack(terms=terms)[
+                    "kpi_tiles"
+                ]
+            }
+            with self.subTest(terms=len(terms)):
+                self.assertEqual(
+                    (
+                        tiles["Exeats in period"],
+                        tiles["Active incidents"],
+                        tiles["Attendance"],
+                    ),
+                    expected,
+                )
+
     def test_kpi_date_range_intersects_the_selected_term(self):
         now = timezone.now()
         self.create_exeat(
