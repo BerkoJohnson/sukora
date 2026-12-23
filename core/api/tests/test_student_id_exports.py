@@ -19,7 +19,12 @@ from core.services.student_id_images import (
 )
 
 
-@override_settings(TENANCY_ENABLED=False, MEDIA_STORAGE_BACKEND="filesystem")
+@override_settings(
+    TENANCY_ENABLED=False,
+    MEDIA_STORAGE_BACKEND="filesystem",
+    # Exports are refused without a queue, so never inherit this from the machine.
+    BACKGROUND_JOBS_ENABLED=True,
+)
 class StudentIDExportApiTests(TestCase):
     def setUp(self):
         cache.clear()
@@ -139,6 +144,21 @@ class StudentIDExportApiTests(TestCase):
         export = StudentIDExport.objects.get()
         self.assertEqual(export.status, StudentIDExport.Status.FAILED)
         self.assertEqual(export.error_message, "The export could not be queued.")
+
+    @override_settings(BACKGROUND_JOBS_ENABLED=False, CELERY_TASK_ALWAYS_EAGER=False)
+    @patch("core.tasks.generate_student_id_export.delay")
+    def test_export_is_refused_when_background_jobs_are_off(self, enqueue):
+        with self.assertLogs("core.api.views.students", level="ERROR"):
+            response = self._post({})
+
+        self.assertEqual(response.status_code, 503)
+        self.assertEqual(
+            response.json()["error"]["code"], "export_queue_unavailable"
+        )
+        enqueue.assert_not_called()
+        self.assertEqual(
+            StudentIDExport.objects.get().status, StudentIDExport.Status.FAILED
+        )
 
     def test_only_the_requesting_admin_can_read_export_status(self):
         export = self._export()
