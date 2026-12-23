@@ -246,7 +246,11 @@
                                         </button>
                                     </form>
                                 {% elif not exeat.reconciliation and not exeat.movement.actual_departure %}
-                                    {% if exeat.gate_departure_available_at <= current_time %}
+                                    {% if exeat.expected_return <= current_time %}
+                                    <div class="px-3 py-1.5 text-xs text-rose-700 dark:text-rose-300">
+                                        Pass expired
+                                    </div>
+                                    {% elif exeat.gate_departure_available_at <= current_time %}
                                     <form method="post" action="{% url 'core:exeat_action' exeat.pk 'departure' %}">
                                         {% csrf_token %}
                                         <button type="submit" class="w-full flex items-center gap-2 px-3 py-1.5 text-xs text-sky-700 dark:text-sky-300 hover:bg-sky-50 dark:hover:bg-sky-950/40 transition text-left">

@@ -274,6 +274,54 @@ class GateOperationsTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Guardian consented (Phone)")
 
+    def test_expired_unused_pass_offers_no_departure_on_gate_screens(self):
+        """The scan card and awaiting-departure list must not offer an old pass."""
+        now = timezone.now()
+        exeat = Exeat.objects.create(
+            student=self.student,
+            academic_term=self.term,
+            exeat_type=Exeat.ExeatType.TOWN,
+            expected_departure=now - timezone.timedelta(hours=1),
+            expected_return=now + timezone.timedelta(hours=2),
+            destination="Town Market",
+            reason="Purchasing personal items",
+            status=Exeat.Status.APPROVED,
+            approved_by=self.housemaster,
+        )
+        departure_url = f"/operations/gate/{exeat.pk}/departure/"
+        self.client.force_login(self.user_gate)
+        pages = (
+            ("/operations/gate/verify/", {"q": exeat.exeat_number}),
+            ("/operations/gate/verify/", {"q": self.student.admission_no}),
+            ("/operations/gate/dashboard/", {}),
+        )
+        for url, params in pages:
+            with self.subTest(state="valid", url=url, params=params):
+                response = self.client.get(url, params)
+                self.assertContains(response, departure_url)
+                self.assertNotContains(response, "Pass expired")
+
+        Exeat.objects.filter(pk=exeat.pk).update(
+            expected_departure=now - timezone.timedelta(days=2),
+            expected_return=now - timezone.timedelta(days=1),
+        )
+        for url, params in pages:
+            with self.subTest(state="expired", url=url, params=params):
+                response = self.client.get(url, params)
+                self.assertNotContains(response, departure_url)
+                self.assertContains(response, "Pass expired")
+
+        # A student who already left can still be logged back in.
+        ExeatMovement.objects.update_or_create(
+            exeat=exeat,
+            defaults={"actual_departure": now - timezone.timedelta(days=2)},
+        )
+        response = self.client.get(
+            "/operations/gate/verify/", {"q": exeat.exeat_number}
+        )
+        self.assertContains(response, f"/operations/gate/{exeat.pk}/return/")
+        self.assertNotContains(response, "Pass expired")
+
     def test_find_student_shows_basic_info_and_blocks_exeat_actions(self):
         """Find Student page provides basic school info and housemaster contact, view-only."""
         self.client.force_login(self.user_gate)

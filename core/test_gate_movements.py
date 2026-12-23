@@ -97,6 +97,111 @@ class GateMovementConcurrencyGuardTests(TestCase):
         self.assertEqual(movement.departure_recorded_by, "First Officer")
         self.assertEqual(movement.departure_recorded_by_user, self.first_actor)
 
+    def _expire_pass(self):
+        now = timezone.now()
+        self.exeat.expected_departure = now - timezone.timedelta(days=2)
+        self.exeat.expected_return = now - timezone.timedelta(days=1)
+        self.exeat.save(update_fields=["expected_departure", "expected_return"])
+
+    def _login_admin(self):
+        admin_user = get_user_model().objects.create_user(
+            username="expiry_admin", password="password123"
+        )
+        profile = get_user_profile(admin_user)
+        profile.role = StaffRole.ADMIN
+        profile.save(update_fields=["role"])
+        self.client.force_login(admin_user)
+
+    def test_departure_is_refused_from_the_expected_return_time(self):
+        expected_return = self.exeat.expected_return
+        for at in (expected_return, expected_return + timezone.timedelta(days=4)):
+            with self.subTest(at=at), self.assertRaisesMessage(
+                ValueError, "Pass expired. Ask the housemaster to reschedule it."
+            ):
+                record_gate_departure(
+                    self.exeat,
+                    actor=self.first_actor,
+                    recorded_by="First Officer",
+                    at=at,
+                )
+        self.assertFalse(
+            ExeatMovement.objects.filter(
+                exeat=self.exeat, actual_departure__isnull=False
+            ).exists()
+        )
+
+        _, recorded, _ = record_gate_departure(
+            self.exeat,
+            actor=self.first_actor,
+            recorded_by="First Officer",
+            at=expected_return - timezone.timedelta(microseconds=1),
+        )
+        self.assertTrue(recorded)
+
+    def test_expired_emergency_override_pass_cannot_depart(self):
+        self._expire_pass()
+        self.exeat.is_emergency_override = True
+        self.exeat.save(update_fields=["is_emergency_override"])
+
+        with self.assertRaisesMessage(ValueError, "Pass expired."):
+            record_gate_departure(
+                self.exeat, actor=self.first_actor, recorded_by="First Officer"
+            )
+
+    def test_student_already_out_can_return_after_the_pass_expires(self):
+        record_gate_departure(
+            self.exeat, actor=self.first_actor, recorded_by="First Officer"
+        )
+        late = self.exeat.expected_return + timezone.timedelta(days=1)
+
+        # A repeat departure still reports the existing record, not an expired pass.
+        _, repeated, _ = record_gate_departure(
+            self.exeat, actor=self.first_actor, recorded_by="First Officer", at=late
+        )
+        movement, returned = record_gate_return(
+            self.exeat, actor=self.first_actor, recorded_by="First Officer", at=late
+        )
+
+        self.assertFalse(repeated)
+        self.assertTrue(returned)
+        self.assertEqual(movement.actual_return, late)
+
+    def test_departure_views_reject_expired_pass(self):
+        self._expire_pass()
+        self._login_admin()
+
+        for url_name in ("core:exeat_action", "core:gate_terminal_action"):
+            with self.subTest(url_name=url_name):
+                response = self.client.post(
+                    reverse(url_name, args=[self.exeat.pk, "departure"]), follow=True
+                )
+                self.assertIn(
+                    "Pass expired. Ask the housemaster to reschedule it.",
+                    [str(message) for message in response.context["messages"]],
+                )
+        self.assertFalse(
+            ExeatMovement.objects.filter(
+                exeat=self.exeat, actual_departure__isnull=False
+            ).exists()
+        )
+
+    def test_exeat_table_partial_shows_expired_instead_of_log_departure(self):
+        context = {
+            "exeats": [self.exeat],
+            "can_log_gate": True,
+            "current_time": timezone.now(),
+        }
+        self.exeat.gate_departure_available_at = gate_departure_available_at(self.exeat)
+        content = render_to_string("core/exeats/partials/exeat_table.html", context)
+        self.assertIn("Log Gate Departure", content)
+        self.assertNotIn("Pass expired", content)
+
+        self._expire_pass()
+        self.exeat.gate_departure_available_at = gate_departure_available_at(self.exeat)
+        content = render_to_string("core/exeats/partials/exeat_table.html", context)
+        self.assertNotIn("Log Gate Departure", content)
+        self.assertIn("Pass expired", content)
+
     def test_duplicate_return_does_not_replace_timestamp_or_recorder(self):
         departure_time = timezone.now()
         first_return_time = departure_time + timezone.timedelta(hours=1)

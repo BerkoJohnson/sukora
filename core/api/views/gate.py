@@ -42,6 +42,7 @@ from core.permissions import (
     get_gate_house_scope,
 )
 from core.services.gate_movements import (
+    PASS_EXPIRED_MESSAGE,
     log_gate_scan,
     record_gate_departure,
     record_gate_return,
@@ -104,11 +105,16 @@ def _gate_flags(exeat):
     departure_available_at = (
         gate_departure_available_at(exeat) if exeat else None
     )
-    can_depart = bool(
+    awaiting_departure = bool(
         exeat
         and exeat.status == Exeat.Status.APPROVED
         and not reconciliation
         and not (movement and movement.actual_departure)
+    )
+    expired_unused = awaiting_departure and now >= exeat.expected_return
+    can_depart = bool(
+        awaiting_departure
+        and not expired_unused
         and departure_available_at is not None
         and now >= departure_available_at
     )
@@ -146,7 +152,9 @@ def _gate_flags(exeat):
                 )
                 + "."
             )
-        if (
+        if expired_unused:
+            warnings.append(PASS_EXPIRED_MESSAGE)
+        elif (
             exeat.expected_return
             and now > exeat.expected_return
             and not (movement and movement.actual_return)

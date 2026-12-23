@@ -212,7 +212,11 @@
                   {% endif %}
                 </td>
                 <td class="px-4 py-3 text-right">
-                  {% if can_log_gate and gate_departure_window_open %}
+                  {% if exeat.expected_return <= current_time %}
+                  <span class="px-2 py-0.5 rounded text-[10px] font-semibold bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800">
+                    Pass expired
+                  </span>
+                  {% elif can_log_gate and gate_departure_window_open %}
                   <form method="post" action="{% url 'core:gate_terminal_action' exeat.pk 'departure' %}" class="inline-block m-0">
                     {% csrf_token %}
                     <button type="submit"

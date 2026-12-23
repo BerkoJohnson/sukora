@@ -99,6 +99,10 @@
                 <span class="px-2 py-0.5 text-[10px] font-bold rounded-full bg-slate-200 dark:bg-slate-700 text-slate-800 dark:text-slate-200 border border-slate-300 dark:border-slate-600">
                   Last Exeat ({{ exeat.status }})
                 </span>
+              {% elif exeat.status == 'Approved' and not exeat.reconciliation and not exeat.movement.actual_departure and exeat.expected_return <= current_time %}
+                <span class="px-2 py-0.5 text-[10px] font-bold rounded-full bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800">
+                  Expired Pass
+                </span>
               {% elif exeat.status == 'Approved' %}
                 <span class="px-2 py-0.5 text-[10px] font-bold rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800">
                   Approved Pass
@@ -199,6 +203,8 @@
             <span>Exited campus at: <strong class="text-slate-800 dark:text-slate-100">{{ exeat.movement.actual_departure|date:"M d, H:i" }}</strong> (Recorded by {{ exeat.movement.departure_recorded_by|default:"Gate" }})</span>
           {% elif exeat.movement.actual_return %}
             <span>Returned to campus at: <strong class="text-emerald-700 dark:text-emerald-400">{{ exeat.movement.actual_return|date:"M d, H:i" }}</strong> (Completed by {{ exeat.movement.return_recorded_by|default:"Gate" }})</span>
+          {% elif exeat.status == 'Approved' and not exeat.reconciliation and exeat.expected_return <= current_time %}
+            <span>Pass expired. Ask the housemaster to reschedule it.</span>
           {% else %}
             <span>Pass issued. Student awaiting gate exit logging.</span>
           {% endif %}
@@ -236,6 +242,10 @@
                   <span>Log Return (Enter Campus)</span>
                 </button>
               </form>
+            {% elif not exeat.reconciliation and not exeat.movement.actual_departure and exeat.expected_return <= current_time %}
+              <span class="px-2.5 py-1 bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800 font-semibold rounded-lg text-xs">
+                Departure not allowed
+              </span>
             {% elif not exeat.reconciliation and not exeat.movement.actual_departure %}
               <!-- One Click Log Exit -->
               <form method="post" action="{% url 'core:gate_terminal_action' exeat.id 'departure' %}">

@@ -815,8 +815,12 @@ expired QR scans do not currently write an audit event. Audit coverage is
 scoped to successful student scans.
 
 **Depart / return** accept `{"exeat_id": "<uuid>"}`. Departure requires an
-approved pass whose scheduled departure has arrived. Return requires a recorded
-departure (missed departures must go through reconciliation). Both are
+approved pass whose scheduled departure has arrived and whose expected return
+has not passed. From the expected return time an unused pass is expired, even
+with an emergency override: verify returns `can_depart: false` with the warning
+"Pass expired. Ask the housemaster to reschedule it.", and departure returns
+`409 gate_state_error`. Return requires a recorded departure (missed departures
+must go through reconciliation) and is allowed however late. Both are
 idempotent and return the updated exeat plus movement timestamps. A second
 attempt without an `Idempotency-Key` returns `409 movement_recorded`.
 

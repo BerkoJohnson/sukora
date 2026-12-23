@@ -8623,6 +8623,7 @@ def gate_verify_pass_view(request):
         },
     )
 
+            "current_time": timezone.now(),
 
 @login_required
 @tenant_feature_required("movement_safety")

@@ -318,8 +318,12 @@ class ExeatNightWindowGateTests(TestCase):
                 at=night_departure,
             )
 
+        # The pass must still be running: an override does not revive an expired one.
         self.exeat.is_emergency_override = True
-        self.exeat.save(update_fields=["is_emergency_override"])
+        self.exeat.expected_return = night_departure + timezone.timedelta(
+            hours=10
+        )
+        self.exeat.save(update_fields=["is_emergency_override", "expected_return"])
         movement, recorded, _ = record_gate_departure(
             self.exeat,
             actor=self.actor,

@@ -131,6 +131,9 @@ def get_gate_officer_personal_stats(officer, academic_year=None):
     }
 
 
+PASS_EXPIRED_MESSAGE = "Pass expired. Ask the housemaster to reschedule it."
+
+
 @transaction.atomic
 def record_gate_departure(
     exeat,
@@ -159,6 +162,10 @@ def record_gate_departure(
     movement = ExeatMovement.objects.select_for_update().get(pk=movement.pk)
     if movement.actual_departure is not None:
         return movement, False, 0
+    # Checked after an existing departure so a student who is already out is
+    # reported as departed. An emergency override does not extend the pass.
+    if at >= locked_exeat.expected_return:
+        raise ValueError(PASS_EXPIRED_MESSAGE)
 
     movement.actual_departure = at
     movement.departure_recorded_by = recorded_by

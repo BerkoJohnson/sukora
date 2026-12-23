@@ -243,6 +243,54 @@ class GateVerifyTests(TestCase):
         self.assertFalse(data["can_depart"])
         self.assertTrue(any("pending" in w.lower() for w in data["warnings"]))
 
+    def test_expired_unused_pass_cannot_depart(self):
+        now = timezone.now()
+        Exeat.objects.filter(pk=self.exeat.pk).update(
+            expected_departure=now - timedelta(days=2),
+            expected_return=now - timedelta(days=1),
+        )
+
+        response = self._post("gate", self.exeat.exeat_number)
+        self.assertEqual(response.status_code, 200, response.content)
+        data = response.json()["data"]
+        self.assertFalse(data["can_depart"])
+        self.assertIn(
+            "Pass expired. Ask the housemaster to reschedule it.", data["warnings"]
+        )
+        self.assertNotIn("This pass is overdue.", data["warnings"])
+
+        token = token_from(login(self.client, "gate"))
+        depart_response = self.client.post(
+            "/api/v1/gate/depart/",
+            data=json.dumps({"exeat_id": str(self.exeat.pk)}),
+            content_type="application/json",
+            **auth(token),
+        )
+        self.assertEqual(depart_response.status_code, 409, depart_response.content)
+        error = depart_response.json()["error"]
+        self.assertEqual(error["code"], "gate_state_error")
+        self.assertIn("Pass expired", error["message"])
+        self.assertFalse(
+            ExeatMovement.objects.filter(
+                exeat=self.exeat, actual_departure__isnull=False
+            ).exists()
+        )
+
+    def test_overdue_student_can_still_return(self):
+        now = timezone.now()
+        ExeatMovement.objects.update_or_create(
+            exeat=self.exeat, defaults={"actual_departure": now - timedelta(days=2)}
+        )
+        Exeat.objects.filter(pk=self.exeat.pk).update(
+            expected_departure=now - timedelta(days=2),
+            expected_return=now - timedelta(days=1),
+        )
+
+        data = self._post("gate", self.exeat.exeat_number).json()["data"]
+        self.assertFalse(data["can_depart"])
+        self.assertTrue(data["can_return"])
+        self.assertIn("This pass is overdue.", data["warnings"])
+
     def test_pass_within_gate_departure_grace_is_active_and_can_depart(self):
         now = timezone.now()
         student = create_student(
