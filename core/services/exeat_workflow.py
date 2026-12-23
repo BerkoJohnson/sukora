@@ -470,13 +470,70 @@ def approve_exeat(
     return locked, movement_created
 
 
+def other_active_pass(exeat, *, lock=False):
+    """Return ``(pass, student_is_out)`` for the student's other active pass.
+
+    A student may hold one active pass. It counts as unused until a departure
+    is recorded at the gate or by reconciliation.
+    """
+    passes = Exeat.objects.filter(
+        student_id=exeat.student_id, is_active=True
+    ).exclude(pk=exeat.pk)
+    if lock:
+        # The gate locks the same row, so a departure cannot slip in between.
+        passes = passes.select_for_update(of=("self",))
+    active = passes.first()
+    if active is None:
+        return None, False
+    student_is_out = (
+        ExeatMovement.objects.filter(
+            exeat=active, actual_departure__isnull=False
+        ).exists()
+        or ExeatReconciliation.objects.filter(exeat=active).exists()
+    )
+    return active, student_is_out
+
+
+def _replace_unused_pass(exeat, *, actor, reason):
+    """Cancel the student's unused pass so an override can proceed (D16)."""
+    unused, student_is_out = other_active_pass(exeat, lock=True)
+    if unused is None:
+        return None
+    if student_is_out:
+        raise ValueError(
+            f"This student is recorded as out on {unused.exeat_number}. Record "
+            "their return before approving another pass."
+        )
+    note = f"Replaced by emergency override {exeat.exeat_number}."
+    unused.status = Exeat.Status.CANCELLED
+    unused.decision_actor_name_snapshot = _display_name(actor)
+    unused.approval_remarks = "\n".join(filter(None, [unused.approval_remarks, note]))
+    unused.save()
+    # No cancellation message: it tells guardians the student remains on campus.
+    AuditEvent.record(
+        actor=actor,
+        action=AuditEvent.Action.EXEAT_CANCELLED,
+        target_type="Exeat",
+        target_id=unused.pk,
+        summary=f"Cancelled {unused.exeat_number}: replaced by {exeat.exeat_number}",
+        before={"status": Exeat.Status.APPROVED},
+        after={
+            "status": Exeat.Status.CANCELLED,
+            "replaced_by": exeat.exeat_number,
+            "reason": reason,
+        },
+    )
+    return unused
+
+
 @transaction.atomic
 def approve_with_override(exeat, *, actor, reason):
     """Approve a pending pass through the documented emergency/medical path.
 
     General emergency overrides are restricted to the Headmaster/ADMIN and
     Senior Housemaster roles.  A Medical/Infirmary Lead may use the path only
-    for medical passes.  Every use creates a 24-hour review item.
+    for medical passes.  Every use creates a 24-hour review item.  An unused
+    pass the student already holds is cancelled in the same step.
     """
     reason = (reason or "").strip()
     if not reason:
@@ -539,6 +596,8 @@ def approve_with_override(exeat, *, actor, reason):
                 "or Senior Housemaster. Housemasters may initiate, not authorize."
             )
 
+    replaced = _replace_unused_pass(locked, actor=actor, reason=reason)
+
     locked.approved_by_user = actor
     if profile.is_housemaster:
         locked.approved_by = getattr(actor, "housemaster", None)
@@ -549,6 +608,8 @@ def approve_with_override(exeat, *, actor, reason):
         if locked.approval_remarks
         else f"Emergency override: {reason}"
     )
+    if replaced is not None:
+        locked.approval_remarks += f"\nReplaced unused pass {replaced.exeat_number}."
     locked.save()
     ExeatMovement.objects.get_or_create(exeat=locked)
     enqueue_exeat_event_sms(locked, SMSDelivery.EventType.APPROVED)

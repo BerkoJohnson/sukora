@@ -298,6 +298,7 @@ from .services.exeat_workflow import (
     decide_exeat_confirmation,
     missing_sign_offs,
     missing_sign_offs_message,
+    other_active_pass,
     reschedule_exeat,
     reject_exeat,
 )
@@ -11551,6 +11552,7 @@ def exeat_override_view(request, pk):
     if exeat.status != Exeat.Status.PENDING:
         messages.info(request, "Only pending passes can use an override.")
         return redirect("core:exeat_detail", pk=exeat.pk)
+    active_pass, student_is_out = other_active_pass(exeat)
     form = EmergencyOverrideForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
         try:
@@ -11565,13 +11567,23 @@ def exeat_override_view(request, pk):
             messages.success(
                 request,
                 f"{exeat.exeat_number} was approved through the override path. "
-                f"A review is due by {timezone.localtime(review.due_at):%d %b %Y, %H:%M}.",
+                f"A review is due by {timezone.localtime(review.due_at):%d %b %Y, %H:%M}."
+                + (
+                    f" Unused pass {active_pass.exeat_number} was cancelled."
+                    if active_pass
+                    else ""
+                ),
             )
             return redirect("core:exeat_detail", pk=exeat.pk)
     return render(
         request,
         "core/exeats/override.html",
-        {"exeat": exeat, "form": form},
+        {
+            "exeat": exeat,
+            "form": form,
+            "active_pass": active_pass,
+            "student_is_out": student_is_out,
+        },
     )
 
 

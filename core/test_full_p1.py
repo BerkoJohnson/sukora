@@ -10,6 +10,7 @@ Run with:
 
 from datetime import timedelta
 from types import SimpleNamespace
+from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
@@ -29,6 +30,7 @@ from core.models import (
     DormitoryCapacityException,
     Exeat,
     ExeatMovement,
+    ExeatReconciliation,
     ExeatReview,
     ExeatScheduleChange,
     GateDutyAssignment,
@@ -293,6 +295,163 @@ class EmergencyOverrideTests(TestCase):
                 url=reverse("core:exeat_review_decision", args=[review.pk]),
             ).exists()
         )
+
+    def _unused_pass(self, **overrides):
+        now = timezone.now()
+        fields = {
+            "status": Exeat.Status.APPROVED,
+            "approved_by": self.f.hm,
+            "expected_departure": now + timedelta(days=2),
+            "expected_return": now + timedelta(days=2, hours=4),
+        }
+        fields.update(overrides)
+        return _make_exeat(self.f, **fields)
+
+    def _emergency(self, exeat_type=Exeat.ExeatType.EMERGENCY):
+        return _make_exeat(self.f, exeat_type=exeat_type)
+
+    def test_override_replaces_an_unused_pass(self):
+        old = self._unused_pass()
+        urgent = self._emergency()
+
+        with patch(
+            "core.services.exeat_workflow.enqueue_exeat_event_sms"
+        ) as enqueue:
+            approved, _review = approve_with_override(
+                urgent, actor=self.f.senior_user, reason="Bereavement at home."
+            )
+
+        old.refresh_from_db()
+        self.assertEqual(old.status, Exeat.Status.CANCELLED)
+        self.assertFalse(old.is_active)
+        self.assertEqual(approved.status, Exeat.Status.APPROVED)
+        self.assertTrue(Exeat.objects.get(pk=urgent.pk).is_active)
+        self.assertIn(urgent.exeat_number, old.approval_remarks)
+        self.assertIn(old.exeat_number, approved.approval_remarks)
+        # The usual cancellation text says the student remains on campus.
+        self.assertEqual(
+            [call.args[1] for call in enqueue.call_args_list],
+            [SMSDelivery.EventType.APPROVED],
+        )
+        event = AuditEvent.objects.get(
+            action=AuditEvent.Action.EXEAT_CANCELLED, target_id=str(old.pk)
+        )
+        self.assertEqual(event.actor, self.f.senior_user)
+        self.assertEqual(event.after["replaced_by"], urgent.exeat_number)
+        self.assertEqual(event.after["reason"], "Bereavement at home.")
+
+    def test_medical_lead_override_replaces_an_unused_pass_of_another_type(self):
+        old = self._unused_pass()
+        urgent = self._emergency(Exeat.ExeatType.MEDICAL)
+
+        approve_with_override(
+            urgent, actor=self.f.medical_user, reason="Hospital referral."
+        )
+
+        old.refresh_from_db()
+        self.assertEqual(old.status, Exeat.Status.CANCELLED)
+
+    def test_override_replaces_an_expired_unused_pass_from_a_closed_term(self):
+        now = timezone.now()
+        old = self._unused_pass(
+            expected_departure=now - timedelta(hours=6),
+            expected_return=now - timedelta(hours=2),
+        )
+        urgent = self._emergency()
+        AcademicTerm.objects.update(is_current=False)
+
+        approve_with_override(
+            urgent, actor=self.f.senior_user, reason="Urgent referral."
+        )
+
+        old.refresh_from_db()
+        self.assertEqual(old.status, Exeat.Status.CANCELLED)
+
+    def test_override_is_refused_while_the_student_is_out(self):
+        now = timezone.now()
+        for source in ("gate", "reconciliation"):
+            with self.subTest(source=source):
+                old = self._unused_pass(
+                    expected_departure=now - timedelta(hours=3),
+                    expected_return=now + timedelta(hours=1),
+                )
+                if source == "gate":
+                    ExeatMovement.objects.create(
+                        exeat=old, actual_departure=now - timedelta(hours=2)
+                    )
+                else:
+                    ExeatReconciliation.objects.create(
+                        exeat=old,
+                        outcome=ExeatReconciliation.Outcome.STUDENT_OUT,
+                        actual_departure=now - timedelta(hours=2),
+                        reason="Gate record missed.",
+                        reconciled_by=self.f.hm_user,
+                    )
+                urgent = self._emergency()
+
+                with self.assertRaisesMessage(
+                    ValueError, f"recorded as out on {old.exeat_number}"
+                ):
+                    approve_with_override(
+                        urgent, actor=self.f.senior_user, reason="Urgent."
+                    )
+
+                old.refresh_from_db()
+                urgent.refresh_from_db()
+                self.assertEqual(old.status, Exeat.Status.APPROVED)
+                self.assertEqual(urgent.status, Exeat.Status.PENDING)
+                old.delete()
+
+    def test_refused_override_leaves_the_unused_pass_alone(self):
+        old = self._unused_pass()
+        urgent = self._emergency()
+
+        with self.assertRaises(ValueError):
+            approve_with_override(urgent, actor=self.f.hm_user, reason="Urgent.")
+        with patch(
+            "core.services.exeat_workflow.ExeatReview.objects.get_or_create",
+            side_effect=RuntimeError("review failed"),
+        ), self.assertRaises(RuntimeError):
+            approve_with_override(urgent, actor=self.f.senior_user, reason="Urgent.")
+
+        old.refresh_from_db()
+        self.assertEqual(old.status, Exeat.Status.APPROVED)
+        self.assertTrue(old.is_active)
+
+    def test_override_page_warns_before_replacing_a_pass(self):
+        urgent = self._emergency()
+        url = reverse("core:exeat_override", args=[urgent.pk])
+        self.client.force_login(self.f.senior_user)
+        self.assertNotContains(self.client.get(url), "will be cancelled")
+
+        old = self._unused_pass()
+        response = self.client.get(url)
+        self.assertContains(response, "will be cancelled")
+        self.assertContains(response, old.exeat_number)
+        self.assertContains(response, "Authorize with review")
+
+        response = self.client.post(url, {"reason": "Bereavement."}, follow=True)
+        self.assertContains(response, f"{old.exeat_number} was cancelled")
+        old.refresh_from_db()
+        self.assertEqual(old.status, Exeat.Status.CANCELLED)
+
+    def test_override_page_explains_when_the_student_is_out(self):
+        now = timezone.now()
+        old = self._unused_pass(
+            expected_departure=now - timedelta(hours=3),
+            expected_return=now + timedelta(hours=1),
+        )
+        ExeatMovement.objects.create(
+            exeat=old, actual_departure=now - timedelta(hours=2)
+        )
+        self.client.force_login(self.f.senior_user)
+
+        response = self.client.get(
+            reverse("core:exeat_override", args=[self._emergency().pk])
+        )
+
+        self.assertContains(response, f"recorded as out on {old.exeat_number}")
+        self.assertNotContains(response, "Authorize with review")
 
     def test_override_cannot_be_used_for_ordinary_leave(self):
         town = _make_exeat(self.f, exeat_type=Exeat.ExeatType.TOWN)

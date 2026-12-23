@@ -388,6 +388,32 @@ and staff must be able to check that an authorized person signed a pass.
 
 ---
 
+## D16 — An emergency override replaces an unused pass
+
+- **Status:** Implemented
+- **Approved by:** Project owner (2026-12-23)
+- **Date:** 2026-12-23
+- **References:** `core/services/exeat_workflow.py`, `core/views.py`
+
+**Old rule:** A student may hold one active pass. An unused approved pass blocked every
+other approval, including an emergency override, until staff cancelled or reconciled it.
+
+**New rule:**
+
+- Approving a medical or emergency pass through the emergency override cancels the
+  student's unused pass in the same step. This includes a pass for a future date, and one
+  from a closed term, which staff still cannot cancel by hand (`D15`).
+- A pass is unused when no departure is recorded at the gate and it is not reconciled. If
+  the student is recorded as out, the override is refused until their return is recorded.
+- Anyone who may authorize the override may replace the pass, whatever its type.
+- Both passes name each other in their remarks and the audit log records the replacement.
+  Guardians are not sent the cancellation message, which says the student remains on campus.
+- Ordinary approval is unchanged: the old pass must be cancelled or reconciled first.
+
+**Reason:** An unused pass must not delay a student who needs to leave urgently.
+
+---
+
 ## Role model
 
 The following role mapping is approved:

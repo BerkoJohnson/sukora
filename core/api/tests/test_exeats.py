@@ -667,6 +667,46 @@ class ExeatLifecycleTests(TestCase):
             data["expected_departure"], exeat.expected_departure.isoformat()
         )
 
+    def test_override_replaces_an_unused_pass_but_ordinary_approval_does_not(self):
+        old = self._approved_exeat(departure_offset_hours=24, return_offset_hours=28)
+        town = self._create_exeat()
+        refused = self._post("admin", f"/api/v1/exeats/{town['id']}/approve/")
+        self.assertGreaterEqual(refused.status_code, 400, refused.content)
+        old.refresh_from_db()
+        self.assertEqual(old.status, Exeat.Status.APPROVED)
+
+        urgent = self._create_exeat(exeat_type=Exeat.ExeatType.EMERGENCY)
+        response = self._post(
+            "admin",
+            f"/api/v1/exeats/{urgent['id']}/override/",
+            {"reason": "Family emergency."},
+        )
+
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(response.json()["data"]["status"], Exeat.Status.APPROVED)
+        self.assertIn(
+            old.exeat_number, response.json()["data"]["approval_remarks"]
+        )
+        old.refresh_from_db()
+        self.assertEqual(old.status, Exeat.Status.CANCELLED)
+
+    def test_override_is_refused_while_the_student_is_out(self):
+        old = self._approved_exeat()
+        ExeatMovement.objects.filter(exeat=old).update(
+            actual_departure=timezone.now() - timedelta(minutes=30)
+        )
+        urgent = self._create_exeat(exeat_type=Exeat.ExeatType.EMERGENCY)
+
+        response = self._post(
+            "admin",
+            f"/api/v1/exeats/{urgent['id']}/override/",
+            {"reason": "Family emergency."},
+        )
+
+        self.assertEqual(response.status_code, 409, response.content)
+        self.assertEqual(response.json()["error"]["code"], "override_rejected")
+        self.assertIn(old.exeat_number, response.json()["error"]["message"])
+
     def test_reschedule_refuses_past_times(self):
         exeat = self._approved_exeat()
         now = timezone.now()

@@ -955,6 +955,11 @@ confirmed. A medical lead's own approval of a medical pass records the
 chronological `confirmations` history, including confirmer, status, timestamps,
 and notes. Exeat list summaries include `guardian_consent` for consent badges.
 
+`override` cancels the student's unused approved pass, if there is one, and
+names it in the new pass's `approval_remarks`. If the student is recorded as out
+on another pass, it returns `409 override_rejected`. Ordinary approval never
+replaces a pass.
+
 Approval of an `Emergency` pass is refused with `409 override_required`; use
 `/override/` with a reason so the 24-hour review is created. General Emergency
 overrides are available to Admin and Senior Housemaster only; Medical overrides
