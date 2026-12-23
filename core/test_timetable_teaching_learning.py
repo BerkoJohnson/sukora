@@ -44,6 +44,7 @@ from core.models import (
     StaffRole,
     Student,
     Subject,
+    ClassYear,
     SubjectAllocation,
     TeacherAttendance,
     TeacherClassification,
@@ -84,7 +85,6 @@ from core.services.timetable import (
     build_classroom_timetable_matrix,
     build_teacher_timetable_matrix,
     configure_yearly_bell_schedule,
-    extract_class_group_form_level,
     generate_programme_class_groups,
     initialize_standard_bell_schedule,
     notify_assigned_teachers_for_year,
@@ -243,7 +243,7 @@ class TimetableAndTeachingLearningBackendTests(TestCase):
         self.assertEqual([c.name for c in agric_classes], ["1AS", "2AS", "3AS"])
         self.assertEqual(agric_classes[1].form_level, 2)
         self.assertEqual(agric_classes[1].level_choice, "SHS2")
-        self.assertEqual(extract_class_group_form_level(agric_classes[2]), 3)
+        self.assertEqual(agric_classes[2].form_level, 3)
 
         # Multi-division programme (Science -> 3SC1, 3SC2; Programme.code normalizes to uppercase)
         sci_classes = generate_programme_class_groups(
@@ -1877,18 +1877,18 @@ class TimetableAndTeachingViewsTests(TestCase):
                     "action": "save_allocation",
                     "academic_year": str(self.academic_year.pk),
                     "subject": str(chem.pk),
-                    "form": SubjectAllocation.FormLevel.FORM_2,
+                    "form": ClassYear.SHS_2,
                     "required_slots": slots_count,
                 },
                 follow=True,
             )
             alloc_body = self._assert_clean_html(alloc_post)
-            self.assertIn("Form 2", alloc_body)
+            self.assertIn("Saved SHS 2 weekly periods", alloc_body)
         self.assertEqual(
             SubjectAllocation.objects.get(
                 academic_year=self.academic_year,
                 subject=chem,
-                form=SubjectAllocation.FormLevel.FORM_2,
+                form=ClassYear.SHS_2,
             ).required_slots,
             5,
         )
@@ -2284,7 +2284,7 @@ class TimetableAndTeachingViewsTests(TestCase):
                 "action": "save_allocation",
                 "academic_year": str(self.academic_year.pk),
                 "subject": str(phy.pk),
-                "form": SubjectAllocation.FormLevel.FORM_1,
+                "form": ClassYear.SHS_1,
                 "required_slots": "3",
             },
             follow=True,
@@ -2292,7 +2292,7 @@ class TimetableAndTeachingViewsTests(TestCase):
         alloc = SubjectAllocation.objects.get(
             academic_year=self.academic_year,
             subject=phy,
-            form=SubjectAllocation.FormLevel.FORM_1,
+            form=ClassYear.SHS_1,
         )
         self.client.post(
             curr_url,
@@ -2301,7 +2301,7 @@ class TimetableAndTeachingViewsTests(TestCase):
                 "record_id": str(alloc.pk),
                 "academic_year": str(self.academic_year.pk),
                 "subject": str(phy.pk),
-                "form": SubjectAllocation.FormLevel.FORM_1,
+                "form": ClassYear.SHS_1,
                 "required_slots": "4",
             },
             follow=True,

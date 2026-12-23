@@ -67,6 +67,45 @@ SCHOOL_RESIDENCY_MODES = (
 SCHOOL_LEVEL_ORDER = tuple(SchoolLevel.values)
 
 
+class ClassYear(models.TextChoices):
+    """One year of one school level, as stored on messages and weekly periods.
+
+    SHS keeps 1, 2 and 3, which saved rows and API clients already use.
+    """
+
+    KG_1 = "KG1", "KG 1"
+    KG_2 = "KG2", "KG 2"
+    PRIMARY_1 = "P1", "Primary 1"
+    PRIMARY_2 = "P2", "Primary 2"
+    PRIMARY_3 = "P3", "Primary 3"
+    PRIMARY_4 = "P4", "Primary 4"
+    PRIMARY_5 = "P5", "Primary 5"
+    PRIMARY_6 = "P6", "Primary 6"
+    JHS_1 = "JHS1", "JHS 1"
+    JHS_2 = "JHS2", "JHS 2"
+    JHS_3 = "JHS3", "JHS 3"
+    SHS_1 = "1", "SHS 1"
+    SHS_2 = "2", "SHS 2"
+    SHS_3 = "3", "SHS 3"
+    SHTS_1 = "SHTS1", "SHTS 1"
+    SHTS_2 = "SHTS2", "SHTS 2"
+    SHTS_3 = "SHTS3", "SHTS 3"
+
+    @classmethod
+    def parse(cls, value):
+        """Return the year for a stored value or a cohort code such as SHS2."""
+        value = str(value or "").strip().upper()
+        if value in {"SHS1", "SHS2", "SHS3"}:
+            value = value[-1]
+        return cls(value) if value in cls.values else None
+
+    @property
+    def cohort(self):
+        """The matching (school level, grade number)."""
+        level = {"": "SHS", "P": "PRIMARY"}.get(self.value[:-1], self.value[:-1])
+        return level, int(self.value[-1])
+
+
 def default_enabled_school_levels():
     return [SchoolLevel.SHS]
 
@@ -4083,8 +4122,8 @@ class GroupSMSCampaign(BaseModel):
     class Scope(models.TextChoices):
         ALL_BOARDERS = "all_boarders", "All active boarders"
         HOUSE = "house", "Boarders in one house"
-        FORM = "form", "All students in one form"
-        FORM_IN_HOUSE = "form_house", "One form in one house"
+        FORM = "form", "All students in one class year"
+        FORM_IN_HOUSE = "form_house", "One class year in one house"
 
     class Status(models.TextChoices):
         PENDING = "pending", "Pending approval"
@@ -4114,9 +4153,10 @@ class GroupSMSCampaign(BaseModel):
         help_text="Limits the recipients to one campus. Empty means every campus.",
     )
     form = models.CharField(
-        max_length=1,
+        "class year",
+        max_length=5,
+        choices=ClassYear.choices,
         blank=True,
-        help_text="Form number, taken from the first character of the class names.",
     )
     message = models.CharField(max_length=500)
     status = models.CharField(
@@ -7492,12 +7532,10 @@ class Period(BaseModel):
 
 
 class SubjectAllocation(BaseModel):
-    """Form-specific weekly credit-hour requirement for a Subject in an AcademicYear."""
+    """Weekly periods for a Subject in one class year of an AcademicYear.
 
-    class FormLevel(models.TextChoices):
-        FORM_1 = "1", "Form 1 (SHS 1)"
-        FORM_2 = "2", "Form 2 (SHS 2)"
-        FORM_3 = "3", "Form 3 (SHS 3)"
+    SHTS classes use the SHS row for the same year until they have their own.
+    """
 
     academic_year = models.ForeignKey(
         AcademicYear,
@@ -7509,7 +7547,7 @@ class SubjectAllocation(BaseModel):
         on_delete=models.CASCADE,
         related_name="form_allocations",
     )
-    form = models.CharField(max_length=5, choices=FormLevel.choices)
+    form = models.CharField("class year", max_length=5, choices=ClassYear.choices)
     required_slots = models.PositiveSmallIntegerField(
         default=4,
         validators=[MinValueValidator(1), MaxValueValidator(12)],
@@ -7538,7 +7576,10 @@ class SubjectAllocation(BaseModel):
         return self.split_strategy_override or self.subject.split_strategy
 
     def __str__(self):
-        return f"Form {self.form} - {self.subject.display_label}: {self.required_slots} slots"
+        return (
+            f"{self.get_form_display()} - {self.subject.display_label}: "
+            f"{self.required_slots} slots"
+        )
 
 
 class ParallelSubjectGroup(BaseModel):

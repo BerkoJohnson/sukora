@@ -16,6 +16,7 @@ from django.utils import timezone
 from django_pgschemas.schema import get_current_schema
 
 from core.models import (
+    ClassYear,
     AuditEvent,
     Exeat,
     ExeatReconciliation,
@@ -32,6 +33,7 @@ from core.models import (
     WhatsAppMessage,
 )
 from core.permissions import campus_filter_q
+from core.services.school_levels import Cohort, cohort_q
 from core.services.sms import normalize_phone_number
 from schoolsystem.cache import cache_delete_now_and_on_commit
 
@@ -347,7 +349,10 @@ def _group_campaign_students(campaign: GroupSMSCampaign):
         GroupSMSCampaign.Scope.FORM,
         GroupSMSCampaign.Scope.FORM_IN_HOUSE,
     ):
-        students = students.filter(class_group__name__startswith=campaign.form)
+        year = ClassYear.parse(campaign.form)
+        if year is None:
+            return students.none()
+        students = students.filter(cohort_q(Cohort(*year.cohort)))
     else:
         students = students.filter(residency=Student.ResidencyStatus.BOARDING)
     if campaign.campus_id:

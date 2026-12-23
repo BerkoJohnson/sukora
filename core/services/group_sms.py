@@ -14,6 +14,8 @@ from django_pgschemas.schema import get_current_schema
 
 from core.models import (
     AuditEvent,
+    ClassGroup,
+    ClassYear,
     GroupSMSCampaign,
     SMSConfiguration,
     SMSDelivery,
@@ -28,6 +30,7 @@ from core.permissions import (
     campus_filter_q,
     get_campus_scope,
 )
+from core.services.school_levels import Cohort, class_cohort, cohort_q
 from core.services.sms import (
     enqueue_sms_delivery_task,
     normalize_phone_number,
@@ -154,6 +157,16 @@ def _filter_students_by_campus(students, campus):
     )
 
 
+def _clean_class_year(scope, form):
+    """The stored class year for ``scope``, or blank when it does not use one."""
+    if scope not in FORM_SCOPES:
+        return ""
+    year = ClassYear.parse(form)
+    if year is None:
+        raise ValidationError("Choose a class year for this recipient group.")
+    return year.value
+
+
 def describe_recipient_group(scope, form="", house=None, campus=None):
     """Name the recipient group the way a guardian would expect to read it."""
     label = _describe_scope(scope, form, house)
@@ -161,12 +174,13 @@ def describe_recipient_group(scope, form="", house=None, campus=None):
 
 
 def _describe_scope(scope, form, house):
-    form = (form or "").strip()
+    year = ClassYear.parse(form)
+    year_name = year.label if year else "One class year"
     house_name = getattr(house, "name", None)
     if scope == GroupSMSCampaign.Scope.FORM:
-        return f"Form {form} (all houses)" if form else "One form (all houses)"
+        return f"{year_name} (all houses)"
     if scope == GroupSMSCampaign.Scope.FORM_IN_HOUSE:
-        return f"Form {form}, {house_name or 'one house'}"
+        return f"{year_name}, {house_name or 'one house'}"
     if scope == GroupSMSCampaign.Scope.HOUSE:
         return f"{house_name or 'One house'} boarders"
     return "All boarders"
@@ -182,7 +196,7 @@ def get_group_sms_recipients_with_holdbacks(
     """
     if scope not in GroupSMSCampaign.Scope.values:
         raise ValidationError("Choose a valid recipient group.")
-    form = (form or "").strip()
+    form = _clean_class_year(scope, form)
     students = Student.objects.filter(
         status__in=(
             Student.EnrollmentStatus.ENROLLED,
@@ -192,11 +206,9 @@ def get_group_sms_recipients_with_holdbacks(
         guardian__isnull=False,
     ).select_related("guardian")
     if scope in FORM_SCOPES:
-        # A form is a teaching group, so it reaches day guardians as well as
-        # boarding ones; the class name's first character is the form.
-        if not form:
-            raise ValidationError("Choose a form for this recipient group.")
-        students = students.filter(class_group__name__startswith=form)
+        # A class year is a teaching group, so it reaches day guardians as well
+        # as boarding ones.
+        students = students.filter(cohort_q(Cohort(*ClassYear(form).cohort)))
     else:
         students = students.filter(residency=Student.ResidencyStatus.BOARDING)
     if scope in (GroupSMSCampaign.Scope.HOUSE, GroupSMSCampaign.Scope.FORM_IN_HOUSE):
@@ -235,11 +247,19 @@ def get_group_sms_recipients(scope, house=None, form=None, campus=None):
 
 
 def count_unreachable_for_form(house=None, campus=None):
-    """Active students with a guardian but no class group, so no form send reaches them.
+    """Active students with a guardian whom no class year send can reach.
 
-    A form notice looks complete once it reports a guardian count, so the
-    preview has to name who is missing from it.
+    They have no class, or their class does not say which year it is. A notice
+    looks complete once it reports a guardian count, so the preview has to name
+    who is missing from it.
     """
+    unclear_classes = [
+        class_group.pk
+        for class_group in ClassGroup.objects.only(
+            "name", "school_level", "grade_number"
+        )
+        if class_cohort(class_group) is None
+    ]
     students = Student.objects.filter(
         status__in=(
             Student.EnrollmentStatus.ENROLLED,
@@ -247,8 +267,7 @@ def count_unreachable_for_form(house=None, campus=None):
             Student.EnrollmentStatus.IN_PROGRESS,
         ),
         guardian__isnull=False,
-        class_group__isnull=True,
-    )
+    ).filter(Q(class_group__isnull=True) | Q(class_group__in=unclear_classes))
     if house:
         students = students.filter(house=house)
     return _filter_students_by_campus(students, campus).count()
@@ -260,7 +279,7 @@ def create_group_sms_campaign(
 ):
     _require_campaign_composer(actor)
     campus = _resolve_campaign_campus(actor, campus, house)
-    form = (form or "").strip()
+    form = _clean_class_year(scope, form)
     recipients = get_group_sms_recipients(scope, house, form, campus)
     idempotency_key, existing = _reserve_campaign_submission(
         actor=actor,
@@ -276,7 +295,7 @@ def create_group_sms_campaign(
         scope=scope,
         house=house,
         campus=campus,
-        form=form if scope in FORM_SCOPES else "",
+        form=form,
         message=message,
         recipient_count=len(recipients),
         created_by=actor,
@@ -525,7 +544,7 @@ def send_emergency_sms_campaign(
     if not SMSConfiguration.is_enabled():
         raise ValidationError("SMS dispatch is disabled for this school.")
 
-    form = (form or "").strip()
+    form = _clean_class_year(scope, form)
     recipients, withheld = get_group_sms_recipients_with_holdbacks(
         scope, house, form, campus
     )
@@ -576,7 +595,7 @@ def send_emergency_sms_campaign(
             scope=scope,
             house=house,
             campus=campus,
-            form=form if scope in FORM_SCOPES else "",
+            form=form,
             message=message,
             status=GroupSMSCampaign.Status.EMERGENCY_SENT,
             emergency_reason=reason[:240],

@@ -48,6 +48,7 @@ from core.models import (
     ReservedPeriod,
     Schedule,
     Subject,
+    ClassYear,
     SubjectAllocation,
     TeacherClassification,
     TeacherPreference,
@@ -75,13 +76,13 @@ from core.permissions import (
     role_required,
 )
 from core.services.teaching_learning import filter_teachers_by_campus
+from core.services.school_levels import class_cohort
 from core.services.timetable import (
     GeneticTimetableGeneratorV2,
     build_classroom_timetable_matrix,
     build_teacher_timetable_matrix,
     configure_yearly_bell_schedule,
     default_breaks_config,
-    extract_class_group_form_level,
     generate_programme_class_groups,
     notify_assigned_teachers_for_year,
     sync_timetable_periods,
@@ -268,6 +269,9 @@ def timetable_dashboard_view(request):
         key=_natural_class_sort_key,
     )
 
+    cohorts = {class_cohort(class_group) for class_group in class_groups}
+    print_years = [year for year in ClassYear if year.cohort in cohorts]
+
     classifications_qs = (
         TeacherClassification.objects.filter(academic_year=selected_year)
         if selected_year
@@ -338,6 +342,7 @@ def timetable_dashboard_view(request):
             "resolution_log": resolution_log,
             "preference_summary": preference_summary,
             "class_groups": class_groups,
+            "print_years": print_years,
             "assigned_teachers": assigned_teachers,
             "allocation_count": allocation_count,
             "notified_count": notified_count,
@@ -678,7 +683,7 @@ def curriculum_setup_view(request):
                 saved_alloc = allocation_form.save()
                 messages.success(
                     request,
-                    f"Saved Form {saved_alloc.form} allocation for {saved_alloc.subject.display_label} ({saved_alloc.required_slots} periods/week).",
+                    f"Saved {saved_alloc.get_form_display()} weekly periods for {saved_alloc.subject.display_label} ({saved_alloc.required_slots} periods/week).",
                 )
             else:
                 _flash_form_errors(request, allocation_form)
@@ -755,10 +760,11 @@ def curriculum_setup_view(request):
         key=_natural_class_sort_key,
     )
     allocations = (
-        list(
+        sorted(
             SubjectAllocation.objects.filter(academic_year=selected_year)
             .select_related("subject")
-            .order_by("form", "subject__name")
+            .order_by("subject__name"),
+            key=lambda allocation: ClassYear.values.index(allocation.form),
         )
         if selected_year
         else []
@@ -1453,7 +1459,7 @@ def print_all_timetables_view(request):
     selected_year = _resolve_selected_year(request)
     timetable = _get_or_init_timetable(selected_year)
     scope = (request.GET.get("scope") or "all").strip().lower()
-    level_filter = (request.GET.get("level") or "").strip()
+    print_year = ClassYear.parse(request.GET.get("level"))
 
     sheets: List[Dict[str, Any]] = []
     preloaded_slots: List[TimeSlot] = []
@@ -1491,7 +1497,7 @@ def print_all_timetables_view(request):
             _campus_classes(request.user).select_related("programme", "form_master__user"),
             key=_natural_class_sort_key,
         ):
-            if level_filter in {"1", "2", "3"} and str(extract_class_group_form_level(cg)) != level_filter:
+            if print_year and class_cohort(cg) != print_year.cohort:
                 continue
             sheets.append(
                 {
@@ -1543,7 +1549,10 @@ def print_all_timetables_view(request):
             "selected_year": selected_year,
             "timetable": timetable,
             "scope": scope,
-            "level_filter": level_filter,
+            # The sheet header reads "Form 2", which only names an SHS year.
+            "level_filter": (
+                print_year.value if print_year and print_year.value.isdigit() else ""
+            ),
             "sheets": sheets,
             "generated_at": timezone.localtime(),
         },

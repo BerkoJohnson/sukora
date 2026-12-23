@@ -59,6 +59,7 @@ from .models import (
     TimeTable,
     TimeSlot,
     Period,
+    ClassYear,
     SubjectAllocation,
     ParallelSubjectGroup,
     TeacherClassification,
@@ -84,7 +85,7 @@ from .services.exeat_times import (
     validate_exeat_schedule,
 )
 from .services.occupancy import format_bed_label
-from .services.school_levels import secondary_year_q
+from .services.school_levels import class_cohort, secondary_year_q
 from .services.sms import normalize_phone_number
 from .services.sms_optout import guardian_has_active_student_link
 
@@ -3442,16 +3443,24 @@ class DisputeDecisionForm(forms.Form):
 
 
 def _available_form_choices():
-    """Forms this school has classes for, read off the class names.
-
-    A class named 3A1 is Form 3, so opening Form 2 needs no change here.
-    """
-    numbers = {
-        name[0]
-        for name in ClassGroup.objects.values_list("name", flat=True)
-        if name[:1].isdigit()
+    """The class years this school has classes for, youngest first."""
+    cohorts = {
+        class_cohort(class_group)
+        for class_group in ClassGroup.objects.only(
+            "name", "school_level", "grade_number"
+        )
     }
-    return [("", "Choose a form")] + sorted((number, f"Form {number}") for number in numbers)
+    return [("", "Choose a class year")] + [
+        (year.value, year.label) for year in ClassYear if year.cohort in cohorts
+    ]
+
+
+class ClassYearField(forms.ChoiceField):
+    """Accepts SHS2 as well as the stored 2, like the other levels' codes."""
+
+    def to_python(self, value):
+        year = ClassYear.parse(value)
+        return year.value if year else super().to_python(value)
 
 
 class GroupSMSForm(forms.Form):
@@ -3483,10 +3492,10 @@ class GroupSMSForm(forms.Form):
         required=False,
         widget=forms.Select(attrs={"class": _INPUT_CLASS}),
     )
-    form = forms.ChoiceField(
-        label="Form",
+    form = ClassYearField(
+        label="Class year",
         required=False,
-        choices=[("", "Choose a form")],
+        choices=[("", "Choose a class year")],
         widget=forms.Select(attrs={"class": _INPUT_CLASS}),
     )
     message = forms.CharField(
@@ -3555,7 +3564,7 @@ class GroupSMSForm(forms.Form):
         ) and not house:
             self.add_error("house", "Choose a house for this recipient group.")
         if scope in form_scopes and not form_number:
-            self.add_error("form", "Choose a form for this recipient group.")
+            self.add_error("form", "Choose a class year for this recipient group.")
         # Only the fields the chosen group can use survive, so a selection left
         # over from the previous group cannot silently narrow who is messaged.
         if scope == GroupSMSCampaign.Scope.ALL_BOARDERS:
@@ -4065,6 +4074,12 @@ class SubjectAllocationForm(forms.ModelForm):
             academic_year=year_hint,
         )
         self.fields["required_slots"].widget.attrs["max"] = self.max_weekly_slots
+        enabled_levels = SchoolConfiguration.get_solo().enabled_levels
+        self.fields["form"].choices = [("", "---------")] + [
+            (year.value, year.label)
+            for year in ClassYear
+            if year.cohort[0] in enabled_levels or year.value == self.instance.form
+        ]
 
     def clean_required_slots(self):
         val = self.cleaned_data.get("required_slots")

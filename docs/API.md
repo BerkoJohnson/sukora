@@ -536,10 +536,14 @@ Preview
 uses `POST /sms/campaigns/preview/`; it accepts the same scope fields as campaign
 creation and returns counts only, never phone numbers. Supported scopes are
 `all_boarders`, `house` (requires `house_id`), `form` (requires `form`), and
-`form_house` (requires both). Form scopes include active day and boarding
+`form_house` (requires both). `form` is one class year: `1`, `2`, or `3` for SHS
+(`SHS1`–`SHS3` are also accepted and returned as `1`–`3`), or `KG1`–`KG2`,
+`P1`–`P6`, `JHS1`–`JHS3`, or `SHTS1`–`SHTS3`. Only years that have classes are
+accepted. Form scopes include active day and boarding
 students; boarder scopes remain boarding-only. Preview returns
 `estimated_recipients`, `withheld_opt_outs`, and `unreachable_students`
-(`unreachable_students` is nonzero only for form scopes).
+(`unreachable_students` is nonzero only for form scopes, and counts students
+with no class or whose class does not say which year it is).
 
 All three campaign endpoints accept an optional `campus_id`: a campus UUID, or
 `all` for every campus. Administrators and staff without a campus default to

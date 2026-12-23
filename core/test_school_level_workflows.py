@@ -6,19 +6,30 @@ from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
+from django.core.exceptions import ValidationError
 from django.core.management import call_command
 from django.test import SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
-from core.forms import BulkRoomAssignmentForm, ClassGroupForm, StudentPromotionForm
+from core.forms import (
+    BulkRoomAssignmentForm,
+    ClassGroupForm,
+    GroupSMSForm,
+    StudentPromotionForm,
+    SubjectAllocationForm,
+)
 from core.models import (
     AcademicTerm,
     AcademicYear,
     AdmissionApplication,
     Campus,
     ClassGroup,
+    ClassYear,
+    Department,
     Dormitory,
+    GroupSMSCampaign,
+    Guardian,
     House,
     Programme,
     SchoolConfiguration,
@@ -26,7 +37,17 @@ from core.models import (
     StaffRole,
     Student,
     StudentProgressionRecord,
+    Subject,
+    SubjectAllocation,
+    TeacherClassification,
+    TimeTable,
     UserProfile,
+)
+from core.services.group_sms import (
+    count_unreachable_for_form,
+    create_group_sms_campaign,
+    describe_recipient_group,
+    get_group_sms_recipients,
 )
 from core.services.placement import student_form_key
 from core.services.school_levels import (
@@ -42,6 +63,13 @@ from core.services.student_progression import (
     execute_academic_year_rollover,
     promote_student_cohort,
 )
+from core.services.timetable import (
+    GeneticTimetableGeneratorV2,
+    configure_yearly_bell_schedule,
+    validate_timetable_capacity,
+    weekly_period_years,
+)
+from core.services.whatsapp import _group_campaign_students
 from core.tasks import _phase_out_shs3_students_for_current_year
 
 
@@ -598,3 +626,288 @@ class ClassEditorTests(SchoolLevelFixture):
         self.assertTrue(form.is_valid(), form.errors)
         self.assertEqual(form.save().school_level, "SHTS")
         self.assertEqual(class_group.name, "SHTS2AT")
+
+
+class ClassYearTests(SimpleTestCase):
+    def test_every_level_and_year_has_exactly_one_stored_value(self):
+        self.assertEqual(
+            [year.cohort for year in ClassYear],
+            [tuple(cohort) for cohort in school_cohorts(SchoolLevel.values)],
+        )
+        for cohort in school_cohorts(SchoolLevel.values):
+            with self.subTest(cohort=cohort.code):
+                year = ClassYear.parse(cohort.code)
+                self.assertEqual(year.cohort, cohort)
+                self.assertEqual(year.label, cohort.label)
+
+    def test_shs_keeps_the_values_already_saved(self):
+        self.assertEqual(ClassYear.parse("2"), ClassYear.SHS_2)
+        self.assertEqual(ClassYear.parse("shs2").value, "2")
+
+    def test_anything_else_is_refused(self):
+        for value in (None, "", "4", "SHS", "P7", "SHS4", "JHS"):
+            with self.subTest(value=value):
+                self.assertIsNone(ClassYear.parse(value))
+
+
+class ClassYearMessageTests(SchoolLevelFixture):
+    """One guardian per class, in classes that all share a leading digit."""
+
+    def setUp(self):
+        super().setUp()
+        self.phones = {}
+        for number, (name, level, grade) in enumerate(
+            (
+                ("2AT1", "SHS", 2),
+                ("2OLD", "", None),
+                ("2AT-T", "SHTS", 2),
+                ("2 Gold", "PRIMARY", 2),
+                ("P4A", "PRIMARY", 4),
+                ("JHS2A", "JHS", 2),
+                ("KG2A", "KG", 2),
+                ("Amber", "", None),
+            )
+        ):
+            phone = f"+23324100010{number}"
+            guardian = Guardian.objects.create(
+                full_name=f"Guardian {name}",
+                phone_number=phone,
+                whatsapp_opt_in=True,
+            )
+            self.make_student(self.make_class(name, level, grade), guardian=guardian)
+            self.phones[name] = phone
+
+    def test_each_year_reaches_only_its_own_guardians(self):
+        for form, names in (
+            ("2", {"2AT1", "2OLD"}),
+            ("SHS2", {"2AT1", "2OLD"}),
+            ("SHTS2", {"2AT-T"}),
+            ("P2", {"2 Gold"}),
+            ("P4", {"P4A"}),
+            ("JHS2", {"JHS2A"}),
+            ("KG2", {"KG2A"}),
+        ):
+            with self.subTest(form=form):
+                expected = {self.phones[name] for name in names}
+                self.assertEqual(
+                    set(
+                        get_group_sms_recipients(
+                            GroupSMSCampaign.Scope.FORM, form=form
+                        )
+                    ),
+                    expected,
+                )
+                campaign = GroupSMSCampaign(
+                    scope=GroupSMSCampaign.Scope.FORM,
+                    form=ClassYear.parse(form).value,
+                )
+                self.assertEqual(
+                    {
+                        student.guardian.phone_number
+                        for student in _group_campaign_students(campaign)
+                    },
+                    expected,
+                )
+
+    def test_a_year_that_does_not_exist_reaches_nobody(self):
+        for form in ("", "4", "P7"):
+            with self.subTest(form=form):
+                with self.assertRaisesMessage(ValidationError, "Choose a class year"):
+                    get_group_sms_recipients(GroupSMSCampaign.Scope.FORM, form=form)
+                campaign = GroupSMSCampaign(
+                    scope=GroupSMSCampaign.Scope.FORM, form=form
+                )
+                self.assertFalse(_group_campaign_students(campaign).exists())
+
+    def test_the_form_offers_the_years_that_have_classes(self):
+        self.assertEqual(
+            list(GroupSMSForm().fields["form"].choices),
+            [
+                ("", "Choose a class year"),
+                ("KG2", "KG 2"),
+                ("P2", "Primary 2"),
+                ("P4", "Primary 4"),
+                ("JHS2", "JHS 2"),
+                ("2", "SHS 2"),
+                ("SHTS2", "SHTS 2"),
+            ],
+        )
+
+    def test_the_form_accepts_both_ways_of_writing_an_shs_year(self):
+        for value in ("2", "SHS2"):
+            with self.subTest(value=value):
+                form = GroupSMSForm(
+                    {"scope": "form", "form": value, "message": "Hello"}
+                )
+                self.assertTrue(form.is_valid(), form.errors)
+                self.assertEqual(form.cleaned_data["form"], "2")
+
+    def test_a_campaign_stores_and_names_its_year(self):
+        campaign = create_group_sms_campaign(
+            actor=self.admin,
+            scope=GroupSMSCampaign.Scope.FORM,
+            house=None,
+            message="School closes on Friday.",
+            form="SHTS2",
+        )
+        self.assertEqual(campaign.form, "SHTS2")
+        self.assertEqual(campaign.recipient_count, 1)
+        self.client.force_login(self.admin)
+        self.assertContains(self.client.get(reverse("core:group_sms")), "SHTS 2")
+        self.assertEqual(
+            describe_recipient_group(GroupSMSCampaign.Scope.FORM, "P4"),
+            "Primary 4 (all houses)",
+        )
+
+    def test_a_class_with_no_clear_year_is_counted_as_unreachable(self):
+        self.assertEqual(count_unreachable_for_form(), 1)
+
+
+class WeeklyPeriodTests(SchoolLevelFixture):
+    def setUp(self):
+        super().setUp()
+        self.subject = Subject.objects.create(
+            department=Department.objects.create(name="Mathematics", code="MTH"),
+            name="Mathematics",
+            code="MTH",
+            default_weekly_slots=2,
+        )
+
+    def set_periods(self, form, slots):
+        SubjectAllocation.objects.create(
+            academic_year=self.year,
+            subject=self.subject,
+            form=form,
+            required_slots=slots,
+        )
+
+    def periods(self, *class_groups):
+        """What the capacity check and the generator each use for a class."""
+        timetable, _created = TimeTable.objects.get_or_create(academic_year=self.year)
+        if not timetable.timeslots.exists():
+            configure_yearly_bell_schedule(timetable)
+        TeacherClassification.objects.all().delete()
+        teacher = get_user_model().objects.create_user(
+            username=f"teacher-{get_user_model().objects.count()}",
+            password="password123",
+        )
+        profile, _created = UserProfile.objects.update_or_create(
+            user=teacher,
+            defaults={"role": StaffRole.TEACHER},
+        )
+        for class_group in class_groups:
+            TeacherClassification.objects.create(
+                timetable=timetable,
+                academic_year=self.year,
+                teacher=profile,
+                subject=self.subject,
+                class_group=class_group,
+            )
+        classes = validate_timetable_capacity(timetable)["classes"]
+        generator = GeneticTimetableGeneratorV2(self.year)
+        found = {}
+        for class_group in class_groups:
+            slots, _strategy = generator._get_allocation_for(
+                self.subject, class_group
+            )
+            self.assertEqual(classes[class_group.name]["allocated_subject_periods"], slots)
+            found[class_group.name] = slots
+        return found
+
+    def test_each_year_uses_its_own_periods(self):
+        classes = [
+            self.make_class("2AT1", "SHS", 2),
+            self.make_class("2OLD"),
+            self.make_class("SHTS2AT", "SHTS", 2),
+            self.make_class("P2A", "PRIMARY", 2),
+            self.make_class("JHS2A", "JHS", 2),
+        ]
+        self.set_periods("2", 4)
+        self.set_periods("P2", 5)
+        self.assertEqual(
+            self.periods(*classes),
+            {"2AT1": 4, "2OLD": 4, "SHTS2AT": 4, "P2A": 5, "JHS2A": 2},
+        )
+        self.set_periods("SHTS2", 3)
+        self.assertEqual(self.periods(*classes)["SHTS2AT"], 3)
+        self.assertEqual(self.periods(*classes)["2AT1"], 4)
+
+    def test_a_class_with_no_clear_year_uses_the_subject_default(self):
+        self.set_periods("1", 4)
+        self.assertEqual(weekly_period_years(self.make_class("Amber")), ())
+
+    def test_the_form_offers_only_levels_the_school_runs(self):
+        self.set_levels("JHS", "SHTS")
+        offered = [value for value, _ in SubjectAllocationForm().fields["form"].choices]
+        self.assertEqual(
+            offered, ["", "JHS1", "JHS2", "JHS3", "SHTS1", "SHTS2", "SHTS3"]
+        )
+
+    def test_an_old_row_can_still_be_edited_after_its_level_is_switched_off(self):
+        self.set_periods("2", 4)
+        self.set_levels("SHTS")
+        form = SubjectAllocationForm(
+            {
+                "academic_year": self.year.pk,
+                "subject": self.subject.pk,
+                "form": "2",
+                "required_slots": 3,
+            },
+            instance=SubjectAllocation.objects.get(),
+        )
+        self.assertTrue(form.is_valid(), form.errors)
+
+    def test_the_curriculum_page_saves_and_names_a_basic_year(self):
+        self.client.force_login(self.admin)
+        page = self.client.post(
+            reverse("core:timetable_curriculum"),
+            {
+                "action": "save_allocation",
+                "academic_year": str(self.year.pk),
+                "subject": str(self.subject.pk),
+                "form": "P4",
+                "required_slots": "5",
+            },
+            follow=True,
+        )
+        self.assertContains(page, "Saved Primary 4 weekly periods for")
+        self.assertEqual(SubjectAllocation.objects.get().form, "P4")
+
+
+class TimetablePrintTests(SchoolLevelFixture):
+    def setUp(self):
+        super().setUp()
+        for name, level, grade in (
+            ("2AT1", "SHS", 2),
+            ("SHTS2AT", "SHTS", 2),
+            ("P2A", "PRIMARY", 2),
+            ("P4A", "PRIMARY", 4),
+        ):
+            self.make_class(name, level, grade)
+        self.client.force_login(self.admin)
+
+    def printed(self, level):
+        page = self.client.get(
+            reverse("core:print_all_timetables"),
+            {"scope": "classes", "level": level},
+        )
+        return [sheet["entity_title"] for sheet in page.context["sheets"]]
+
+    def test_a_booklet_holds_one_level_and_year(self):
+        for level, names in (
+            ("2", ["2AT1"]),
+            ("SHTS2", ["SHTS2AT"]),
+            ("P2", ["P2A"]),
+            ("P4", ["P4A"]),
+            ("", ["2AT1", "P2A", "P4A", "SHTS2AT"]),
+        ):
+            with self.subTest(level=level):
+                self.assertEqual(self.printed(level), names)
+
+    def test_the_dashboard_links_to_the_years_that_have_classes(self):
+        page = self.client.get(reverse("core:timetable_dashboard"))
+        self.assertEqual(
+            [year.label for year in page.context["print_years"]],
+            ["Primary 2", "Primary 4", "SHS 2", "SHTS 2"],
+        )
+        self.assertContains(page, "level=SHTS2")

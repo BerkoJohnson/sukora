@@ -226,7 +226,7 @@ class FormScopeResolverTests(_FormRosterFixture):
             GroupSMSCampaign.Scope.FORM_IN_HOUSE,
         ):
             with self.subTest(scope=scope):
-                with self.assertRaisesMessage(ValidationError, "Choose a form"):
+                with self.assertRaisesMessage(ValidationError, "Choose a class year"):
                     get_group_sms_recipients_with_holdbacks(scope, house=self.lions)
 
     def test_a_form_in_a_house_needs_a_house(self):
@@ -237,7 +237,7 @@ class FormScopeResolverTests(_FormRosterFixture):
 
     def test_a_form_with_no_guardians_is_refused_instead_of_sending_nothing(self):
         with self.assertRaisesMessage(ValidationError, "no valid guardian phone numbers"):
-            get_group_sms_recipients(GroupSMSCampaign.Scope.FORM, form="9")
+            get_group_sms_recipients(GroupSMSCampaign.Scope.FORM, form="2")
 
     def test_the_boarder_groups_ignore_the_form(self):
         recipients = get_group_sms_recipients(
@@ -353,7 +353,7 @@ class GroupScopeFieldMatrixTests(_FormRosterFixture):
 
         self.assertEqual(
             choices,
-            [("", "Choose a form"), ("1", "Form 1"), ("3", "Form 3")],
+            [("", "Choose a class year"), ("1", "SHS 1"), ("3", "SHS 3")],
         )
 
     def test_a_class_name_without_a_leading_digit_offers_no_form(self):
@@ -495,14 +495,14 @@ class GuardianSmsPageTests(_FormRosterFixture):
             form="3",
         )
 
-        self.assertContains(response, "Form 3 (all houses)")
-        self.assertContains(response, "1 active student has no class group")
+        self.assertContains(response, "SHS 3 (all houses)")
+        self.assertContains(response, "1 active student has no class year")
 
     def test_a_boarder_preview_says_nothing_about_the_class_register(self):
         response = self._preview("page-boarder-preview")
 
         self.assertContains(response, "All boarders")
-        self.assertNotContains(response, "no class group")
+        self.assertNotContains(response, "no class year")
 
     def test_the_two_lanes_are_tabs_and_the_campaign_one_opens_first(self):
         response = self.client.get(self._login("page-tabs-default"))
@@ -547,4 +547,4 @@ class GuardianSmsPageTests(_FormRosterFixture):
         response = self.client.get(self._login("page-row-reviewer"))
 
         self.assertContains(response, "Awaiting 24-hour review")
-        self.assertContains(response, "Form 3")
+        self.assertContains(response, "SHS 3")

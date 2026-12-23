@@ -46,12 +46,14 @@ from core.models import (
     AcademicTerm,
     AcademicYear,
     ClassGroup,
+    ClassYear,
     Department,
     ParallelSubjectGroup,
     Period,
     Programme,
     ReservedPeriod,
     Schedule,
+    SchoolLevel,
     StaffNotification,
     StaffRole,
     Subject,
@@ -64,6 +66,7 @@ from core.models import (
     UserProfile,
     get_user_profile,
 )
+from core.services.school_levels import class_cohort
 from tenancy.entitlements import feature_enabled
 
 logger = logging.getLogger(__name__)
@@ -93,21 +96,20 @@ class TimetableConflict(Exception):
 # ==============================================================================
 
 
-def extract_class_group_form_level(class_group: Optional[ClassGroup]) -> Optional[int]:
+def weekly_period_years(class_group: Optional[ClassGroup]) -> Tuple[str, ...]:
     """
-    Extract integer form level (1, 2, or 3) from a ClassGroup's name.
+    Return the `SubjectAllocation.form` values that apply to a class, best first.
 
-    Works identically for single-division classes (`2AS`, `3B`, `2 AS`) and
-    multi-division classes (`2A1`, `3Sc2`, `3 HE 1`).
+    SHTS classes fall back to the SHS periods for the same year. A class whose
+    year is unknown has none, so its subjects keep their default periods.
     """
-    if not class_group:
-        return None
-    if class_group.grade_number is not None:
-        return class_group.grade_number
-    name = (class_group.name or "").strip()
-    if name and name[0] in {"1", "2", "3"}:
-        return int(name[0])
-    return None
+    cohort = class_cohort(class_group)
+    if cohort is None:
+        return ()
+    own = ClassYear.parse(cohort.code).value
+    if cohort.school_level == SchoolLevel.SHTS:
+        return own, ClassYear.parse(f"SHS{cohort.grade}").value
+    return (own,)
 
 
 def build_class_group_names_for_programme(
@@ -794,13 +796,18 @@ def validate_timetable_capacity(
         }
         net_available = total_weekly_lesson_periods - len(reserved_pids)
 
-        form_lvl = str(extract_class_group_form_level(cg) or "1")
+        period_years = weekly_period_years(cg)
         subject_slots: Dict[Any, int] = {}
         tc_by_subject: Dict[Any, TeacherClassification] = {}
         class_issues: List[Dict[str, Any]] = []
         for tc in tcs:
-            req = allocations_map.get(
-                (str(tc.subject_id), form_lvl), tc.subject.default_weekly_slots
+            req = next(
+                (
+                    allocations_map[(str(tc.subject_id), year)]
+                    for year in period_years
+                    if (str(tc.subject_id), year) in allocations_map
+                ),
+                tc.subject.default_weekly_slots,
             )
             subject_slots[tc.subject_id] = req
             tc_by_subject[tc.subject_id] = tc
@@ -984,15 +991,16 @@ def assign_teacher_to_subject_class(
         min(12, int(getattr(timetable, "max_weekly_slots_per_subject", None) or 5)),
     )
 
-    form_level = extract_class_group_form_level(class_group)
-    allocated_slots = (
+    period_years = weekly_period_years(class_group)
+    slots_by_year = dict(
         SubjectAllocation.objects.filter(
             academic_year=academic_year,
             subject=subject,
-            form=str(form_level),
-        )
-        .values_list("required_slots", flat=True)
-        .first()
+            form__in=period_years,
+        ).values_list("form", "required_slots")
+    )
+    allocated_slots = next(
+        (slots_by_year[year] for year in period_years if year in slots_by_year), None
     )
     required_slots = (
         subject.default_weekly_slots if allocated_slots is None else allocated_slots
@@ -1708,11 +1716,10 @@ class GeneticTimetableGeneratorV2:
     def _get_allocation_for(
         self, subject: Subject, class_group: ClassGroup
     ) -> Tuple[int, str]:
-        form_lvl = extract_class_group_form_level(class_group)
-        form_key = str(form_lvl) if form_lvl else "1"
-        alloc = self._allocations_cache.get((str(subject.pk), form_key))
-        if alloc:
-            return alloc.required_slots, alloc.effective_split_strategy
+        for year in weekly_period_years(class_group):
+            alloc = self._allocations_cache.get((str(subject.pk), year))
+            if alloc:
+                return alloc.required_slots, alloc.effective_split_strategy
         return subject.default_weekly_slots, subject.split_strategy
 
     def _teacher_saturation_for_block(self, teachers: Sequence[UserProfile]) -> int:

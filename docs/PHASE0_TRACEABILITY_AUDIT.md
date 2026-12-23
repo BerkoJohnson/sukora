@@ -310,7 +310,7 @@ requirement cannot be tested yet. Existing staff role data is permission-gated.
 |---|---|---|---|
 | ACA-01 | Academic year and term | Implemented | `AcademicYear`, `AcademicTerm`. |
 | ACA-02 | Curriculum framework and subject catalogue | Partial | `Department`, `Subject`, `Programme`, `SubjectAllocation`; no curriculum framework/versioning. |
-| ACA-03 | Levels, programmes, departments, classes | Partial | Programmes/departments/classes exist for all five levels; weekly periods and grading are still SHS-only. |
+| ACA-03 | Levels, programmes, departments, classes | Partial | Programmes/departments/classes exist for all five levels, with weekly periods set per class year (`D19`); grading is still SHS-only. |
 | ACA-04 | Subject selection and student allocation | Implemented | `SubjectAllocation` and class/subject enrollment paths. |
 | ACA-05 | Teacher assignment and workload checks | Implemented | `SubjectAllocation`, `TeacherClassification`, timetable workload validation. |
 | ACA-06 | Lesson/period structure | Implemented | `TimeTable`, `TimeSlot`, `Period`, breaks, double-period links. |

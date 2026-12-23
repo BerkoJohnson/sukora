@@ -466,6 +466,32 @@ finished, and the rollover then refused to run for the other classes.
 
 ---
 
+## D19 — Guardian messages and timetables use the class's real level and year
+
+- **Status:** Implemented
+- **Approved by:** Project owner (2026-12-23)
+- **Date:** 2026-12-23
+- **References:** `core/models.py` (`ClassYear`), `core/services/group_sms.py`, `core/services/whatsapp.py`, `core/services/timetable.py`, `core/timetable_views.py`
+
+**Old rule:** A "form" message went to every class whose name began with that digit. Weekly
+periods and printed booklets knew only Forms 1 to 3, whatever the class's level.
+
+**New rule:**
+
+- SMS and WhatsApp messages go to one class year, such as Primary 4, JHS 2, or SHTS 1.
+  SHS 2 and SHTS 2 are always separate groups.
+- SHS keeps the values `1`, `2`, and `3` in saved records and in the API.
+- The message preview also counts students whose class does not say which year it is.
+- Weekly periods are set for each class year. Rows saved before this change are for SHS.
+- SHTS classes use the SHS periods for the same year until they have their own. KG,
+  Primary, and JHS classes use the subject's default periods until they have their own.
+- Timetables are printed by class year.
+
+**Reason:** A message for one level must not reach guardians in another, and each level
+needs its own weekly periods.
+
+---
+
 ## Role model
 
 The following role mapping is approved:
