@@ -37,6 +37,7 @@ from core.models import (
     DormitoryRoom,
     Exeat,
     ExeatMovement,
+    ExeatReview,
     GateVisitorLog,
     Programme,
     StaffNotification,
@@ -257,6 +258,32 @@ class PilotFeaturesAndFixesTests(TestCase):
     def test_daily_boarding_digest_calculation(self):
         created_count = generate_daily_boarding_digest()
         self.assertGreaterEqual(created_count, 0)
+
+    def test_daily_digest_counts_overdue_emergency_reviews_for_reviewers(self):
+        senior = create_staff("Digest Senior", role=StaffRole.SENIOR_HOUSEMASTER)
+        now = timezone.now()
+        ExeatReview.objects.create(
+            exeat=self._create_pending_exeat(),
+            review_type=ExeatReview.ReviewType.EMERGENCY_OVERRIDE,
+            reason="Urgent",
+            authorized_by=senior,
+            authorized_at=now - timedelta(hours=25),
+            due_at=now - timedelta(hours=1),
+        )
+
+        generate_daily_boarding_digest()
+
+        note = "1 emergency review(s) overdue."
+        for user, expected in (
+            (self.admin_user, True),
+            (senior, False),
+            (self.housemaster_user, False),
+        ):
+            with self.subTest(user=user.username):
+                digest = StaffNotification.objects.get(
+                    user=user, kind=StaffNotification.Kind.DAILY_DIGEST
+                )
+                self.assertEqual(note in digest.message, expected)
 
     # 6. PWA Webmanifest JSON endpoint & Service Worker
     def test_pwa_manifest_endpoint(self):

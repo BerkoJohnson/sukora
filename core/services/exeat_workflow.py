@@ -215,10 +215,8 @@ def reject_exeat(exeat, *, actor, remarks):
     )
     if locked.status != Exeat.Status.PENDING:
         raise ValueError("Only pending requests can be rejected.")
-    try:
-        assert_active_term(locked.academic_term)
-    except ValidationError as error:
-        raise ValueError(error.messages[0]) from error
+    # No term check: a request left over from a closed term cannot be approved,
+    # so rejecting it is the only way to clear it from the queue (D15).
 
     locked.status = Exeat.Status.REJECTED
     locked.approved_by = None
@@ -392,6 +390,13 @@ def approve_exeat(
         raise ValueError(
             "General emergency passes must use the emergency override workflow."
         )
+    try:
+        assert_active_term(locked.academic_term)
+    except ValidationError as error:
+        raise ValueError(
+            "This request belongs to a closed term. Reject it and make a new "
+            "request in the current term."
+        ) from error
     _assert_return_not_passed(locked)
     if guardian_rejected(locked):
         raise ValueError("A guardian rejection blocks ordinary approval.")
@@ -603,6 +608,71 @@ def approve_with_override(exeat, *, actor, reason):
         },
     )
     return locked, review
+
+
+def notify_overdue_reviews(*, now=None):
+    """Alert each reviewer once about every emergency review past its deadline.
+
+    The person who authorized the emergency is left out because they cannot
+    review their own decision. Returns the number of alerts created.
+    """
+    from core.permissions import can_access_campus
+
+    now = now or timezone.now()
+    title = "Emergency exeat review overdue"
+    reviews = list(
+        ExeatReview.objects.filter(
+            status=ExeatReview.Status.PENDING, due_at__lte=now
+        ).select_related("exeat__student__house")
+    )
+    if not reviews:
+        return 0
+    urls = {
+        review.pk: reverse("core:exeat_review_decision", args=[review.pk])
+        for review in reviews
+    }
+    told = set(
+        StaffNotification.objects.filter(
+            kind=StaffNotification.Kind.EXEAT_REVIEW,
+            title=title,
+            url__in=urls.values(),
+        ).values_list("user_id", "url")
+    )
+    reviewers = [
+        profile.user
+        for profile in UserProfile.objects.filter(
+            role__in=(StaffRole.ADMIN, StaffRole.DOMESTIC_HEAD),
+            user__is_active=True,
+        ).select_related("user")
+    ]
+    alerts = []
+    for review in reviews:
+        student = review.exeat.student
+        for user in reviewers:
+            if user.pk == review.authorized_by_id or (user.pk, urls[review.pk]) in told:
+                continue
+            if not can_access_campus(
+                user,
+                student.campus_id,
+                fallback_campus_id=student.house.campus_id if student.house_id else None,
+            ):
+                continue
+            alerts.append(
+                StaffNotification(
+                    user=user,
+                    kind=StaffNotification.Kind.EXEAT_REVIEW,
+                    title=title,
+                    message=(
+                        f"The review of {review.exeat.exeat_number} for "
+                        f"{student.full_name} was due by "
+                        f"{timezone.localtime(review.due_at):%d %b %Y, %H:%M}. "
+                        "Record a decision now."
+                    ),
+                    url=urls[review.pk],
+                )
+            )
+    StaffNotification.objects.bulk_create(alerts)
+    return len(alerts)
 
 
 @transaction.atomic

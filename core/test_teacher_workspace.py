@@ -312,6 +312,17 @@ class TeacherLookupTests(TeacherLookupWorkspaceFixtures, TestCase):
         self.assertNotContains(response, "/action/approve/")
         self.assertNotIn("reason", response.context["students"][0]["pass_status"])
 
+    def test_lookup_names_the_approver_for_current_and_past_checks(self):
+        now = timezone.now()
+        self.pass_for(departure=now - timezone.timedelta(hours=2))
+        past = timezone.localtime(now - timezone.timedelta(hours=1))
+        for at in (None, past.strftime("%Y-%m-%dT%H:%M")):
+            with self.subTest(at=at):
+                response = self.lookup(at=at)
+                status = response.context["students"][0]["pass_status"]
+                self.assertEqual(status["approved_by"], self.housemaster.full_name)
+                self.assertContains(response, "Approved by:")
+
     def test_recorded_departure_is_out_and_overdue_only_after_return_deadline(self):
         exeat = self.pass_for()
         ExeatMovement.objects.create(exeat=exeat, actual_departure=timezone.now() - timezone.timedelta(minutes=30))

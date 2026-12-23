@@ -21,6 +21,7 @@ from core.models import (
     AcademicTerm,
     AcademicYear,
     AuditEvent,
+    Campus,
     ConfigurationAuditLog,
     DataExportLog,
     DisputeCase,
@@ -43,6 +44,7 @@ from core.models import (
     StaffNotification,
     StaffRole,
     Student,
+    UserProfile,
     get_approvable_pending_for_user,
     get_user_profile,
 )
@@ -54,6 +56,7 @@ from core.services.exeat_workflow import (
     reschedule_exeat,
 )
 from core.services.late_returns import (
+    notify_missed_return,
     open_late_return_incident,
     resolve_late_return_incident,
 )
@@ -183,6 +186,82 @@ def _make_exeat(
         status=status,
         approved_by=approved_by,
     )
+
+
+class OverdueEmergencyReviewTests(TestCase):
+    TITLE = "Emergency exeat review overdue"
+
+    def setUp(self):
+        self.f = _make_fixtures()
+        UserProfile.objects.filter(user=self.f.admin_user).update(role=StaffRole.ADMIN)
+
+    def _review(self, actor, *, overdue=True):
+        exeat = _make_exeat(self.f, exeat_type=Exeat.ExeatType.EMERGENCY)
+        _approved, review = approve_with_override(
+            exeat, actor=actor, reason="Urgent family emergency."
+        )
+        if overdue:
+            now = timezone.now()
+            ExeatReview.objects.filter(pk=review.pk).update(
+                authorized_at=now - timedelta(hours=25),
+                due_at=now - timedelta(hours=1),
+            )
+        return review
+
+    def _alerted(self):
+        return sorted(
+            StaffNotification.objects.filter(title=self.TITLE).values_list(
+                "user__username", flat=True
+            )
+        )
+
+    def test_overdue_review_alerts_each_reviewer_once(self):
+        review = self._review(self.f.senior_user)
+
+        enqueue_overdue_exeat_reminders()
+        enqueue_overdue_exeat_reminders()
+
+        self.assertEqual(self._alerted(), ["p1_admin", "p1_domestic"])
+        alert = StaffNotification.objects.filter(title=self.TITLE).first()
+        self.assertEqual(
+            alert.url, reverse("core:exeat_review_decision", args=[review.pk])
+        )
+        self.assertIn(review.exeat.exeat_number, alert.message)
+
+    def test_the_authorizer_is_not_asked_to_review_their_own_decision(self):
+        self._review(self.f.domestic_user)
+
+        enqueue_overdue_exeat_reminders()
+
+        self.assertEqual(self._alerted(), ["p1_admin"])
+
+    def test_reviews_that_are_not_overdue_or_are_decided_send_nothing(self):
+        review = self._review(self.f.senior_user, overdue=False)
+        enqueue_overdue_exeat_reminders()
+        self.assertEqual(self._alerted(), [])
+
+        now = timezone.now()
+        ExeatReview.objects.filter(pk=review.pk).update(
+            authorized_at=now - timedelta(hours=25), due_at=now - timedelta(hours=1)
+        )
+        decide_exeat_review(
+            review,
+            reviewer=self.f.domestic_user,
+            outcome=ExeatReview.Outcome.UPHELD,
+        )
+        enqueue_overdue_exeat_reminders()
+        self.assertEqual(self._alerted(), [])
+
+    def test_overdue_review_alert_respects_the_reviewers_campus(self):
+        self._review(self.f.senior_user)
+        north = Campus.objects.create(name="P1 North", code="P1N")
+        south = Campus.objects.create(name="P1 South", code="P1S")
+        Student.objects.filter(pk=self.f.student.pk).update(campus=north)
+        UserProfile.objects.filter(user=self.f.domestic_user).update(campus=south)
+
+        enqueue_overdue_exeat_reminders()
+
+        self.assertEqual(self._alerted(), ["p1_admin"])
 
 
 class EmergencyOverrideTests(TestCase):
@@ -627,6 +706,109 @@ class LateReturnTests(TestCase):
         )
         self.assertFalse(SMSDelivery.objects.filter(exeat=exeat).exists())
         self.assertFalse(LateReturnIncident.objects.filter(exeat=exeat).exists())
+
+    def _alerted_users(self, title):
+        return sorted(
+            StaffNotification.objects.filter(title=title).values_list(
+                "user__username", flat=True
+            )
+        )
+
+    def _pass_without_departure(self):
+        now = timezone.now()
+        return _make_exeat(
+            self.f,
+            status=Exeat.Status.APPROVED,
+            approved_by=self.f.hm,
+            expected_departure=now - timedelta(hours=5),
+            expected_return=now - timedelta(hours=1),
+        )
+
+    def test_unconfirmed_departure_goes_to_senior_staff_without_a_housemaster(self):
+        self._pass_without_departure()
+        self.f.hm_user.is_active = False
+        self.f.hm_user.save(update_fields=["is_active"])
+
+        with self.assertLogs("core.services.late_returns", level="WARNING"):
+            enqueue_overdue_exeat_reminders()
+        enqueue_overdue_exeat_reminders()
+
+        self.assertEqual(
+            self._alerted_users("Approved pass has no recorded departure"),
+            ["p1_domestic", "p1_senior"],
+        )
+
+    def test_missed_return_goes_to_senior_staff_without_a_housemaster(self):
+        exeat = self._overdue_exeat(hours_late=0.1)
+        HouseMaster.objects.filter(pk=self.f.hm.pk).update(user=None)
+
+        self.assertTrue(notify_missed_return(exeat))
+        self.assertFalse(notify_missed_return(exeat))
+
+        title = "Student missed expected return"
+        self.assertEqual(self._alerted_users(title), ["p1_domestic", "p1_senior"])
+
+        # A housemaster linked later still gets their own alert, once.
+        HouseMaster.objects.filter(pk=self.f.hm.pk).update(user=self.f.hm_user)
+        self.assertTrue(notify_missed_return(exeat))
+        self.assertFalse(notify_missed_return(exeat))
+        self.assertIn("p1_hm", self._alerted_users(title))
+
+    def test_missed_return_fallback_stays_on_the_students_campus(self):
+        exeat = self._overdue_exeat(hours_late=0.1)
+        HouseMaster.objects.filter(pk=self.f.hm.pk).update(user=None)
+        campuses = {
+            name: Campus.objects.create(name=f"P1 {name}", code=f"P1{name[0]}")
+            for name in ("North", "South")
+        }
+        Student.objects.filter(pk=self.f.student.pk).update(campus=campuses["North"])
+        for user, campus in (
+            (self.f.senior_user, "North"),
+            (self.f.domestic_user, "South"),
+        ):
+            UserProfile.objects.filter(user=user).update(campus=campuses[campus])
+
+        notify_missed_return(Exeat.objects.get(pk=exeat.pk))
+
+        self.assertEqual(
+            self._alerted_users("Student missed expected return"), ["p1_senior"]
+        )
+
+    def test_missed_return_goes_to_the_admin_when_there_are_no_senior_staff(self):
+        exeat = self._overdue_exeat(hours_late=0.1)
+        HouseMaster.objects.filter(pk=self.f.hm.pk).update(user=None)
+        User.objects.filter(
+            pk__in=[self.f.senior_user.pk, self.f.domestic_user.pk]
+        ).update(is_active=False)
+        UserProfile.objects.filter(user=self.f.admin_user).update(role=StaffRole.ADMIN)
+
+        notify_missed_return(exeat)
+
+        self.assertEqual(
+            self._alerted_users("Student missed expected return"), ["p1_admin"]
+        )
+
+    def test_first_incident_level_reaches_senior_staff_without_a_housemaster(self):
+        exeat = self._overdue_exeat(hours_late=1)
+        HouseMaster.objects.filter(pk=self.f.hm.pk).update(user=None)
+        OperationalSettings.objects.update_or_create(
+            pk=OperationalSettings.get_solo().pk,
+            defaults={
+                "late_return_incident_after_minutes": 30,
+                "senior_housemaster_escalation_after_minutes": 120,
+                "headmaster_escalation_after_minutes": 360,
+            },
+        )
+
+        incident = open_late_return_incident(exeat, detected_at=timezone.now())
+
+        self.assertEqual(
+            incident.escalation_level, LateReturnIncident.Escalation.HOUSEMASTER
+        )
+        self.assertEqual(
+            self._alerted_users("Late-return incident opened"),
+            ["p1_domestic", "p1_senior"],
+        )
 
     def test_incident_escalates_to_headmaster_after_six_hours(self):
         exeat = self._overdue_exeat(hours_late=3)

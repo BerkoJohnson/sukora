@@ -5,6 +5,7 @@ Aggregates overnight and campus-wide boarding status:
 - Overdue returns requiring attention
 - Unresolved evening roll-call absences
 - Boarders awaiting bed/room placement
+- Emergency exeat reviews past their deadline (reviewers only)
 
 Dispatches idempotent in-app StaffNotification entries so staff start each morning
 with a clear operational summary.
@@ -22,6 +23,7 @@ from django.utils import timezone
 from core.models import (
     Exeat,
     ExeatReconciliation,
+    ExeatReview,
     HouseMaster,
     RollCallAbsenceFollowUp,
     StaffNotification,
@@ -29,6 +31,7 @@ from core.models import (
     Student,
     UserProfile,
 )
+from core.permissions import DOMESTIC_LEADERSHIP_ROLES, filter_queryset_by_student_campus
 
 logger = logging.getLogger(__name__)
 
@@ -75,6 +78,14 @@ def generate_daily_boarding_digest() -> int:
         residency=Student.ResidencyStatus.BOARDING,
         status=Student.EnrollmentStatus.ENROLLED,
     ).filter(Q(bed_number__isnull=True) | Q(dormitory__isnull=True))
+
+    overdue_reviews = (
+        ExeatReview.objects.filter(
+            status=ExeatReview.Status.PENDING, due_at__lte=now
+        )
+        if feature_enabled("movement_safety")
+        else ExeatReview.objects.none()
+    )
 
     # Overall campus metrics
     total_out = active_exeats.count()
@@ -168,12 +179,23 @@ def generate_daily_boarding_digest() -> int:
             if total_awaiting
             else ""
         )
+        review_count = (
+            filter_queryset_by_student_campus(
+                user, overdue_reviews, "exeat__student"
+            ).count()
+            if profile.role in DOMESTIC_LEADERSHIP_ROLES
+            else 0
+        )
+        review_note = (
+            f" {review_count} emergency review(s) overdue." if review_count else ""
+        )
         title = f"Campus Boarding Digest — {today:%d %b %Y}"
         message = (
             f"Campus status: {total_out} boarders out ({total_overdue} overdue). "
             f"{campus_awaiting_note}"
             f"{total_unresolved} absence follow-ups pending. "
             f"{total_unplaced} boarders awaiting bed/room placement."
+            f"{review_note}"
         )
 
         notifications_to_create.append(

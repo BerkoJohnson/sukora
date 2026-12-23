@@ -115,6 +115,7 @@ def _pass_status(exeats, check_time, *, is_historical=False):
             "expected_return": exeat.expected_return,
             "actual_departure": departure,
             "actual_return": returned,
+            "approved_by": exeat.approver_display,
         }))
     if not candidates:
         return {"state": "none", "label": "No pass" if is_historical else "No current pass"}
@@ -159,7 +160,9 @@ def lookup_teacher_students(user, query, *, include_passes=True, limit=20, at=No
                 Q(expected_return__gt=now)
                 | Q(movement__actual_return__isnull=True, reconciliation__actual_return__isnull=True)
             )
-        for exeat in relevant_passes.select_related("movement", "reconciliation").order_by("-expected_departure", "-created_at", "-pk"):
+        for exeat in relevant_passes.select_related(
+            "movement", "reconciliation", "approved_by", "approved_by_user"
+        ).order_by("-expected_departure", "-created_at", "-pk"):
             passes[exeat.student_id].append(exeat)
     results = []
     for student in students:

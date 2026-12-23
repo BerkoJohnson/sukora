@@ -17,6 +17,7 @@ from django.utils import timezone
 from core.models import (
     AcademicTerm,
     AcademicYear,
+    AuditEvent,
     Dormitory,
     Exeat,
     Guardian,
@@ -25,6 +26,7 @@ from core.models import (
     Programme,
     Student,
 )
+from core.services.exeat_workflow import approve_with_override
 
 User = get_user_model()
 
@@ -113,7 +115,7 @@ class ExeatDecisionValidationTests(TestCase):
             messages,
         )
 
-    def test_reject_reports_a_message_instead_of_500_when_the_year_is_closed(self):
+    def test_reject_still_works_when_the_year_is_closed(self):
         exeat = self.make_exeat(Exeat.Status.PENDING)
         self.close_the_school_year()
 
@@ -125,8 +127,43 @@ class ExeatDecisionValidationTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
         exeat.refresh_from_db()
+        self.assertEqual(exeat.status, Exeat.Status.REJECTED)
+        self.assertTrue(
+            AuditEvent.objects.filter(
+                action=AuditEvent.Action.EXEAT_REJECTED, target_id=str(exeat.pk)
+            ).exists()
+        )
+
+    def test_approve_is_refused_with_a_message_when_the_year_is_closed(self):
+        exeat = self.make_exeat(Exeat.Status.PENDING)
+        self.close_the_school_year()
+
+        response = self.client.post(
+            reverse("core:exeat_action", args=[exeat.pk, "approve"]), follow=True
+        )
+
+        self.assertEqual(response.status_code, 200)
+        exeat.refresh_from_db()
         self.assertEqual(exeat.status, Exeat.Status.PENDING)
-        self.assert_calendar_locked_error(response)
+        messages = self.error_messages(response)
+        self.assertTrue(
+            any("belongs to a closed term" in message for message in messages),
+            messages,
+        )
+
+    def test_emergency_override_still_works_when_the_year_is_closed(self):
+        exeat = self.make_exeat(Exeat.Status.PENDING)
+        Exeat.objects.filter(pk=exeat.pk).update(
+            exeat_type=Exeat.ExeatType.EMERGENCY,
+            expected_return=timezone.now() + timezone.timedelta(hours=2),
+        )
+        self.close_the_school_year()
+
+        approved, _review = approve_with_override(
+            exeat, actor=self.user, reason="Family emergency"
+        )
+
+        self.assertEqual(approved.status, Exeat.Status.APPROVED)
 
     def test_cancel_reports_a_message_instead_of_500_when_the_year_is_closed(self):
         exeat = self.make_exeat(Exeat.Status.APPROVED)

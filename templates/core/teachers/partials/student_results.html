@@ -74,6 +74,7 @@
         </div>
         <dl class="mt-1 space-y-0.5 text-[11px] text-slate-700 dark:text-slate-300">
           <div><dt class="inline text-slate-500 dark:text-slate-400">Scheduled: </dt><dd class="inline font-medium">{{ pass.expected_departure|date:"j M, g:i A" }} – {{ pass.expected_return|date:"j M, g:i A" }}</dd></div>
+          <div><dt class="inline text-slate-500 dark:text-slate-400">Approved by: </dt><dd class="inline font-medium">{{ pass.approved_by }}</dd></div>
           {% if pass.actual_departure %}<div><dt class="inline text-slate-500 dark:text-slate-400">Departed: </dt><dd class="inline font-medium text-emerald-700 dark:text-emerald-400">{{ pass.actual_departure|date:"j M, g:i A" }}</dd></div>{% endif %}
           {% if pass.actual_return %}<div><dt class="inline text-slate-500 dark:text-slate-400">Returned: </dt><dd class="inline font-medium text-emerald-700 dark:text-emerald-400">{{ pass.actual_return|date:"j M, g:i A" }}</dd></div>{% endif %}
         </dl>

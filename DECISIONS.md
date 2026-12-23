@@ -359,6 +359,35 @@ medical sign-off, and medical staff had no way to give one.
 
 ---
 
+## D15 — Closed terms, overdue reviews, and alerts without a housemaster
+
+- **Status:** Implemented
+- **Approved by:** Project owner (2026-12-23)
+- **Date:** 2026-12-23
+- **References:** `core/services/exeat_workflow.py`, `core/services/late_returns.py`, `core/services/daily_digest.py`, `core/services/teacher_lookup.py`
+
+**Old rule:** A pending request from a closed term could be approved but not rejected. An
+overdue emergency review reminded nobody. A missed-return alert was dropped when the
+student's house had no housemaster with a login. The teacher student lookup did not say
+who approved a pass.
+
+**New rule:**
+
+- A request from a closed term cannot be approved, but it can be rejected. The emergency
+  override still works. Approved passes from a closed term still cannot be cancelled.
+- Each `ADMIN` and Domestic Head is alerted once when an emergency review passes its
+  24-hour deadline, except the person who authorized the emergency. Their morning digest
+  counts the reviews still overdue.
+- When a student has no housemaster with an active login, missed-return, unrecorded
+  departure, and late-return incident alerts go to the Senior Housemasters and Domestic
+  Heads of the student's campus, or to `ADMIN` accounts if there are none.
+- The teacher student lookup shows who approved the pass.
+
+**Reason:** Requests must not outlive their term, safety alerts must always reach someone,
+and staff must be able to check that an authorized person signed a pass.
+
+---
+
 ## Role model
 
 The following role mapping is approved:

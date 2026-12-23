@@ -595,21 +595,29 @@ class ExeatLifecycleTests(TestCase):
             event.after["rejection_reason"], "No guardian confirmation."
         )
 
-    def test_reject_closed_calendar_returns_conflict_without_changing_exeat(self):
+    def test_approve_closed_calendar_returns_conflict_but_reject_still_works(self):
         exeat_data = self._create_exeat()
         AcademicTerm.objects.update(is_current=False)
         AcademicYear.objects.update(is_current=False)
 
+        response = self._post("hm", f"/api/v1/exeats/{exeat_data['id']}/approve/")
+
+        self.assertEqual(response.status_code, 409, response.content)
+        self.assertEqual(response.json()["error"]["code"], "approval_conflict")
+        self.assertIn("closed term", response.json()["error"]["message"])
+        exeat = Exeat.objects.get(pk=exeat_data["id"])
+        self.assertEqual(exeat.status, Exeat.Status.PENDING)
+
         response = self._post(
             "hm",
             f"/api/v1/exeats/{exeat_data['id']}/reject/",
-            {"approval_remarks": "No guardian confirmation."},
+            {"approval_remarks": "The term has closed."},
         )
 
-        self.assertEqual(response.status_code, 409, response.content)
-        exeat = Exeat.objects.get(pk=exeat_data["id"])
-        self.assertEqual(exeat.status, Exeat.Status.PENDING)
-        self.assertFalse(
+        self.assertEqual(response.status_code, 200, response.content)
+        exeat.refresh_from_db()
+        self.assertEqual(exeat.status, Exeat.Status.REJECTED)
+        self.assertTrue(
             AuditEvent.objects.filter(
                 action=AuditEvent.Action.EXEAT_REJECTED,
                 target_id=exeat_data["id"],

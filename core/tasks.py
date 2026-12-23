@@ -717,7 +717,9 @@ def _enqueue_overdue_exeat_reminders_for_current_tenant() -> int:
         notify_unconfirmed_departure,
         open_late_return_incident,
     )
+    from core.services.exeat_workflow import notify_overdue_reviews
     from core.services.sms import enqueue_exeat_event_sms
+    from tenancy.entitlements import feature_enabled
 
     # Incidents and in-app escalation notifications run independently of either
     # messaging channel; reminders are queued by the channels enabled per school.
@@ -748,6 +750,10 @@ def _enqueue_overdue_exeat_reminders_for_current_tenant() -> int:
         )
         .select_related("student", "student__house")
     )
+
+    # Schools without this feature cannot open the review page.
+    if feature_enabled("movement_safety"):
+        notify_overdue_reviews(now=now)
 
     count = 0
     for exeat in unresolved_exeats:

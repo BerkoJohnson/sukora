@@ -1,6 +1,9 @@
 """Late-return incident creation, escalation, and resolution."""
 
+import logging
+
 from django.db import transaction
+from django.db.models import Q
 from django.urls import reverse
 from django.utils import timezone
 
@@ -15,35 +18,99 @@ from core.models import (
     StaffRole,
     UserProfile,
 )
+from core.permissions import can_access_campus
 from core.services.operational import late_return_thresholds
+
+logger = logging.getLogger(__name__)
 
 
 def _house_owner(exeat):
+    """Return the house's housemaster with a working login, if there is one."""
     if not exeat.student.house_id:
         return None
     return (
         HouseMaster.objects.filter(
             house_id=exeat.student.house_id,
-            user__isnull=False,
+            user__is_active=True,
             is_senior_housemaster=False,
         )
         .select_related("user")
+        .order_by("full_name", "pk")
         .first()
         or HouseMaster.objects.filter(
             house_id=exeat.student.house_id,
-            user__isnull=False,
+            user__is_active=True,
         )
         .select_related("user")
+        .order_by("full_name", "pk")
         .first()
     )
+
+
+def _fallback_users(exeat):
+    """Return who is alerted when no housemaster can be (D15).
+
+    Senior Housemasters and Domestic Heads of the student's campus come first,
+    then administrators.
+    """
+    student = exeat.student
+    house_campus_id = student.house.campus_id if student.house_id else None
+    seniors = UserProfile.objects.filter(
+        Q(role__in=(StaffRole.SENIOR_HOUSEMASTER, StaffRole.DOMESTIC_HEAD))
+        | Q(user__housemaster__is_senior_housemaster=True),
+        user__is_active=True,
+    ).select_related("user")
+    users = [
+        profile.user
+        for profile in seniors
+        if can_access_campus(
+            profile.user, student.campus_id, fallback_campus_id=house_campus_id
+        )
+    ]
+    return users or [
+        profile.user
+        for profile in UserProfile.objects.filter(
+            role=StaffRole.ADMIN, user__is_active=True
+        ).select_related("user")
+    ]
+
+
+def _alert_first_users(exeat, *, kind, title, message, url, known_urls):
+    """Send one alert per recipient, skipping anyone already told."""
+    owner = _house_owner(exeat)
+    users = [owner.user] if owner is not None else _fallback_users(exeat)
+    told = set(
+        StaffNotification.objects.filter(
+            kind=kind, title=title, url__in=known_urls
+        ).values_list("user_id", flat=True)
+    )
+    new_users = [user for user in users if user.pk not in told]
+    if owner is None:
+        if not users:
+            logger.warning("No staff account can be alerted for %s.", exeat.exeat_number)
+        elif new_users:
+            logger.warning(
+                "No housemaster login for %s; alerted senior staff instead.",
+                exeat.exeat_number,
+            )
+        message += (
+            " This came to you because no housemaster with an active login is "
+            "linked to the student's house."
+        )
+    StaffNotification.objects.bulk_create(
+        StaffNotification(
+            user=user, kind=kind, title=title, message=message, url=url
+        )
+        for user in new_users
+    )
+    return bool(new_users)
 
 
 def _notification_users_for_level(exeat, level):
     users = []
     if level >= LateReturnIncident.Escalation.HOUSEMASTER:
         owner = _house_owner(exeat)
-        if owner is not None:
-            users.append(owner.user)
+        users.extend([owner.user] if owner is not None else _fallback_users(exeat))
     if level >= LateReturnIncident.Escalation.SENIOR_HOUSEMASTER:
         # The pilot's assistant head has a SENIOR_HOUSEMASTER profile and may not
         # have a HouseMaster row. Include both representations.
@@ -91,7 +158,7 @@ def _escalation_for_delay(delay):
 
 
 def notify_missed_return(exeat, *, detected_at=None):
-    """Notify the Housemaster as soon as an expected return is missed.
+    """Notify the Housemaster, or senior staff, once a return is missed.
 
     This is the first D3 stage and deliberately precedes the incident threshold:
     a short delay still needs a written alert and guardian contact without
@@ -101,20 +168,10 @@ def notify_missed_return(exeat, *, detected_at=None):
     detected_at = detected_at or timezone.now()
     if not exeat.expected_return or detected_at < exeat.expected_return:
         return False
-    owner = _house_owner(exeat)
-    if owner is None or owner.user_id is None:
-        return False
     url = reverse("core:exeat_detail", args=[exeat.pk])
     legacy_url = f"{reverse('core:late_return_incidents')}?exeat={exeat.pk}"
-    if StaffNotification.objects.filter(
-        user=owner.user,
-        kind=StaffNotification.Kind.LATE_RETURN,
-        url__in=(url, legacy_url),
-        title="Student missed expected return",
-    ).exists():
-        return False
-    StaffNotification.objects.create(
-        user=owner.user,
+    return _alert_first_users(
+        exeat,
         kind=StaffNotification.Kind.LATE_RETURN,
         title="Student missed expected return",
         message=(
@@ -123,8 +180,8 @@ def notify_missed_return(exeat, *, detected_at=None):
             "Contact the guardian and confirm the student's location."
         ),
         url=url,
+        known_urls=(url, legacy_url),
     )
-    return True
 
 
 @transaction.atomic
@@ -141,22 +198,11 @@ def notify_unconfirmed_departure(exeat, *, detected_at=None):
     ).exists() or ExeatReconciliation.objects.filter(exeat_id=exeat.pk).exists():
         return False
 
-    owner = _house_owner(exeat)
-    if owner is None or owner.user_id is None:
-        return False
     url = reverse("core:exeat_detail", args=[exeat.pk])
-    title = "Approved pass has no recorded departure"
-    if StaffNotification.objects.filter(
-        user=owner.user,
+    return _alert_first_users(
+        exeat,
         kind=StaffNotification.Kind.EXEAT_REVIEW,
-        url=url,
-        title=title,
-    ).exists():
-        return False
-    StaffNotification.objects.create(
-        user=owner.user,
-        kind=StaffNotification.Kind.EXEAT_REVIEW,
-        title=title,
+        title="Approved pass has no recorded departure",
         message=(
             f"{exeat.student.full_name} ({exeat.exeat_number}) was expected "
             f"back at {timezone.localtime(exeat.expected_return):%d %b %Y, %H:%M}, "
@@ -165,8 +211,8 @@ def notify_unconfirmed_departure(exeat, *, detected_at=None):
             "message was sent because departure is unconfirmed."
         ),
         url=url,
+        known_urls=(url,),
     )
-    return True
 
 
 @transaction.atomic

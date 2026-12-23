@@ -947,7 +947,8 @@ updated exeat and policy state, accepts an `Idempotency-Key`, and returns
 request is no longer pending. Medical staff give `medical`; a Teacher or Form
 Master of the student's class gives `teacher`; administrators, Domestic Heads
 and Senior Housemasters may give either. `approve` returns
-`409 missing_confirmations` until every sign-off the category requires is
+`409 approval_conflict` for a request from a closed term, which can still be
+rejected, and `409 missing_confirmations` until every sign-off the category requires is
 confirmed. A medical lead's own approval of a medical pass records the
 `medical` sign-off, unless it was declined. `override` does not need one. Exeat details include
 `guardian_consent` (`required`, `decision`, `decided_at`) and the full
