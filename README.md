@@ -1652,9 +1652,11 @@ fans out to every active tenant. The system defines 9 scheduled background jobs:
 | `send-daily-boarding-digest` | `core.tasks.send_daily_boarding_digest` | 24 h (05:30) | Compiles morning boarding metrics (unplaced students, active exeats) for housemasters. |
 | `backup-active-tenants` | `core.tasks.backup_active_tenants` | 24 h (02:00) | Triggers automated schema-isolated backups across all active school tenants. |
 | `cleanup-expired-student-id-exports` | `core.tasks.cleanup_expired_student_id_exports` | 24 h (03:00) | Deletes expired temporary student ID card export archives and QR ZIP artifacts. |
-| `phase-out-shs3-students-after-academic-year` | `core.tasks.phase_out_shs3_students` | 24 h (04:00) | Marks enrolled SHS 3 students completed after an academic year's configured end date. |
+| `phase-out-shs3-students-after-academic-year` | `core.tasks.phase_out_shs3_students` | 24 h (04:00) | Marks enrolled final-year students completed after an academic year's configured end date. |
 
-**SHS 3 completion depends on Celery Beat running.** If Beat is stopped, students remain enrolled until it runs again; after restart, due academic years are processed safely. Historical ended years are marked as already processed during migration so deployment does not phase out old cohorts retroactively. With `BACKGROUND_JOBS_ENABLED=False`, the phase-out does not run at all until the switch is turned on and Beat is deployed.
+The final year is the last one the school teaches the student, such as JHS 3, SHS 3, or SHTS 3. Primary 6 counts only when the school has no JHS. The task keeps its original `shs3` name because deployed schedules use it.
+
+**Final-year completion depends on Celery Beat running.** If Beat is stopped, students remain enrolled until it runs again; after restart, due academic years are processed safely. Historical ended years are marked as already processed during migration so deployment does not phase out old cohorts retroactively. With `BACKGROUND_JOBS_ENABLED=False`, the phase-out does not run at all until the switch is turned on and Beat is deployed.
 
 ### 8.4 How to run them
 
@@ -1703,7 +1705,7 @@ checks eager mode, reports failures, and fans out to active tenants:
 .\.venv\Scripts\python.exe .\manage.py shell -c "from core.tasks import expire_unfinished_roll_calls; print(expire_unfinished_roll_calls())"
 # Expired student ID export cleanup
 .\.venv\Scripts\python.exe .\manage.py shell -c "from core.tasks import cleanup_expired_student_id_exports; print(cleanup_expired_student_id_exports())"
-# SHS 3 phase-out for due academic years
+# Final-year completion for due academic years
 .\.venv\Scripts\python.exe .\manage.py shell -c "from core.tasks import phase_out_shs3_students; print(phase_out_shs3_students())"
 ```
 
@@ -2388,7 +2390,7 @@ CELERY_TASK_ALWAYS_EAGER=True
 # 9. Clean Up Expired Student ID Card Exports (Daily at 03:00 AM)
 0 3 * * * root cd /var/www/schoolsystem && .venv/bin/python manage.py run_periodic_job cleanup-expired-student-id-exports >> /var/log/cleanup.log 2>&1
 
-# 10. Phase Out SHS 3 Graduates After Academic Year (Daily at 04:00 AM)
+# 10. Complete Final-Year Students After Academic Year (Daily at 04:00 AM)
 0 4 * * * root cd /var/www/schoolsystem && .venv/bin/python manage.py run_periodic_job phase-out-shs3-students-after-academic-year >> /var/log/shs3-phaseout.log 2>&1
 EOF
 
@@ -2841,7 +2843,7 @@ single-school installations.
 Student class changes are performed from **Student Registry → Promote cohort**. An administrator
 previews the enrolled class roster, then confirms promotion by one level for the academic year the
 students are entering. Promotion history records the previous and new class, effective date, year,
-and acting administrator. Enrolled SHS 3 students carry an expected completion year and are
+and acting administrator. Enrolled final-year students carry an expected completion year and are
 automatically marked **Completed** after that year's configured end date. The task preserves their
 student and movement history and removes them from current boarding workflows. Celery Beat must be
 running for this automatic phase-out; the task is safe to retry if it runs late.
