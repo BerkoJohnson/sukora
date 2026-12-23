@@ -375,7 +375,8 @@ class ExeatNightWindowGateTests(TestCase):
                 "is_active": True,
             },
         )
-        night_dep = self.departure_at.replace(hour=22, minute=0)
+        # Tomorrow night, so the request is never in the past when this runs late.
+        night_dep = self.departure_at.replace(hour=22) + timezone.timedelta(days=1)
         night_ret = night_dep + timezone.timedelta(hours=4)
 
         # 1. Emergency pass drafted at night succeeds
