@@ -26,6 +26,7 @@ from core.api.views import (
     campus_care,
     students,
     telemetry,
+    whatsapp,
 )
 
 app_name = "core_api"
@@ -496,6 +497,26 @@ urlpatterns = [
         "gate/visitors/<uuid:visitor_id>/checkout/",
         campus_care.gate_visitor_checkout,
         name="gate_visitor_checkout",
+    ),
+    path(
+        "whatsapp/conversations/",
+        whatsapp.whatsapp_inbox,
+        name="whatsapp_conversations",
+    ),
+    path(
+        "whatsapp/conversations/<uuid:conversation_id>/",
+        whatsapp.whatsapp_detail,
+        name="whatsapp_conversation_detail",
+    ),
+    path(
+        "whatsapp/conversations/<uuid:conversation_id>/reply/",
+        whatsapp.whatsapp_reply,
+        name="whatsapp_conversation_reply",
+    ),
+    path(
+        "whatsapp/conversations/<uuid:conversation_id>/resolve/",
+        whatsapp.whatsapp_resolve,
+        name="whatsapp_conversation_resolve",
     ),
     path("search/", search.global_search, name="global_search"),
     # Public (unauthenticated)

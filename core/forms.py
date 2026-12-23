@@ -71,6 +71,7 @@ from .models import (
 )
 from .permissions import (
     NON_TEACHING_ROLES,
+    filter_queryset_by_campus,
     get_campus_scope,
     get_hod_eligible_profiles_queryset,
 )
@@ -2619,8 +2620,9 @@ class ClassGroupForm(CampusFieldMixin, forms.ModelForm):
             "campus": "Campus",
         }
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, user=None, **kwargs):
         super().__init__(*args, **kwargs)
+        self.own_campus = get_campus_scope(user) if user is not None else None
         prog_field = self.fields["programme"]
         enabled_levels = SchoolConfiguration.get_solo().enabled_levels
         level_choices = [
@@ -2682,6 +2684,10 @@ class ClassGroupForm(CampusFieldMixin, forms.ModelForm):
             or getattr(self.instance, "school_level", "")
         )
         prog_field.required = selected_level in SECONDARY_SCHOOL_LEVELS
+
+    def clean_campus(self):
+        # Staff assigned to a campus manage only its classes.
+        return self.own_campus or super().clean_campus()
 
     def clean(self):
         cleaned_data = super().clean()
@@ -4076,6 +4082,13 @@ class ParallelSubjectGroupForm(forms.ModelForm):
             "name": forms.TextInput(attrs={"class": _INPUT_CLASS}),
             "subjects": forms.SelectMultiple(attrs={"class": _INPUT_CLASS, "size": "4"}),
         }
+
+    def __init__(self, *args, user=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        if user is not None:
+            self.fields["class_group"].queryset = filter_queryset_by_campus(
+                user, self.fields["class_group"].queryset
+            )
 
     def clean(self):
         cleaned_data = super().clean()

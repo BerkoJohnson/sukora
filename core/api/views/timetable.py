@@ -34,8 +34,11 @@ from core.models import (
 from core.permissions import (
     TIMETABLE_MANAGEMENT_ROLES,
     can_manage_timetable,
+    filter_queryset_by_campus,
+    get_campus_scope,
     is_hod_user,
 )
+from core.services.teaching_learning import filter_teachers_by_campus
 from core.services.timetable import (
     build_classroom_timetable_matrix,
     build_teacher_timetable_matrix,
@@ -66,6 +69,16 @@ def _timetable(request):
     if created or not timetable.timeslots.exists():
         configure_yearly_bell_schedule(timetable)
     return year, timetable
+
+
+def _campus_classes(request):
+    return filter_queryset_by_campus(request.api_user, ClassGroup.objects.all())
+
+
+def _campus_teachers(request, year):
+    return filter_teachers_by_campus(
+        UserProfile.objects.all(), get_campus_scope(request.api_user), year
+    )
 
 
 def _matrix_payload(matrix):
@@ -110,7 +123,7 @@ def timetable_dashboard(request):
                 "subtitle": timetable.subtitle,
                 "planned_generation_date": timetable.planned_generation_date.isoformat() if timetable.planned_generation_date else None,
             },
-            "class_count": ClassGroup.objects.count(),
+            "class_count": _campus_classes(request).count(),
             "generation_report": (
                 {
                     "id": str(latest.pk),
@@ -224,7 +237,11 @@ def timetable_notify(request):
     year = _selected_year(request)
     if year is None:
         raise Conflict("No academic year selected.")
-    outcome = notify_assigned_teachers_for_year(academic_year=year, actor=request.api_user)
+    outcome = notify_assigned_teachers_for_year(
+        academic_year=year,
+        actor=request.api_user,
+        campus=get_campus_scope(request.api_user),
+    )
     return success(request, outcome)
 
 
@@ -232,7 +249,7 @@ def timetable_notify(request):
 @idempotent
 def timetable_class_slot(request, class_id, period_id=None):
     year, timetable = _timetable(request)
-    class_group = ClassGroup.objects.filter(pk=class_id).first()
+    class_group = _campus_classes(request).filter(pk=class_id).first()
     if class_group is None:
         raise NotFound("Class group not found.")
     if request.method == "GET":
@@ -251,7 +268,7 @@ def timetable_class_slot(request, class_id, period_id=None):
         if subject is None:
             raise NotFound("Subject not found.")
     if payload.get("teacher_id"):
-        teacher = UserProfile.objects.filter(pk=payload["teacher_id"], user__is_active=True).first()
+        teacher = _campus_teachers(request, year).filter(pk=payload["teacher_id"], user__is_active=True).first()
         if teacher is None:
             raise NotFound("Teacher not found.")
     outcome = update_timetable_slot(timetable, class_group, period, clear=clear, subject=subject, teacher=teacher)
@@ -302,7 +319,7 @@ def _pdf_response(title, entity_title, matrix):
 @api_endpoint(["GET"], roles=TIMETABLE_MANAGEMENT_ROLES, features=("academic_features",))
 def timetable_class_print(request, class_id):
     year, timetable = _timetable(request)
-    class_group = ClassGroup.objects.filter(pk=class_id).first()
+    class_group = _campus_classes(request).filter(pk=class_id).first()
     if class_group is None:
         raise NotFound("Class group not found.")
     matrix = build_classroom_timetable_matrix(timetable, class_group)
@@ -319,7 +336,7 @@ def timetable_class_print(request, class_id):
 @api_endpoint(["GET"], roles=TIMETABLE_MANAGEMENT_ROLES, features=("academic_features",))
 def timetable_teacher_print(request, teacher_id):
     year, timetable = _timetable(request)
-    teacher = UserProfile.objects.select_related("user", "department").filter(pk=teacher_id).first()
+    teacher = _campus_teachers(request, year).select_related("user", "department").filter(pk=teacher_id).first()
     if teacher is None:
         raise NotFound("Teacher not found.")
     matrix = build_teacher_timetable_matrix(timetable, teacher)
@@ -340,7 +357,7 @@ def timetable_all_print(request):
     scope = (request.GET.get("scope") or "all").strip().lower()
     sheets = []
     if scope in {"all", "classes"}:
-        for class_group in ClassGroup.objects.all().order_by("name"):
+        for class_group in _campus_classes(request).order_by("name"):
             matrix = build_classroom_timetable_matrix(timetable, class_group)
             sheets.append({
                 "mode": "class",
@@ -348,7 +365,7 @@ def timetable_all_print(request):
                 "matrix": _matrix_payload(matrix),
             })
     if scope in {"all", "teachers"}:
-        teachers = UserProfile.objects.filter(
+        teachers = _campus_teachers(request, year).filter(
             teaching_classifications__academic_year=year
         ).distinct().select_related("user", "department").order_by("user__first_name", "user__last_name")
         for teacher in teachers:

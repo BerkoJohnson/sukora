@@ -17,7 +17,11 @@ from core.models import (
     Student,
     TeacherIncidentReport,
 )
-from core.permissions import can_submit_classroom_conduct
+from core.permissions import (
+    can_access_campus,
+    can_submit_classroom_conduct,
+    filter_queryset_by_student_campus,
+)
 from core.services.calendar_guard import get_active_academic_term
 from core.services.occupancy import ACTIVE_ENROLLMENT_STATUSES
 
@@ -35,6 +39,21 @@ def _role(actor):
     return getattr(getattr(actor, "profile", None), "role", None)
 
 
+def _pin_role(user):
+    """Make campus checks use the loaded role.
+
+    ``get_user_profile`` would otherwise rewrite it from the legacy HouseMaster flag.
+    """
+    profile = getattr(user, "profile", None)
+    if profile is not None:
+        user._cached_user_profile = profile
+    return user
+
+
+def _on_campus(queryset, actor):
+    return filter_queryset_by_student_campus(_pin_role(actor), queryset, "student")
+
+
 def _review_queryset(queryset, actor):
     if actor.is_superuser or _role(actor) in (
         StaffRole.ADMIN,
@@ -42,7 +61,7 @@ def _review_queryset(queryset, actor):
         StaffRole.SENIOR_HOUSEMASTER,
         StaffRole.ACADEMIC_HEAD,
     ):
-        return queryset
+        return _on_campus(queryset, actor)
     if _role(actor) == StaffRole.HOUSEMASTER:
         houses = HouseMaster.objects.filter(user=actor, house__isnull=False).values("house_id")
         return queryset.filter(student__house_id__in=houses)
@@ -61,7 +80,9 @@ def teacher_incidents_for_user(user):
         StaffRole.SENIOR_HOUSEMASTER,
         StaffRole.ACADEMIC_HEAD,
     ):
-        return queryset
+        return queryset.filter(
+            Q(pk__in=_on_campus(queryset, actor).values("pk")) | Q(reported_by=actor)
+        )
     if _role(actor) == StaffRole.HOUSEMASTER:
         houses = HouseMaster.objects.filter(user=actor, house__isnull=False).values("house_id")
         if can_submit_classroom_conduct(actor):
@@ -96,8 +117,19 @@ def _notify_pending(report):
             housemaster__house_id=report.student.house_id,
             housemaster__house__isnull=False,
         )
-    ).distinct()
-    if not recipients.exists():
+    ).select_related("profile").distinct()
+    student = report.student
+    house_campus_id = student.house.campus_id if student.house_id else None
+    # Housemasters are already matched by house; other leaders follow the campus.
+    recipients = [
+        user
+        for user in recipients
+        if _role(user) == StaffRole.HOUSEMASTER
+        or can_access_campus(
+            _pin_role(user), student.campus_id, fallback_campus_id=house_campus_id
+        )
+    ]
+    if not recipients:
         recipients = get_user_model().objects.filter(is_active=True).filter(
             Q(profile__role=StaffRole.ADMIN) | Q(is_superuser=True)
         ).distinct()

@@ -18,7 +18,8 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
-from django.db.models import Count, ProtectedError
+from django.db.models import Count, ProtectedError, Q
+from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -58,8 +59,12 @@ from core.models import (
 )
 from core.permissions import (
     TIMETABLE_MANAGEMENT_ROLES,
+    can_access_campus,
+    can_access_class_group,
     can_access_teaching_workspace,
     can_manage_timetable,
+    filter_queryset_by_campus,
+    get_campus_scope,
     get_hod_eligible_profiles_queryset,
     get_teaching_eligible_profiles_queryset,
     is_academic_head_or_admin,
@@ -69,6 +74,7 @@ from core.permissions import (
     is_subject_teacher_user,
     role_required,
 )
+from core.services.teaching_learning import filter_teachers_by_campus
 from core.services.timetable import (
     GeneticTimetableGeneratorV2,
     build_classroom_timetable_matrix,
@@ -147,11 +153,51 @@ def _flash_form_errors(request, form) -> None:
             messages.error(request, f"{label}: {error}")
 
 
+def _campus_classes(user):
+    """Classes on the user's campus, or every class for staff without one."""
+    return filter_queryset_by_campus(user, ClassGroup.objects.all())
+
+
+def _campus_teachers(user, academic_year, queryset=None):
+    """Staff assigned to the user's campus or teaching a class there."""
+    if queryset is None:
+        queryset = UserProfile.objects.all()
+    return filter_teachers_by_campus(queryset, get_campus_scope(user), academic_year)
+
+
+def _get_viewable_class(request, class_pk, academic_year) -> ClassGroup:
+    class_group = get_object_or_404(
+        ClassGroup.objects.select_related("programme", "form_master__user"), pk=class_pk
+    )
+    if not can_access_class_group(request.user, class_group, academic_year):
+        raise Http404("Class group not found.")
+    return class_group
+
+
+def _get_viewable_teacher(request, teacher_pk) -> UserProfile:
+    """A teacher shared between campuses is shown with their full week."""
+    teacher = get_object_or_404(
+        UserProfile.objects.select_related("user", "department"), pk=teacher_pk
+    )
+    if teacher.user_id != request.user.pk and not _campus_teachers(
+        request.user, _resolve_selected_year(request)
+    ).filter(pk=teacher.pk).exists():
+        raise Http404("Teacher not found.")
+    return teacher
+
+
 def _build_classroom_grid_context(
     timetable: Optional[TimeTable],
     class_group: ClassGroup,
     can_edit: bool = False,
+    *,
+    user,
 ) -> Dict[str, Any]:
+    teachers = _campus_teachers(
+        user,
+        timetable.academic_year if timetable else None,
+        get_teaching_eligible_profiles_queryset(),
+    )
     if not timetable:
         return {
             "timetable": None,
@@ -161,7 +207,7 @@ def _build_classroom_grid_context(
             "lesson_periods": [],
             "periods_by_day_slot": {},
             "subjects": Subject.objects.order_by("name"),
-            "teachers": get_teaching_eligible_profiles_queryset(),
+            "teachers": teachers,
         }
     matrix = build_classroom_timetable_matrix(timetable, class_group)
     lesson_periods = list(
@@ -184,7 +230,7 @@ def _build_classroom_grid_context(
         "lesson_periods": lesson_periods,
         "periods_by_day_slot": periods_by_day_slot,
         "subjects": Subject.objects.order_by("name"),
-        "teachers": get_teaching_eligible_profiles_queryset(),
+        "teachers": teachers,
     }
 
 
@@ -199,8 +245,9 @@ def timetable_dashboard_view(request):
     selected_year = _resolve_selected_year(request)
     timetable = _get_or_init_timetable(selected_year)
 
+    campus = get_campus_scope(request.user)
     capacity = (
-        validate_timetable_capacity(timetable)
+        validate_timetable_capacity(timetable, campus)
         if timetable
         else {
             "is_valid": True,
@@ -217,7 +264,7 @@ def timetable_dashboard_view(request):
         else None
     )
     class_groups = sorted(
-        ClassGroup.objects.select_related("programme", "form_master__user"),
+        _campus_classes(request.user).select_related("programme", "form_master__user"),
         key=_natural_class_sort_key,
     )
 
@@ -226,13 +273,19 @@ def timetable_dashboard_view(request):
         if selected_year
         else TeacherClassification.objects.none()
     )
+    if campus is not None:
+        classifications_qs = classifications_qs.filter(class_group__campus=campus)
     allocation_count = classifications_qs.count()
     notified_count = classifications_qs.filter(notified_at__isnull=False).count()
     unnotified_count = max(0, allocation_count - notified_count)
 
     assigned_teachers = list(
-        UserProfile.objects.filter(
-            teaching_classifications__academic_year=selected_year
+        _campus_teachers(
+            request.user,
+            selected_year,
+            UserProfile.objects.filter(
+                teaching_classifications__academic_year=selected_year
+            ),
         )
         .distinct()
         .select_related("user", "department")
@@ -241,7 +294,10 @@ def timetable_dashboard_view(request):
         else UserProfile.objects.none()
     )
     preference_count = (
-        TeacherPreference.objects.filter(academic_year=selected_year).count()
+        TeacherPreference.objects.filter(
+            academic_year=selected_year,
+            teacher__in=_campus_teachers(request.user, selected_year),
+        ).count()
         if selected_year
         else 0
     )
@@ -258,6 +314,16 @@ def timetable_dashboard_view(request):
     if latest_report:
         summary_json = latest_report.summary_json or {}
         resolution_log = summary_json.get("resolution_log", [])
+        if campus is not None and resolution_log:
+            # Entries name classes from every campus and carry no campus of their own.
+            resolution_log = [
+                {
+                    "action": "Repairs made",
+                    "block": "Whole school",
+                    "reason": "The details cover every campus, so only staff "
+                    "without a campus can see them.",
+                }
+            ]
         preference_summary = latest_report.preference_report_json or {}
 
     return render(
@@ -367,7 +433,7 @@ def timetable_generation_status_view(request):
 @role_required(*TIMETABLE_MANAGEMENT_ROLES)
 @require_POST
 def timetable_notify_teachers_view(request):
-    """Send in-app assignment notifications to all teachers assigned for the academic year."""
+    """Send in-app assignment notifications to the year's assigned teachers on the user's campus."""
     selected_year = _resolve_selected_year(request)
     if not selected_year:
         messages.error(request, "No Academic Year selected.")
@@ -376,6 +442,7 @@ def timetable_notify_teachers_view(request):
     outcome = notify_assigned_teachers_for_year(
         academic_year=selected_year,
         actor=request.user,
+        campus=get_campus_scope(request.user),
     )
     if outcome["teachers_notified"] > 0:
         messages.success(
@@ -412,7 +479,7 @@ def curriculum_setup_view(request):
         if timetable_for_caps
         else 5
     )
-    class_group_form = ClassGroupForm()
+    class_group_form = ClassGroupForm(user=request.user)
     dept_form = DepartmentForm()
     dept_form.fields["head"].queryset = get_hod_eligible_profiles_queryset()
     subject_form = SubjectForm(
@@ -426,7 +493,8 @@ def curriculum_setup_view(request):
         max_weekly_slots=max_weekly_slots,
     )
     parallel_form = ParallelSubjectGroupForm(
-        initial={"academic_year": selected_year.pk if selected_year else None}
+        initial={"academic_year": selected_year.pk if selected_year else None},
+        user=request.user,
     )
 
     if request.method == "POST":
@@ -446,6 +514,7 @@ def curriculum_setup_view(request):
                         form_levels=levels,
                         divisions_count=cleaned["divisions_count"],
                         short_code_override=cleaned.get("short_code_override", ""),
+                        campus=get_campus_scope(request.user),
                     )
                     names_preview = ", ".join(cg.name for cg in generated)
                     messages.success(
@@ -459,8 +528,14 @@ def curriculum_setup_view(request):
             return _redirect_with_year(request, "core:timetable_curriculum", selected_year)
 
         elif action == "save_class_group":
-            instance = get_object_or_404(ClassGroup, pk=record_uid) if record_uid else None
-            class_group_form = ClassGroupForm(request.POST, instance=instance)
+            instance = (
+                get_object_or_404(_campus_classes(request.user), pk=record_uid)
+                if record_uid
+                else None
+            )
+            class_group_form = ClassGroupForm(
+                request.POST, instance=instance, user=request.user
+            )
             if class_group_form.is_valid():
                 cg = class_group_form.save()
                 messages.success(request, f"Class group '{cg.name}' saved.")
@@ -470,7 +545,7 @@ def curriculum_setup_view(request):
 
         elif action == "delete_class_group":
             if record_uid:
-                cg = ClassGroup.objects.filter(pk=record_uid).first()
+                cg = _campus_classes(request.user).filter(pk=record_uid).first()
                 if cg:
                     student_count = cg.students.count()
                     if student_count > 0:
@@ -626,10 +701,19 @@ def curriculum_setup_view(request):
                 pg_lookup = {"pk": record_uid}
                 if selected_year:
                     pg_lookup["academic_year"] = selected_year
-                instance = get_object_or_404(ParallelSubjectGroup, **pg_lookup)
+                instance = get_object_or_404(
+                    filter_queryset_by_campus(
+                        request.user,
+                        ParallelSubjectGroup.objects.all(),
+                        "class_group__campus_id",
+                    ),
+                    **pg_lookup,
+                )
             else:
                 instance = None
-            parallel_form = ParallelSubjectGroupForm(post_data, instance=instance)
+            parallel_form = ParallelSubjectGroupForm(
+                post_data, instance=instance, user=request.user
+            )
             if parallel_form.is_valid():
                 pg = parallel_form.save()
                 messages.success(
@@ -642,7 +726,11 @@ def curriculum_setup_view(request):
 
         elif action == "delete_parallel_group":
             if record_uid:
-                qs = ParallelSubjectGroup.objects.filter(pk=record_uid)
+                qs = filter_queryset_by_campus(
+                    request.user,
+                    ParallelSubjectGroup.objects.filter(pk=record_uid),
+                    "class_group__campus_id",
+                )
                 if selected_year:
                     qs = qs.filter(academic_year=selected_year)
                 qs.delete()
@@ -661,7 +749,7 @@ def curriculum_setup_view(request):
         .order_by("category", "name")
     )
     class_groups = sorted(
-        ClassGroup.objects.select_related("programme", "form_master__user").annotate(
+        _campus_classes(request.user).select_related("programme", "form_master__user").annotate(
             students_count=Count("students")
         ),
         key=_natural_class_sort_key,
@@ -677,7 +765,11 @@ def curriculum_setup_view(request):
     )
     parallel_groups = (
         list(
-            ParallelSubjectGroup.objects.filter(academic_year=selected_year)
+            filter_queryset_by_campus(
+                request.user,
+                ParallelSubjectGroup.objects.filter(academic_year=selected_year),
+                "class_group__campus_id",
+            )
             .select_related("class_group")
             .prefetch_related("subjects")
             .order_by("class_group__name", "name")
@@ -952,7 +1044,11 @@ def timetable_settings_view(request):
         if timetable
         else []
     )
-    capacity = validate_timetable_capacity(timetable) if timetable else {}
+    capacity = (
+        validate_timetable_capacity(timetable, get_campus_scope(request.user))
+        if timetable
+        else {}
+    )
 
     has_saved_breaks_state = bool(
         timetable and (timetable.breaks_config is not None and timeslots)
@@ -998,9 +1094,7 @@ def classroom_timetable_view(request, class_pk):
     """Display interactive weekly timetable grid for a ClassGroup."""
     selected_year = _resolve_selected_year(request)
     timetable = _get_or_init_timetable(selected_year)
-    class_group = get_object_or_404(
-        ClassGroup.objects.select_related("programme", "form_master__user"), pk=class_pk
-    )
+    class_group = _get_viewable_class(request, class_pk, selected_year)
 
     is_broad_viewer = (
         can_manage_timetable(request.user)
@@ -1015,6 +1109,7 @@ def classroom_timetable_view(request, class_pk):
 
     can_edit = bool(
         can_manage_timetable(request.user)
+        and can_access_campus(request.user, class_group.campus_id)
         and timetable
         and (
             request.user.is_superuser
@@ -1022,11 +1117,26 @@ def classroom_timetable_view(request, class_pk):
             or is_active_workspace(request, "academic_head")
         )
     )
-    ctx = _build_classroom_grid_context(timetable, class_group, can_edit=can_edit)
+    ctx = _build_classroom_grid_context(
+        timetable, class_group, can_edit=can_edit, user=request.user
+    )
     ctx["selected_year"] = selected_year
     if is_broad_viewer:
+        classes = ClassGroup.objects.all()
+        if get_campus_scope(request.user) is not None:
+            profile = get_user_profile(request.user)
+            classes = classes.filter(
+                Q(pk__in=_campus_classes(request.user).values("pk"))
+                | Q(pk=class_group.pk)
+                | Q(form_master=profile)
+                | Q(
+                    pk__in=TeacherClassification.objects.filter(
+                        teacher=profile, academic_year=selected_year
+                    ).values("class_group_id")
+                )
+            )
         ctx["all_classes"] = sorted(
-            ClassGroup.objects.order_by("name"), key=_natural_class_sort_key
+            classes.order_by("name"), key=_natural_class_sort_key
         )
     else:
         profile = get_user_profile(request.user)
@@ -1068,7 +1178,7 @@ def timetable_update_slot_view(request, class_pk):
     selected_year = _resolve_selected_year(request)
     timetable = _get_or_init_timetable(selected_year)
     class_group = get_object_or_404(
-        ClassGroup.objects.select_related("programme"), pk=class_pk
+        _campus_classes(request.user).select_related("programme"), pk=class_pk
     )
 
     period_uid = _uuid_or_none(request.POST.get("period_id"))
@@ -1085,25 +1195,36 @@ def timetable_update_slot_view(request, class_pk):
     teacher_uid = _uuid_or_none(request.POST.get("teacher_id"))
     subject = Subject.objects.filter(pk=subject_uid).first() if subject_uid else None
     teacher = (
-        UserProfile.objects.filter(pk=teacher_uid).select_related("user").first()
+        _campus_teachers(request.user, selected_year)
+        .filter(pk=teacher_uid)
+        .select_related("user")
+        .first()
         if teacher_uid
         else None
     )
 
-    slot_feedback = update_timetable_slot(
-        timetable,
-        class_group,
-        period,
-        clear=clear_flag,
-        subject=subject,
-        teacher=teacher,
-    )
+    if teacher_uid and teacher is None and not clear_flag:
+        # Never save the lesson without the teacher that was asked for.
+        slot_feedback = {
+            "level": "error",
+            "message": "The selected teacher is not available on your campus.",
+        }
+    else:
+        slot_feedback = update_timetable_slot(
+            timetable,
+            class_group,
+            period,
+            clear=clear_flag,
+            subject=subject,
+            teacher=teacher,
+        )
 
     if request.htmx:
         ctx = _build_classroom_grid_context(
             timetable,
             class_group,
             can_edit=bool(timetable),
+            user=request.user,
         )
         response = render(request, "core/timetable/partials/timetable_grid.html", ctx)
         if slot_feedback:
@@ -1133,9 +1254,7 @@ def timetable_update_slot_view(request, class_pk):
 @require_GET
 def teacher_timetable_view(request, teacher_pk):
     """Display weekly teaching timetable for a classroom teacher."""
-    target_teacher = get_object_or_404(
-        UserProfile.objects.select_related("user", "department"), pk=teacher_pk
-    )
+    target_teacher = _get_viewable_teacher(request, teacher_pk)
     if not target_teacher.is_teaching_staff:
         raise PermissionDenied("The selected staff member is not a classroom teacher.")
 
@@ -1180,11 +1299,13 @@ def teacher_timetable_view(request, teacher_pk):
         else {"timeslots": [], "rows": []}
     )
     if selected_year and (is_mgr or is_hod):
-        from django.db.models import Q
-
-        teacher_qs = UserProfile.objects.filter(
-            teaching_classifications__academic_year=selected_year,
-            user__is_active=True,
+        teacher_qs = _campus_teachers(
+            request.user,
+            selected_year,
+            UserProfile.objects.filter(
+                teaching_classifications__academic_year=selected_year,
+                user__is_active=True,
+            ),
         ).filter(Q(role="TEACHER") | Q(is_teacher=True))
         if is_hod and not is_mgr:
             teacher_qs = teacher_qs.filter(
@@ -1221,9 +1342,7 @@ def print_classroom_timetable_view(request, class_pk):
     """Printable aSc-style A4 landscape timetable sheet for one ClassGroup."""
     selected_year = _resolve_selected_year(request)
     timetable = _get_or_init_timetable(selected_year)
-    class_group = get_object_or_404(
-        ClassGroup.objects.select_related("programme", "form_master__user"), pk=class_pk
-    )
+    class_group = _get_viewable_class(request, class_pk, selected_year)
     if not (
         can_manage_timetable(request.user)
         or is_hod_user(request.user)
@@ -1263,9 +1382,7 @@ def print_classroom_timetable_view(request, class_pk):
 @require_GET
 def print_teacher_timetable_view(request, teacher_pk):
     """Printable aSc-style A4 landscape timetable sheet for one Teacher."""
-    target_teacher = get_object_or_404(
-        UserProfile.objects.select_related("user", "department"), pk=teacher_pk
-    )
+    target_teacher = _get_viewable_teacher(request, teacher_pk)
     if not target_teacher.is_teaching_staff:
         raise PermissionDenied("The selected staff member is not a classroom teacher.")
 
@@ -1370,7 +1487,10 @@ def print_all_timetables_view(request):
                 schedules_by_teacher[sch.teacher_id].append(sch)
 
     if timetable and scope in ("all", "classes"):
-        for cg in sorted(ClassGroup.objects.select_related("programme", "form_master__user"), key=_natural_class_sort_key):
+        for cg in sorted(
+            _campus_classes(request.user).select_related("programme", "form_master__user"),
+            key=_natural_class_sort_key,
+        ):
             if level_filter in {"1", "2", "3"} and str(extract_class_group_form_level(cg)) != level_filter:
                 continue
             sheets.append(
@@ -1389,8 +1509,12 @@ def print_all_timetables_view(request):
 
     if timetable and scope in ("all", "teachers") and selected_year:
         teachers = (
-            UserProfile.objects.filter(
-                teaching_classifications__academic_year=selected_year
+            _campus_teachers(
+                request.user,
+                selected_year,
+                UserProfile.objects.filter(
+                    teaching_classifications__academic_year=selected_year
+                ),
             )
             .distinct()
             .select_related("user", "department")

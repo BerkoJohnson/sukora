@@ -269,6 +269,13 @@ educational levels, residency mode, locale, and optional campuses within that te
   to administrators and staff without a campus.
 - The academic head and HOD dashboards count a teacher on a campus when they are
   assigned to it or teach a class there.
+- Teacher incident reports, their reviews, and their alerts follow the student's campus
+  (2026-12-23). People keep seeing reports they wrote. If a campus has no reviewer,
+  administrators are alerted.
+- Timetables follow the same rule (2026-12-23). A teacher shared between campuses is
+  shown with their full week so clashes are visible. The whole school shares one
+  timetable per year, so generating it, the bell schedule, departments, subjects, and
+  period allocations stay open to an academic head on any campus.
 - Finance ledgers, guardian portal accounts, and KG/Primary report-card templates
   remain out of scope.
 

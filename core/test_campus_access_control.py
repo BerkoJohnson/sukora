@@ -4,6 +4,7 @@ from __future__ import annotations
 import io
 import json
 from datetime import timedelta
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
@@ -24,7 +25,7 @@ from core.api.tests.factories import (
     login,
     token_from,
 )
-from core.api.views import whatsapp as whatsapp_api
+from core.api.views import timetable as timetable_api
 from core.forms import ClassGroupForm, HouseForm
 from core.models import (
     AcademicTerm,
@@ -47,10 +48,13 @@ from core.models import (
     GateVisitorLog,
     GroupSMSCampaign,
     House,
+    ParallelSubjectGroup,
+    Period,
     Programme,
     RollCallCorrection,
     RollCallEntry,
     RollCallSession,
+    Schedule,
     ScheduledReportEmail,
     SickBayVisit,
     SMSConfiguration,
@@ -61,6 +65,9 @@ from core.models import (
     TeacherAttendance,
     TeacherClassification,
     TeacherIncidentReport,
+    TimeSlot,
+    TimeTable,
+    TimetableGenerationReport,
     UserProfile,
     WhatsAppConfiguration,
     WhatsAppConversation,
@@ -80,7 +87,13 @@ from core.services.group_sms import (
     send_emergency_sms_campaign,
 )
 from core.services.reports import get_boarding_demographics, get_boarding_kpi_pack
+from core.services.teacher_conduct import (
+    _notify_pending,
+    _review_queryset,
+    teacher_incidents_for_user,
+)
 from core.services.teacher_lookup import teacher_students
+from core.services.timetable import configure_yearly_bell_schedule
 from core.services.whatsapp import enqueue_group_campaign_whatsapp
 
 User = get_user_model()
@@ -939,8 +952,8 @@ class CampusScopedAPITests(CampusScopeBaseTestCase):
         self.assertEqual(cross_depart.status_code, 404)
 
 
-class CampusScopedLeadershipAndTeacherTests(CampusScopeBaseTestCase):
-    """Teacher lookup, academic oversight, exeat reviews and capacity exceptions."""
+class CampusAcademicsBaseTestCase(CampusScopeBaseTestCase):
+    """Adds campus teachers, leaders, a subject and review records."""
 
     @classmethod
     def setUpTestData(cls):
@@ -1001,6 +1014,27 @@ class CampusScopedLeadershipAndTeacherTests(CampusScopeBaseTestCase):
             class_group=self.class_b,
             subject=self.subject,
         )
+
+    def _staff_b(self, username, role=StaffRole.TEACHER):
+        user = self._staff(username, role)
+        user.profile.campus = self.campus_b
+        user.profile.save(update_fields=["campus"])
+        return user
+
+    def _incident(self, student):
+        return TeacherIncidentReport.objects.create(
+            student=student,
+            academic_term=self.term,
+            code=self.code,
+            offense=f"Noise {student.full_name}",
+            severity=self.code.severity,
+            description="Observed in class",
+            reported_by=self.admin,
+        )
+
+
+class CampusScopedLeadershipAndTeacherTests(CampusAcademicsBaseTestCase):
+    """Teacher lookup, academic oversight, exeat reviews and capacity exceptions."""
 
     # --- Teachers ---
 
@@ -1207,23 +1241,6 @@ class CampusScopedLeadershipAndTeacherTests(CampusScopeBaseTestCase):
             self.assertEqual(stats["overdue_returns"], expected)
 
     # --- Dashboards ---
-
-    def _staff_b(self, username, role=StaffRole.TEACHER):
-        user = self._staff(username, role)
-        user.profile.campus = self.campus_b
-        user.profile.save(update_fields=["campus"])
-        return user
-
-    def _incident(self, student):
-        return TeacherIncidentReport.objects.create(
-            student=student,
-            academic_term=self.term,
-            code=self.code,
-            offense=f"Noise {student.full_name}",
-            severity=self.code.severity,
-            description="Observed in class",
-            reported_by=self.admin,
-        )
 
     def test_academic_head_overview_is_limited_to_the_campus(self):
         teacher_b = self._staff_b("cmp_teacher_b")
@@ -1705,28 +1722,337 @@ class CampusScopedMessagingTests(CampusScopeBaseTestCase):
         self.assertTrue(self.chat_a.is_resolved)
 
     def test_whatsapp_api_is_limited_to_the_campus(self):
-        # These views have no URL route yet, so call them directly.
-        headers = auth(issue_token(self.domestic_a))
-
-        def call(view, method, *args):
-            request = getattr(RequestFactory(), method)(
-                "/api/v1/whatsapp/",
-                **(
-                    {"data": '{"message": "Hello"}', "content_type": "application/json"}
-                    if method == "post"
-                    else {}
-                ),
-                **headers,
-            )
-            return view(request, *args)
-
-        listing = json.loads(call(whatsapp_api.whatsapp_inbox, "get").content)
+        base = "whatsapp/conversations/"
+        listing = self._api("get", base, self.domestic_a)
+        self.assertEqual(listing.status_code, 200)
         self.assertEqual(
-            {item["id"] for item in listing["data"]},
+            {item["id"] for item in listing.json()["data"]},
             {str(self.chat_a.pk), str(self.chat_shared.pk)},
         )
         for chat, status in ((self.chat_b, 404), (self.chat_a, 200)):
-            response = call(whatsapp_api.whatsapp_detail, "get", chat.pk)
+            response = self._api("get", f"{base}{chat.pk}/", self.domestic_a)
             self.assertEqual(response.status_code, status)
-        for view in (whatsapp_api.whatsapp_reply, whatsapp_api.whatsapp_resolve):
-            self.assertEqual(call(view, "post", self.chat_b.pk).status_code, 404)
+        for action in ("reply", "resolve"):
+            response = self._api(
+                "post", f"{base}{self.chat_b.pk}/{action}/", self.domestic_a, {"body": "Hello"}
+            )
+            self.assertEqual(response.status_code, 404)
+        self.assertFalse(self.chat_b.messages.exists())
+
+    def test_whatsapp_api_replies_resolves_and_checks_the_role(self):
+        base = f"whatsapp/conversations/{self.chat_a.pk}/"
+        with patch("core.api.views.whatsapp.send_staff_whatsapp_reply") as send:
+            send.return_value = SimpleNamespace(
+                pk=1, delivery_status="queued", body="Hello", created_at=timezone.now()
+            )
+            response = self._api("post", f"{base}reply/", self.domestic_a, {"body": "Hello"})
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(send.call_args.args[0], self.chat_a)
+        response = self._api("post", f"{base}resolve/", self.domestic_a, {})
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.json()["data"]["is_resolved"])
+        response = self._api("get", "whatsapp/conversations/", self.senior_a)
+        self.assertEqual(response.status_code, 403)
+
+    def test_student_options_api_lists_only_campus_guardians(self):
+        def guardians(user):
+            response = self._api("get", "students/options/", user)
+            self.assertEqual(response.status_code, 200)
+            return [row["full_name"] for row in response.json()["data"]["guardians"]]
+
+        own = guardians(self.senior_a)
+        self.assertCountEqual(own, set(own))
+        self.assertIn("Guardian North", own)
+        self.assertIn("Guardian Both", own)
+        self.assertNotIn("Guardian South", own)
+        self.assertIn("Guardian South", guardians(self.admin))
+
+
+class CampusScopedTeacherReportTests(CampusAcademicsBaseTestCase):
+    """Teacher incident reports, reviews and alerts."""
+
+    def setUp(self):
+        super().setUp()
+        self.report_a = self._incident(self.student_a)
+        self.report_b = self._incident(self.student_b)
+
+    def test_reports_and_reviews_stay_on_the_campus(self):
+        for user in (self.senior_a, self.domestic_a, self.academic_a):
+            with self.subTest(user=user.username):
+                self.assertEqual(list(teacher_incidents_for_user(user)), [self.report_a])
+                self.assertFalse(
+                    _review_queryset(TeacherIncidentReport.objects.all(), user)
+                    .filter(pk=self.report_b.pk)
+                    .exists()
+                )
+        self.client.force_login(self.senior_a)
+        response = self.client.get(reverse("core:teacher_incident_list"))
+        self.assertContains(response, self.student_a.full_name)
+        self.assertNotContains(response, self.student_b.full_name)
+        for report, status in ((self.report_a, 200), (self.report_b, 404)):
+            response = self.client.get(
+                reverse("core:teacher_incident_detail", args=[report.pk])
+            )
+            self.assertEqual(response.status_code, status)
+        self.assertEqual(teacher_incidents_for_user(self.admin).count(), 2)
+
+    def test_own_report_stays_visible_but_cannot_be_reviewed(self):
+        TeacherIncidentReport.objects.filter(pk=self.report_b.pk).update(
+            reported_by=self.senior_a
+        )
+        self.assertEqual(teacher_incidents_for_user(self.senior_a).count(), 2)
+        self.assertEqual(
+            list(_review_queryset(TeacherIncidentReport.objects.all(), self.senior_a)),
+            [self.report_a],
+        )
+
+    def test_alerts_follow_the_student_campus(self):
+        domestic_b = self._staff_b("cmp_domestic_b", StaffRole.DOMESTIC_HEAD)
+        StaffNotification.objects.all().delete()
+
+        def alerted(report):
+            StaffNotification.objects.all().delete()
+            _notify_pending(report)
+            return set(StaffNotification.objects.values_list("user__username", flat=True))
+
+        north, south = alerted(self.report_a), alerted(self.report_b)
+        self.assertLessEqual({"cmp_senior_a", "cmp_domestic_a"}, north)
+        self.assertNotIn("cmp_domestic_b", north)
+        self.assertIn("cmp_domestic_b", south)
+        self.assertFalse({"cmp_senior_a", "cmp_domestic_a"} & south)
+
+        # Sending alerts must not rewrite anyone's role from the HouseMaster flag.
+        flag = type(self.senior_a.housemaster).objects.filter(user=self.senior_a)
+        flag.update(is_senior_housemaster=False)
+        self.assertIn("cmp_senior_a", alerted(self.report_a))
+        self.assertEqual(
+            UserProfile.objects.get(user=self.senior_a).role, StaffRole.SENIOR_HOUSEMASTER
+        )
+
+        # With no reviewer left on the campus, administrators are told instead.
+        type(domestic_b).objects.filter(profile__role__in=(
+            StaffRole.DOMESTIC_HEAD, StaffRole.SENIOR_HOUSEMASTER, StaffRole.HOUSEMASTER,
+        )).exclude(profile__campus=self.campus_a).update(is_active=False)
+        self.assertIn("cmp_admin", alerted(self.report_b))
+
+
+class CampusScopedTimetableTests(CampusAcademicsBaseTestCase):
+    """Timetable pages for an academic head assigned to one campus."""
+
+    def setUp(self):
+        super().setUp()
+        self.teacher_b = self._staff_b("cmp_teacher_b")
+        self.allocation_a, self.allocation_b = (
+            TeacherClassification.objects.create(
+                academic_year=self.year,
+                teacher=teacher.profile,
+                class_group=class_group,
+                subject=self.subject,
+            )
+            for teacher, class_group in (
+                (self.teacher_a, self.class_a),
+                (self.teacher_b, self.class_b),
+            )
+        )
+        self.timetable = TimeTable.objects.create(academic_year=self.year)
+        configure_yearly_bell_schedule(self.timetable)
+        self.period = Period.objects.filter(
+            timetable=self.timetable, timeslot__type=TimeSlot.SlotType.LESSON
+        ).first()
+        self._login_as(self.academic_a)
+
+    def _login_as(self, user, workspace="academic_head"):
+        self.client.force_login(user)
+        session = self.client.session
+        session["active_workspace"] = workspace
+        session.save()
+
+    def _get(self, name, *args, **params):
+        return self.client.get(reverse(f"core:{name}", args=args), params)
+
+    def _curriculum(self, **payload):
+        response = self.client.post(reverse("core:timetable_curriculum"), payload)
+        self.assertEqual(response.status_code, 302)
+
+    def test_pages_hide_other_campuses(self):
+        for name, args in (
+            ("timetable_dashboard", ()),
+            ("timetable_curriculum", ()),
+            ("timetable_settings", ()),
+            ("print_all_timetables", ()),
+            ("classroom_timetable", (self.class_a.pk,)),
+            ("teacher_timetable", (self.teacher_a.profile.pk,)),
+        ):
+            with self.subTest(page=name):
+                response = self._get(name, *args)
+                self.assertEqual(response.status_code, 200)
+                self.assertNotContains(response, self.class_b.name)
+                self.assertNotContains(response, "cmp_teacher_b")
+        context = self._get("timetable_dashboard").context
+        self.assertEqual(context["class_groups"], [self.class_a])
+        self.assertEqual(list(context["capacity"]["classes"]), [self.class_a.name])
+        self.assertContains(self._get("print_all_timetables"), self.class_a.name)
+
+        self._login_as(self.admin, "admin")
+        response = self._get("print_all_timetables")
+        self.assertContains(response, self.class_a.name)
+        self.assertContains(response, self.class_b.name)
+
+    def test_other_campus_timetables_are_not_found(self):
+        for user, workspace in (
+            (self.academic_a, "academic_head"),
+            (self.teacher_a, "teacher"),
+        ):
+            self._login_as(user, workspace)
+            for name in ("classroom_timetable", "print_classroom_timetable"):
+                with self.subTest(user=user.username, page=name):
+                    self.assertEqual(self._get(name, self.class_b.pk).status_code, 404)
+                    self.assertEqual(self._get(name, self.class_a.pk).status_code, 200)
+        self._login_as(self.academic_a)
+        for name in ("teacher_timetable", "print_teacher_timetable"):
+            self.assertEqual(self._get(name, self.teacher_b.profile.pk).status_code, 404)
+
+    def test_taught_class_and_shared_teacher_stay_visible(self):
+        self.allocation_b.delete()
+        self._teach_class_b(self.teacher_a)
+        Schedule.objects.create(
+            timetable=self.timetable,
+            class_group=self.class_b,
+            period=self.period,
+            subject=self.subject,
+            teacher=self.teacher_a.profile,
+        )
+        # The academic head sees the shared teacher's full week.
+        response = self._get("teacher_timetable", self.teacher_a.profile.pk)
+        self.assertContains(response, self.class_b.name)
+        self._login_as(self.teacher_a, "teacher")
+        response = self._get("classroom_timetable", self.class_b.pk)
+        self.assertEqual(response.status_code, 200)
+        self.assertCountEqual(
+            response.context["all_classes"], [self.class_a, self.class_b]
+        )
+
+    def test_slot_edits_stay_on_the_campus(self):
+        def assign(class_group, teacher):
+            return self.client.post(
+                reverse("core:timetable_update_slot", args=[class_group.pk]),
+                {
+                    "period_id": str(self.period.pk),
+                    "subject_id": str(self.subject.pk),
+                    "teacher_id": str(teacher.profile.pk),
+                },
+            ).status_code
+
+        self.assertEqual(assign(self.class_b, self.teacher_a), 404)
+        self.assertEqual(assign(self.class_a, self.teacher_b), 302)
+        self.assertFalse(Schedule.objects.exists())
+        self.assertEqual(assign(self.class_a, self.teacher_a), 302)
+        self.assertEqual(Schedule.objects.get().class_group, self.class_a)
+
+    def test_class_and_parallel_group_edits_stay_on_the_campus(self):
+        spare_b = ClassGroup.objects.create(
+            name="3SPAREB", programme=self.programme, campus=self.campus_b
+        )
+        self._curriculum(action="delete_class_group", record_id=str(spare_b.pk))
+        self.assertTrue(ClassGroup.objects.filter(pk=spare_b.pk).exists())
+        response = self.client.post(
+            reverse("core:timetable_curriculum"),
+            {"action": "save_class_group", "record_id": str(self.class_b.pk)},
+        )
+        self.assertEqual(response.status_code, 404)
+
+        self._curriculum(
+            action="save_class_group",
+            school_level="SHS",
+            grade_number="3",
+            stream="9",
+            programme=str(self.programme.pk),
+            campus=str(self.campus_b.pk),
+        )
+        created = ClassGroup.objects.exclude(
+            pk__in=(self.class_a.pk, self.class_b.pk, spare_b.pk)
+        ).get()
+        self.assertEqual(created.campus, self.campus_a)
+
+        other = Subject.objects.create(
+            name="Campus Art", code="CART", department=self.subject.department
+        )
+        group = ParallelSubjectGroup.objects.create(
+            academic_year=self.year, class_group=self.class_b, name="South electives"
+        )
+        self.assertNotContains(self._get("timetable_curriculum"), "South electives")
+        self._curriculum(action="delete_parallel_group", record_id=str(group.pk))
+        self._curriculum(
+            action="save_parallel_group",
+            academic_year=str(self.year.pk),
+            class_group=str(self.class_b.pk),
+            name="Sneaky",
+            subjects=[str(self.subject.pk), str(other.pk)],
+        )
+        self.assertEqual(list(ParallelSubjectGroup.objects.all()), [group])
+
+    def test_bulk_class_creation_uses_and_protects_the_campus(self):
+        payload = {
+            "action": "bulk_generate_classes",
+            "programme": str(self.programme.pk),
+            "form_levels": ["3"],
+            "divisions_count": "2",
+            "short_code_override": "NEW",
+        }
+        before = set(ClassGroup.objects.values_list("pk", flat=True))
+        self._curriculum(**payload)
+        created = ClassGroup.objects.exclude(pk__in=before)
+        self.assertEqual(created.count(), 2)
+        self.assertEqual(set(created.values_list("campus", flat=True)), {self.campus_a.pk})
+
+        created.update(campus=self.campus_b)
+        self._curriculum(**{**payload, "divisions_count": "3"})
+        self.assertEqual(created.count(), 2)
+
+    def test_notify_teachers_covers_only_the_campus(self):
+        # One teacher shared by both campuses.
+        self.allocation_b.delete()
+        self._teach_class_b(self.teacher_a)
+        url = reverse("core:timetable_notify_teachers")
+        self.client.post(url)
+        notified = TeacherClassification.objects.filter(notified_at__isnull=False)
+        self.assertEqual(list(notified), [self.allocation_a])
+        self.assertNotIn(self.class_b.name, StaffNotification.objects.get().message)
+        self._login_as(self.admin, "admin")
+        self.client.post(url)
+        self.assertEqual(notified.all().count(), 2)
+
+    def test_solver_log_details_are_hidden_from_campus_staff(self):
+        TimetableGenerationReport.objects.create(
+            timetable=self.timetable,
+            academic_year=self.year,
+            summary_json={
+                "resolution_log": [
+                    {
+                        "action": "advisory_preference_override",
+                        "block": self.class_b.name,
+                        "reason": "Slot taken",
+                    }
+                ]
+            },
+        )
+        self.assertNotContains(self._get("timetable_dashboard"), self.class_b.name)
+        self._login_as(self.admin, "admin")
+        self.assertContains(self._get("timetable_dashboard"), self.class_b.name)
+
+    def test_unrouted_api_views_use_the_same_limits(self):
+        # The timetable management API has no URL yet, so call the views directly.
+        headers = auth(issue_token(self.academic_a))
+
+        def call(view, method="get", *args):
+            return view(getattr(RequestFactory(), method)("/", **headers), *args)
+
+        self.assertEqual(
+            call(timetable_api.timetable_class_slot, "get", self.class_b.pk).status_code, 404
+        )
+        self.assertEqual(
+            call(
+                timetable_api.timetable_teacher_print, "get", self.teacher_b.profile.pk
+            ).status_code,
+            404,
+        )

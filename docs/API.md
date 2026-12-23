@@ -580,6 +580,24 @@ operator. Revocation accepts an empty JSON object and records the revoking
 administrator without deleting the entry. Record and revoke actions accept an
 `Idempotency-Key`.
 
+#### WhatsApp inbox
+
+These need the `guardian_communication` feature and WhatsApp enabled for the
+school. Administrators and domestic heads use them. Campus-limited staff see only
+conversations with guardians of students on their campus; others return `404`.
+
+| Method | Path | Purpose |
+| :--- | :--- | :--- |
+| `GET` | `/whatsapp/conversations/` | List paginated conversations |
+| `GET` | `/whatsapp/conversations/<id>/` | Read one conversation and its messages |
+| `POST` | `/whatsapp/conversations/<id>/reply/` | Send a reply to the guardian |
+| `POST` | `/whatsapp/conversations/<id>/resolve/` | Resolve a conversation, or reopen it |
+
+The list accepts `q` (phone number or name) and `filter`: `all` (default),
+`needs_reply`, `resolved`, `verified`, or `unrecognized`. Reply takes
+`{"body": "..."}` and returns `201`. Resolve accepts an empty JSON object;
+send `{"reopen": true}` to reopen. Both actions accept an `Idempotency-Key`.
+
 ### 4.3 Students
 
 | Method | Path | Roles | Purpose |
@@ -594,7 +612,7 @@ administrator without deleting the entry. Record and revoke actions accept an
 | `POST` | `/students/progression/confirm/` | A/S | Promote a previously previewed cohort |
 | `GET` | `/students/search/?q=` | A/S/H | Fast search (name/admission/index, max 20) |
 | `GET` | `/students/lookup/?q=` | A/S/H | Resolve scanned QR/URL or admission/index number |
-| `GET` | `/students/options/` | A/S | Filter choices: houses, dormitories, rooms, programmes, classes |
+| `GET` | `/students/options/` | A/S | Filter choices: houses, dormitories, rooms, programmes, classes, guardians. Campus-limited staff get only guardians of students on their campus |
 | `GET` | `/students/registration-options/?type=` | A/S | Dependent class, dormitory, and available-room choices |
 | `GET` | `/students/allocation-options/` | A/S | Dormitory rooms only for mobile placement |
 | `GET` | `/students/<id>/` | A/S/H | Detail plus five recent exeats |

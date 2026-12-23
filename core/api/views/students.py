@@ -66,7 +66,9 @@ from core.permissions import (
     STUDENT_REGISTRY_ROLES,
     filter_queryset_by_campus,
     filter_queryset_by_house,
+    filter_queryset_by_student_campus,
     get_academic_school_wide_roles,
+    get_campus_scope,
 )
 from core.services.student_import import (
     commit_student_roster,
@@ -1184,6 +1186,15 @@ def rotate_public_token(request, student_id):
 
 @api_endpoint(["GET"], roles=STUDENT_REGISTRY_ROLES)
 def student_options(request):
+    guardians = Guardian.objects.order_by("full_name")
+    if get_campus_scope(request.api_user) is not None:
+        students = filter_queryset_by_student_campus(
+            request.api_user, Student.objects.all()
+        )
+        guardians = guardians.filter(
+            Q(pk__in=students.values("guardian"))
+            | Q(pk__in=students.values("secondary_guardian"))
+        )
     return success(
         request,
         {
@@ -1228,7 +1239,7 @@ def student_options(request):
                     "full_name": row.full_name,
                     "phone_number": row.phone_number,
                 }
-                for row in Guardian.objects.order_by("full_name")
+                for row in guardians
             ],
             "residency_statuses": [
                 {"value": value, "label": label}

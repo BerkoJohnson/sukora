@@ -912,25 +912,15 @@ def hod_dashboard_view(request):
             if not is_admin and target_dept is None:
                 messages.error(request, "No department is currently assigned to your HOD account.")
                 return _redirect_with_year(request, "core:hod_dashboard", selected_year, extra_params=redirect_params)
-            campus_teachers = None
-            if campus_scope is not None:
-                campus_teachers = list(
-                    UserProfile.objects.filter(
-                        teaching_classifications__academic_year=selected_year,
-                        teaching_classifications__class_group__campus=campus_scope,
-                        teaching_classifications__subject__department=target_dept,
-                    ).distinct()
-                )
-                # An empty filter would notify every teacher in the department.
-                if not campus_teachers:
-                    messages.info(request, "No teachers are assigned to classes on your campus yet.")
-                    return _redirect_with_year(request, "core:hod_dashboard", selected_year, extra_params=redirect_params)
             outcome = notify_assigned_teachers_for_year(
                 academic_year=selected_year,
                 department=target_dept,
                 actor=request.user,
-                teacher_filter=campus_teachers,
+                campus=campus_scope,
             )
+            if campus_scope is not None and not outcome["assignments_notified"]:
+                messages.info(request, "No teachers are assigned to classes on your campus yet.")
+                return _redirect_with_year(request, "core:hod_dashboard", selected_year, extra_params=redirect_params)
             messages.success(
                 request,
                 f"Notified {outcome['teachers_notified']} assigned teacher(s) across "

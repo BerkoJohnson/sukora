@@ -150,9 +150,12 @@ def generate_programme_class_groups(
     divisions_count: int = 1,
     separator: str = "",
     short_code_override: str = "",
+    campus: Any = None,
 ) -> List[ClassGroup]:
     """
     Create or retrieve ClassGroups for a Programme across one or more form levels.
+
+    ``campus`` is set on new classes; a name already used off that campus is refused.
     """
     _require_academic_features_enabled()
     if not programme.pk:
@@ -207,12 +210,26 @@ def generate_programme_class_groups(
             + ", ".join(sorted(conflicts))
         )
 
+    if campus is not None:
+        elsewhere = [
+            name
+            for name, campus_id in ClassGroup.objects.filter(
+                name__in=names_to_create
+            ).values_list("name", "campus_id")
+            if campus_id != campus.pk
+        ]
+        if elsewhere:
+            raise ValidationError(
+                "These class group names are already used outside your campus: "
+                + ", ".join(sorted(elsewhere))
+            )
+
     created_or_found: List[ClassGroup] = []
 
     for name in names_to_create:
         cg, _ = ClassGroup.objects.get_or_create(
             name=name,
-            defaults={"programme": programme},
+            defaults={"programme": programme, "campus": campus},
         )
         if cg.programme_id is None:
             cg.programme = programme
@@ -718,11 +735,14 @@ def initialize_standard_bell_schedule(
     )
 
 
-def validate_timetable_capacity(timetable: TimeTable) -> Dict[str, Any]:
+def validate_timetable_capacity(
+    timetable: TimeTable, campus: Any = None
+) -> Dict[str, Any]:
     """
     Audit whether the timetable's yearly bell schedule (e.g. 35 weekly periods for
     3:00 PM closing vs. 40 weekly periods for 4:00 PM closing) provides sufficient
-    lesson slots for every active ClassGroup's allocated subjects.
+    lesson slots for every active ClassGroup's allocated subjects. Passing ``campus``
+    audits only that campus's classes.
     """
     lesson_periods = list(
         Period.objects.filter(
@@ -742,9 +762,12 @@ def validate_timetable_capacity(timetable: TimeTable) -> Dict[str, Any]:
     }
 
     classifications_by_class: Dict[ClassGroup, List[TeacherClassification]] = defaultdict(list)
-    for tc in TeacherClassification.objects.filter(
+    classifications = TeacherClassification.objects.filter(
         academic_year=timetable.academic_year
-    ).select_related("class_group", "subject"):
+    )
+    if campus is not None:
+        classifications = classifications.filter(class_group__campus=campus)
+    for tc in classifications.select_related("class_group", "subject"):
         classifications_by_class[tc.class_group].append(tc)
 
     parallel_by_class: Dict[Any, List[ParallelSubjectGroup]] = defaultdict(list)
@@ -1043,11 +1066,12 @@ def notify_assigned_teachers_for_year(
     actor: Any = None,
     only_unnotified: bool = False,
     teacher_filter: Optional[Sequence[UserProfile]] = None,
+    campus: Any = None,
 ) -> Dict[str, Any]:
     """
     Notify all currently assigned teachers of their subject & class-group allocations
     for the academic year (~2 weeks before timetable generation) so they can submit
-    advisory teaching slot preferences.
+    advisory teaching slot preferences. Passing ``campus`` covers only its classes.
     """
     _require_academic_features_enabled()
     qs = TeacherClassification.objects.filter(
@@ -1056,6 +1080,8 @@ def notify_assigned_teachers_for_year(
 
     if department is not None:
         qs = qs.filter(subject__department=department)
+    if campus is not None:
+        qs = qs.filter(class_group__campus=campus)
     if only_unnotified:
         qs = qs.filter(notified_at__isnull=True)
     if teacher_filter:
