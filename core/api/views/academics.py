@@ -512,7 +512,7 @@ def subject_assessment_summary(request, class_group_id, subject_id):
                 )
             from core.services.teaching_learning import set_assessment_lock_state
 
-            set_assessment_lock_state(
+            assessment = set_assessment_lock_state(
                 assessment,
                 locked=payload["is_locked"],
                 actor=request.api_user,

@@ -11,6 +11,7 @@ from django.utils import timezone
 from core.api.tests.factories import auth, create_staff, create_student
 from core.models import (
     AcademicTerm,
+    Assessment,
     ClassAttendance,
     ClassAttendanceRecord,
     Department,
@@ -351,6 +352,29 @@ def _timetable_with_period(year, day=Period.Day.MONDAY):
     )
     period, _ = Period.objects.get_or_create(timetable=timetable, timeslot=slot, day=day)
     return timetable, period
+
+
+class GradebookLockApiTests(AcademicsApiTestCase):
+    def test_the_reply_gives_the_new_lock_state(self):
+        assessment = Assessment.objects.create(
+            academic_year=self.year,
+            academic_term=AcademicTerm.objects.get(
+                academic_year=self.year, is_current=True
+            ),
+            class_group=self.class_a,
+            subject=self.subject,
+        )
+        path = (
+            f"academics/classes/{self.class_a.pk}/subjects/{self.subject.pk}"
+            "/assessments/"
+        )
+        for locked in (True, False):
+            with self.subTest(locked=locked):
+                response = self._post(path, self.head, {"is_locked": locked})
+                self.assertEqual(response.status_code, 200, response.content)
+                assessment.refresh_from_db()
+                self.assertIs(assessment.is_locked, locked)
+                self.assertIs(response.json()["data"]["is_locked"], locked)
 
 
 class TimetableApiTests(AcademicsApiTestCase):
