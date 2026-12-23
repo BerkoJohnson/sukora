@@ -39,7 +39,7 @@ greenfield prototype. Verified end-to-end strengths:
    with delivery records, deduplication, quotas, opt-out registers, emergency
    broadcast approval, and second-person review.
 6. **Academic core for SHS:** timetable generation and conflict rules, lesson
-   and class attendance, SBA/examination marks, WASSCE grading, report cards,
+   and class attendance, SBA/examination marks, A1–F9 grading, report cards,
    broadsheets, and progression records.
 7. **Student identity:** CR80 ID cards, portrait normalisation, private export
    storage, and a privacy-safe public QR check.
@@ -216,7 +216,7 @@ treated as a completed requirement.
 | SCH-16 | Configurable notification templates | Missing | SMS copy is constructed in services; WhatsApp help topics are configurable, but there is no general message-template model with versions/languages. |
 | SCH-17 | Feature configuration by school type/need | Partial | `tenancy.entitlements` and `FeatureGroupDefinition`; configuration is commercial-group based, not school-type/level based. |
 | SCH-18 | Change history and configuration audit | Implemented | `ConfigurationAuditLog`, `AuditEvent`, platform `PlatformAuditLog`; verified views record changes. |
-| SCH-19 | Grading scales, assessment categories, promotion rules | Partial | WASSCE scale hardcoded in `compute_wassce_grade`; promotion logic in `core/services/student_progression.py`; no configurable grade scale or promotion-rule model. |
+| SCH-19 | Grading scales, assessment categories, promotion rules | Partial | Grades follow the class's level, and schools can edit the KG, Primary, and SHS/SHTS scales in Django Admin (`D20`); promotion logic in `core/services/student_progression.py`; no configurable assessment-category or promotion-rule model. |
 
 **Acceptance check:** a school administrator cannot yet configure a new
 academic year and class structure for KG/Primary/JHS without code changes, so
@@ -310,7 +310,7 @@ requirement cannot be tested yet. Existing staff role data is permission-gated.
 |---|---|---|---|
 | ACA-01 | Academic year and term | Implemented | `AcademicYear`, `AcademicTerm`. |
 | ACA-02 | Curriculum framework and subject catalogue | Partial | `Department`, `Subject`, `Programme`, `SubjectAllocation`; no curriculum framework/versioning. |
-| ACA-03 | Levels, programmes, departments, classes | Partial | Programmes/departments/classes exist for all five levels, with weekly periods set per class year (`D19`); grading is still SHS-only. |
+| ACA-03 | Levels, programmes, departments, classes | Partial | Programmes/departments/classes exist for all five levels, with weekly periods set per class year (`D19`) and grades by level (`D20`). |
 | ACA-04 | Subject selection and student allocation | Implemented | `SubjectAllocation` and class/subject enrollment paths. |
 | ACA-05 | Teacher assignment and workload checks | Implemented | `SubjectAllocation`, `TeacherClassification`, timetable workload validation. |
 | ACA-06 | Lesson/period structure | Implemented | `TimeTable`, `TimeSlot`, `Period`, breaks, double-period links. |
@@ -362,7 +362,7 @@ correction history is not as strong as roll call.
 | ID | Requirement | Status | Evidence / gap |
 |---|---|---|---|
 | ASM-01 | Configurable assessment types and weighting | Partial | `Assessment.classwork_percentage`/`exam_percentage`; only classwork/exam components; no arbitrary assessment-type catalogue. |
-| ASM-02 | School-level grading scales | Missing | `compute_wassce_grade` is hardcoded WASSCE/GES SHS. No `GradeScale`. |
+| ASM-02 | School-level grading scales | Implemented | `GradingScale`/`GradeBand` for KG, Primary, and SHS/SHTS; fixed NaCCA scale for JHS (`D20`). SHS A1 at 80 is not yet confirmed with WAEC. |
 | ASM-03 | Continuous assessment and examination components | Implemented | `ClassWork`, `Examination`, `TotalAssessment` scaling. |
 | ASM-04 | Marks entry with validation | Implemented | Score/max validation and services. |
 | ASM-05 | Moderation and approval workflow | Missing | `Assessment.is_locked` only; no moderator, approval, or second-person sign-off. |
@@ -375,8 +375,8 @@ correction history is not as strong as roll call.
 | ASM-12 | Official or school-specific export templates | Partial | School report cards and broadsheets; no verified WAEC/GES export format. |
 | ASM-13 | Audit trail for mark changes | Missing | Recalculation overwrites totals; no mark-change audit event. |
 
-**Ghana caution:** the code labels outputs "WASSCE"/"GES"; there is no
-versioned official-document evidence or successful external validation in the
+**Ghana caution:** term results are no longer labelled "WASSCE" (`D20`), but
+the grades follow Ghanaian scales; there is no versioned official-document evidence or successful external validation in the
 repository. Do not market these as WAEC/GES-compliant.
 
 ### 4.10 Fees, finance and accounting (FIN)

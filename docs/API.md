@@ -416,8 +416,9 @@ School identity updates accept the editable `SchoolIdentityForm` fields:
 `school_code`, `ges_code`, `enabled_levels` (an array of `KG`, `PRIMARY`, `JHS`,
 `SHS`, `SHTS`), `ownership_category`, `residency_mode`, `timezone`, `currency`,
 `language_code`, `locale`, `exeat_allowed_start_hour` (0–23),
-`exeat_allowed_end_hour` (1–24, exclusive), and `gate_departure_grace_minutes`
-(0–1440). JSON requests
+`exeat_allowed_end_hour` (1–24, exclusive), `gate_departure_grace_minutes`
+(0–1440), and `show_jhs_class_position` (`true` or `false`; whether JHS report
+cards show class position). JSON requests
 can update text/default fields. Use `multipart/form-data` for a logo upload;
 `clear_logo` may be a multipart boolean string (`true` or `false`) to remove
 the current logo. Uploading and clearing the logo in the same request is

@@ -73,6 +73,8 @@ from .models import (
     ClassWorkMark,
     Examination,
     ExamMark,
+    GradeBand,
+    GradingScale,
     TotalAssessment,
     TeacherAttendance,
     ClassAttendance,
@@ -881,6 +883,7 @@ class SchoolConfigurationAdmin(admin.ModelAdmin):
         "exeat_allowed_start_hour",
         "exeat_allowed_end_hour",
         "gate_departure_grace_minutes",
+        "show_jhs_class_position",
         "updated_at",
     )
     readonly_fields = ("updated_at",)
@@ -919,6 +922,7 @@ class SchoolConfigurationAdmin(admin.ModelAdmin):
             "exeat_allowed_start_hour",
             "exeat_allowed_end_hour",
             "gate_departure_grace_minutes",
+            "show_jhs_class_position",
         )
         previous = SchoolConfiguration.objects.get(pk=obj.pk) if change else None
         changes = {}
@@ -1435,6 +1439,35 @@ class ExaminationAdmin(admin.ModelAdmin):
 @admin.register(ExamMark)
 class ExamMarkAdmin(admin.ModelAdmin):
     list_display = ("examination", "student", "score")
+
+
+class GradeBandFormSet(forms.BaseInlineFormSet):
+    def clean(self):
+        super().clean()
+        if any(self.errors):
+            return
+        minimums = [
+            form.cleaned_data["minimum_score"]
+            for form in self.forms
+            if form.cleaned_data and not form.cleaned_data.get("DELETE")
+        ]
+        if min(minimums, default=None) != 0:
+            raise ValidationError(
+                "Add a lowest grade that starts at 0, so that every score has a grade."
+            )
+
+
+class GradeBandInline(admin.TabularInline):
+    model = GradeBand
+    formset = GradeBandFormSet
+    fields = ("grade", "remark", "minimum_score")
+    extra = 1
+
+
+@admin.register(GradingScale)
+class GradingScaleAdmin(admin.ModelAdmin):
+    list_display = ("school_level", "updated_at")
+    inlines = (GradeBandInline,)
 
 
 @admin.register(TotalAssessment)

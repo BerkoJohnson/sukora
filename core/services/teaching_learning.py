@@ -35,6 +35,7 @@ from core.models import (
     ExeatMovement,
     ExeatReconciliation,
     FormMasterAssignment,
+    GradeBand,
     LessonAttendance,
     LessonAttendanceRecord,
     Period,
@@ -42,6 +43,8 @@ from core.models import (
     RollCallSession,
     Schedule,
     SickBayVisit,
+    SchoolConfiguration,
+    SchoolLevel,
     StaffNotification,
     StaffRole,
     Student,
@@ -61,6 +64,7 @@ from core.permissions import (
     is_academic_head_or_admin,
     is_hod_user,
 )
+from core.services.school_levels import level_is_certain
 from tenancy.entitlements import feature_enabled
 
 TWOPLACES = Decimal("0.01")
@@ -1161,28 +1165,76 @@ def get_lesson_attendance_sheet(
 # ==============================================================================
 
 
-def compute_wassce_grade(total_score: Decimal) -> Tuple[str, str]:
+# (grade, remark, minimum score), highest first.
+STANDARD_SHS_BANDS = (
+    ("A1", "Excellent", Decimal("80")),
+    ("B2", "Very Good", Decimal("70")),
+    ("B3", "Good", Decimal("65")),
+    ("C4", "Credit", Decimal("60")),
+    ("C5", "Credit", Decimal("55")),
+    ("C6", "Credit", Decimal("50")),
+    ("D7", "Pass", Decimal("45")),
+    ("E8", "Pass", Decimal("40")),
+    ("F9", "Fail", Decimal("0")),
+)
+# The official NaCCA scale. A score between two bands, such as 67.5, stays in
+# the lower one until it reaches the next minimum.
+JHS_BANDS = (
+    ("HP", "Highly Proficient", Decimal("80")),
+    ("P", "Proficient", Decimal("68")),
+    ("AP", "Approaching Proficiency", Decimal("54")),
+    ("D", "Developing", Decimal("40")),
+    ("E", "Emerging", Decimal("0")),
+)
+
+
+def jhs_grade_key() -> List[str]:
+    """Explain each JHS grade, for example "P = Proficient (68–79)"."""
+    key = []
+    above: Optional[Decimal] = None
+    for grade, remark, minimum in JHS_BANDS:
+        if above is None:
+            scores = f"{minimum} and above"
+        elif not minimum:
+            scores = f"{above - 1} and below"
+        else:
+            scores = f"{minimum}–{above - 1}"
+        key.append(f"{grade} = {remark} ({scores})")
+        above = minimum
+    return key
+
+
+def grading_bands(class_group: ClassGroup) -> Sequence[Tuple[str, str, Decimal]]:
     """
-    Map a 0–100 percentage score to standard WASSCE / GES SHS grade and remark.
+    Return the grades for a class, highest first, or none when it shows scores only.
+
+    SHTS shares the SHS scale. An unlabelled class counts as SHS only in a school
+    that teaches a secondary level.
     """
+    level = class_group.school_level
+    if level == SchoolLevel.JHS:
+        return JHS_BANDS
+    if level == SchoolLevel.SHTS or (not level and level_is_certain(class_group)):
+        level = SchoolLevel.SHS
+    bands = tuple(
+        GradeBand.objects.filter(scale__school_level=level)
+        .order_by("-minimum_score")
+        .values_list("grade", "remark", "minimum_score")
+    )
+    if not bands and level == SchoolLevel.SHS:
+        return STANDARD_SHS_BANDS
+    return bands
+
+
+def grade_for_score(
+    total_score: Decimal, bands: Sequence[Tuple[str, str, Decimal]]
+) -> Tuple[str, str]:
+    """Return the (grade, remark) a 0–100 score earns, blank when there is none."""
     score = Decimal(str(total_score)).quantize(TWOPLACES, rounding=ROUND_HALF_UP)
-    if score >= Decimal("80.00"):
-        return "A1", "Excellent"
-    if score >= Decimal("70.00"):
-        return "B2", "Very Good"
-    if score >= Decimal("65.00"):
-        return "B3", "Good"
-    if score >= Decimal("60.00"):
-        return "C4", "Credit"
-    if score >= Decimal("55.00"):
-        return "C5", "Credit"
-    if score >= Decimal("50.00"):
-        return "C6", "Credit"
-    if score >= Decimal("45.00"):
-        return "D7", "Pass"
-    if score >= Decimal("40.00"):
-        return "E8", "Pass"
-    return "F9", "Fail"
+    for grade, remark, minimum_score in bands:
+        if score >= minimum_score:
+            return grade, remark
+    return "", ""
 
 
 @transaction.atomic
@@ -1291,10 +1343,15 @@ def recalculate_total_assessments(
       and scales them to `assessment.classwork_percentage` (e.g. 30%).
     - Scales `ExamMark` under `assessment.examination` to `assessment.exam_percentage`
       (e.g. 70%).
-    - Computes `total_score = scaled_classwork_score + scaled_exam_score`, WASSCE
-      `grade` (`A1`–`F9`), `remarks`, and tie-aware class `position`.
+    - Computes `total_score = scaled_classwork_score + scaled_exam_score`, the `grade`
+      and `remarks` for the class's level, and tie-aware class `position`.
+
+    A locked gradebook keeps its saved results, even if the grading rules change.
     """
     _require_academic_features_enabled()
+    # Read the lock afresh: the caller may hold a copy from before it was set.
+    if Assessment.objects.filter(pk=assessment.pk, is_locked=True).exists():
+        return list(assessment.total_assessments.select_related("student"))
     students = list(
         Student.objects.filter(
             class_group=assessment.class_group,
@@ -1340,6 +1397,7 @@ def recalculate_total_assessments(
         else assessment.exam_percentage
     )
 
+    bands = grading_bands(assessment.class_group)
     upserted: List[TotalAssessment] = []
     for student in students:
         if student.pk not in assessed_student_ids:
@@ -1363,7 +1421,7 @@ def recalculate_total_assessments(
         total_score = (scaled_cw + scaled_exam).quantize(
             TWOPLACES, rounding=ROUND_HALF_UP
         )
-        grade, remark = compute_wassce_grade(total_score)
+        grade, remark = grade_for_score(total_score, bands)
 
         tot, _ = TotalAssessment.objects.update_or_create(
             assessment=assessment,
@@ -2651,6 +2709,7 @@ def get_student_terminal_report_card(
         assessment__academic_year=academic_year,
     ).select_related(
         "assessment__subject",
+        "assessment__class_group",
         "assessment__teacher__user",
         "assessment__academic_term",
     )
@@ -2660,9 +2719,12 @@ def get_student_terminal_report_card(
         )
 
     subjects_rows = []
+    # The class each result was earned in, which may not be the current class.
+    result_class = student.class_group
     sum_total = Decimal("0.00")
     for total in totals_qs.order_by("assessment__subject__name"):
         sum_total += total.total_score
+        result_class = total.assessment.class_group
         subjects_rows.append(
             {
                 "subject": total.assessment.subject,
@@ -2700,11 +2762,25 @@ def get_student_terminal_report_card(
         if subjects_rows
         else Decimal("0.00")
     )
+    level = result_class.school_level if result_class else ""
+    grades_shown = {row["grade"] for row in subjects_rows if row["grade"]}
+    # An older JHS card may still show A1 to F9, which this key does not explain.
+    explain_grades = (
+        level == SchoolLevel.JHS
+        and grades_shown
+        and grades_shown <= {band[0] for band in JHS_BANDS}
+    )
     return {
         "student": student,
         "academic_year": academic_year,
         "academic_term": academic_term,
         "subjects": subjects_rows,
+        "show_grades": bool(grades_shown),
+        "grade_key": jhs_grade_key() if explain_grades else [],
+        "show_position": (
+            level != SchoolLevel.JHS
+            or SchoolConfiguration.get_solo().show_jhs_class_position
+        ),
         "subject_count": len(subjects_rows),
         "average_score": average_score,
         "attendance_present": attendance_present,

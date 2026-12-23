@@ -4794,6 +4794,10 @@ class SchoolConfiguration(models.Model):
         validators=[MaxValueValidator(1440)],
         help_text="Minutes before scheduled departure that gate departure may be logged.",
     )
+    show_jhs_class_position = models.BooleanField(
+        default=True,
+        help_text="Show each subject's class position on JHS report cards.",
+    )
     student_id_default_layout = models.CharField(
         max_length=10,
         default="crest",
@@ -4908,6 +4912,7 @@ class SchoolConfiguration(models.Model):
                 "gate_departure_grace_minutes": (
                     configuration.gate_departure_grace_minutes
                 ),
+                "show_jhs_class_position": configuration.show_jhs_class_position,
                 "student_id_default_layout": configuration.student_id_default_layout,
                 "student_id_default_format": configuration.student_id_default_format,
                 "updated_at": configuration.updated_at,
@@ -8363,6 +8368,69 @@ class ExamMark(BaseModel):
 
     def __str__(self):
         return f"{self.student.full_name}: {self.score}/{self.examination.max_score}"
+
+
+class GradingScale(BaseModel):
+    """A school's own grades for one level.
+
+    JHS is absent because every school uses the official NaCCA scale. KG and
+    Primary show scores only until the school adds a scale.
+    """
+
+    class Level(models.TextChoices):
+        KG = SchoolLevel.KG.value, "Kindergarten"
+        PRIMARY = SchoolLevel.PRIMARY.value, "Primary"
+        SHS = SchoolLevel.SHS.value, "SHS and SHTS"
+
+    school_level = models.CharField(
+        max_length=10,
+        choices=Level.choices,
+        unique=True,
+        help_text=(
+            "Changes apply the next time marks are saved. Locked gradebooks keep "
+            "their grades."
+        ),
+    )
+
+    class Meta:
+        ordering = ["school_level"]
+        verbose_name = "Grading Scale"
+        verbose_name_plural = "Grading Scales"
+
+    def __str__(self):
+        return self.get_school_level_display()
+
+
+class GradeBand(BaseModel):
+    """One grade in a scale, given from its minimum score up to the next grade."""
+
+    scale = models.ForeignKey(
+        GradingScale, on_delete=models.CASCADE, related_name="bands"
+    )
+    grade = models.CharField(max_length=8)
+    remark = models.CharField(max_length=60, blank=True)
+    minimum_score = models.DecimalField(
+        max_digits=5,
+        decimal_places=2,
+        validators=[MinValueValidator(0), MaxValueValidator(100)],
+    )
+
+    class Meta:
+        ordering = ["-minimum_score"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["scale", "grade"], name="unique_grade_per_scale"
+            ),
+            models.UniqueConstraint(
+                fields=["scale", "minimum_score"],
+                name="unique_minimum_score_per_scale",
+            ),
+        ]
+        verbose_name = "Grade"
+        verbose_name_plural = "Grades"
+
+    def __str__(self):
+        return f"{self.grade} from {self.minimum_score}%"
 
 
 class TotalAssessment(BaseModel):

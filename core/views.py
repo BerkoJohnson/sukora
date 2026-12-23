@@ -12258,6 +12258,7 @@ def school_identity_settings_view(request):
         "gate_departure_grace_minutes": (
             school_configuration.gate_departure_grace_minutes
         ),
+        "show_jhs_class_position": school_configuration.show_jhs_class_position,
         "logo": bool(school_configuration.logo),
     }
     form = SchoolIdentityForm(
@@ -12285,6 +12286,7 @@ def school_identity_settings_view(request):
             "exeat_allowed_start_hour": identity.exeat_allowed_start_hour,
             "exeat_allowed_end_hour": identity.exeat_allowed_end_hour,
             "gate_departure_grace_minutes": identity.gate_departure_grace_minutes,
+            "show_jhs_class_position": identity.show_jhs_class_position,
             "logo": bool(identity.logo),
         }
         ConfigurationAuditLog.objects.create(

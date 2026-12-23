@@ -30,8 +30,8 @@
           <th class="px-2 py-2 text-center">Classwork</th>
           <th class="px-2 py-2 text-center">Exam</th>
           <th class="px-2 py-2 text-center">Total</th>
-          <th class="px-2 py-2 text-center">Grade</th>
-          <th class="px-2 py-2 text-center">Position</th>
+          {% if report_card.show_grades %}<th class="px-2 py-2 text-center">Grade</th>{% endif %}
+          {% if report_card.show_position %}<th class="px-2 py-2 text-center">Position</th>{% endif %}
         </tr>
       </thead>
       <tbody>
@@ -41,8 +41,8 @@
           <td class="px-2 py-2 text-center">{{ row.scaled_classwork }}</td>
           <td class="px-2 py-2 text-center">{{ row.scaled_exam }}</td>
           <td class="px-2 py-2 text-center font-semibold">{{ row.total_score }}</td>
-          <td class="px-2 py-2 text-center">{{ row.grade }}</td>
-          <td class="px-2 py-2 text-center">{{ row.position|default:"-" }}</td>
+          {% if report_card.show_grades %}<td class="px-2 py-2 text-center">{{ row.grade|default:"-" }}</td>{% endif %}
+          {% if report_card.show_position %}<td class="px-2 py-2 text-center">{{ row.position|default:"-" }}</td>{% endif %}
         </tr>
         {% empty %}
         <tr>
@@ -52,5 +52,8 @@
       </tbody>
     </table>
   </div>
+  {% if report_card.grade_key %}
+  <p class="mt-4 text-xs text-slate-600 dark:text-slate-300"><span class="font-semibold">Grades:</span> {{ report_card.grade_key|join:", " }}.</p>
+  {% endif %}
 </div>
 {% endblock %}

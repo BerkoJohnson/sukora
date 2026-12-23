@@ -1929,7 +1929,7 @@ def lesson_attendance_view(request, class_pk, subject_pk):
 @tenant_feature_required("academic_features")
 @require_http_methods(["GET", "POST"])
 def subject_assessment_view(request, class_pk, subject_pk):
-    """Manage SBA ClassWork exercises, Terminal Exam marks, and WASSCE grading."""
+    """Manage SBA ClassWork exercises, Terminal Exam marks, and grading."""
     profile = get_user_profile(request.user)
     class_group = get_object_or_404(ClassGroup, pk=class_pk)
     subject = get_object_or_404(
@@ -2288,7 +2288,7 @@ def subject_assessment_view(request, class_pk, subject_pk):
                     recalculate_total_assessments(assessment)
                 messages.success(
                     request,
-                    "Saved marks and recalculated WASSCE grades and class positions.",
+                    "Saved marks and recalculated results and class positions.",
                 )
             except (InvalidOperation, ValidationError) as err:
                 messages.error(request, f"Error saving marks: {err}")
@@ -2362,7 +2362,7 @@ def subject_assessment_view(request, class_pk, subject_pk):
 @tenant_feature_required("academic_features")
 @require_GET
 def class_broadsheet_view(request, class_pk):
-    """Display a termly WASSCE broadsheet for a class."""
+    """Display a termly broadsheet for a class."""
     from core.services.teaching_learning import get_class_terminal_broadsheet
 
     class_group = get_object_or_404(ClassGroup, pk=class_pk)
@@ -2446,9 +2446,11 @@ def class_broadsheet_view(request, class_pk):
             f"{row['student'].full_name} ({row['student'].admission_no})",
             *[
                 (
-                    f"{cell.total_score} ({cell.grade})"
-                    if cell is not None
-                    else "-"
+                    "-"
+                    if cell is None
+                    else f"{cell.total_score} ({cell.grade})"
+                    if cell.grade
+                    else str(cell.total_score)
                 )
                 for cell in row["cells"]
             ],
@@ -2577,21 +2579,25 @@ def student_report_card_view(request, student_pk):
             ),
             Spacer(1, 5 * mm),
         ]
-        rows = [
-            [
+        headers = ["Subject", "Classwork", "Exam", "Total"]
+        if report_card["show_grades"]:
+            headers.append("Grade")
+        if report_card["show_position"]:
+            headers.append("Position")
+        rows = []
+        for row in report_card["subjects"]:
+            cells = [
                 row["subject"].display_label,
                 str(row["scaled_classwork"]),
                 str(row["scaled_exam"]),
                 str(row["total_score"]),
-                row["grade"],
-                str(row["position"] or "-"),
             ]
-            for row in report_card["subjects"]
-        ]
-        table = Table([
-            ["Subject", "Classwork", "Exam", "Total", "Grade", "Position"],
-            *rows,
-        ], repeatRows=1)
+            if report_card["show_grades"]:
+                cells.append(row["grade"] or "-")
+            if report_card["show_position"]:
+                cells.append(str(row["position"] or "-"))
+            rows.append(cells)
+        table = Table([headers, *rows], repeatRows=1)
         table.setStyle(TableStyle([
             ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#334155")),
             ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
@@ -2600,6 +2606,13 @@ def student_report_card_view(request, student_pk):
             ("FONTSIZE", (0, 0), (-1, -1), 8),
         ]))
         story.extend([table, Spacer(1, 4 * mm)])
+        if report_card["grade_key"]:
+            story.append(
+                Paragraph(
+                    "<b>Grades:</b> " + ", ".join(report_card["grade_key"]) + ".",
+                    styles["Normal"],
+                )
+            )
         document.build(story)
         response = HttpResponse(buffer.getvalue(), content_type="application/pdf")
         response["Content-Disposition"] = (

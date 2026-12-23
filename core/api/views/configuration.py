@@ -301,6 +301,7 @@ def school_identity(request):
             "exeat_allowed_start_hour": instance.exeat_allowed_start_hour,
             "exeat_allowed_end_hour": instance.exeat_allowed_end_hour,
             "gate_departure_grace_minutes": instance.gate_departure_grace_minutes,
+            "show_jhs_class_position": instance.show_jhs_class_position,
             "logo": bool(instance.logo),
         }
         form = SchoolIdentityForm(data, files, instance=instance)
@@ -334,6 +335,7 @@ def school_identity(request):
                 "exeat_allowed_start_hour": identity.exeat_allowed_start_hour,
                 "exeat_allowed_end_hour": identity.exeat_allowed_end_hour,
                 "gate_departure_grace_minutes": identity.gate_departure_grace_minutes,
+                "show_jhs_class_position": identity.show_jhs_class_position,
                 "logo": bool(identity.logo),
             }
             ConfigurationAuditLog.objects.create(
@@ -364,6 +366,7 @@ def _school_identity_payload(instance):
             "exeat_allowed_start_hour": instance.exeat_allowed_start_hour,
             "exeat_allowed_end_hour": instance.exeat_allowed_end_hour,
             "gate_departure_grace_minutes": instance.gate_departure_grace_minutes,
+            "show_jhs_class_position": instance.show_jhs_class_position,
             "logo_url": instance.logo.url if instance.logo else None,
             "student_id_default_layout": instance.student_id_default_layout,
             "student_id_default_format": instance.student_id_default_format,

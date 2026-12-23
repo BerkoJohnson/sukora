@@ -157,6 +157,34 @@ class SchoolConfigurationTests(TestCase):
             45,
         )
 
+    def test_admin_can_hide_class_position_on_jhs_report_cards(self):
+        admin_user = User.objects.create_superuser(
+            username="school-position-admin", password="test-password-123"
+        )
+        UserProfile.objects.filter(user=admin_user).update(role=StaffRole.ADMIN)
+        self.client.force_login(admin_user)
+        url = reverse("core:school_identity_settings")
+        self.assertTrue(SchoolConfiguration.get_solo().show_jhs_class_position)
+
+        # A form that leaves the setting out must not change it.
+        for sent, shown in (("False", False), (None, False), ("True", True)):
+            with self.subTest(sent=sent):
+                data = {"name": "Updated Academy"}
+                if sent is not None:
+                    data["show_jhs_class_position"] = sent
+                self.client.post(url, data)
+                # The second read comes from the cache.
+                for _read in range(2):
+                    self.assertIs(
+                        SchoolConfiguration.get_solo().show_jhs_class_position, shown
+                    )
+                audit_event = ConfigurationAuditLog.objects.filter(
+                    event=ConfigurationAuditLog.Event.SCHOOL_IDENTITY_CHANGED
+                ).latest("created_at")
+                self.assertIs(
+                    audit_event.details["current"]["show_jhs_class_position"], shown
+                )
+
     def test_school_identity_form_rejects_inverted_exeat_hours(self):
         admin_user = User.objects.create_superuser(
             username="school-invalid-hours-admin",

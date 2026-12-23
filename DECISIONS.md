@@ -492,6 +492,34 @@ needs its own weekly periods.
 
 ---
 
+## D20 — Grades and report cards follow the class's level
+
+- **Status:** Implemented
+- **Approved by:** Project owner (2026-12-23)
+- **Date:** 2026-12-23
+- **References:** `core/services/teaching_learning.py` (`grading_bands`), `core/models.py` (`GradingScale`, `GradeBand`, `SchoolConfiguration.show_jhs_class_position`), migration `0107`
+
+**Old rule:** Every level was graded A1 to F9, and pages called term results "WASSCE".
+
+**New rule:**
+
+- JHS uses the NaCCA scale in every school: HP from 80, P from 68, AP from 54, D from 40,
+  and E below 40. A score of 67.5 stays AP until it reaches 68.
+- JHS report cards explain these grades under the table. Cards that still show A1 to F9
+  do not carry this key.
+- KG and Primary show scores only until the school adds its own grades.
+- SHS and SHTS share one scale, starting with the same A1 to F9 grades as before. A
+  school can change it in Django Admin. A1 stays at 80 until it is confirmed with WAEC.
+- An unlabelled class counts as SHS only in a school that teaches SHS or SHTS.
+- A school can hide class position on JHS report cards. It is shown unless switched off.
+- Unlocked gradebooks get the right grades the next time their marks are saved. Locked
+  gradebooks are never recalculated, including through the API.
+- Pages no longer call term results "WASSCE".
+
+**Reason:** A1 to F9 are SHS grades, and using them for younger learners is misleading.
+
+---
+
 ## Role model
 
 The following role mapping is approved:

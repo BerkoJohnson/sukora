@@ -14,7 +14,7 @@
         <span class="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-bold text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300">Open</span>
         {% endif %}
       </div>
-      <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">Continuous Assessment ({{ assessment.classwork_percentage }}% SBA) + Terminal Examination ({{ assessment.exam_percentage }}% Exam) = 100% WASSCE Total.</p>
+      <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">Continuous Assessment ({{ assessment.classwork_percentage }}% SBA) + Terminal Examination ({{ assessment.exam_percentage }}% Exam) = 100% Total.</p>
     </div>
     <div class="flex flex-wrap items-center gap-2">
       {% if can_lock_assessment %}
@@ -136,7 +136,7 @@
 
   <!-- Score Entry & Computed Standings Table -->
   <section class="rounded-xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-700/80 dark:bg-[#131b2e]">
-    <h2 class="text-sm font-bold text-slate-900 dark:text-white border-b border-slate-200 pb-2 dark:border-slate-800">Marks Entry &amp; Computed WASSCE Results</h2>
+    <h2 class="text-sm font-bold text-slate-900 dark:text-white border-b border-slate-200 pb-2 dark:border-slate-800">Marks Entry &amp; Computed Results</h2>
     <form method="post" x-data="tablePagination({{ student_rows|length }})" class="mt-3 space-y-4">
       {% csrf_token %}
       <input type="hidden" name="action" value="save_marks">
@@ -178,7 +178,7 @@
               <td class="px-3 py-2">{% if row.total %}{{ row.total.scaled_classwork_score }}{% else %}—{% endif %}</td>
               <td class="px-3 py-2">{% if row.total %}{{ row.total.scaled_exam_score }}{% else %}—{% endif %}</td>
               <td class="px-3 py-2 font-bold text-slate-900 dark:text-white">{% if row.total %}{{ row.total.total_score }}%{% else %}—{% endif %}</td>
-              <td class="px-3 py-2 font-extrabold text-brand-700 dark:text-sky-400">{% if row.total %}{{ row.total.grade }}{% else %}—{% endif %}</td>
+              <td class="px-3 py-2 font-extrabold text-brand-700 dark:text-sky-400">{% if row.total and row.total.grade %}{{ row.total.grade }}{% else %}—{% endif %}</td>
               <td class="px-3 py-2">{% if row.total and row.total.position %}{{ row.total.position }}{% else %}—{% endif %}</td>
             </tr>
             {% empty %}

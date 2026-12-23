@@ -1,6 +1,7 @@
 """Promotion, year-end and boarding rules for every school level."""
 
 from datetime import timedelta
+from decimal import Decimal
 from io import StringIO
 from unittest.mock import patch
 
@@ -23,11 +24,15 @@ from core.models import (
     AcademicTerm,
     AcademicYear,
     AdmissionApplication,
+    Assessment,
     Campus,
     ClassGroup,
     ClassYear,
     Department,
     Dormitory,
+    Examination,
+    GradeBand,
+    GradingScale,
     GroupSMSCampaign,
     Guardian,
     House,
@@ -41,6 +46,7 @@ from core.models import (
     SubjectAllocation,
     TeacherClassification,
     TimeTable,
+    TotalAssessment,
     UserProfile,
 )
 from core.services.group_sms import (
@@ -62,6 +68,14 @@ from core.services.school_levels import (
 from core.services.student_progression import (
     execute_academic_year_rollover,
     promote_student_cohort,
+)
+from core.services.teaching_learning import (
+    get_student_terminal_report_card,
+    grade_for_score,
+    grading_bands,
+    recalculate_total_assessments,
+    record_exam_marks,
+    set_assessment_lock_state,
 )
 from core.services.timetable import (
     GeneticTimetableGeneratorV2,
@@ -911,3 +925,230 @@ class TimetablePrintTests(SchoolLevelFixture):
             ["Primary 2", "Primary 4", "SHS 2", "SHTS 2"],
         )
         self.assertContains(page, "level=SHTS2")
+
+
+class GradingTests(SchoolLevelFixture):
+    SHS_CASES = (
+        ("100", "A1"),
+        ("80", "A1"),
+        ("79.99", "B2"),
+        ("70", "B2"),
+        ("65", "B3"),
+        ("60", "C4"),
+        ("55", "C5"),
+        ("50", "C6"),
+        ("45", "D7"),
+        ("40", "E8"),
+        ("39.99", "F9"),
+        ("0", "F9"),
+    )
+
+    def setUp(self):
+        super().setUp()
+        department = Department.objects.create(name="Mathematics", code="MATH")
+        self.subject = Subject.objects.create(
+            department=department, name="Mathematics", code="MATH"
+        )
+        self.client.force_login(self.admin)
+
+    def grades(self, class_group, *scores):
+        bands = grading_bands(class_group)
+        return [grade_for_score(Decimal(score), bands)[0] for score in scores]
+
+    def exam(self, class_group):
+        assessment = Assessment.objects.create(
+            academic_year=self.year,
+            academic_term=AcademicTerm.objects.get(),
+            class_group=class_group,
+            subject=self.subject,
+            classwork_percentage=Decimal("0"),
+            exam_percentage=Decimal("100"),
+        )
+        return Examination.objects.create(assessment=assessment)
+
+    def result(self, name, level, grade, score):
+        """One student's saved result for a new class."""
+        student = self.make_student(self.make_class(name, level, grade))
+        exam = self.exam(student.class_group)
+        record_exam_marks(exam, {student.pk: Decimal(score)})
+        return TotalAssessment.objects.get(student=student)
+
+    def add_scale(self, level, *bands):
+        scale = GradingScale.objects.create(school_level=level)
+        for grade, minimum in bands:
+            GradeBand.objects.create(scale=scale, grade=grade, minimum_score=minimum)
+        return scale
+
+    def test_shs_results_are_unchanged(self):
+        scores, expected = zip(*self.SHS_CASES)
+        for name, level, grade in (
+            ("1AT1", "SHS", 1),
+            ("SHTS1AT", "SHTS", 1),
+            ("2AT", "", None),
+        ):
+            class_group = self.make_class(name, level, grade)
+            with self.subTest(name=name):
+                self.assertEqual(self.grades(class_group, *scores), list(expected))
+        # The same grades apply if a school deletes its scale.
+        GradingScale.objects.all().delete()
+        self.assertEqual(self.grades(class_group, *scores), list(expected))
+
+    def test_a_school_can_change_the_shs_grades(self):
+        GradeBand.objects.filter(grade="A1").update(minimum_score=75)
+        for name, level in (("1AT1", "SHS"), ("SHTS1AT", "SHTS")):
+            with self.subTest(level=level):
+                self.assertEqual(
+                    self.grades(self.make_class(name, level, 1), "75", "74.99"),
+                    ["A1", "B2"],
+                )
+        self.assertEqual(
+            self.grades(self.make_class("JHS1A", "JHS", 1), "75"), ["P"]
+        )
+
+    def test_jhs_uses_the_official_scale(self):
+        self.assertEqual(
+            self.grades(
+                self.make_class("JHS1A", "JHS", 1),
+                "80", "79.99", "68", "67.5", "54", "53.99", "40", "39.99", "0",
+            ),
+            ["HP", "P", "P", "AP", "AP", "D", "D", "E", "E"],
+        )
+        self.assertNotIn("JHS", GradingScale.Level.values)
+
+    def test_kg_and_primary_show_scores_until_the_school_adds_grades(self):
+        total = self.result("P4A", "PRIMARY", 4, "85")
+        self.assertEqual((total.grade, total.remarks), ("", ""))
+        self.assertEqual(total.total_score, Decimal("85.00"))
+        self.assertEqual(self.grades(self.make_class("KG1A", "KG", 1), "85"), [""])
+
+        page = self.client.get(
+            reverse("core:student_report_card", args=[total.student_id])
+        )
+        self.assertContains(page, "85.00")
+        self.assertNotContains(page, ">Grade</th>")
+        sheet = self.client.get(
+            reverse("core:class_broadsheet", args=[total.student.class_group_id])
+        )
+        self.assertContains(sheet, "85.00")
+        self.assertNotContains(sheet, "85.00 (")
+
+        self.add_scale("PRIMARY", ("Gold", 70), ("Silver", 0))
+        recalculate_total_assessments(total.assessment)
+        total.refresh_from_db()
+        self.assertEqual(total.grade, "Gold")
+        self.assertEqual(self.grades(self.make_class("KG2A", "KG", 2), "85"), [""])
+
+    def test_an_unlabelled_class_has_no_grades_in_a_primary_school(self):
+        class_group = self.make_class("3 Gold", programme=None)
+        self.set_levels("PRIMARY")
+        self.assertEqual(self.grades(class_group, "85"), [""])
+
+    def test_old_jhs_grades_are_corrected_unless_the_gradebook_is_locked(self):
+        get_user_model().objects.filter(pk=self.admin.pk).update(is_superuser=True)
+        self.admin.refresh_from_db()
+        for name, locked, expected in (("JHS1A", False, "P"), ("JHS1B", True, "B2")):
+            total = self.result(name, "JHS", 1, "75")
+            TotalAssessment.objects.filter(pk=total.pk).update(grade="B2")
+            # The caller's copy still says unlocked, as in the API lock switch.
+            assessment = total.assessment
+            set_assessment_lock_state(assessment, locked=locked, actor=self.admin)
+            recalculate_total_assessments(assessment)
+            total.refresh_from_db()
+            with self.subTest(locked=locked):
+                self.assertEqual(total.grade, expected)
+
+    def test_only_jhs_report_cards_can_hide_the_class_position(self):
+        results = {
+            level: self.result(name, level, 1, "75")
+            for name, level in (
+                ("JHS1A", "JHS"),
+                ("P1A", "PRIMARY"),
+                ("1AT1", "SHS"),
+            )
+        }
+        for allowed in (True, False):
+            school = SchoolConfiguration.objects.get(pk=1)
+            school.show_jhs_class_position = allowed
+            school.save()
+            cache.clear()
+            for level, total in results.items():
+                with self.subTest(allowed=allowed, level=level):
+                    url = reverse("core:student_report_card", args=[total.student_id])
+                    page = self.client.get(url)
+                    shown = ">Position</th>" in page.content.decode()
+                    self.assertEqual(shown, allowed or level != "JHS")
+                    pdf = self.client.get(url, {"format": "pdf"})
+                    self.assertEqual(pdf["Content-Type"], "application/pdf")
+
+    def test_only_jhs_report_cards_explain_their_grades(self):
+        # SHS schools choose their own letters, which may match the JHS ones.
+        GradeBand.objects.filter(grade="B2").update(grade="P")
+        for name, level, explained in (
+            ("JHS1A", "JHS", True),
+            ("1AT1", "SHS", False),
+            ("P1A", "PRIMARY", False),
+        ):
+            total = self.result(name, level, 1, "75")
+            page = self.client.get(
+                reverse("core:student_report_card", args=[total.student_id])
+            )
+            with self.subTest(level=level):
+                self.assertEqual("Grades:" in page.content.decode(), explained)
+                if explained:
+                    self.assertContains(
+                        page,
+                        "HP = Highly Proficient (80 and above), "
+                        "P = Proficient (68–79), "
+                        "AP = Approaching Proficiency (54–67), "
+                        "D = Developing (40–53), "
+                        "E = Emerging (39 and below).",
+                    )
+
+    def test_an_older_jhs_card_has_no_key_for_its_shs_grades(self):
+        total = self.result("JHS1A", "JHS", 1, "75")
+        TotalAssessment.objects.filter(pk=total.pk).update(grade="B2")
+        card = get_student_terminal_report_card(
+            student=total.student, academic_year=self.year
+        )
+        self.assertTrue(card["show_grades"])
+        self.assertEqual(card["grade_key"], [])
+
+    def test_a_card_follows_the_class_the_marks_were_earned_in(self):
+        total = self.result("JHS3A", "JHS", 3, "75")
+        SchoolConfiguration.objects.update(show_jhs_class_position=False)
+        cache.clear()
+        student = total.student
+        student.class_group = self.make_class("1AT1", "SHS", 1)
+        student.programme = self.programme
+        student.save()
+        card = get_student_terminal_report_card(
+            student=student, academic_year=self.year
+        )
+        self.assertFalse(card["show_position"])
+
+    def test_a_scale_must_cover_every_score(self):
+        get_user_model().objects.filter(pk=self.admin.pk).update(
+            is_superuser=True, is_staff=True
+        )
+        self.client.force_login(
+            get_user_model().objects.get(pk=self.admin.pk)
+        )
+
+        def add(*bands):
+            data = {
+                "school_level": "KG",
+                "bands-TOTAL_FORMS": len(bands),
+                "bands-INITIAL_FORMS": 0,
+            }
+            for index, (grade, minimum) in enumerate(bands):
+                data[f"bands-{index}-grade"] = grade
+                data[f"bands-{index}-minimum_score"] = minimum
+            return self.client.post(reverse("admin:core_gradingscale_add"), data)
+
+        self.assertContains(add(("Good", 50)), "Add a lowest grade that starts at 0")
+        self.assertContains(add(), "Add a lowest grade that starts at 0")
+        self.assertFalse(GradingScale.objects.filter(school_level="KG").exists())
+        self.assertEqual(add(("Good", 50), ("Fair", 0)).status_code, 302)
+        self.assertEqual(
+            self.grades(self.make_class("KG1A", "KG", 1), "50", "49"), ["Good", "Fair"]
+        )

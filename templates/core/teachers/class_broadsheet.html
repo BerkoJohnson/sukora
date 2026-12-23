@@ -36,7 +36,7 @@
           </td>
           {% for cell in row.cells %}
           <td class="px-2 py-2 text-center">
-            {% if cell %}{{ cell.total_score }} ({{ cell.grade }}){% else %}-{% endif %}
+            {% if cell %}{{ cell.total_score }}{% if cell.grade %} ({{ cell.grade }}){% endif %}{% else %}-{% endif %}
           </td>
           {% endfor %}
           <td class="px-2 py-2 text-center font-semibold">{{ row.average_score }}%</td>

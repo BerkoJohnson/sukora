@@ -3124,6 +3124,7 @@ class SchoolIdentityForm(forms.ModelForm):
         "exeat_allowed_start_hour",
         "exeat_allowed_end_hour",
         "gate_departure_grace_minutes",
+        "show_jhs_class_position",
     )
 
     def __init__(self, *args, **kwargs):
@@ -3180,6 +3181,7 @@ class SchoolIdentityForm(forms.ModelForm):
             "exeat_allowed_start_hour",
             "exeat_allowed_end_hour",
             "gate_departure_grace_minutes",
+            "show_jhs_class_position",
             "student_id_default_layout",
             "student_id_default_format",
         )
@@ -3207,6 +3209,12 @@ class SchoolIdentityForm(forms.ModelForm):
             "gate_departure_grace_minutes": forms.NumberInput(
                 attrs={"class": _INPUT_CLASS, "min": 0, "max": 1440}
             ),
+            # Not a checkbox: an unticked box is not sent, which this form reads
+            # as "keep the current value".
+            "show_jhs_class_position": forms.Select(
+                attrs={"class": _INPUT_CLASS},
+                choices=((True, "Show"), (False, "Hide")),
+            ),
             "student_id_default_layout": forms.Select(attrs={"class": _INPUT_CLASS}),
             "student_id_default_format": forms.Select(attrs={"class": _INPUT_CLASS}),
         }
@@ -3229,6 +3237,7 @@ class SchoolIdentityForm(forms.ModelForm):
             "exeat_allowed_start_hour": "Exeat allowed start hour",
             "exeat_allowed_end_hour": "Exeat allowed end hour",
             "gate_departure_grace_minutes": "Gate departure grace period (minutes)",
+            "show_jhs_class_position": "Class position on JHS report cards",
             "student_id_default_layout": "Default ID card layout",
             "student_id_default_format": "Default ID card file format",
         }

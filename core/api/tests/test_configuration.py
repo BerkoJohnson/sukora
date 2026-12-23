@@ -411,6 +411,20 @@ class ConfigurationApiTests(TestCase):
             1,
         )
 
+    def test_school_identity_hides_jhs_class_position(self):
+        url = "/api/v1/configuration/school-identity/"
+        self.assertIs(
+            self._request("get", url).json()["data"]["show_jhs_class_position"], True
+        )
+        response = self._request("patch", url, {"show_jhs_class_position": False})
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertIs(response.json()["data"]["show_jhs_class_position"], False)
+        # Changing something else keeps it hidden.
+        self._request("patch", url, {"short_name": "NSH"})
+        self.assertIs(
+            SchoolConfiguration.objects.get(pk=1).show_jhs_class_position, False
+        )
+
     def test_school_identity_updates_exeat_hours_and_gate_grace_with_audit(self):
         response = self._request(
             "patch",

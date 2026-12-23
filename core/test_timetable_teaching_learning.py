@@ -70,7 +70,6 @@ from core.views import _save_staff_account
 from core.services.teaching_learning import (
     assign_or_reassign_form_master,
     carry_over_form_masters_to_year,
-    compute_wassce_grade,
     get_academic_head_overview,
     get_form_master_class_overview,
     recalculate_total_assessments,
@@ -1572,6 +1571,18 @@ class TimetableAndTeachingViewsTests(TestCase):
         self.assertEqual(response.context["report_card"]["attendance_total"], 3)
         pdf = self.client.get(url, {"format": "pdf"})
         self.assertEqual(pdf["Content-Type"], "application/pdf")
+
+    def test_the_gradebook_no_longer_calls_term_results_wassce(self):
+        self.client.force_login(self.acad_head_user)
+        body = self._assert_clean_html(
+            self.client.get(
+                reverse(
+                    "core:subject_assessment", args=[self.cg_2as.pk, self.subject.pk]
+                )
+            )
+        )
+        self.assertNotIn("WASSCE", body)
+        self.assertIn("Computed Results", body)
 
     def test_academic_head_cannot_access_hod_operations_but_can_review_summary(self):
         self.client.force_login(self.acad_head_user)
