@@ -7,11 +7,15 @@ from django.db import transaction
 from core.models import (
     AcademicTerm,
     AcademicYear,
+    Campus,
     ClassGroup,
     Dormitory,
     DormitoryRoom,
     House,
     Programme,
+    SchoolLevel,
+    SCHOOL_LEVEL_GRADE_BOUNDS,
+    SECONDARY_SCHOOL_LEVELS,
 )
 from core.services.student_import import (
     commit_student_roster,
@@ -37,7 +41,60 @@ def _unique_match(queryset, *, label, name):
     return matches[0] if matches else None
 
 
-def _generated_class_group_names(*, form_level, programme_code, divisions):
+def _generated_class_group_names(
+    *,
+    form_level=None,
+    programme_code="",
+    divisions=1,
+    school_level=None,
+    grade_number=None,
+    stream="",
+):
+    if school_level:
+        if school_level not in SCHOOL_LEVEL_GRADE_BOUNDS:
+            raise ValidationError("Select a valid class-group school level.")
+        try:
+            grade_number = int(grade_number)
+            count = int(divisions)
+        except (TypeError, ValueError) as error:
+            raise ValidationError("Enter a valid grade and division count.") from error
+        minimum, maximum = SCHOOL_LEVEL_GRADE_BOUNDS[school_level]
+        if not minimum <= grade_number <= maximum:
+            raise ValidationError("Select a grade valid for the school level.")
+        if not 1 <= count <= 20:
+            raise ValidationError("Class-group divisions must be between 1 and 20.")
+        code = str(programme_code or "").strip().upper()
+        if school_level in SECONDARY_SCHOOL_LEVELS and not re.fullmatch(
+            r"[A-Z0-9]{1,15}", code
+        ):
+            raise ValidationError(
+                "Assign a programme code using 1-15 letters or numbers."
+            )
+        prefix = {
+            SchoolLevel.KG: f"KG{grade_number}",
+            SchoolLevel.PRIMARY: f"P{grade_number}",
+            SchoolLevel.JHS: f"JHS{grade_number}",
+            SchoolLevel.SHS: f"{grade_number}{code}",
+            SchoolLevel.SHTS: f"SHTS{grade_number}{code}",
+        }[school_level]
+        stream = str(stream or "").strip().upper()
+        if stream and not re.fullmatch(r"[A-Z0-9]{1,20}", stream):
+            raise ValidationError("Use letters and digits only for a class stream.")
+        names = []
+        for index in range(1, count + 1):
+            suffix = stream if count == 1 else f"{stream}{index}"
+            separator = (
+                "-"
+                if suffix
+                and suffix[0].isdigit()
+                and school_level != SchoolLevel.SHS
+                else ""
+            )
+            names.append(f"{prefix}{separator}{suffix}")
+        if any(len(name) > 20 for name in names):
+            raise ValidationError("Generated class group names cannot exceed 20 characters.")
+        return names
+
     form_level = str(form_level or "").strip()
     code = str(programme_code or "").strip().upper()
     try:
@@ -65,6 +122,7 @@ def _generated_class_group_names(*, form_level, programme_code, divisions):
 
 def create_onboarding_structure(
     *,
+    campuses=(),
     houses=(),
     dormitories=(),
     rooms=(),
@@ -72,6 +130,26 @@ def create_onboarding_structure(
     class_groups=(),
 ):
     with transaction.atomic():
+        campus_by_code = {}
+        for values in campuses:
+            name = _required_name(values.get("name"), "Campus name")
+            code = _required_name(values.get("code"), "Campus code").upper()
+            if not re.fullmatch(r"[A-Z0-9_-]{1,20}", code):
+                raise ValidationError("Campus codes may contain letters, digits, _ or -.")
+            matches = list(Campus.objects.filter(code__iexact=code)[:2])
+            if len(matches) > 1:
+                raise ValidationError(f"More than one campus uses code '{code}'.")
+            campus = matches[0] if matches else Campus(code=code)
+            campus.name = name
+            campus.address = str(values.get("address") or "").strip()
+            campus.contact = str(values.get("contact") or "").strip()
+            campus.residency_mode = str(values.get("residency_mode") or "")
+            campus.is_main = bool(values.get("is_main", False))
+            campus.is_active = bool(values.get("is_active", True))
+            campus.full_clean()
+            campus.save()
+            campus_by_code[code] = campus
+
         house_by_name = {}
         for values in houses:
             name = _required_name(values.get("name"), "House name")
@@ -80,6 +158,10 @@ def create_onboarding_structure(
                 house = House(name=name)
             house.display_order = values.get("display_order") or 0
             house.motto = str(values.get("motto") or "").strip() or None
+            campus_code = str(values.get("campus_code") or "").strip().upper()
+            house.campus = campus_by_code.get(campus_code)
+            if campus_code and house.campus is None:
+                raise ValidationError(f"Campus '{campus_code}' was not found.")
             house.full_clean()
             house.save()
             house_by_name[name.casefold()] = house
@@ -174,29 +256,43 @@ def create_onboarding_structure(
             room.save()
 
         for values in class_groups:
-            form_level = str(values.get("form_level") or "").strip()
-            if form_level not in {"1", "2", "3"}:
-                raise ValidationError("Select a valid class-group form.")
-            programme_name = _required_name(
-                values.get("programme_name"),
-                "Programme",
-            )
-            programme = programme_by_name.get(programme_name.casefold())
-            if programme is None:
-                programme = _unique_match(
-                    Programme.objects.all(),
-                    label="Programme",
-                    name=programme_name,
-                )
-            if programme is None:
-                raise ValidationError(
-                    f"Programme '{programme_name}' must exist before its class groups."
-                )
+            school_level = str(values.get("school_level") or "").strip().upper()
+            programme_name = str(values.get("programme_name") or "").strip()
+            programme = None
+            if programme_name:
+                programme = programme_by_name.get(programme_name.casefold())
+                if programme is None:
+                    programme = _unique_match(
+                        Programme.objects.all(),
+                        label="Programme",
+                        name=programme_name,
+                    )
+                if programme is None:
+                    raise ValidationError(
+                        f"Programme '{programme_name}' must exist before its class groups."
+                    )
+            if not school_level:
+                form_level = str(values.get("form_level") or "").strip()
+                if form_level not in {"1", "2", "3"}:
+                    raise ValidationError("Select a valid class-group form.")
+                if programme is None:
+                    raise ValidationError("Choose a programme for SHS class groups.")
+                grade_number = int(form_level)
+                school_level = SchoolLevel.SHS
+            else:
+                grade_number = values.get("grade_number")
             names = _generated_class_group_names(
-                form_level=form_level,
-                programme_code=programme.code,
+                form_level=values.get("form_level"),
+                programme_code=programme.code if programme else "",
                 divisions=values.get("divisions", 1),
+                school_level=school_level,
+                grade_number=grade_number,
+                stream=values.get("stream", ""),
             )
+            campus_code = str(values.get("campus_code") or "").strip().upper()
+            campus = campus_by_code.get(campus_code)
+            if campus_code and campus is None:
+                raise ValidationError(f"Campus '{campus_code}' was not found.")
             for name in names:
                 class_group = _unique_match(
                     ClassGroup.objects.all(),
@@ -214,6 +310,10 @@ def create_onboarding_structure(
                 if class_group is None:
                     class_group = ClassGroup(name=name)
                 class_group.programme = programme
+                class_group.school_level = school_level
+                class_group.grade_number = grade_number
+                class_group.stream = str(values.get("stream") or "").strip().upper()
+                class_group.campus = campus
                 class_group.full_clean()
                 class_group.save()
 

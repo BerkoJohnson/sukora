@@ -17,6 +17,7 @@ from core.forms import (
     AcademicPeriodForm,
     AcademicTermForm,
     AcademicYearForm,
+    CampusForm,
     ClassGroupForm,
     DisciplinaryCodeForm,
     DormitoryForm,
@@ -29,6 +30,7 @@ from core.models import (
     AcademicPeriod,
     AcademicTerm,
     AcademicYear,
+    Campus,
     ClassGroup,
     ConfigurationAuditLog,
     DisciplinaryCode,
@@ -48,6 +50,7 @@ _ENTITY_FORMS = {
     "period": (AcademicPeriod, AcademicPeriodForm),
     "programme": (Programme, ProgrammeForm),
     "house": (House, HouseForm),
+    "campus": (Campus, CampusForm),
     "dormitory": (Dormitory, DormitoryForm),
     "room": (DormitoryRoom, DormitoryRoomForm),
     "classgroup": (ClassGroup, ClassGroupForm),
@@ -78,6 +81,15 @@ _RESPONSE_FIELDS = {
     ),
     "programme": ("name", "code"),
     "house": ("name", "display_order", "motto"),
+    "campus": (
+        "name",
+        "code",
+        "address",
+        "contact",
+        "residency_mode",
+        "is_main",
+        "is_active",
+    ),
     "dormitory": ("house_id", "name", "gender", "capacity"),
     "room": ("dormitory_id", "name", "capacity"),
     "classgroup": ("name", "programme_id"),
@@ -154,7 +166,26 @@ def _serialize(entity, instance):
         )
     elif entity == "disciplinary_code":
         values["severity_display"] = instance.get_severity_display()
+    elif entity == "classgroup":
+        values.update(
+            {
+                "school_level": instance.school_level,
+                "grade_number": instance.grade_number,
+                "stream": instance.stream,
+                "campus_id": str(instance.campus_id) if instance.campus_id else None,
+            }
+        )
     return values
+
+
+def _classgroup_aliases(payload):
+    payload = dict(payload)
+    if "form_level" in payload and "grade_number" not in payload:
+        payload["grade_number"] = payload.pop("form_level")
+        payload.setdefault("school_level", "SHS")
+    if "division" in payload and "stream" not in payload:
+        payload["stream"] = payload.pop("division")
+    return payload
 
 
 def _form_errors(form):
@@ -235,6 +266,8 @@ def configuration_entities(request, entity):
         return success(request, items, pagination=pagination)
 
     payload = parse_json(request)
+    if entity == "classgroup":
+        payload = _classgroup_aliases(payload)
     data = _form_data(payload, form_class, None)
     form = form_class(data)
     if not form.is_valid():
@@ -262,6 +295,8 @@ def update_configuration_entity(request, entity, entity_id):
             "Provide at least one configuration field to update.",
             fields={"non_field_errors": ["The request body cannot be empty."]},
         )
+    if entity == "classgroup":
+        payload = _classgroup_aliases(payload)
     form = form_class(_form_data(payload, form_class, instance), instance=instance)
     if not form.is_valid():
         raise APIError(
@@ -277,7 +312,18 @@ def update_configuration_entity(request, entity, entity_id):
 
 def _delete_blockers(entity, instance):
     blockers = []
-    if entity == "house":
+    if entity == "campus":
+        for relation, label in (
+            (instance.class_groups, "class group(s)"),
+            (instance.houses, "house(s)"),
+            (instance.students, "student(s)"),
+            (instance.admission_applications, "admission application(s)"),
+            (instance.staff_profiles, "staff profile(s)"),
+        ):
+            count = relation.count()
+            if count:
+                blockers.append(f"{count} {label}")
+    elif entity == "house":
         dormitory_count = instance.dormitories.count()
         student_count = instance.students.count()
         if dormitory_count:

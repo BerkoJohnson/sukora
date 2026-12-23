@@ -51,11 +51,18 @@ def get_active_academic_term(student=None):
     ).select_related("academic_year")
 
     student_level = None
+    school_level = None
     if student is not None:
         student_level = getattr(student, "level", None)
+        school_level = getattr(student, "school_level", None)
 
     if student_level and student_level != AcademicTerm.LevelChoice.ALL:
         level_term = term_qs.filter(level=student_level).first()
+        if level_term is not None:
+            return level_term
+
+    if school_level:
+        level_term = term_qs.filter(level=school_level).first()
         if level_term is not None:
             return level_term
 

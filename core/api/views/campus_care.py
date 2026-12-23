@@ -26,7 +26,12 @@ from core.models import (
     StaffRole,
     Student,
 )
-from core.permissions import GATE_ROLES, filter_queryset_by_house
+from core.permissions import (
+    GATE_ROLES,
+    filter_queryset_by_campus,
+    filter_queryset_by_house,
+    get_campus_scope,
+)
 from core.services.roll_call import (
     reconcile_sick_bay_checkout_with_roll_calls,
     reconcile_sick_bay_visit_with_roll_calls,
@@ -34,6 +39,18 @@ from core.services.roll_call import (
 
 
 MEDICAL_ROLES = (StaffRole.ADMIN, StaffRole.MEDICAL)
+
+
+def _scoped_visitors(user, queryset=None):
+    qs = GateVisitorLog.objects.all() if queryset is None else queryset
+    campus = get_campus_scope(user)
+    if campus is None:
+        return qs
+    return qs.filter(
+        Q(student__campus_id=campus.pk)
+        | Q(student__campus__isnull=True, student__house__campus_id=campus.pk)
+        | Q(student__isnull=True, logged_by=user)
+    )
 
 
 def _sick_bay_payload(visit):
@@ -149,8 +166,14 @@ def sick_bay_visits(request):
 def sick_bay_checkout(request, visit_id):
     with transaction.atomic():
         visit = (
-            SickBayVisit.objects.select_for_update(of=("self",))
-            .select_related("student", "student__house")
+            filter_queryset_by_house(
+                request.api_user,
+                SickBayVisit.objects.select_for_update(of=("self",)).select_related(
+                    "student", "student__house"
+                ),
+                "student__house_id",
+                school_wide_roles=MEDICAL_ROLES,
+            )
             .filter(pk=visit_id)
             .first()
         )
@@ -178,8 +201,11 @@ def sick_bay_checkout(request, visit_id):
 @idempotent
 def gate_visitors(request):
     if request.method == "GET":
-        qs = GateVisitorLog.objects.select_related("student").order_by(
-            "-checked_in_at"
+        qs = _scoped_visitors(
+            request.api_user,
+            GateVisitorLog.objects.select_related("student").order_by(
+                "-checked_in_at"
+            ),
         )
         if (request.GET.get("active") or "").strip().lower() in {
             "1",
@@ -217,7 +243,14 @@ def gate_visitors(request):
                 "validation_error",
                 "student_id must be a valid UUID.",
             )
-        student = Student.objects.filter(pk=student_uuid).first()
+        student = (
+            filter_queryset_by_campus(
+                request.api_user,
+                Student.objects.filter(pk=student_uuid),
+                "campus_id",
+                fallback_campus_lookups=("house__campus_id",),
+            ).first()
+        )
         if student is None:
             raise NotFound("Visited student was not found.")
 
@@ -251,8 +284,12 @@ def gate_visitors(request):
 def gate_visitor_checkout(request, visitor_id):
     with transaction.atomic():
         log = (
-            GateVisitorLog.objects.select_for_update()
-            .select_related("student")
+            _scoped_visitors(
+                request.api_user,
+                GateVisitorLog.objects.select_for_update(of=("self",)).select_related(
+                    "student"
+                ),
+            )
             .filter(pk=visitor_id)
             .first()
         )
@@ -284,8 +321,11 @@ def gate_visitors_bulk_checkout(request):
     """Sign out all current visitors, optionally limiting checkout to overstays."""
     payload = parse_json(request)
     now = timezone.now()
-    visitors = GateVisitorLog.objects.select_for_update().filter(
-        checked_out_at__isnull=True
+    visitors = _scoped_visitors(
+        request.api_user,
+        GateVisitorLog.objects.select_for_update(of=("self",)).filter(
+            checked_out_at__isnull=True
+        ),
     )
     if get_bool(payload, "only_overstay", False):
         visitors = visitors.filter(checked_in_at__lte=now - timezone.timedelta(hours=4))

@@ -35,6 +35,8 @@ from core.permissions import (
     CONDUCT_ROLES,
     REPORT_ROLES,
     can_access_report_type,
+    filter_queryset_by_student_campus,
+    get_campus_scope,
     can_log_gate_check,
     can_manage_timetable,
     is_academic_head_or_admin,
@@ -337,6 +339,7 @@ def header_context(request) -> Dict[str, Any]:
         assigned_house = housemaster.house if housemaster else None
         assigned_dormitory = housemaster.assigned_dormitory if housemaster else None
         cache_schema = _resolve_header_cache_schema(request)
+        campus_scope = get_campus_scope(user)
         sidebar_houses = []
         if can_view_houses:
             sidebar_cache_key = f"sidebar_houses:{cache_schema}"
@@ -363,12 +366,19 @@ def header_context(request) -> Dict[str, Any]:
                     {
                         "pk": house_item.pk,
                         "name": house_item.name,
+                        "campus_id": house_item.campus_id,
                         "unplaced_count": house_item.unplaced_count,
                     }
                     for house_item in sidebar_houses_qs
                 ]
                 cache_set_on_commit(sidebar_cache_key, rows, timeout=120)
                 all_sidebar_houses = [SimpleNamespace(**row) for row in rows]
+            if campus_scope is not None:
+                all_sidebar_houses = [
+                    house_item
+                    for house_item in all_sidebar_houses
+                    if getattr(house_item, "campus_id", None) == campus_scope.pk
+                ]
             if is_school_wide:
                 sidebar_houses = all_sidebar_houses
             elif house_scope_id is not None:
@@ -380,6 +390,9 @@ def header_context(request) -> Dict[str, Any]:
 
         header_version = cache.get(f"header_alerts_ver:{cache_schema}", 0)
         alerts_cache_key = f"header_alerts:{cache_schema}:{user.pk}:v{header_version}"
+        if campus_scope is not None:
+            # A reassigned account must not reuse another campus's alerts.
+            alerts_cache_key = f"{alerts_cache_key}:campus:{campus_scope.pk}"
         cached_alerts = cache.get(alerts_cache_key)
 
         if cached_alerts is not None:
@@ -400,6 +413,9 @@ def header_context(request) -> Dict[str, Any]:
             past_due_base = Exeat.objects.filter(
                 status=Exeat.Status.APPROVED,
                 expected_return__lte=now,
+            )
+            past_due_base = filter_queryset_by_student_campus(
+                user, past_due_base, "student"
             )
             if not is_school_wide:
                 past_due_base = (
@@ -446,7 +462,9 @@ def header_context(request) -> Dict[str, Any]:
             # 2. Pending Exeats requiring approval — SCOPED to user jurisdiction
             #    Admins and Senior Housemasters see all pending requests; regular
             #    Housemasters only see requests for students in their assigned House.
-            pending_exeats = get_approvable_pending_for_user(request.user)
+            pending_exeats = filter_queryset_by_student_campus(
+                user, get_approvable_pending_for_user(user), "student"
+            )
             pending_count = pending_exeats.count()
             pending_preview = list(pending_exeats[:3]) if pending_count > 0 else []
 
@@ -454,6 +472,9 @@ def header_context(request) -> Dict[str, Any]:
             critical_records_base = DisciplinaryRecord.objects.filter(
                 severity=DisciplinaryRecord.Severity.CRITICAL,
                 corrected_at__isnull=True,
+            )
+            critical_records_base = filter_queryset_by_student_campus(
+                user, critical_records_base, "student"
             )
             if role not in CONDUCT_ROLES and role not in SCHOOL_WIDE_BOARDING_ROLES:
                 critical_records_base = critical_records_base.none()
@@ -609,7 +630,9 @@ def header_context(request) -> Dict[str, Any]:
                     )
 
             if can_manage_placement:
-                boarders_in_scope = active_boarders()
+                boarders_in_scope = filter_queryset_by_student_campus(
+                    user, active_boarders()
+                )
                 if not is_school_wide:
                     boarders_in_scope = (
                         boarders_in_scope.filter(house_id=house_scope_id)

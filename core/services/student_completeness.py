@@ -1,5 +1,5 @@
 from core.forms import StudentRegistrationForm
-from core.models import Student
+from core.models import BASIC_SCHOOL_LEVELS, Student
 
 
 _STUDENT_MODEL_FIELDS = {
@@ -8,8 +8,15 @@ _STUDENT_MODEL_FIELDS = {
 REQUIRED_STUDENT_INFORMATION_FIELDS = tuple(
     _STUDENT_MODEL_FIELDS[name]
     for name, form_field in StudentRegistrationForm.base_fields.items()
-    if form_field.required and name in _STUDENT_MODEL_FIELDS
+    # The model lets programme be blank for basic-level students only, so it still
+    # counts as required information for everyone else.
+    if (form_field.required or name == "programme") and name in _STUDENT_MODEL_FIELDS
 )
+
+
+def _is_basic_level(student):
+    class_group = getattr(student, "class_group", None)
+    return getattr(class_group, "school_level", None) in BASIC_SCHOOL_LEVELS
 
 
 def student_information_completeness_percentage(student):
@@ -18,11 +25,19 @@ def student_information_completeness_percentage(student):
         return 100
 
     completed_fields = 0
+    expected_fields = 0
     for model_field in REQUIRED_STUDENT_INFORMATION_FIELDS:
         value = getattr(student, model_field.attname, None)
+        if (
+            model_field.name == "programme"
+            and value is None
+            and _is_basic_level(student)
+        ):
+            continue
+        expected_fields += 1
         if isinstance(value, str):
             completed_fields += bool(value.strip())
         else:
             completed_fields += value is not None
 
-    return round(completed_fields * 100 / len(REQUIRED_STUDENT_INFORMATION_FIELDS))
+    return round(completed_fields * 100 / expected_fields)

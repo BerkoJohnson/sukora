@@ -13,10 +13,12 @@ from core.api.serializers import (
     staff_payload,
     user_payload,
 )
+from core.permissions import campus_filter_q
 from core.throttling import client_ip, is_rate_limited
 from core.models import (
     AcademicTerm,
     AcademicYear,
+    Campus,
     ClassGroup,
     DisputeCase,
     DisciplinaryCode,
@@ -188,6 +190,25 @@ def reference(request):
         staff_queryset = User.objects.none()
         student_queryset = Student.objects.none()
 
+    campus_id = access.get("campus_id")
+    classes_queryset = ClassGroup.objects.select_related("programme")
+    if campus_id:
+        campuses = list(Campus.objects.filter(pk=campus_id))
+        houses_queryset = houses_queryset.filter(campus_id=campus_id)
+        dormitories_queryset = dormitories_queryset.filter(house__campus_id=campus_id)
+        rooms_queryset = rooms_queryset.filter(dormitory__house__campus_id=campus_id)
+        staff_queryset = staff_queryset.filter(profile__campus_id=campus_id)
+        student_queryset = student_queryset.filter(
+            campus_filter_q(
+                Campus(pk=campus_id),
+                "campus_id",
+                fallback_campus_lookups=("house__campus_id",),
+            )
+        )
+        classes_queryset = classes_queryset.filter(campus_id=campus_id)
+    else:
+        campuses = list(Campus.objects.filter(is_active=True).order_by("name"))
+
     houses = list(houses_queryset.order_by("display_order", "name"))
     dormitories = list(
         dormitories_queryset.select_related("house").order_by(
@@ -200,7 +221,7 @@ def reference(request):
         )
     )
     programmes = list(Programme.objects.order_by("name"))
-    classes = list(ClassGroup.objects.select_related("programme").order_by("name"))
+    classes = list(classes_queryset.order_by("name"))
 
     data = reference_payload(
         terms=terms,
@@ -210,6 +231,7 @@ def reference(request):
         rooms=rooms,
         programmes=programmes,
         classes=classes,
+        campuses=campuses,
     )
     data["staff"] = [
         staff_payload(user)

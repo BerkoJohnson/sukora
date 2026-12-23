@@ -55,15 +55,15 @@ greenfield prototype. Verified end-to-end strengths:
 
 | Area | Position |
 |---|---|
-| **School configuration** | `SchoolConfiguration` stores only name, short name, logo, address, contact number, and ID-card defaults. Levels, ownership, day/boarding status, locale/currency, policies, approval hierarchies, notification templates, and document templates are absent. |
-| **Non-SHS levels** | `AcademicTerm.LevelChoice` is SHS1–SHS3 only, and `ClassGroup.form_level` assumes SHS form names. KG, Primary, JHS, and mixed-level operation are structurally unsupported. |
+| **School configuration** | `SchoolConfiguration` now stores legal and display identity, enabled levels, ownership, residency mode, language, timezone, currency, and locale; policies, approval hierarchies, notification templates, and document templates remain absent. |
+| **Non-SHS levels** | `AcademicTerm.LevelChoice`, `ReservedPeriod.LevelScope`, and explicit `ClassGroup` level/grade/stream fields support KG, Primary, JHS, SHS, and SHTS. Legacy SHS name parsing remains a fallback. |
 | **Admissions** | Staff-recorded applications, document checklists, decisions, and registration exist. Online enquiries/applications, offers, transfer-in/out, withdrawal, re-admission, duplicate merge, and effective-dated status history are absent or partial. |
 | **Finance** | No fee schedules, student invoices, receipts, allocations, arrears, concessions, cashiering, budgets, suppliers, or financial reports. The `tenancy` billing models are platform-subscription billing, not school fees. |
 | **Payments** | No Ghana payment-provider adapter, callback processing, invoice matching, exception queue, or settlement reconciliation. |
 | **HR** | Staff accounts, roles, invites, teacher attendance, and assignments exist. Employment status, qualifications, leave, payroll, onboarding/offboarding checklists, and staff history are absent. |
 | **Guardian portal** | Guardians are contact records. There is no guardian login, invitation lifecycle, scoped access, consent acceptance, or revocation. |
 | **Optional modules** | Feeding/canteen, transport, library, inventory/procurement/assets, workshops, and alumni are absent. |
-| **Multi-campus** | No `Campus` model or campus scoping. Separate tenants are not the same as one school with multiple campuses. |
+| **Multi-campus** | Tenant-local `Campus` records can be assigned to classes, houses, students, admissions, and staff. Non-admin staff assigned to a campus are limited to it server-side (`O-008` / `D11`; remaining gaps are listed in `PROJECT_CONTEXT.md`). Separate tenants are still separate schools. |
 | **MFA / malware scanning** | Not implemented. Upload extension/size validation exists; no malware scanner. |
 | **Offline transactions** | Only a static-asset PWA shell and a local-storage roll-call queue. No certified offline workflow, device enrolment, encryption, or conflict resolution. |
 | **Commercial model** | Option A implemented under **D10** (`tenancy/feature_defaults.py`, `tenancy/migrations/0019_option_a_commercial_catalog.py`, `tenancy/services/{invoicing,subscriptions,onboarding}.py`, `website/pricing.py`): all software modules included across every band at GH₵0 add-on cost, paid-band staff caps removed, `Student.status == ENROLLED` census snapshotted in invoices, Founding Pilot freeze preserved, `PRICING_PUBLIC_ENABLED=False` gated until launch sign-off. |
@@ -198,16 +198,16 @@ treated as a completed requirement.
 
 | ID | Requirement | Status | Evidence / gap |
 |---|---|---|---|
-| SCH-01 | Legal/operating and display name | Partial | `SchoolConfiguration.name`, `short_name`; no separate legal name, ownership, or registration identifiers. |
-| SCH-02 | School identifiers | Partial | Free-text name/contact only; no GES/school-code fields. |
-| SCH-03 | School levels KG/Primary/JHS/SHS/SHTS or combination | Missing | No level model; `AcademicTerm.LevelChoice` is SHS1–SHS3; `ClassGroup.form_level` parses SHS form names. |
-| SCH-04 | Ownership/management category | Missing | No field or model. |
-| SCH-05 | Day/boarding/mixed status | Partial | `Student.residency` is per student; `Dormitory.gender` and boarding config exist; no school-level status. |
+| SCH-01 | Legal/operating and display name | Implemented | `SchoolConfiguration.legal_name`, `name`, and `short_name` configure legal and displayed identity. |
+| SCH-02 | School identifiers | Implemented | `SchoolConfiguration.school_code` and `ges_code` store school identifiers. |
+| SCH-03 | School levels KG/Primary/JHS/SHS/SHTS or combination | Implemented | `SchoolConfiguration.enabled_levels`, expanded calendar scopes, and explicit `ClassGroup.school_level`/`grade_number` support the five levels; legacy SHS names remain readable. |
+| SCH-04 | Ownership/management category | Implemented | `SchoolConfiguration.ownership_category` stores the configured category. |
+| SCH-05 | Day/boarding/mixed status | Implemented | `SchoolConfiguration.residency_mode` and optional campus overrides constrain active student residency; mixed remains the compatibility default. |
 | SCH-06 | Academic calendar, terms, holidays | Partial | `AcademicYear`, `AcademicTerm` (three terms plus two semesters, SHS levels); no holiday/calendar-event model. |
 | SCH-07 | Curriculum and assessment configuration | Partial | `Programme`, `Department`, `Subject`, `SubjectAllocation`, `Assessment` weights; no configurable curriculum framework or grade scale. |
 | SCH-08 | Programmes, departments, classes, streams | Partial | `Programme`, `Department`, `ClassGroup`; streams are encoded in `ClassGroup.name`; no `Stream` entity. |
-| SCH-09 | Campus/site hierarchy | Missing | No `Campus` model or campus scope anywhere. |
-| SCH-10 | Language, timezone, currency, locale | Partial | Django `TIME_ZONE`/`LANGUAGE_CODE` globally; no per-school currency/locale configuration. |
+| SCH-09 | Campus/site hierarchy | Implemented | `Campus` records can be assigned to classes, houses, students, admission applications, and staff profiles; deletion is blocked while referenced. Campus-scoped server-side authorization (`O-008` / `D11`) restricts non-admin campus-assigned staff across Web views, REST API endpoints, search, admissions, gate, sick bay, roll call, housing, and reports. |
+| SCH-10 | Language, timezone, currency, locale | Implemented | `SchoolConfiguration.language_code`, `timezone`, `currency`, and `locale` are school-configurable. |
 | SCH-11 | Contact channels and notification preferences | Partial | Phone/address on `SchoolConfiguration`; SMS/WhatsApp configs exist; no per-school channel preference matrix. |
 | SCH-12 | Enabled operational workflows | Partial | Six canonical entitlement groups and feature flags; workflow-level enablement (for example day-school mode) is not modelled. |
 | SCH-13 | School policies and approval hierarchies | Partial | Approval rules are hardcoded in `core/permissions.py` and `OperationalSettings`; no configurable policy/approval model. |
@@ -292,7 +292,7 @@ endpoint exposes minimal data.
 |---|---|---|---|
 | HR-01 | Staff profile, employment status, contact | Partial | `User`, `UserProfile`, `StaffInvite`; no employment status, contract dates, or HR contact record. |
 | HR-02 | Job title, department, category, qualifications | Partial | `UserProfile.role`, `department`, `is_teacher`; no job title, staff category, or qualifications. |
-| HR-03 | Subject/class/house/campus assignments | Partial | `SubjectAllocation`, `FormMasterAssignment`, `HouseMaster`, roll-call dormitories; no campus. |
+| HR-03 | Subject/class/house/campus assignments | Partial | `SubjectAllocation`, `FormMasterAssignment`, `HouseMaster`, roll-call dormitories, and `UserProfile.campus`. |
 | HR-04 | Leave and absence records | Missing | Exeat leave is student movement, not staff HR leave. |
 | HR-05 | Timetable and workload | Implemented | Teacher timetable, `TeacherClassification`, workload/capacity checks in timetable services. |
 | HR-06 | Staff attendance | Implemented | `TeacherAttendance`, department attendance sheets, academic-head dashboard. |
@@ -831,9 +831,10 @@ auditable results, a green regression suite, and a tested restore.
 
 Ordered by dependency:
 
-1. **School profile and levels** (`SCH-03/04/05/09/10`): add explicit level,
-   campus/site, ownership, locale/currency, and day/boarding status. Do not
-   encode levels in `ClassGroup.name`.
+1. **School profile and levels** (`SCH-03/04/05/09/10`): implemented in Stage 3
+   under D11 with explicit school levels, campus assignments, ownership,
+   locale/currency, and residency mode. Legacy SHS name parsing remains a
+   compatibility fallback. Campus-scoped permissions are included (`O-008`).
 2. **Admissions/lifecycle** (`ADM-01/04/09/11/12/13`): enquiry → application →
    offer → enrolment; transfer/withdrawal/re-admission; effective-dated status
    history; duplicate merge.
@@ -894,7 +895,7 @@ Priority order based on customer demand and data readiness:
 | ID | Decision | Recommended position |
 |---|---|---|
 | D-A | How to migrate legacy tiers/add-ons to Option A | **Adopted (`D10`, 2026-12-15):** Include all six canonical groups + core modules at GH₵0 across every band; keep student-count bands & base fees (`Starter <=500`, `Standard <=1,500`, `Premium <=2,500`, `Enterprise` custom); remove paid-band `max_staff` caps (`None`); define active student census as `Student.status == ENROLLED`; preserve Founding Pilot freeze and historical invoices; keep `PRICING_PUBLIC_ENABLED=False`. |
-| D-B | How to model school levels and campuses | Add explicit `SchoolLevel`/`Campus` (or equivalent) configuration with nullable FKs; do not create one tenant per level/campus; migrate SHS assumptions deliberately. |
+| D-B | How to model school levels and campuses | **Adopted (`D11`, 2026-12-19):** Explicit `SchoolLevel`, `SchoolConfiguration` profile/residency/locale fields, `Campus` with nullable FKs inside one tenant schema, and server-side campus-scoped authorization (`O-008`: `ADMIN`/unassigned stay all-campus; assigned non-admin roles strictly scoped with `404` on cross-campus lookups and inactive-campus fail-closed behavior). |
 | D-C | Guardian identity model | Separate guardian account/invitation lifecycle linked to `Guardian` and student relationships; never reuse staff `UserProfile` roles; scope by relationship and school verification. |
 | D-D | Finance scope for first release | Manual fee schedules/invoices/receipts/allocations/reconciliation first; provider integration only after commercial/security approval. |
 | D-E | Retention and medical policy | Remain blocked until the school approves a retention schedule and clinical access/disclosure policy; do not implement deletion or clinical diagnosis fields before that. |

@@ -13,8 +13,8 @@
     <div class="flex items-center justify-between gap-3 px-5 py-3 text-sm">
       <span class="font-semibold">{{ item.name }}</span>
       <div class="flex shrink-0 items-center gap-2">
-        <span class="text-xs text-slate-500">{{ item.programme.name|default:"No programme" }}</span>
-        <button type="button" data-edit-config-modal="classgroup" data-id="{{ item.pk }}" data-form_level="{{ item.form_level|default:'1' }}" data-programme="{{ item.programme_id|default:'' }}" data-division="{{ item.division_number|default:'' }}" aria-label="Edit {{ item.name }}" title="Edit" class="inline-flex w-9 h-9 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-emerald-50 hover:text-emerald-700">
+        <span class="text-xs text-slate-500">{{ item.get_school_level_display|default:"SHS" }} · {{ item.programme.name|default:"No programme" }}{% if item.campus %} · {{ item.campus.name }}{% endif %}</span>
+        <button type="button" data-edit-config-modal="classgroup" data-id="{{ item.pk }}" data-school_level="{{ item.school_level|default:'SHS' }}" data-grade_number="{{ item.grade_number|default:item.form_level|default:'1' }}" data-stream="{{ item.stream|default:item.division_number|default:'' }}" data-programme="{{ item.programme_id|default:'' }}" data-campus="{{ item.campus_id|default:'' }}" aria-label="Edit {{ item.name }}" title="Edit" class="inline-flex w-9 h-9 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-emerald-50 hover:text-emerald-700">
           <svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
         </button>
         <button type="button" data-delete-config-modal="classgroup" data-id="{{ item.pk }}" data-name="{{ item.name }}" aria-label="Remove {{ item.name }}" title="Remove" class="inline-flex w-9 h-9 items-center justify-center rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50">

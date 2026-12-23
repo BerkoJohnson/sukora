@@ -112,12 +112,87 @@ class SchoolConfigurationTests(TestCase):
         identity = SchoolConfiguration.get_solo()
         self.assertEqual(identity.name, "Updated Academy")
         self.assertEqual(identity.short_name, "UA")
+        self.assertEqual(identity.exeat_allowed_start_hour, 0)
+        self.assertEqual(identity.exeat_allowed_end_hour, 24)
+        self.assertEqual(identity.gate_departure_grace_minutes, 30)
         self.assertTrue(
             ConfigurationAuditLog.objects.filter(
                 event=ConfigurationAuditLog.Event.SCHOOL_IDENTITY_CHANGED,
                 actor=admin_user,
             ).exists()
         )
+
+    def test_admin_can_update_exeat_hours_and_gate_departure_grace(self):
+        admin_user = User.objects.create_superuser(
+            username="school-schedule-admin",
+            email="schedule@example.com",
+            password="test-password-123",
+        )
+        UserProfile.objects.filter(user=admin_user).update(role=StaffRole.ADMIN)
+        self.client.force_login(admin_user)
+
+        response = self.client.post(
+            reverse("core:school_identity_settings"),
+            {
+                "name": "Updated Academy",
+                "short_name": "UA",
+                "exeat_allowed_start_hour": "6",
+                "exeat_allowed_end_hour": "21",
+                "gate_departure_grace_minutes": "45",
+            },
+        )
+
+        self.assertRedirects(response, reverse("core:configuration"))
+        identity = SchoolConfiguration.get_solo()
+        self.assertEqual(identity.exeat_allowed_start_hour, 6)
+        self.assertEqual(identity.exeat_allowed_end_hour, 21)
+        self.assertEqual(identity.gate_departure_grace_minutes, 45)
+        audit_event = ConfigurationAuditLog.objects.get(
+            event=ConfigurationAuditLog.Event.SCHOOL_IDENTITY_CHANGED,
+            actor=admin_user,
+        )
+        self.assertEqual(audit_event.details["current"]["exeat_allowed_end_hour"], 21)
+        self.assertEqual(
+            audit_event.details["current"]["gate_departure_grace_minutes"],
+            45,
+        )
+
+    def test_school_identity_form_rejects_inverted_exeat_hours(self):
+        admin_user = User.objects.create_superuser(
+            username="school-invalid-hours-admin",
+            email="invalid-hours@example.com",
+            password="test-password-123",
+        )
+        UserProfile.objects.filter(user=admin_user).update(role=StaffRole.ADMIN)
+        self.client.force_login(admin_user)
+
+        response = self.client.post(
+            reverse("core:school_identity_settings"),
+            {
+                "name": "Updated Academy",
+                "short_name": "UA",
+                "exeat_allowed_start_hour": "18",
+                "exeat_allowed_end_hour": "6",
+                "gate_departure_grace_minutes": "30",
+            },
+            follow=True,
+        )
+
+        self.assertContains(response, "must be later than the start hour")
+        self.assertFalse(SchoolConfiguration.objects.filter(pk=1).exists())
+
+    def test_school_configuration_cleans_hours_and_grace_validation(self):
+        from django.core.exceptions import ValidationError
+
+        invalid = SchoolConfiguration(
+            exeat_allowed_start_hour=20,
+            exeat_allowed_end_hour=20,
+            gate_departure_grace_minutes=1441,
+        )
+        with self.assertRaises(ValidationError) as error:
+            invalid.full_clean()
+        self.assertIn("exeat_allowed_end_hour", error.exception.message_dict)
+        self.assertIn("gate_departure_grace_minutes", error.exception.message_dict)
 
     def test_configuration_can_create_academic_year_and_audit_it(self):
         admin_user = User.objects.create_superuser(
@@ -258,14 +333,31 @@ class SchoolConfigurationTests(TestCase):
                 "name": "Admin Configured School",
                 "address": "34 Campus Lane",
                 "contact_number": "+233 30 000 0000",
+                "enabled_levels": '["SHS"]',
+                "residency_mode": "mixed",
+                "timezone": "Africa/Accra",
+                "currency": "GHS",
+                "language_code": "en",
+                "locale": "en_GH",
+                "exeat_allowed_start_hour": "6",
+                "exeat_allowed_end_hour": "21",
+                "gate_departure_grace_minutes": "45",
             },
         )
 
-        self.assertEqual(response.status_code, 302)
+        form_errors = (
+            response.context["adminform"].form.errors
+            if response.context and "adminform" in response.context
+            else None
+        )
+        self.assertEqual(response.status_code, 302, form_errors)
         configuration = SchoolConfiguration.objects.get(pk=1)
         self.assertEqual(configuration.name, "Admin Configured School")
         self.assertEqual(configuration.address, "34 Campus Lane")
         self.assertEqual(configuration.contact_number, "+233 30 000 0000")
+        self.assertEqual(configuration.exeat_allowed_start_hour, 6)
+        self.assertEqual(configuration.exeat_allowed_end_hour, 21)
+        self.assertEqual(configuration.gate_departure_grace_minutes, 45)
         audit_event = ConfigurationAuditLog.objects.get(
             event=ConfigurationAuditLog.Event.SCHOOL_IDENTITY_CHANGED,
         )
@@ -280,12 +372,24 @@ class SchoolConfigurationTests(TestCase):
             username="school-config-link-admin",
             password="secure-test-password",
         )
+        house = House.objects.create(name="Room validation house")
+        dormitory = Dormitory.objects.create(
+            house=house,
+            name="Main Block",
+            gender=Dormitory.GenderBlock.MALE,
+            capacity=50,
+        )
+        DormitoryRoom.objects.create(dormitory=dormitory, name="Room A", capacity=4)
         self.client.force_login(admin_user)
 
         response = self.client.get(reverse("core:configuration"))
 
         self.assertContains(response, "Add academic year")
         self.assertNotContains(response, "Quick Admin Links")
+        self.assertEqual(
+            response.context["room_names_by_dormitory"],
+            {str(dormitory.pk): ["Room A"]},
+        )
 
     def test_house_list_is_paginated_at_ten_rows(self):
         admin_user = User.objects.create_superuser(

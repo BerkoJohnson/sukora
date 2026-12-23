@@ -6,6 +6,7 @@ from django.utils import timezone
 
 from core.api.base import api_endpoint, iso, success
 from core.api.serializers import (
+    campus_payload,
     exeat_summary,
     house_payload,
     roll_call_session_payload,
@@ -29,6 +30,8 @@ from core.permissions import (
     SCHOOL_WIDE_BOARDING_ROLES,
     STUDENT_RECORD_ROLES,
     filter_exeats_for_user,
+    filter_queryset_by_campus,
+    get_campus_scope,
     get_house_scope,
 )
 from tenancy.entitlements import feature_enabled
@@ -36,7 +39,12 @@ from tenancy.entitlements import feature_enabled
 
 def _exeat_scope(user, role):
     if user.is_superuser or role in GATE_ROLES:
-        return Exeat.objects.all()
+        return filter_queryset_by_campus(
+            user,
+            Exeat.objects.all(),
+            "student__campus_id",
+            fallback_campus_lookups=("student__house__campus_id",),
+        )
     if role in EXEAT_ROLES:
         try:
             return filter_exeats_for_user(user, Exeat.objects.all())
@@ -76,9 +84,11 @@ def dashboard(request):
             house = get_house_scope(user)
         except DjangoPermissionDenied:
             house = None
+    campus = get_campus_scope(user)
     data["scope"] = {
-        "school_wide": is_school_wide,
+        "school_wide": is_school_wide and campus is None,
         "house": house_payload(house) if house else None,
+        "campus": campus_payload(campus) if campus else None,
     }
 
     exeats = _exeat_scope(user, role)
@@ -113,14 +123,19 @@ def dashboard(request):
             ).count(),
         }
         if has_entitled_role(user, *EXEAT_APPROVAL_ROLES):
-            pending = get_approvable_pending_for_user(user).select_related(
-                "student",
-                "student__house",
-                "student__dormitory",
-                "student__class_group",
-                "category",
-                "movement",
-                "reconciliation",
+            pending = filter_queryset_by_campus(
+                user,
+                get_approvable_pending_for_user(user).select_related(
+                    "student",
+                    "student__house",
+                    "student__dormitory",
+                    "student__class_group",
+                    "category",
+                    "movement",
+                    "reconciliation",
+                ),
+                "student__campus_id",
+                fallback_campus_lookups=("student__house__campus_id",),
             )
             data["exeats"]["pending_approvals"] = pending.count()
             data["exeats"]["latest_pending"] = [
@@ -135,7 +150,12 @@ def dashboard(request):
     if (is_school_wide or house is not None) and has_entitled_role(
         user, *STUDENT_RECORD_ROLES
     ):
-        students = Student.objects.all()
+        students = filter_queryset_by_campus(
+            user,
+            Student.objects.all(),
+            "campus_id",
+            fallback_campus_lookups=("house__campus_id",),
+        )
         if house is not None:
             students = students.filter(house=house)
         data["students"] = {

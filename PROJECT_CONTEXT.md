@@ -6,7 +6,7 @@ commands. Before exploring a related task, check this file and `git status`; rer
 only where the code changed, an anchor is stale, or the task needs new evidence.
 Do not use this as a second task plan or copy unrelated task details into it.
 
-**Last updated:** 2026-12-15
+**Last updated:** 2026-12-23
 
 ## Option A Commercial & Entitlement Baseline — Decision D10 / P0.3 (2026-12-15)
 - **All Software Modules Included (`DECISIONS.md` `D10`, `tenancy/feature_defaults.py`, `tenancy/migrations/0019_option_a_commercial_catalog.py`):** Core workflows (`academic_features`, `roster_import`) and all six canonical software module groups (`student_identity`, `boarding_management`, `movement_safety`, `student_welfare`, `guardian_communication`, `insights_reporting`, plus legacy aliases) default to `True` at GH₵0 module add-on cost across every tier (`Free`, `Starter`, `Standard`, `Premium`, `Pilot`, `Enterprise`). Individual schools (e.g. pure day schools) may still opt out of unused modules via `revoke_feature_entitlement` or Step 4 onboarding deselection without changing billing rates.
@@ -56,6 +56,17 @@ Do not use this as a second task plan or copy unrelated task details into it.
 - `core/migrations/0101_alter_auditevent_action.py` adds named audit action choices only; it does not add or alter physical database columns.
 - **Verification (2026-12-15):** 88 focused Django tests passed; `manage.py check` passed under `schoolsystem.settings.test` and `schoolsystem.settings.tenancy_test`; migration consistency reported no changes; `npm run test:js` passed (61 tests). App/site CSS builds matched tracked assets.
 - A disposable PostgreSQL 18.3 backup/restore including a student photo and student-ID export succeeded; source/target row counts and restored file hashes matched. Measured restore command wall time was 12.08 s. A controlled post-backup marker written 23 min 33.698 s after backup creation was absent from the restored target; see `RESTORE_RUNBOOK.md` section 9.2. These are local drill measurements, not production RTO/RPO guarantees.
+
+## Configurable School Profile, Levels & Campuses — Stage 3 (2026-12-19)
+- `SchoolConfiguration` stores enabled levels, residency mode, ownership, school identifiers, language, timezone, currency, and locale; defaults remain `["SHS"]` and `mixed`. `ClassGroup` stores explicit level/grade/stream/campus while legacy SHS name parsing remains a fallback.
+- Migration `core/migrations/0102_school_profile_levels_and_campuses.py` adds tenant-local campuses and optional assignments for classes, houses, students, admissions, and staff; its backfill batches legacy SHS class-group grade/stream values.
+- Programmes remain required for SHS/SHTS and optional for KG/Primary/JHS. Student completion-year logic recognizes each school's terminal grade. Basic-level report-card templates remain out of scope.
+- **Campus-Scoped Access Control (`O-008` / `D11`, 2026-12-21):** `core/permissions.py` exposes `get_campus_scope`, `campus_filter_q`, `filter_queryset_by_campus`, and `can_access_campus` (integrated into `filter_queryset_by_house`, `filter_queryset_by_roll_call_dormitory`, `filter_exeats_for_user`, and `can_approve_exeat_check`). `ADMIN`/superusers and staff with `profile.campus_id = None` keep all-campus access; assigned non-admin staff are strictly scoped across Web views, REST API endpoints, search, admissions, gate/visitors (unlinked visitors scoped to `logged_by`), sick bay, roll call, housing, and reports (`campus_id` passed into `core/services/reports.py` and mobile report cache key). Deactivating a campus never widens access.
+- **Campus scoping rules for new code (2026-12-23):** Use `filter_queryset_by_student_campus(user, qs, "<path to student>")` for anything reached through a student; it falls back to the house's campus when the student has none. Web code reads the approval queue through `core/views.py:_approvable_pending_exeats`, because `get_approvable_pending_for_user` itself is not campus-scoped. Lock joined rows with `select_for_update(of=("self",))`; PostgreSQL rejects a plain lock across the nullable campus joins. Forms with a `campus` field use `CampusFieldMixin`, which keeps a deactivated or unsent campus instead of clearing it.
+- **Known campus gaps (2026-12-23), not yet scoped:** teacher student lookup and incident reporting (`core/services/teacher_lookup.py`), class broadsheets and report cards (`core/teacher_views.py`), the API exeat-review queue (`core/api/views/exeats.py`) and capacity exceptions (`core/api/views/operations.py`), and capacity exceptions inside the KPI pack (`core/services/reports.py:get_boarding_kpi_pack`). Group SMS and emergency broadcasts still reach every campus.
+- **Exeat hours and gate grace (`D12`):** Migration `core/migrations/0103_school_configuration_exeat_hours_and_gate_grace.py` adds per-school `exeat_allowed_start_hour`, `exeat_allowed_end_hour`, and `gate_departure_grace_minutes` to `SchoolConfiguration`, seeded from the environment.
+- `SchoolConfiguration.has_basic_levels` opens registration to classes without a programme. SHS-only schools keep the programme-first order. Regression tests: `core.test_campus_access_control`, `core.test_school_levels_and_campuses`.
+- School term lookup order is exact cohort, school level, `ALL`, then any active term in both operational and teacher flows.
 
 ## Commercial, Entitlements, Messaging & Tax Remediation (2026-12-07)
 - **Catalog & Pricing Invariants (`tenancy/feature_defaults.py`, `tenancy/entitlements.py`, `tenancy/services/`):** Core hosting/DB/SSL (`billed_hosting_monthly = 0.00`) and dormitories (`max_dormitories = None`) are included across all plans. Active/expired/future `TenantFeatureEntitlement` windows override `TenantSubscription.features` inside `entitlement_value()`/`feature_enabled()`. `grace` retains full read/write mode; `read_only`, `suspended`, `cancelled`, and `expired` enforce soft read-only mode across `core/middleware.py` (`ActiveWorkspaceMiddleware`) and `core/api/base.py` (`api_endpoint`).
@@ -827,12 +838,13 @@ guardian-SMS page classes then passed on an isolated PostgreSQL test database.
 
 ## Exeat night-window enforcement
 
-- `core/services/exeat_times.py` defines the school-local allowed hours. Settings
+- `core/services/exeat_times.py` reads each school's allowed hours from
+  `SchoolConfiguration` (`D12`); the settings only seed new schools. Settings
   default to 05:00 inclusive through 18:00 exclusive, using `EXEAT_TIME_ZONE`
   (defaulting to `SMS_TIME_ZONE`); documented environment variables are in
   `README.md` §6.6.
-- `Exeat.clean()` validates both scheduled timestamps unless emergency override
-  is active. `record_gate_departure()` independently checks the actual departure;
+- `Exeat.clean()` checks the scheduled departure when a pass is created, unless
+  emergency override is active; scheduled returns are not window-restricted. `record_gate_departure()` independently checks the actual departure;
   returns remain unrestricted so late returns can still be recorded.
 - `ExeatRequestForm` parses and displays its datetime-local schedule fields in the
   exeat timezone, supplies valid in-window defaults and shows the configured
@@ -1022,10 +1034,11 @@ core.test_htmx_event_contract` → `Ran 77 tests — OK`. `manage.py check` clea
   panel and the system panel starts hidden with both the `hidden` attribute and utility.
   The focused `test_configuration_hub_groups_controls_into_accessible_tabs` passed after
   this guard was added (1 test, 2026-11-06).
-- Classgroups pagination uses an explicit in-place fetch for its Previous/Next controls,
-  updates the browser URL, replaces the Classgroups panel fragment, and restores the
-  visible panel state without a document reload. Reloads with `classes_page` still restore
-  the Structure tab and Classgroups side tab.
+- Classgroups pagination's bundled HTMX request sends the selector-form target
+  `div#structure-panel-classgroups`; `configuration_hub_view` accepts it and retains
+  ID-only target compatibility. Focused Django regressions verify fragment-only responses
+  and the optimized request path. Reloads with `classes_page` restore the Structure tab
+  and Classgroups side tab.
 - School identity is tenant-managed by `StaffRole.ADMIN` through the Configuration
   System Settings modal. `SchoolConfiguration` stores the school name, short name,
   logo, address, and contact number; updates are audit logged as

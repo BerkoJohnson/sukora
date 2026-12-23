@@ -400,12 +400,22 @@ def _resolve_active_year_and_term(request, class_group=None):
     if selected_year:
         term_qs = AcademicTerm.objects.filter(academic_year=selected_year)
         if class_group is not None and getattr(class_group, "level_choice", None):
+            school_level = class_group.school_level or (
+                "SHS" if class_group.form_level else ""
+            )
             active_term = (
                 term_qs.filter(
                     is_current=True, level=class_group.level_choice
                 )
                 .order_by("start_date")
                 .first()
+                or (
+                    term_qs.filter(is_current=True, level=school_level)
+                    .order_by("start_date")
+                    .first()
+                    if school_level
+                    else None
+                )
                 or term_qs.filter(
                     is_current=True, level=AcademicTerm.LevelChoice.ALL
                 )

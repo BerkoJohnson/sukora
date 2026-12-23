@@ -24,6 +24,7 @@ from core.forms import OperationalSettingsForm, SchoolIdentityForm, StaffAccount
 from core.models import (
     AcademicTerm,
     AcademicYear,
+    Campus,
     ConfigurationAuditLog,
     Dormitory,
     OperationalSettings,
@@ -240,6 +241,8 @@ def school_identity(request):
                         "Request body must be valid multipart form data.",
                     ) from error
             payload = multipart_data.dict()
+            if "enabled_levels" in multipart_data:
+                payload["enabled_levels"] = multipart_data.getlist("enabled_levels")
         else:
             payload = parse_json(request)
             files = request.FILES
@@ -280,6 +283,26 @@ def school_identity(request):
         data.update(payload)
         if clear_logo:
             data["logo-clear"] = "on"
+        before = {
+            "name": instance.name,
+            "short_name": instance.short_name,
+            "address": instance.address,
+            "contact_number": instance.contact_number,
+            "legal_name": instance.legal_name,
+            "school_code": instance.school_code,
+            "ges_code": instance.ges_code,
+            "enabled_levels": instance.enabled_levels,
+            "ownership_category": instance.ownership_category,
+            "residency_mode": instance.residency_mode,
+            "timezone": instance.timezone,
+            "currency": instance.currency,
+            "language_code": instance.language_code,
+            "locale": instance.locale,
+            "exeat_allowed_start_hour": instance.exeat_allowed_start_hour,
+            "exeat_allowed_end_hour": instance.exeat_allowed_end_hour,
+            "gate_departure_grace_minutes": instance.gate_departure_grace_minutes,
+            "logo": bool(instance.logo),
+        }
         form = SchoolIdentityForm(data, files, instance=instance)
         if not form.is_valid():
             raise APIError(
@@ -291,13 +314,6 @@ def school_identity(request):
                 },
             )
 
-        before = {
-            "name": instance.name,
-            "short_name": instance.short_name,
-            "address": instance.address,
-            "contact_number": instance.contact_number,
-            "logo": bool(instance.logo),
-        }
         with transaction.atomic():
             identity = form.save()
             current = {
@@ -305,6 +321,19 @@ def school_identity(request):
                 "short_name": identity.short_name,
                 "address": identity.address,
                 "contact_number": identity.contact_number,
+                "legal_name": identity.legal_name,
+                "school_code": identity.school_code,
+                "ges_code": identity.ges_code,
+                "enabled_levels": identity.enabled_levels,
+                "ownership_category": identity.ownership_category,
+                "residency_mode": identity.residency_mode,
+                "timezone": identity.timezone,
+                "currency": identity.currency,
+                "language_code": identity.language_code,
+                "locale": identity.locale,
+                "exeat_allowed_start_hour": identity.exeat_allowed_start_hour,
+                "exeat_allowed_end_hour": identity.exeat_allowed_end_hour,
+                "gate_departure_grace_minutes": identity.gate_departure_grace_minutes,
                 "logo": bool(identity.logo),
             }
             ConfigurationAuditLog.objects.create(
@@ -322,6 +351,19 @@ def _school_identity_payload(instance):
             "short_name": instance.short_name,
             "address": instance.address,
             "contact_number": instance.contact_number,
+            "legal_name": instance.legal_name,
+            "school_code": instance.school_code,
+            "ges_code": instance.ges_code,
+            "enabled_levels": instance.enabled_levels,
+            "ownership_category": instance.ownership_category,
+            "residency_mode": instance.residency_mode,
+            "timezone": instance.timezone,
+            "currency": instance.currency,
+            "language_code": instance.language_code,
+            "locale": instance.locale,
+            "exeat_allowed_start_hour": instance.exeat_allowed_start_hour,
+            "exeat_allowed_end_hour": instance.exeat_allowed_end_hour,
+            "gate_departure_grace_minutes": instance.gate_departure_grace_minutes,
             "logo_url": instance.logo.url if instance.logo else None,
             "student_id_default_layout": instance.student_id_default_layout,
             "student_id_default_format": instance.student_id_default_format,
@@ -443,6 +485,7 @@ _STAFF_ACCOUNT_FIELDS = frozenset(
         "password",
         "is_active",
         "department",
+        "campus_id",
         "headed_departments",
         "form_master_classes",
     }
@@ -480,6 +523,7 @@ def _staff_account_payload(user):
         "role_display": dict(StaffRole.choices).get(role, role),
         "is_active": user.is_active,
         "department": profile.department_id if profile and profile.department_id else None,
+        "campus_id": str(profile.campus_id) if profile and profile.campus_id else None,
         "headed_departments": [
             str(department_id)
             for department_id in (
@@ -524,12 +568,15 @@ def _staff_account_form(payload, *, is_edit=False, editing_user=None):
     form_data["roll_call_dormitories"] = form_data.pop(
         "roll_call_dormitory_ids", []
     )
+    if "campus_id" in form_data:
+        form_data["campus"] = form_data.pop("campus_id") or ""
     if "house_id" in form_data:
         form_data["house"] = form_data.pop("house_id") or ""
     form = StaffAccountForm(
         form_data, is_edit=is_edit, editing_user=editing_user
     )
     form.fields["roll_call_dormitories"].queryset = Dormitory.objects.all()
+    form.fields["campus"].queryset = Campus.objects.filter(is_active=True)
     if not form.is_valid():
         raise APIError(
             "validation_error",
@@ -575,7 +622,7 @@ def staff_accounts(request):
     if request.method == "GET":
         queryset = (
             User.objects.filter(is_staff=True)
-            .select_related("profile", "housemaster__house")
+            .select_related("profile", "profile__campus", "housemaster__house")
             .order_by("username")
         )
         items, pagination = paginate(request, queryset, _staff_account_payload)
@@ -655,6 +702,8 @@ def staff_accounts(request):
                 phone_number=data["phone_number"],
                 department=data.get("department"),
                 department_provided=True,
+                campus=data.get("campus"),
+                campus_provided=True,
                 house=data.get("house"),
                 house_provided=True,
                 dormitories=data["roll_call_dormitories"],
@@ -665,7 +714,9 @@ def staff_accounts(request):
                 actor=request.api_user,
             )
             user = (
-                User.objects.select_related("profile", "housemaster__house")
+                User.objects.select_related(
+                    "profile", "profile__campus", "housemaster__house"
+                )
                 .get(pk=user.pk)
             )
             _write_staff_account_audit(request.api_user, user, action="created")
@@ -771,6 +822,7 @@ def staff_account_detail(request, staff_id):
             if profile and profile.department_id
             else ""
         ),
+        "campus_id": str(profile.campus_id) if profile and profile.campus_id else "",
         "headed_departments": existing_headed,
         "form_master_classes": existing_fm_classes,
         "house_id": (
@@ -856,6 +908,8 @@ def staff_account_detail(request, staff_id):
                 phone_number=data["phone_number"],
                 department=data.get("department"),
                 department_provided=("department" in payload or "department_id" in payload),
+                campus=data.get("campus"),
+                campus_provided="campus_id" in payload,
                 house=data.get("house"),
                 house_provided=("house" in payload or "house_id" in payload),
                 dormitories=data["roll_call_dormitories"],
@@ -881,7 +935,9 @@ def staff_account_detail(request, staff_id):
                 actor=request.api_user,
             )
             user = (
-                User.objects.select_related("profile", "housemaster__house")
+                User.objects.select_related(
+                    "profile", "profile__campus", "housemaster__house"
+                )
                 .get(pk=user.pk)
             )
             _write_staff_account_audit(request.api_user, user, action="updated")

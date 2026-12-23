@@ -14,9 +14,10 @@ from core.models import (
     House,
     HouseMaster,
     Programme,
+    SchoolConfiguration,
     Student,
 )
-from core.services.exeat_times import in_allowed_exeat_window
+from core.services.exeat_times import exeat_window_label, in_allowed_exeat_window
 from core.services.gate_movements import record_gate_departure, record_gate_return
 from core.testing import create_active_calendar
 
@@ -57,7 +58,18 @@ class ExeatNightWindowValidationTests(SimpleTestCase):
                 exeat.clean()
 
         self.assertIn("expected_departure", error.exception.message_dict)
-        self.assertIn("expected_return", error.exception.message_dict)
+        self.assertNotIn("expected_return", error.exception.message_dict)
+
+    def test_schedule_validation_allows_return_after_allowed_window(self):
+        exeat = Exeat(
+            status=Exeat.Status.PENDING,
+            exeat_type=Exeat.ExeatType.TOWN,
+            expected_departure=datetime(2026, 6, 1, 15, 0, tzinfo=ZoneInfo("UTC")),
+            expected_return=datetime(2026, 6, 1, 18, 30, tzinfo=ZoneInfo("UTC")),
+        )
+
+        with patch("tenancy.entitlements.feature_enabled", return_value=True):
+            exeat.clean()
 
     def test_emergency_override_can_keep_night_schedule(self):
         exeat = Exeat(
@@ -158,6 +170,91 @@ class ExeatNightWindowValidationTests(SimpleTestCase):
         self.assertGreater(expected_return, departure)
         self.assertGreater(departure, timezone.now() - timezone.timedelta(minutes=1))
         self.assertIn("05:00-18:00", form.fields["expected_departure"].help_text)
+
+
+class ExeatSchoolAllowedHoursTests(TestCase):
+    def test_school_configuration_hours_override_settings_and_fallback(self):
+        with override_settings(
+            EXEAT_TIME_ZONE="UTC",
+            EXEAT_ALLOWED_START_HOUR=5,
+            EXEAT_ALLOWED_END_HOUR=18,
+        ):
+            configuration = SchoolConfiguration.objects.create(
+                exeat_allowed_start_hour=6,
+                exeat_allowed_end_hour=17,
+            )
+            zone = ZoneInfo("UTC")
+
+            self.assertFalse(
+                in_allowed_exeat_window(datetime(2026, 6, 1, 5, 59, tzinfo=zone))
+            )
+            self.assertTrue(
+                in_allowed_exeat_window(datetime(2026, 6, 1, 6, 0, tzinfo=zone))
+            )
+            self.assertTrue(
+                in_allowed_exeat_window(datetime(2026, 6, 1, 16, 59, tzinfo=zone))
+            )
+            self.assertFalse(
+                in_allowed_exeat_window(datetime(2026, 6, 1, 17, 0, tzinfo=zone))
+            )
+            self.assertEqual(exeat_window_label(), "06:00-17:00")
+
+            configuration.delete()
+            self.assertTrue(
+                in_allowed_exeat_window(datetime(2026, 6, 1, 5, 0, tzinfo=zone))
+            )
+            self.assertTrue(
+                in_allowed_exeat_window(datetime(2026, 6, 1, 17, 0, tzinfo=zone))
+            )
+            self.assertFalse(
+                in_allowed_exeat_window(datetime(2026, 6, 1, 18, 0, tzinfo=zone))
+            )
+            self.assertEqual(exeat_window_label(), "05:00-18:00")
+
+    def test_exeat_departure_uses_school_hours_and_allows_later_return(self):
+        with override_settings(
+            EXEAT_TIME_ZONE="UTC",
+            EXEAT_ALLOWED_START_HOUR=0,
+            EXEAT_ALLOWED_END_HOUR=24,
+        ):
+            SchoolConfiguration.objects.create(
+                exeat_allowed_start_hour=6,
+                exeat_allowed_end_hour=21,
+            )
+            zone = ZoneInfo("UTC")
+            early = Exeat(
+                status=Exeat.Status.PENDING,
+                exeat_type=Exeat.ExeatType.TOWN,
+                expected_departure=datetime(2026, 6, 1, 5, 30, tzinfo=zone),
+                expected_return=datetime(2026, 6, 1, 23, 30, tzinfo=zone),
+            )
+            with patch("tenancy.entitlements.feature_enabled", return_value=True):
+                with self.assertRaises(ValidationError) as error:
+                    early.clean()
+            self.assertIn("expected_departure", error.exception.message_dict)
+
+            valid = Exeat(
+                status=Exeat.Status.PENDING,
+                exeat_type=Exeat.ExeatType.TOWN,
+                expected_departure=datetime(2026, 6, 1, 20, 30, tzinfo=zone),
+                expected_return=datetime(2026, 6, 1, 23, 30, tzinfo=zone),
+            )
+            with patch("tenancy.entitlements.feature_enabled", return_value=True):
+                valid.clean()
+
+    def test_exeat_request_form_help_uses_school_hours(self):
+        with override_settings(EXEAT_ALLOWED_START_HOUR=0, EXEAT_ALLOWED_END_HOUR=24):
+            SchoolConfiguration.objects.create(
+                exeat_allowed_start_hour=6,
+                exeat_allowed_end_hour=21,
+            )
+            form = ExeatRequestForm()
+
+        self.assertIn("06:00-21:00", form.fields["expected_departure"].help_text)
+        self.assertNotIn(
+            "also be within",
+            form.fields["expected_return"].help_text,
+        )
 
 
 @override_settings(

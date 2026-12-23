@@ -34,11 +34,21 @@ from core.models import (
     StaffRole,
     Student,
 )
-from core.permissions import GATE_ROLES, can_log_gate_check, get_gate_house_scope
+from core.permissions import (
+    GATE_ROLES,
+    can_access_campus,
+    can_log_gate_check,
+    filter_queryset_by_campus,
+    get_gate_house_scope,
+)
 from core.services.gate_movements import (
     log_gate_scan,
     record_gate_departure,
     record_gate_return,
+)
+from core.services.exeat_times import (
+    gate_departure_available_at,
+    gate_departure_grace_minutes,
 )
 from core.services.late_returns import open_late_return_incident
 from core.services.operational import active_gate_assignment
@@ -91,12 +101,16 @@ def _gate_flags(exeat):
             or reconciliation.actual_return is not None
         )
     )
+    departure_available_at = (
+        gate_departure_available_at(exeat) if exeat else None
+    )
     can_depart = bool(
         exeat
         and exeat.status == Exeat.Status.APPROVED
         and not reconciliation
         and not (movement and movement.actual_departure)
-        and now >= exeat.expected_departure
+        and departure_available_at is not None
+        and now >= departure_available_at
     )
     can_return = bool(
         exeat
@@ -124,10 +138,10 @@ def _gate_flags(exeat):
             )
         if (movement and movement.actual_return) or reconciled_returned:
             warnings.append("The student has already returned from this pass.")
-        if not reconciliation and now < exeat.expected_departure:
+        if not reconciliation and now < departure_available_at:
             warnings.append(
                 "Departure opens at "
-                + timezone.localtime(exeat.expected_departure).strftime(
+                + timezone.localtime(departure_available_at).strftime(
                     "%d %b %Y, %H:%M"
                 )
                 + "."
@@ -168,11 +182,14 @@ def _audit_scan(request, student, *, match_type, source):
 
 def _active_exeat(student):
     now = timezone.now()
+    departure_cutoff = now + timezone.timedelta(
+        minutes=gate_departure_grace_minutes()
+    )
     return (
         _exeat_queryset()
         .filter(student=student, status=Exeat.Status.APPROVED)
         .filter(
-            Q(expected_departure__lte=now, expected_return__gt=now)
+            Q(expected_departure__lte=departure_cutoff, expected_return__gt=now)
             | Q(movement__actual_departure__isnull=False)
             | Q(
                 reconciliation__outcome=ExeatReconciliation.Outcome.STUDENT_OUT,
@@ -235,14 +252,24 @@ def overview(request):
         if assignment is not None:
             current_duty = gate_duty_payload(assignment)
 
-    active_movements = ExeatMovement.objects.filter(
-        actual_departure__isnull=False,
-        actual_return__isnull=True,
-    ).select_related("exeat", "exeat__student", "exeat__student__house")
-    active_reconciliations = ExeatReconciliation.objects.filter(
-        outcome=ExeatReconciliation.Outcome.STUDENT_OUT,
-        actual_return__isnull=True,
-    ).select_related("exeat", "exeat__student", "exeat__student__house")
+    active_movements = filter_queryset_by_campus(
+        user,
+        ExeatMovement.objects.filter(
+            actual_departure__isnull=False,
+            actual_return__isnull=True,
+        ).select_related("exeat", "exeat__student", "exeat__student__house"),
+        "exeat__student__campus_id",
+        fallback_campus_lookups=("exeat__student__house__campus_id",),
+    )
+    active_reconciliations = filter_queryset_by_campus(
+        user,
+        ExeatReconciliation.objects.filter(
+            outcome=ExeatReconciliation.Outcome.STUDENT_OUT,
+            actual_return__isnull=True,
+        ).select_related("exeat", "exeat__student", "exeat__student__house"),
+        "exeat__student__campus_id",
+        fallback_campus_lookups=("exeat__student__house__campus_id",),
+    )
     if house_scope is not None:
         active_movements = active_movements.filter(
             exeat__student__house_id=house_scope.pk
@@ -256,9 +283,14 @@ def overview(request):
         active_movements.filter(exeat__expected_return__lte=now).count()
         + active_reconciliations.filter(exeat__expected_return__lte=now).count()
     )
-    boarders = Student.objects.exclude(
-        status=Student.EnrollmentStatus.COMPLETED
-    ).filter(residency=Student.ResidencyStatus.BOARDING)
+    boarders = filter_queryset_by_campus(
+        user,
+        Student.objects.exclude(
+            status=Student.EnrollmentStatus.COMPLETED
+        ).filter(residency=Student.ResidencyStatus.BOARDING),
+        "campus_id",
+        fallback_campus_lookups=("house__campus_id",),
+    )
     if house_scope is not None:
         boarders = boarders.filter(house_id=house_scope.pk)
     total_boarders = boarders.count()
@@ -327,20 +359,30 @@ def overview(request):
                 actual_return__date__range=year_range
             ).count()
 
-    recent_movements = year_movements.filter(
-        actual_departure__isnull=False
-    ).select_related("exeat", "exeat__student", "exeat__student__house")
+    recent_movements = filter_queryset_by_campus(
+        user,
+        year_movements.filter(
+            actual_departure__isnull=False
+        ).select_related("exeat", "exeat__student", "exeat__student__house"),
+        "exeat__student__campus_id",
+        fallback_campus_lookups=("exeat__student__house__campus_id",),
+    )
     if house_scope is not None:
         recent_movements = recent_movements.filter(
             exeat__student__house_id=house_scope.pk
         )
     recent_movements = recent_movements.order_by("-updated_at")
 
-    awaiting_departures = Exeat.objects.filter(
-        status=Exeat.Status.APPROVED,
-        movement__actual_departure__isnull=True,
-        reconciliation__isnull=True,
-    ).select_related("student", "student__house", "student__dormitory", "movement")
+    awaiting_departures = filter_queryset_by_campus(
+        user,
+        Exeat.objects.filter(
+            status=Exeat.Status.APPROVED,
+            movement__actual_departure__isnull=True,
+            reconciliation__isnull=True,
+        ).select_related("student", "student__house", "student__dormitory", "movement"),
+        "student__campus_id",
+        fallback_campus_lookups=("student__house__campus_id",),
+    )
     if house_scope is not None:
         awaiting_departures = awaiting_departures.filter(
             student__house_id=house_scope.pk
@@ -450,13 +492,23 @@ def verify(request):
         )
 
     house_scope = get_gate_house_scope(request.api_user)
-    student_qs = Student.objects.select_related(
-        "programme",
-        "house",
-        "dormitory",
-        "class_group",
+    student_qs = filter_queryset_by_campus(
+        request.api_user,
+        Student.objects.select_related(
+            "programme",
+            "house",
+            "dormitory",
+            "class_group",
+        ),
+        "campus_id",
+        fallback_campus_lookups=("house__campus_id",),
     )
-    exeat_qs = _exeat_queryset()
+    exeat_qs = filter_queryset_by_campus(
+        request.api_user,
+        _exeat_queryset(),
+        "student__campus_id",
+        fallback_campus_lookups=("student__house__campus_id",),
+    )
     if house_scope is not None:
         student_qs = student_qs.filter(house=house_scope)
         exeat_qs = exeat_qs.filter(student__house=house_scope)
@@ -596,14 +648,15 @@ def _gate_sort_key(exeat, now):
     movement = getattr(exeat, "movement", None)
     if movement and movement.actual_departure and not movement.actual_return:
         return (0, -movement.actual_departure.timestamp())
-    if exeat.expected_departure <= now <= exeat.expected_return:
+    available_at = gate_departure_available_at(exeat)
+    if available_at <= now <= exeat.expected_return:
         return (1, exeat.expected_return.timestamp())
-    if now < exeat.expected_departure:
-        return (2, exeat.expected_departure.timestamp())
+    if now < available_at:
+        return (2, available_at.timestamp())
     return (3, -exeat.expected_return.timestamp())
 
 
-def _gate_exeat(payload):
+def _gate_exeat(payload, actor=None):
     exeat_id = payload.get("exeat_id") or payload.get("exeat")
     if not exeat_id:
         raise APIError(
@@ -613,6 +666,14 @@ def _gate_exeat(payload):
         )
     exeat = _exeat_queryset().filter(pk=exeat_id).first()
     if exeat is None:
+        raise NotFound("That exeat pass was not found.")
+    if actor is not None and not can_access_campus(
+        actor,
+        exeat.student.campus_id,
+        fallback_campus_id=(
+            exeat.student.house.campus_id if exeat.student.house_id else None
+        ),
+    ):
         raise NotFound("That exeat pass was not found.")
     return exeat
 
@@ -657,8 +718,8 @@ def _require_gate_duty(actor):
 @idempotent
 def depart(request):
     payload = parse_json(request)
-    exeat = _gate_exeat(payload)
     actor = request.api_user
+    exeat = _gate_exeat(payload, actor=actor)
     _require_gate_duty(actor)
     recorded_by = actor.get_full_name() or actor.get_username()
     try:
@@ -689,8 +750,8 @@ def depart(request):
 @idempotent
 def record_return(request):
     payload = parse_json(request)
-    exeat = _gate_exeat(payload)
     actor = request.api_user
+    exeat = _gate_exeat(payload, actor=actor)
     _require_gate_duty(actor)
     recorded_by = actor.get_full_name() or actor.get_username()
     try:

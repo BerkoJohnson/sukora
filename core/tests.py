@@ -3987,8 +3987,8 @@ class RollCallAndGateTests(TestCase):
                 ),
                 (
                     self.boarder2,
-                    now + timezone.timedelta(minutes=10),
                     now + timezone.timedelta(hours=1),
+                    now + timezone.timedelta(hours=2),
                     "Scheduled later",
                 ),
                 (
@@ -4040,6 +4040,131 @@ class RollCallAndGateTests(TestCase):
         self.assertFalse(dashboard_closed.context["gate_departure_window_open"])
         self.assertEqual(dashboard_closed.context["ready_for_exit_count"], 0)
         self.assertContains(dashboard_closed, "Curfew / Closed")
+
+    @override_settings(
+        EXEAT_ALLOWED_START_HOUR=0,
+        EXEAT_ALLOWED_END_HOUR=24,
+        GATE_DEPARTURE_GRACE_MINUTES=30,
+    )
+    def test_gate_departure_grace_allows_early_exit_and_ready_counts(self):
+        now = timezone.now()
+        grace_exeats = []
+        for student, reason in (
+            (self.boarder1, "Grace terminal exit"),
+            (self.boarder2, "Grace table exit"),
+        ):
+            grace_exeats.append(
+                Exeat.objects.create(
+                    student=student,
+                    academic_term=self.term,
+                    exeat_type=Exeat.ExeatType.TOWN,
+                    expected_departure=now + timezone.timedelta(minutes=10),
+                    expected_return=now + timezone.timedelta(hours=2),
+                    destination="Town",
+                    reason=reason,
+                    status=Exeat.Status.APPROVED,
+                    approved_by=self.hm,
+                )
+            )
+
+        self.client.force_login(self.user_gate)
+        gate_response = self.client.get("/operations/gate/")
+        dashboard_response = self.client.get("/operations/gate/dashboard/")
+
+        self.assertEqual(gate_response.status_code, 200)
+        self.assertEqual(gate_response.context["ready_for_exit_count"], 2)
+        self.assertEqual(dashboard_response.status_code, 200)
+        self.assertEqual(dashboard_response.context["ready_for_exit_count"], 2)
+        self.assertContains(dashboard_response, "Window Active")
+        self.assertContains(dashboard_response, "2 Ready Now")
+
+        gate_departure_response = self.client.post(
+            f"/operations/gate/{grace_exeats[0].pk}/departure/",
+            follow=True,
+        )
+        self.assertEqual(gate_departure_response.status_code, 200)
+        self.assertTrue(
+            ExeatMovement.objects.filter(
+                exeat=grace_exeats[0], actual_departure__isnull=False
+            ).exists()
+        )
+
+        admin = User.objects.create_user(
+            username="gate_grace_admin", password="password123"
+        )
+        admin_profile = get_user_profile(admin)
+        admin_profile.role = StaffRole.ADMIN
+        admin_profile.save(update_fields=["role"])
+        self.client.force_login(admin)
+        table_response = self.client.get("/exeats/")
+        self.assertContains(table_response, "Log Gate Departure")
+
+        exeat_action_response = self.client.post(
+            f"/exeats/{grace_exeats[1].pk}/action/departure/",
+            follow=True,
+        )
+        self.assertEqual(exeat_action_response.status_code, 200)
+        self.assertTrue(
+            ExeatMovement.objects.filter(
+                exeat=grace_exeats[1], actual_departure__isnull=False
+            ).exists()
+        )
+
+    @override_settings(
+        EXEAT_ALLOWED_START_HOUR=0,
+        EXEAT_ALLOWED_END_HOUR=24,
+        GATE_DEPARTURE_GRACE_MINUTES=30,
+    )
+    def test_gate_departure_outside_grace_stays_blocked_in_views_and_ui(self):
+        now = timezone.now()
+        exeat = Exeat.objects.create(
+            student=self.boarder1,
+            academic_term=self.term,
+            exeat_type=Exeat.ExeatType.TOWN,
+            expected_departure=now + timezone.timedelta(minutes=45),
+            expected_return=now + timezone.timedelta(hours=2),
+            destination="Town",
+            reason="Beyond grace",
+            status=Exeat.Status.APPROVED,
+            approved_by=self.hm,
+        )
+
+        self.client.force_login(self.user_gate)
+        dashboard_response = self.client.get("/operations/gate/dashboard/")
+        self.assertEqual(dashboard_response.status_code, 200)
+        self.assertEqual(dashboard_response.context["ready_for_exit_count"], 0)
+        self.assertContains(dashboard_response, "Scheduled later")
+
+        gate_departure_response = self.client.post(
+            f"/operations/gate/{exeat.pk}/departure/",
+            follow=True,
+        )
+        self.assertEqual(gate_departure_response.status_code, 200)
+        self.assertFalse(ExeatMovement.objects.filter(exeat=exeat).exists())
+        messages = [str(message) for message in gate_departure_response.context["messages"]]
+        self.assertTrue(any("is available at" in message for message in messages))
+
+        admin = User.objects.create_user(
+            username="gate_grace_admin_blocked", password="password123"
+        )
+        admin_profile = get_user_profile(admin)
+        admin_profile.role = StaffRole.ADMIN
+        admin_profile.save(update_fields=["role"])
+        self.client.force_login(admin)
+        table_response = self.client.get("/exeats/")
+        self.assertContains(table_response, "Departure available")
+        self.assertNotContains(table_response, "Log Gate Departure")
+
+        exeat_action_response = self.client.post(
+            f"/exeats/{exeat.pk}/action/departure/",
+            follow=True,
+        )
+        self.assertEqual(exeat_action_response.status_code, 200)
+        self.assertFalse(ExeatMovement.objects.filter(exeat=exeat).exists())
+        messages = [
+            str(message) for message in exeat_action_response.context["messages"]
+        ]
+        self.assertTrue(any("is available at" in message for message in messages))
 
 
 class HouseScopedAccessTests(TestCase):

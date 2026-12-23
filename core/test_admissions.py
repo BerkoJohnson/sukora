@@ -3,6 +3,7 @@ import unittest
 from uuid import uuid4
 
 from django.contrib.auth import get_user_model
+from django.core.cache import cache
 from django.core.management import call_command
 from django.db import connection
 from django.test import TestCase, TransactionTestCase
@@ -15,8 +16,11 @@ from core.models import (
     AdmissionApplicationDocument,
     AdmissionDocumentRequirement,
     AuditEvent,
+    Campus,
     ClassGroup,
     Programme,
+    SchoolConfiguration,
+    SchoolLevel,
     StaffRole,
     Student,
     UserProfile,
@@ -100,6 +104,50 @@ class AdmissionApplicationWorkflowTests(TestCase):
         self.assertContains(response, "data-draft-exit-save")
         self.assertContains(response, "data-draft-exit-discard")
         self.assertContains(response, "data-draft-exit-stay")
+
+    def test_single_level_school_needs_no_level_or_campus_choice(self):
+        response = self.client.get(reverse("core:admission_create"))
+        self.assertNotContains(response, 'name="school_level"')
+        self.assertNotContains(response, 'name="campus"')
+
+        application = self._create_pending_application()
+        self.assertEqual(application.school_level, SchoolLevel.SHS)
+
+        self.application_data["programme"] = ""
+        response = self.client.post(
+            reverse("core:admission_create"), self.application_data
+        )
+        self.assertIn("programme", response.context["form"].errors)
+
+    def test_multi_level_school_records_level_and_campus(self):
+        school = SchoolConfiguration.get_solo()
+        school.enabled_levels = [SchoolLevel.JHS, SchoolLevel.SHS]
+        school.save()
+        cache.clear()
+        campus = Campus.objects.create(name="Main", code="MAIN")
+        response = self.client.get(reverse("core:admission_create"))
+        self.assertContains(response, 'name="school_level"')
+        self.assertContains(response, 'name="campus"')
+
+        self.client.post(
+            reverse("core:admission_create"),
+            {
+                **self.application_data,
+                "school_level": SchoolLevel.JHS,
+                "programme": "",
+                "campus": campus.pk,
+            },
+        )
+        application = AdmissionApplication.objects.get()
+        self.assertEqual(application.school_level, SchoolLevel.JHS)
+        self.assertEqual(application.campus, campus)
+        self.assertIsNone(application.programme)
+
+        response = self.client.post(
+            reverse("core:admission_create"),
+            {**self.application_data, "school_level": ""},
+        )
+        self.assertIn("school_level", response.context["form"].errors)
 
     def test_admin_can_submit_and_list_an_admission_application(self):
         application = self._create_pending_application()

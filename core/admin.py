@@ -29,6 +29,7 @@ from .models import (
     ExeatReconciliation,
     SMSConfiguration,
     SchoolConfiguration,
+    Campus,
     ConfigurationAuditLog,
     SMSDelivery,
     ParentConversation,
@@ -149,6 +150,7 @@ class UserProfileAdmin(admin.ModelAdmin):
         "role",
         "is_teacher",
         "department",
+        "campus",
         "phone_number",
         "created_at",
     )
@@ -249,7 +251,7 @@ class HouseMasterAdmin(admin.ModelAdmin):
 
 @admin.register(House)
 class HouseAdmin(admin.ModelAdmin):
-    list_display = ("name", "display_order", "motto")
+    list_display = ("name", "display_order", "motto", "campus")
     search_fields = ("name", "motto")
     ordering = ("display_order", "name")
 
@@ -860,7 +862,27 @@ class AcademicTermAdmin(admin.ModelAdmin):
 
 @admin.register(SchoolConfiguration)
 class SchoolConfigurationAdmin(admin.ModelAdmin):
-    fields = ("name", "short_name", "logo", "address", "contact_number", "updated_at")
+    fields = (
+        "name",
+        "short_name",
+        "logo",
+        "address",
+        "contact_number",
+        "legal_name",
+        "school_code",
+        "ges_code",
+        "enabled_levels",
+        "ownership_category",
+        "residency_mode",
+        "timezone",
+        "currency",
+        "language_code",
+        "locale",
+        "exeat_allowed_start_hour",
+        "exeat_allowed_end_hour",
+        "gate_departure_grace_minutes",
+        "updated_at",
+    )
     readonly_fields = ("updated_at",)
 
     def has_add_permission(self, request):
@@ -878,7 +900,26 @@ class SchoolConfigurationAdmin(admin.ModelAdmin):
         return super().changelist_view(request, extra_context)
 
     def save_model(self, request, obj, form, change):
-        tracked_fields = ("name", "short_name", "logo", "address", "contact_number")
+        tracked_fields = (
+            "name",
+            "short_name",
+            "logo",
+            "address",
+            "contact_number",
+            "legal_name",
+            "school_code",
+            "ges_code",
+            "enabled_levels",
+            "ownership_category",
+            "residency_mode",
+            "timezone",
+            "currency",
+            "language_code",
+            "locale",
+            "exeat_allowed_start_hour",
+            "exeat_allowed_end_hour",
+            "gate_departure_grace_minutes",
+        )
         previous = SchoolConfiguration.objects.get(pk=obj.pk) if change else None
         changes = {}
         for field_name in tracked_fields:
@@ -1015,10 +1056,23 @@ admin.site.register(
         Programme,
         Dormitory,
         DormitoryRoom,
-        ClassGroup,
         Guardian,
     ]
 )
+
+
+@admin.register(Campus)
+class CampusAdmin(admin.ModelAdmin):
+    list_display = ("name", "code", "residency_mode", "is_main", "is_active")
+    list_filter = ("is_active", "residency_mode", "is_main")
+    search_fields = ("name", "code", "address", "contact")
+
+
+@admin.register(ClassGroup)
+class ClassGroupAdmin(admin.ModelAdmin):
+    list_display = ("name", "school_level", "grade_number", "stream", "programme", "campus")
+    list_filter = ("school_level", "campus")
+    search_fields = ("name", "programme__name")
 
 
 @admin.register(AcademicYear)

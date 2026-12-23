@@ -102,6 +102,8 @@ def extract_class_group_form_level(class_group: Optional[ClassGroup]) -> Optiona
     """
     if not class_group:
         return None
+    if class_group.grade_number is not None:
+        return class_group.grade_number
     name = (class_group.name or "").strip()
     if name and name[0] in {"1", "2", "3"}:
         return int(name[0])

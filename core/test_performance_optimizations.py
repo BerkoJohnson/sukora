@@ -1040,7 +1040,7 @@ class Batch6ViewOptimizationTests(TestCase):
             htmx_res = self.client.get(
                 reverse("core:configuration"),
                 HTTP_HX_REQUEST="true",
-                HTTP_HX_TARGET="#structure-panel-classgroups",
+                HTTP_HX_TARGET="div#structure-panel-classgroups",
             )
         self.assertEqual(htmx_res.status_code, 200)
         self.assertIn('id="structure-panel-classgroups"', htmx_res.content.decode("utf-8"))

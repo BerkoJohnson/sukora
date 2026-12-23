@@ -9,6 +9,7 @@ from django.utils import timezone
 
 from core.models import Exeat, ExeatMovement, ExeatReconciliation, SMSDelivery
 from core.services.exeat_times import (
+    gate_departure_available_at,
     gate_night_window_message,
     in_allowed_exeat_window,
 )
@@ -146,9 +147,10 @@ def record_gate_departure(
         raise ValueError("Only approved exeats can have gate departure logged.")
     if ExeatReconciliation.objects.filter(exeat=locked_exeat).exists():
         raise ValueError("This pass has already been reconciled.")
-    if at < locked_exeat.expected_departure:
+    if at < gate_departure_available_at(locked_exeat):
         raise ValueError(
-            "Gate departure cannot be logged before the scheduled departure time."
+            "Gate departure cannot be logged before the scheduled departure time "
+            "minus the allowed grace period."
         )
     if not locked_exeat.is_emergency_override and not in_allowed_exeat_window(at):
         raise ValueError(gate_night_window_message())

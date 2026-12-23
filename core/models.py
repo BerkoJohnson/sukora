@@ -42,6 +42,79 @@ STUDENT_ID_LAYOUT_CHOICES = (
     ("ocean", "Ocean"),
 )
 
+class SchoolLevel(models.TextChoices):
+    KG = "KG", "Kindergarten"
+    PRIMARY = "PRIMARY", "Primary"
+    JHS = "JHS", "Junior High School"
+    SHS = "SHS", "Senior High School"
+    SHTS = "SHTS", "Senior High Technical School"
+
+
+SCHOOL_LEVEL_GRADE_BOUNDS = {
+    SchoolLevel.KG: (1, 2),
+    SchoolLevel.PRIMARY: (1, 6),
+    SchoolLevel.JHS: (1, 3),
+    SchoolLevel.SHS: (1, 3),
+    SchoolLevel.SHTS: (1, 3),
+}
+BASIC_SCHOOL_LEVELS = frozenset({SchoolLevel.KG, SchoolLevel.PRIMARY, SchoolLevel.JHS})
+SECONDARY_SCHOOL_LEVELS = frozenset({SchoolLevel.SHS, SchoolLevel.SHTS})
+SCHOOL_RESIDENCY_MODES = (
+    ("day", "Day"),
+    ("boarding", "Boarding"),
+    ("mixed", "Mixed"),
+)
+SCHOOL_LEVEL_ORDER = tuple(SchoolLevel.values)
+
+
+def default_enabled_school_levels():
+    return [SchoolLevel.SHS]
+
+
+def default_exeat_allowed_start_hour():
+    return getattr(settings, "EXEAT_ALLOWED_START_HOUR", 5)
+
+
+def default_exeat_allowed_end_hour():
+    return getattr(settings, "EXEAT_ALLOWED_END_HOUR", 18)
+
+
+def default_gate_departure_grace_minutes():
+    return getattr(settings, "GATE_DEPARTURE_GRACE_MINUTES", 30)
+
+
+def normalize_enabled_school_levels(levels):
+    if not isinstance(levels, (list, tuple)):
+        raise ValidationError({"enabled_levels": "Choose one or more valid school levels."})
+    normalized = []
+    for level in levels:
+        value = str(level).strip().upper()
+        if value not in SchoolLevel.values:
+            raise ValidationError({"enabled_levels": f"Unknown school level: {level}."})
+        if value not in normalized:
+            normalized.append(value)
+    if not normalized:
+        raise ValidationError({"enabled_levels": "Choose at least one school level."})
+    return [level for level in SCHOOL_LEVEL_ORDER if level in normalized]
+
+
+def format_level_cohort_code(school_level, grade_number=None):
+    if school_level not in SchoolLevel.values:
+        return ""
+    if grade_number is None:
+        return school_level
+    bounds = SCHOOL_LEVEL_GRADE_BOUNDS.get(school_level)
+    if bounds is None or not bounds[0] <= grade_number <= bounds[1]:
+        return ""
+    prefix = {
+        SchoolLevel.KG: "KG",
+        SchoolLevel.PRIMARY: "P",
+        SchoolLevel.JHS: "JHS",
+        SchoolLevel.SHS: "SHS",
+        SchoolLevel.SHTS: "SHTS",
+    }[school_level]
+    return f"{prefix}{grade_number}"
+
 
 def _invalidate_header_alerts_version():
     schema = get_active_schema_name()
@@ -256,9 +329,28 @@ class AcademicTerm(BaseModel):
 
     class LevelChoice(models.TextChoices):
         ALL = "ALL", "All Forms (Single Track)"
+        KG = "KG", "Kindergarten"
+        KG_1 = "KG1", "KG 1"
+        KG_2 = "KG2", "KG 2"
+        PRIMARY = "PRIMARY", "Primary"
+        PRIMARY_1 = "P1", "Primary 1"
+        PRIMARY_2 = "P2", "Primary 2"
+        PRIMARY_3 = "P3", "Primary 3"
+        PRIMARY_4 = "P4", "Primary 4"
+        PRIMARY_5 = "P5", "Primary 5"
+        PRIMARY_6 = "P6", "Primary 6"
+        JHS = "JHS", "Junior High School"
+        JHS_1 = "JHS1", "JHS 1"
+        JHS_2 = "JHS2", "JHS 2"
+        JHS_3 = "JHS3", "JHS 3"
+        SHS = "SHS", "Senior High School"
         SHS_1 = "SHS1", "SHS 1"
         SHS_2 = "SHS2", "SHS 2"
         SHS_3 = "SHS3", "SHS 3"
+        SHTS = "SHTS", "Senior High Technical School"
+        SHTS_1 = "SHTS1", "SHTS 1"
+        SHTS_2 = "SHTS2", "SHTS 2"
+        SHTS_3 = "SHTS3", "SHTS 3"
 
     academic_year = models.ForeignKey(
         AcademicYear, on_delete=models.CASCADE, related_name="terms"
@@ -504,6 +596,13 @@ class House(BaseModel):
         help_text="Optional ordering for house lists. Houses with the same value are sorted by name.",
     )
     motto = models.CharField(max_length=150, blank=True, null=True)
+    campus = models.ForeignKey(
+        "Campus",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="houses",
+    )
 
     class Meta:
         ordering = ["display_order", "name"]
@@ -868,6 +967,13 @@ class UserProfile(BaseModel):
         blank=True,
         related_name="staff_members",
         help_text="Academic department this staff member belongs to.",
+    )
+    campus = models.ForeignKey(
+        "Campus",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="staff_profiles",
     )
     roll_call_dormitories = models.ManyToManyField(
         "Dormitory",
@@ -1263,12 +1369,52 @@ class ClassGroup(BaseModel):
         related_name="managed_classes",
         help_text="Teacher currently assigned as Form Master for this class group.",
     )
+    school_level = models.CharField(
+        max_length=10,
+        choices=SchoolLevel.choices,
+        blank=True,
+        default="",
+    )
+    grade_number = models.PositiveSmallIntegerField(null=True, blank=True)
+    stream = models.CharField(max_length=20, blank=True, default="")
+    campus = models.ForeignKey(
+        "Campus",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="class_groups",
+    )
 
     class Meta:
         ordering = ["name"]
 
+    def clean(self):
+        super().clean()
+        if self.school_level:
+            bounds = SCHOOL_LEVEL_GRADE_BOUNDS.get(self.school_level)
+            if bounds is None:
+                return
+            if self.school_level not in SchoolConfiguration.get_solo().enabled_levels:
+                raise ValidationError(
+                    {"school_level": "This school level is not enabled in the school profile."}
+                )
+            if self.grade_number is None or not bounds[0] <= self.grade_number <= bounds[1]:
+                raise ValidationError(
+                    {"grade_number": "Choose a grade valid for the selected school level."}
+                )
+            if self.school_level in SECONDARY_SCHOOL_LEVELS and not self.programme_id:
+                raise ValidationError(
+                    {"programme": "A programme is required for SHS and SHTS classes."}
+                )
+            if self.school_level in BASIC_SCHOOL_LEVELS and self.programme_id:
+                raise ValidationError(
+                    {"programme": "Basic school classes do not use programmes."}
+                )
+
     @property
     def form_level(self):
+        if self.school_level in SECONDARY_SCHOOL_LEVELS and self.grade_number:
+            return self.grade_number
         cleaned = (self.name or "").strip()
         if cleaned and cleaned[0] in {"1", "2", "3"}:
             return int(cleaned[0])
@@ -1277,6 +1423,8 @@ class ClassGroup(BaseModel):
     @property
     def division_number(self):
         """Extract the numeric stream/division suffix (e.g., 3 from '1A3', None from '2AS')."""
+        if self.stream:
+            return int(self.stream) if self.stream.isdigit() else None
         cleaned = (self.name or "").strip()
         if not cleaned or cleaned[0] not in {"1", "2", "3"}:
             return None
@@ -1302,6 +1450,8 @@ class ClassGroup(BaseModel):
 
     @property
     def level_choice(self) -> str:
+        if self.school_level:
+            return format_level_cohort_code(self.school_level, self.grade_number)
         lvl = self.form_level
         if lvl in {1, 2, 3}:
             return f"SHS{lvl}"
@@ -1458,7 +1608,18 @@ class Student(BaseModel):
     )
 
     programme = models.ForeignKey(
-        Programme, on_delete=models.PROTECT, related_name="students"
+        Programme,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="students",
+    )
+    campus = models.ForeignKey(
+        "Campus",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="students",
     )
     house = models.ForeignKey(
         House, on_delete=models.SET_NULL, null=True, blank=True, related_name="students"
@@ -1570,6 +1731,52 @@ class Student(BaseModel):
 
     def clean(self):
         super().clean()
+        school_configuration = SchoolConfiguration.get_solo()
+        if self.class_group_id and self.class_group and self.class_group.school_level:
+            if self.programme_id and self.class_group.school_level in BASIC_SCHOOL_LEVELS:
+                raise ValidationError(
+                    {"programme": "Basic school classes do not use programmes."}
+                )
+            if (
+                self.class_group.school_level in SECONDARY_SCHOOL_LEVELS
+                and not self.programme_id
+            ):
+                raise ValidationError(
+                    {"programme": "A programme is required for SHS and SHTS students."}
+                )
+        elif self.school_level in SECONDARY_SCHOOL_LEVELS and not self.programme_id:
+            raise ValidationError(
+                {"programme": "A programme is required for SHS and SHTS students."}
+            )
+        residency_mode = (
+            self.campus.residency_mode
+            if self.campus_id and self.campus.residency_mode
+            else school_configuration.residency_mode
+        )
+        if (
+            self.status not in self.INACTIVE_STATUSES
+            and residency_mode == "day"
+            and self.residency != self.ResidencyStatus.DAY
+        ):
+            raise ValidationError({"residency": "This school only supports day students."})
+        if (
+            self.status not in self.INACTIVE_STATUSES
+            and residency_mode == "boarding"
+            and self.residency != self.ResidencyStatus.BOARDING
+        ):
+            raise ValidationError({"residency": "This school only supports boarding students."})
+        for related_campus, field_name in (
+            (self.class_group.campus if self.class_group_id else None, "class_group"),
+            (self.house.campus if self.house_id else None, "house"),
+        ):
+            if (
+                self.campus_id
+                and related_campus
+                and related_campus.pk != self.campus_id
+            ):
+                raise ValidationError(
+                    {field_name: "The selected record belongs to a different campus."}
+                )
         if self.status == self.EnrollmentStatus.COMPLETED and (
             not self.completed_on or not self.completion_academic_year_id
         ):
@@ -1744,7 +1951,7 @@ class Student(BaseModel):
             if (
                 not self.expected_completion_year_id
                 and self.status == self.EnrollmentStatus.ENROLLED
-                and self.level == AcademicTerm.LevelChoice.SHS_3
+                and self.is_terminal_cohort
             ):
                 self.expected_completion_year = AcademicYear.objects.filter(
                     is_current=True
@@ -1860,16 +2067,28 @@ class Student(BaseModel):
 
     @property
     def level(self):
-        """Extracts level string (SHS1, SHS2, SHS3) from assigned class group name."""
+        """Return the explicit or legacy class-group cohort code."""
         if self.class_group and self.class_group.name:
-            name = self.class_group.name.strip().upper()
-            if name.startswith("1"):
-                return AcademicTerm.LevelChoice.SHS_1
-            elif name.startswith("2"):
-                return AcademicTerm.LevelChoice.SHS_2
-            elif name.startswith("3"):
-                return AcademicTerm.LevelChoice.SHS_3
+            return self.class_group.level_choice or AcademicTerm.LevelChoice.ALL
         return AcademicTerm.LevelChoice.ALL
+
+    @property
+    def school_level(self):
+        if self.class_group_id and self.class_group:
+            if self.class_group.school_level:
+                return self.class_group.school_level
+            if self.class_group.form_level:
+                return SchoolLevel.SHS
+        return ""
+
+    @property
+    def is_terminal_cohort(self):
+        if not self.class_group_id or not self.class_group:
+            return False
+        school_level = self.school_level
+        grade_number = self.class_group.grade_number or self.class_group.form_level
+        bounds = SCHOOL_LEVEL_GRADE_BOUNDS.get(school_level)
+        return bool(bounds and grade_number == bounds[1])
 
     def __str__(self):
         return f"{self.full_name} ({self.admission_no})"
@@ -1893,6 +2112,20 @@ class AdmissionApplication(BaseModel):
     programme = models.ForeignKey(
         Programme,
         on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="admission_applications",
+    )
+    school_level = models.CharField(
+        max_length=10,
+        choices=SchoolLevel.choices,
+        default=SchoolLevel.SHS,
+    )
+    campus = models.ForeignKey(
+        "Campus",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
         related_name="admission_applications",
     )
     academic_year = models.ForeignKey(
@@ -1957,6 +2190,18 @@ class AdmissionApplication(BaseModel):
 
     def clean(self):
         super().clean()
+        if self.school_level not in SchoolConfiguration.get_solo().enabled_levels:
+            raise ValidationError(
+                {"school_level": "This school level is not enabled in the school profile."}
+            )
+        if self.school_level in SECONDARY_SCHOOL_LEVELS and not self.programme_id:
+            raise ValidationError(
+                {"programme": "A programme is required for SHS and SHTS applicants."}
+            )
+        if self.school_level in BASIC_SCHOOL_LEVELS and self.programme_id:
+            raise ValidationError(
+                {"programme": "Basic school applicants do not use programmes."}
+            )
         has_registration_details = bool(
             self.student_id or self.registered_by_id or self.registered_at
         )
@@ -2590,6 +2835,7 @@ class Exeat(BaseModel):
                 category=getattr(self, "category", None),
                 is_emergency_override=self.is_emergency_override,
                 allow_night_pending=allow_night_pending,
+                enforce_window=self._state.adding,
             )
 
         if self._state.adding:
@@ -2622,31 +2868,6 @@ class Exeat(BaseModel):
                 raise ValidationError(
                     {"student": "Completed students cannot receive new exeat passes."}
                 )
-
-            allow_night_pending = (
-                self.status == self.Status.PENDING
-                and (
-                    self.exeat_type == self.ExeatType.EMERGENCY
-                    or (
-                        getattr(self, "category", None)
-                        and getattr(self.category, "allows_restricted_override", False)
-                    )
-                )
-            )
-            if not self.is_emergency_override and not allow_night_pending:
-                from core.services.exeat_times import (
-                    in_allowed_exeat_window,
-                    night_window_message,
-                )
-
-                schedule_errors = {
-                    field_name: night_window_message()
-                    for field_name in ("expected_departure", "expected_return")
-                    if getattr(self, field_name) is not None
-                    and not in_allowed_exeat_window(getattr(self, field_name))
-                }
-                if schedule_errors:
-                    raise ValidationError(schedule_errors)
 
         if (
             self.status == self.Status.APPROVED
@@ -2696,24 +2917,6 @@ class Exeat(BaseModel):
                     )
                 }
             )
-
-        if (
-            self.status == self.Status.APPROVED
-            and not self.is_emergency_override
-        ):
-            from core.services.exeat_times import (
-                in_allowed_exeat_window,
-                night_window_message,
-            )
-
-            schedule_errors = {
-                field_name: night_window_message()
-                for field_name in ("expected_departure", "expected_return")
-                if getattr(self, field_name) is not None
-                and not in_allowed_exeat_window(getattr(self, field_name))
-            }
-            if schedule_errors:
-                raise ValidationError(schedule_errors)
 
         # 4. Jurisdiction guard: the signatory Housemaster must actually have authority over this student's house.
         if (
@@ -4494,6 +4697,45 @@ class SchoolConfiguration(models.Model):
     logo = models.ImageField(upload_to=school_logo_upload_to, blank=True)
     address = models.TextField(blank=True)
     contact_number = models.CharField(max_length=30, blank=True)
+    legal_name = models.CharField(max_length=150, blank=True, default="")
+    school_code = models.CharField(max_length=30, blank=True, default="")
+    ges_code = models.CharField(max_length=30, blank=True, default="")
+    enabled_levels = models.JSONField(default=default_enabled_school_levels)
+    ownership_category = models.CharField(
+        max_length=20,
+        choices=(
+            ("public", "Public"),
+            ("private", "Private"),
+            ("mission", "Mission"),
+            ("other", "Other"),
+        ),
+        blank=True,
+        default="",
+    )
+    residency_mode = models.CharField(
+        max_length=10,
+        choices=SCHOOL_RESIDENCY_MODES,
+        default="mixed",
+    )
+    timezone = models.CharField(max_length=64, default="Africa/Accra")
+    currency = models.CharField(max_length=3, default="GHS")
+    language_code = models.CharField(max_length=20, default="en")
+    locale = models.CharField(max_length=20, default="en_GH")
+    exeat_allowed_start_hour = models.PositiveSmallIntegerField(
+        default=default_exeat_allowed_start_hour,
+        validators=[MaxValueValidator(23)],
+        help_text="First local hour when exeats may depart (0-23).",
+    )
+    exeat_allowed_end_hour = models.PositiveSmallIntegerField(
+        default=default_exeat_allowed_end_hour,
+        validators=[MinValueValidator(1), MaxValueValidator(24)],
+        help_text="Exclusive local hour by which exeats must depart (1-24).",
+    )
+    gate_departure_grace_minutes = models.PositiveSmallIntegerField(
+        default=default_gate_departure_grace_minutes,
+        validators=[MaxValueValidator(1440)],
+        help_text="Minutes before scheduled departure that gate departure may be logged.",
+    )
     student_id_default_layout = models.CharField(
         max_length=10,
         default="crest",
@@ -4511,6 +4753,50 @@ class SchoolConfiguration(models.Model):
     class Meta:
         verbose_name = "School Configuration"
         verbose_name_plural = "School Configuration"
+
+    def clean(self):
+        super().clean()
+        self.enabled_levels = normalize_enabled_school_levels(self.enabled_levels)
+        errors = {}
+        start = self.exeat_allowed_start_hour
+        end = self.exeat_allowed_end_hour
+        if start is not None and not 0 <= start <= 23:
+            errors["exeat_allowed_start_hour"] = "Choose an hour between 0 and 23."
+        if end is not None and not 1 <= end <= 24:
+            errors["exeat_allowed_end_hour"] = "Choose an hour between 1 and 24."
+        if (
+            start is not None
+            and end is not None
+            and 0 <= start <= 23
+            and 1 <= end <= 24
+            and start >= end
+        ):
+            errors["exeat_allowed_end_hour"] = (
+                "Exeat allowed end hour must be later than the start hour."
+            )
+        grace = self.gate_departure_grace_minutes
+        if grace is not None and not 0 <= grace <= 1440:
+            errors["gate_departure_grace_minutes"] = (
+                "Grace period must be between 0 and 1440 minutes."
+            )
+        if errors:
+            raise ValidationError(errors)
+
+    @property
+    def is_day_only(self):
+        return self.residency_mode == "day"
+
+    @property
+    def has_basic_levels(self):
+        return bool(set(self.enabled_levels or ()) & BASIC_SCHOOL_LEVELS)
+
+    @property
+    def highest_enabled_level(self):
+        enabled = set(self.enabled_levels or ())
+        return next(
+            (level for level in reversed(SCHOOL_LEVEL_ORDER) if level in enabled),
+            None,
+        )
 
     def save(self, *args, **kwargs):
         self.pk = 1
@@ -4549,6 +4835,21 @@ class SchoolConfiguration(models.Model):
                 "logo": configuration.logo.name if configuration.logo else "",
                 "address": configuration.address,
                 "contact_number": configuration.contact_number,
+                "legal_name": configuration.legal_name,
+                "school_code": configuration.school_code,
+                "ges_code": configuration.ges_code,
+                "enabled_levels": configuration.enabled_levels,
+                "ownership_category": configuration.ownership_category,
+                "residency_mode": configuration.residency_mode,
+                "timezone": configuration.timezone,
+                "currency": configuration.currency,
+                "language_code": configuration.language_code,
+                "locale": configuration.locale,
+                "exeat_allowed_start_hour": configuration.exeat_allowed_start_hour,
+                "exeat_allowed_end_hour": configuration.exeat_allowed_end_hour,
+                "gate_departure_grace_minutes": (
+                    configuration.gate_departure_grace_minutes
+                ),
                 "student_id_default_layout": configuration.student_id_default_layout,
                 "student_id_default_format": configuration.student_id_default_format,
                 "updated_at": configuration.updated_at,
@@ -4556,6 +4857,50 @@ class SchoolConfiguration(models.Model):
             timeout=CONFIGURATION_CACHE_TTL_SECONDS,
         )
         return configuration
+
+    def __str__(self):
+        return self.name
+
+
+class Campus(BaseModel):
+    """A campus within the current school's tenant."""
+
+    name = models.CharField(max_length=100)
+    code = models.CharField(max_length=20, unique=True)
+    address = models.TextField(blank=True, default="")
+    contact = models.CharField(max_length=30, blank=True, default="")
+    residency_mode = models.CharField(
+        max_length=10,
+        choices=SCHOOL_RESIDENCY_MODES,
+        blank=True,
+        default="",
+    )
+    is_main = models.BooleanField(default=False)
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ["name"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=("is_main",),
+                condition=models.Q(is_main=True),
+                name="unique_main_campus",
+            )
+        ]
+
+    def clean(self):
+        super().clean()
+        if self.residency_mode and self.residency_mode not in dict(SCHOOL_RESIDENCY_MODES):
+            raise ValidationError({"residency_mode": "Choose a valid residency mode."})
+
+    def save(self, *args, **kwargs):
+        with transaction.atomic():
+            if self.is_main:
+                type(self).objects.exclude(pk=self.pk).filter(is_main=True).update(
+                    is_main=False
+                )
+            self.full_clean()
+            return super().save(*args, **kwargs)
 
     def __str__(self):
         return self.name
@@ -7363,9 +7708,28 @@ class ReservedPeriod(BaseModel):
 
     class LevelScope(models.TextChoices):
         ALL = "ALL", "All Forms (School-Wide)"
+        KG = "KG", "Kindergarten"
+        KG1 = "KG1", "KG 1"
+        KG2 = "KG2", "KG 2"
+        PRIMARY = "PRIMARY", "Primary"
+        P1 = "P1", "Primary 1"
+        P2 = "P2", "Primary 2"
+        P3 = "P3", "Primary 3"
+        P4 = "P4", "Primary 4"
+        P5 = "P5", "Primary 5"
+        P6 = "P6", "Primary 6"
+        JHS = "JHS", "Junior High School"
+        JHS1 = "JHS1", "JHS 1"
+        JHS2 = "JHS2", "JHS 2"
+        JHS3 = "JHS3", "JHS 3"
+        SHS = "SHS", "Senior High School"
         SHS1 = "SHS1", "SHS 1 (Form 1 Only)"
         SHS2 = "SHS2", "SHS 2 (Form 2 Only)"
         SHS3 = "SHS3", "SHS 3 (Form 3 Only)"
+        SHTS = "SHTS", "Senior High Technical School"
+        SHTS1 = "SHTS1", "SHTS 1"
+        SHTS2 = "SHTS2", "SHTS 2"
+        SHTS3 = "SHTS3", "SHTS 3"
 
     timetable = models.ForeignKey(
         TimeTable,
@@ -7419,7 +7783,10 @@ class ReservedPeriod(BaseModel):
     def matches_class_group(self, class_group: ClassGroup) -> bool:
         if self.applies_to_level == self.LevelScope.ALL:
             return True
-        return class_group.level_choice == self.applies_to_level
+        return (
+            class_group.level_choice == self.applies_to_level
+            or class_group.school_level == self.applies_to_level
+        )
 
     def clean(self):
         super().clean()

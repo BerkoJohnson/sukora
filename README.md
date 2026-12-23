@@ -599,7 +599,8 @@ CACHE_LOCATION=redis://<your-shared-redis-host>:6379/1
 | `SMS_SENDER_ID` | `ATSEC` | Fallback sender ID when a school has not configured its own. |
 | `SMS_TIME_ZONE` | `UTC` | Time zone for dispatch windows (also used as Celery time zone). |
 | `EXEAT_TIME_ZONE` | `SMS_TIME_ZONE` | School-local time zone used for exeat schedule and gate-departure hours. |
-| `EXEAT_ALLOWED_START_HOUR` / `EXEAT_ALLOWED_END_HOUR` | `5` / `18` | Allowed exeat hours: start inclusive, end exclusive, in `EXEAT_TIME_ZONE` (end may be `24`). |
+| `EXEAT_ALLOWED_START_HOUR` / `EXEAT_ALLOWED_END_HOUR` | `5` / `18` | Default departure hours for a new school: start inclusive, end exclusive, in `EXEAT_TIME_ZONE` (end may be `24`). Each school can then change its own hours under School identity. |
+| `GATE_DEPARTURE_GRACE_MINUTES` | `30` | Default minutes before the scheduled departure that the gate may log a student out (`0`–`1440`). Each school can then change its own value under School identity. |
 | `SMS_HTTP_TIMEOUT` | `10` | Gateway HTTP timeout in seconds. |
 | `SMS_MAX_ATTEMPTS` | `5` | Maximum delivery attempts before a message is marked failed. |
 

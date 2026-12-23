@@ -20,6 +20,16 @@ def school_payload():
         "short_name": configuration.short_name,
         "address": configuration.address,
         "contact_number": configuration.contact_number,
+        "legal_name": configuration.legal_name,
+        "school_code": configuration.school_code,
+        "ges_code": configuration.ges_code,
+        "enabled_levels": configuration.enabled_levels,
+        "ownership_category": configuration.ownership_category,
+        "residency_mode": configuration.residency_mode,
+        "timezone": configuration.timezone,
+        "currency": configuration.currency,
+        "language_code": configuration.language_code,
+        "locale": configuration.locale,
         "logo_url": configuration.logo.url if configuration.logo else None,
     }
 
@@ -72,6 +82,20 @@ def house_payload(house):
         "name": house.name,
         "motto": house.motto or "",
         "display_order": house.display_order,
+        "campus_id": str(house.campus_id) if house.campus_id else None,
+    }
+
+
+def campus_payload(campus):
+    return {
+        "id": str(campus.pk),
+        "name": campus.name,
+        "code": campus.code,
+        "address": campus.address,
+        "contact": campus.contact,
+        "residency_mode": campus.residency_mode,
+        "is_main": campus.is_main,
+        "is_active": campus.is_active,
     }
 
 
@@ -96,6 +120,8 @@ def room_payload(room):
 
 
 def programme_payload(programme):
+    if programme is None:
+        return None
     return {
         "id": str(programme.pk),
         "name": programme.name,
@@ -108,6 +134,10 @@ def class_group_payload(class_group):
         "id": str(class_group.pk),
         "name": class_group.name,
         "programme_id": str(class_group.programme_id) if class_group.programme_id else None,
+        "school_level": class_group.school_level,
+        "grade_number": class_group.grade_number,
+        "stream": class_group.stream,
+        "campus_id": str(class_group.campus_id) if class_group.campus_id else None,
     }
 
 
@@ -122,6 +152,7 @@ def staff_payload(user):
         "role_display": profile.get_role_display() if profile else "",
         "house_id": str(house.pk) if house else None,
         "house_name": house.name if house else None,
+        "campus_id": str(profile.campus_id) if profile and profile.campus_id else None,
     }
 
 
@@ -163,6 +194,8 @@ def student_summary(request, student):
             if student.class_group
             else None
         ),
+        "school_level": student.school_level,
+        "campus_id": str(student.campus_id) if student.campus_id else None,
         "photo_url": photo_url(request, student),
         "is_active_exeat": has_active_exeat,
     }
@@ -426,11 +459,14 @@ def reconciliation_payload(exeat):
     }
 
 
-def reference_payload(*, terms, years, houses, dormitories, rooms, programmes, classes):
+def reference_payload(
+    *, terms, years, houses, dormitories, rooms, programmes, classes, campuses
+):
     return {
         "academic_terms": [term_payload(term) for term in terms],
         "academic_years": [year_payload(year) for year in years],
         "houses": [house_payload(house) for house in houses],
+        "campuses": [campus_payload(campus) for campus in campuses],
         "dormitories": [dormitory_payload(dormitory) for dormitory in dormitories],
         "rooms": [room_payload(room) for room in rooms],
         "programmes": [programme_payload(programme) for programme in programmes],

@@ -1,4 +1,5 @@
 import json
+import re
 from datetime import datetime
 from uuid import UUID
 
@@ -43,6 +44,11 @@ from .models import (
     HouseMaster,
     AcademicTerm,
     AcademicYear,
+    Campus,
+    SchoolLevel,
+    SCHOOL_LEVEL_GRADE_BOUNDS,
+    BASIC_SCHOOL_LEVELS,
+    SECONDARY_SCHOOL_LEVELS,
     AcademicPeriod,
     DisciplinaryRecord,
     TeacherIncidentReport,
@@ -66,6 +72,7 @@ from .models import (
 from .permissions import NON_TEACHING_ROLES, get_hod_eligible_profiles_queryset
 from .widgets import PrivateStudentPhotoInput
 from .services.exeat_times import (
+    exeat_allowed_hours,
     exeat_timezone,
     exeat_window_label,
     validate_exeat_schedule,
@@ -427,14 +434,13 @@ class ExeatRequestForm(forms.ModelForm):
         self.fields["status"].disabled = True
         self.fields["status"].required = False  # never user-facing, value is coerced
 
-        window_start = getattr(settings, "EXEAT_ALLOWED_START_HOUR", 5)
-        window_end = getattr(settings, "EXEAT_ALLOWED_END_HOUR", 18)
+        window_start, window_end = exeat_allowed_hours()
         window_label = exeat_window_label()
         self.fields["expected_departure"].help_text = (
             f"Departure must be within {window_label} school time (emergency and medical passes may be drafted outside this window for emergency review)."
         )
         self.fields["expected_return"].help_text = (
-            f"Return must also be within {window_label} school time."
+            "Return must be after departure and within the category's maximum duration."
         )
 
         # Default to a valid departure and return in the school's local time.
@@ -824,14 +830,40 @@ class DisciplinaryRecordForm(forms.ModelForm):
         return cleaned_data
 
 
-class AdmissionApplicationForm(forms.ModelForm):
+class CampusFieldMixin:
+    """Keep a record's campus safe on model forms that expose ``campus``.
+
+    Only active campuses can be newly chosen, but a record already on a
+    deactivated campus keeps it, and a page that does not send the field leaves
+    the stored campus alone instead of clearing it.
+    """
+
+    def _setup_campus_field(self):
+        choices = Q(is_active=True)
+        if self.instance.campus_id:
+            choices |= Q(pk=self.instance.campus_id)
+        self.fields["campus"].queryset = Campus.objects.filter(choices).order_by("name")
+        self.fields["campus"].required = False
+
+    def clean_campus(self):
+        if (
+            not self.instance._state.adding
+            and self.add_prefix("campus") not in self.data
+        ):
+            return self.instance.campus
+        return self.cleaned_data.get("campus")
+
+
+class AdmissionApplicationForm(CampusFieldMixin, forms.ModelForm):
     class Meta:
         model = AdmissionApplication
         fields = (
             "applicant_full_name",
             "applicant_gender",
             "date_of_birth",
+            "school_level",
             "programme",
+            "campus",
             "academic_year",
             "guardian_full_name",
             "guardian_phone_number",
@@ -846,9 +878,11 @@ class AdmissionApplicationForm(forms.ModelForm):
             "date_of_birth": forms.DateInput(
                 attrs={"type": "date", "class": "student-form-control"}
             ),
+            "school_level": forms.Select(attrs={"class": "student-form-control"}),
             "programme": forms.Select(
                 attrs={"class": "student-form-control"}
             ),
+            "campus": forms.Select(attrs={"class": "student-form-control"}),
             "academic_year": forms.Select(
                 attrs={"class": "student-form-control"}
             ),
@@ -866,10 +900,42 @@ class AdmissionApplicationForm(forms.ModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        enabled_levels = SchoolConfiguration.get_solo().enabled_levels
+        self.fields["school_level"].choices = [
+            choice for choice in SchoolLevel.choices if choice[0] in enabled_levels
+        ]
         self.fields["programme"].queryset = Programme.objects.order_by("name")
+        # Schools with one level never see the field, so an omitted level means
+        # the school's default. An explicitly blank choice is still an error.
+        self.default_school_level = (
+            SchoolLevel.SHS
+            if SchoolLevel.SHS in enabled_levels or not enabled_levels
+            else enabled_levels[0]
+        )
+        self.show_school_level = len(self.fields["school_level"].choices) > 1
+        level_omitted = (
+            self.is_bound and self.add_prefix("school_level") not in self.data
+        )
+        if level_omitted:
+            self.fields["school_level"].required = False
+        if self.initial.get("school_level") not in enabled_levels:
+            self.initial["school_level"] = self.default_school_level
+        self.fields["school_level"].widget.attrs["data-programme-levels"] = ",".join(
+            sorted(str(level.value) for level in SECONDARY_SCHOOL_LEVELS)
+        )
+        school_level = (
+            self.data.get(self.add_prefix("school_level"), self.default_school_level)
+            if self.is_bound
+            else self.initial["school_level"]
+        )
+        self.fields["programme"].required = school_level in SECONDARY_SCHOOL_LEVELS
+        self._setup_campus_field()
         self.fields["academic_year"].queryset = AcademicYear.objects.order_by(
             "-start_date"
         )
+
+    def clean_school_level(self):
+        return self.cleaned_data.get("school_level") or self.default_school_level
 
     def clean_guardian_phone_number(self):
         from core.services.sms import normalize_phone_number
@@ -929,7 +995,7 @@ class AdmissionDocumentRequirementForm(forms.ModelForm):
         return self.cleaned_data["name"].strip()
 
 
-class StudentRegistrationForm(forms.ModelForm):
+class StudentRegistrationForm(CampusFieldMixin, forms.ModelForm):
     existing_guardian_id = forms.CharField(
         required=False,
         widget=forms.HiddenInput(),
@@ -1001,6 +1067,7 @@ class StudentRegistrationForm(forms.ModelForm):
             "full_name",
             "gender",
             "date_of_birth",
+            "campus",
             "programme",
             "class_group",
             "residency",
@@ -1018,6 +1085,7 @@ class StudentRegistrationForm(forms.ModelForm):
             "date_of_birth": forms.DateInput(
                 attrs={"type": "date", "class": "student-form-control"}
             ),
+            "campus": forms.Select(attrs={"class": "student-form-control"}),
             "programme": forms.Select(attrs={"class": "student-form-control"}),
             "class_group": forms.Select(attrs={"class": "student-form-control"}),
             "residency": forms.Select(attrs={"class": "student-form-control"}),
@@ -1035,6 +1103,10 @@ class StudentRegistrationForm(forms.ModelForm):
     def __init__(self, *args, actor=None, **kwargs):
         super().__init__(*args, **kwargs)
         self.actor = actor
+        configuration = SchoolConfiguration.get_solo()
+        self._setup_campus_field()
+        if self.instance._state.adding and configuration.is_day_only:
+            self.initial.setdefault("residency", Student.ResidencyStatus.DAY)
         self.fields["programme"].queryset = Programme.objects.order_by("name")
         selected_programme = (
             self.data.get("programme")
@@ -1063,10 +1135,43 @@ class StudentRegistrationForm(forms.ModelForm):
             self.fields["class_group"].queryset = ClassGroup.objects.filter(
                 class_group_filter
             ).order_by("name")
+        elif configuration.has_basic_levels:
+            # Basic-level classes carry no programme, so they can be chosen
+            # without picking one first.
+            self.fields["class_group"].queryset = ClassGroup.objects.filter(
+                programme__isnull=True
+            ).order_by("name")
         else:
             self.fields["class_group"].queryset = ClassGroup.objects.none()
             if self.instance._state.adding:
                 self.fields["class_group"].disabled = True
+
+        selected_class_group = (
+            self.data.get("class_group")
+            if self.is_bound
+            else self.initial.get("class_group")
+            or getattr(self.instance, "class_group_id", None)
+        )
+        selected_class_group = _uuid_or_none(selected_class_group)
+        selected_group = (
+            ClassGroup.objects.filter(pk=selected_class_group).first()
+            if selected_class_group
+            else None
+        )
+        is_basic_class = bool(
+            selected_group and selected_group.school_level in BASIC_SCHOOL_LEVELS
+        )
+        self.has_basic_levels = configuration.has_basic_levels
+        self.fields["programme"].required = not is_basic_class
+        if self.has_basic_levels:
+            self.fields["programme"].error_messages["required"] = (
+                "Choose a programme, or a basic-level class group."
+            )
+            # The browser cannot tell which case applies, so only the server
+            # enforces it.
+            self.fields["programme"].widget.use_required_attribute = (
+                lambda _initial: False
+            )
 
         self.fields["house"].queryset = House.objects.order_by("display_order", "name")
         selected_dormitory = (
@@ -2302,16 +2407,52 @@ class ProgrammeForm(forms.ModelForm):
         labels = {"name": "Programme name", "code": "Short programme name"}
 
 
-class HouseForm(forms.ModelForm):
+class HouseForm(CampusFieldMixin, forms.ModelForm):
     class Meta:
         model = House
-        fields = ("name", "display_order", "motto")
+        fields = ("name", "display_order", "motto", "campus")
         widgets = {
             "name": forms.TextInput(attrs={"class": _INPUT_CLASS}),
             "display_order": forms.NumberInput(attrs={"class": _INPUT_CLASS, "min": 0}),
             "motto": forms.TextInput(attrs={"class": _INPUT_CLASS}),
+            "campus": forms.Select(attrs={"class": _INPUT_CLASS}),
         }
         labels = {"name": "House name", "display_order": "Display order", "motto": "House motto"}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._setup_campus_field()
+
+
+class CampusForm(forms.ModelForm):
+    class Meta:
+        model = Campus
+        fields = (
+            "name",
+            "code",
+            "address",
+            "contact",
+            "residency_mode",
+            "is_main",
+            "is_active",
+        )
+        widgets = {
+            "name": forms.TextInput(attrs={"class": _INPUT_CLASS}),
+            "code": forms.TextInput(attrs={"class": _INPUT_CLASS}),
+            "address": forms.Textarea(attrs={"class": _INPUT_CLASS, "rows": 3}),
+            "contact": forms.TextInput(attrs={"class": _INPUT_CLASS}),
+            "residency_mode": forms.Select(attrs={"class": _INPUT_CLASS}),
+            "is_main": forms.CheckboxInput(
+                attrs={"class": "h-4 w-4 rounded border-slate-300"}
+            ),
+            "is_active": forms.CheckboxInput(
+                attrs={"class": "h-4 w-4 rounded border-slate-300"}
+            ),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["residency_mode"].required = False
 
 
 class DormitoryForm(forms.ModelForm):
@@ -2420,20 +2561,29 @@ class DormitoryRoomForm(forms.ModelForm):
             )
 
 
-class ClassGroupForm(forms.ModelForm):
-    """Structured Form + Programme + Division editor generating `{form}{programme_code}{division}`."""
-
-    FORM_LEVEL_CHOICES = (
-        ("1", "Form 1 (SHS 1)"),
-        ("2", "Form 2 (SHS 2)"),
-        ("3", "Form 3 (SHS 3)"),
-    )
+class ClassGroupForm(CampusFieldMixin, forms.ModelForm):
+    """Structured school-level class editor which preserves legacy SHS names."""
 
     form_level = forms.ChoiceField(
-        choices=FORM_LEVEL_CHOICES,
+        choices=(("1", "Form 1 (SHS 1)"), ("2", "Form 2 (SHS 2)"), ("3", "Form 3 (SHS 3)")),
+        required=False,
         initial="1",
         label="Form",
         widget=forms.Select(attrs={"class": _INPUT_CLASS}),
+    )
+    grade_number = forms.IntegerField(
+        required=False,
+        min_value=1,
+        max_value=6,
+        label="Grade",
+        widget=forms.NumberInput(attrs={"class": _INPUT_CLASS, "min": 1, "max": 6}),
+    )
+    stream = forms.CharField(
+        required=False,
+        max_length=20,
+        label="Stream",
+        help_text="Optional stream label, such as A, B, or 1.",
+        widget=forms.TextInput(attrs={"class": _INPUT_CLASS}),
     )
     division = forms.IntegerField(
         required=False,
@@ -2442,12 +2592,7 @@ class ClassGroupForm(forms.ModelForm):
         label="Division",
         help_text="Enter 1–30 for numbered divisions (e.g., 1A3), or leave blank for a single-stream class (e.g., 2AS).",
         widget=forms.NumberInput(
-            attrs={
-                "class": _INPUT_CLASS,
-                "min": 1,
-                "max": 30,
-                "placeholder": "1–30 (blank for single stream)",
-            }
+            attrs={"class": _INPUT_CLASS, "min": 1, "max": 30}
         ),
         error_messages={
             "invalid": "Division must be a whole number between 1 and 30.",
@@ -2458,16 +2603,32 @@ class ClassGroupForm(forms.ModelForm):
 
     class Meta:
         model = ClassGroup
-        fields = ("programme",)
+        fields = ("school_level", "grade_number", "stream", "programme", "campus")
         widgets = {
+            "school_level": forms.Select(attrs={"class": _INPUT_CLASS}),
             "programme": forms.Select(attrs={"class": _INPUT_CLASS}),
+            "campus": forms.Select(attrs={"class": _INPUT_CLASS}),
         }
-        labels = {"programme": "Programme"}
+        labels = {
+            "school_level": "School level",
+            "programme": "Programme",
+            "campus": "Campus",
+        }
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         prog_field = self.fields["programme"]
-        prog_field.required = True
+        enabled_levels = SchoolConfiguration.get_solo().enabled_levels
+        level_choices = [
+            choice for choice in SchoolLevel.choices if choice[0] in enabled_levels
+        ]
+        if self.instance.school_level and all(
+            value != self.instance.school_level for value, _label in level_choices
+        ):
+            level_choices.append(
+                (self.instance.school_level, self.instance.get_school_level_display())
+            )
+        self.fields["school_level"].choices = level_choices
         prog_field.queryset = Programme.objects.order_by("name")
         prog_field.empty_label = "Select programme..."
         prog_field.label_from_instance = (
@@ -2475,42 +2636,112 @@ class ClassGroupForm(forms.ModelForm):
             if (obj.code or "").strip()
             else f"{obj.name} (No code set)"
         )
-        self.order_fields(["form_level", "programme", "division"])
+        self._setup_campus_field()
+        self.order_fields(
+            [
+                "school_level",
+                "grade_number",
+                "form_level",
+                "programme",
+                "stream",
+                "division",
+                "campus",
+            ]
+        )
         if self.instance and self.instance.pk and not self.is_bound:
+            inferred_level = (
+                self.instance.school_level
+                or (SchoolLevel.SHS if self.instance.form_level else SchoolLevel.PRIMARY)
+            )
+            self.initial.setdefault("school_level", inferred_level)
+            self.initial.setdefault(
+                "grade_number",
+                self.instance.grade_number or self.instance.form_level or 1,
+            )
+            self.initial.setdefault(
+                "stream",
+                self.instance.stream
+                or (
+                    str(self.instance.division_number)
+                    if self.instance.division_number is not None
+                    else ""
+                ),
+            )
             if self.instance.form_level in {1, 2, 3}:
-                self.fields["form_level"].initial = str(self.instance.form_level)
+                self.initial.setdefault("form_level", str(self.instance.form_level))
             if self.instance.division_number is not None:
-                self.fields["division"].initial = self.instance.division_number
+                self.initial.setdefault("division", self.instance.division_number)
+        selected_level = (
+            self.data.get("school_level")
+            if self.is_bound
+            else self.initial.get("school_level")
+            or getattr(self.instance, "school_level", "")
+        )
+        prog_field.required = selected_level in SECONDARY_SCHOOL_LEVELS
 
     def clean(self):
         cleaned_data = super().clean()
-        form_level = (cleaned_data.get("form_level") or "").strip()
+        if "division" in self.errors:
+            # Without this, a rejected division would save as a class with none.
+            return cleaned_data
+        school_level = cleaned_data.get("school_level")
+        grade_number = cleaned_data.get("grade_number")
+        stream = (cleaned_data.get("stream") or "").strip().upper()
         programme = cleaned_data.get("programme")
-        division = cleaned_data.get("division")
-
-        if form_level not in {"1", "2", "3"}:
-            self.add_error("form_level", "Choose Form 1, Form 2, or Form 3.")
+        if not school_level and cleaned_data.get("form_level"):
+            school_level = SchoolLevel.SHS
+            grade_number = int(cleaned_data["form_level"])
+            stream = stream or (
+                str(cleaned_data["division"])
+                if cleaned_data.get("division") is not None
+                else ""
+            )
+            cleaned_data["school_level"] = school_level
+            cleaned_data["grade_number"] = grade_number
+            cleaned_data["stream"] = stream
+        if school_level not in SCHOOL_LEVEL_GRADE_BOUNDS:
+            self.add_error("school_level", "Choose a valid school level.")
+            return cleaned_data
+        minimum, maximum = SCHOOL_LEVEL_GRADE_BOUNDS[school_level]
+        if grade_number is None or not minimum <= grade_number <= maximum:
+            self.add_error("grade_number", "Choose a grade valid for this school level.")
+            return cleaned_data
+        if stream and not re.fullmatch(r"[A-Z0-9]{1,20}", stream):
+            self.add_error("stream", "Use letters and digits only for a stream.")
             return cleaned_data
 
-        if not programme:
+        programme_code = ""
+        if school_level in SECONDARY_SCHOOL_LEVELS and not programme:
+            self.add_error("programme", "A programme is required for SHS and SHTS.")
             return cleaned_data
-
-        programme_code = (programme.code or "").strip()
-        if not programme_code:
+        if school_level in BASIC_SCHOOL_LEVELS and programme:
+            self.add_error("programme", "Basic school classes do not use programmes.")
+            return cleaned_data
+        if programme:
+            programme_code = (programme.code or "").strip()
+        if school_level in SECONDARY_SCHOOL_LEVELS and not programme_code:
             self.add_error(
                 "programme",
                 f"Programme '{programme.name}' has no short code configured. Set its Programme Code first.",
             )
             return cleaned_data
 
-        if "division" in self.errors:
-            return cleaned_data
-
-        division_suffix = str(division) if division is not None else ""
-        computed_name = f"{form_level}{programme_code}{division_suffix}"
+        prefix = {
+            SchoolLevel.KG: f"KG{grade_number}",
+            SchoolLevel.PRIMARY: f"P{grade_number}",
+            SchoolLevel.JHS: f"JHS{grade_number}",
+            SchoolLevel.SHS: f"{grade_number}{programme_code}",
+            SchoolLevel.SHTS: f"SHTS{grade_number}{programme_code}",
+        }[school_level]
+        stream_separator = (
+            "-"
+            if stream and stream[0].isdigit() and school_level != SchoolLevel.SHS
+            else ""
+        )
+        computed_name = f"{prefix}{stream_separator}{stream}"
         if len(computed_name) > 20:
             self.add_error(
-                "division",
+                "stream",
                 f"Generated class name '{computed_name}' exceeds 20 characters.",
             )
             return cleaned_data
@@ -2520,12 +2751,13 @@ class ClassGroupForm(forms.ModelForm):
             duplicate_qs = duplicate_qs.exclude(pk=self.instance.pk)
         if duplicate_qs.exists():
             self.add_error(
-                "division",
+                "stream",
                 f"Class group '{computed_name}' already exists.",
             )
             return cleaned_data
 
         cleaned_data["computed_name"] = computed_name
+        cleaned_data["stream"] = stream
         self.instance.name = computed_name
         return cleaned_data
 
@@ -2580,6 +2812,13 @@ class StaffAccountForm(forms.Form):
         empty_label="No department / Non-teaching...",
         widget=forms.Select(attrs={"class": _INPUT_CLASS}),
     )
+    campus = forms.ModelChoiceField(
+        queryset=Campus.objects.none(),
+        required=False,
+        label="Campus",
+        empty_label="No campus",
+        widget=forms.Select(attrs={"class": _INPUT_CLASS}),
+    )
     headed_departments = forms.ModelMultipleChoiceField(
         queryset=Department.objects.none(),
         required=False,
@@ -2627,6 +2866,14 @@ class StaffAccountForm(forms.Form):
         self.editing_user = editing_user
         self.roll_call_only = roll_call_only
         self.fields["house"].queryset = House.objects.order_by("display_order", "name")
+        campus_choices = Q(is_active=True)
+        if editing_user is not None:
+            campus_choices |= Q(
+                pk__in=UserProfile.objects.filter(user=editing_user).values("campus_id")
+            )
+        self.fields["campus"].queryset = Campus.objects.filter(
+            campus_choices
+        ).order_by("name")
         self.fields["department"].queryset = Department.objects.order_by("name")
         self.fields["headed_departments"].queryset = Department.objects.order_by("name")
         self.fields["form_master_classes"].queryset = ClassGroup.objects.order_by("name")
@@ -2833,10 +3080,46 @@ class OperationalSettingsForm(forms.ModelForm):
 
 
 class SchoolIdentityForm(forms.ModelForm):
+    OPTIONAL_PROFILE_FIELDS = (
+        "legal_name",
+        "school_code",
+        "ges_code",
+        "enabled_levels",
+        "ownership_category",
+        "residency_mode",
+        "timezone",
+        "currency",
+        "language_code",
+        "locale",
+        "exeat_allowed_start_hour",
+        "exeat_allowed_end_hour",
+        "gate_departure_grace_minutes",
+    )
+
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["student_id_default_layout"].required = False
         self.fields["student_id_default_format"].required = False
+        self.fields["enabled_levels"] = forms.MultipleChoiceField(
+            choices=SchoolLevel.choices,
+            required=False,
+            widget=forms.SelectMultiple(attrs={"class": _INPUT_CLASS}),
+        )
+        for field_name in self.OPTIONAL_PROFILE_FIELDS:
+            self.fields[field_name].required = False
+
+    def clean(self):
+        cleaned_data = super().clean()
+        if self.is_bound:
+            for field_name in self.OPTIONAL_PROFILE_FIELDS:
+                if self.add_prefix(field_name) not in self.data:
+                    model_field = self._meta.model._meta.get_field(field_name)
+                    cleaned_data[field_name] = getattr(
+                        self.instance,
+                        field_name,
+                        model_field.get_default(),
+                    )
+        return cleaned_data
 
     def clean_student_id_default_layout(self):
         value = self.cleaned_data.get("student_id_default_layout")
@@ -2854,6 +3137,19 @@ class SchoolIdentityForm(forms.ModelForm):
             "logo",
             "address",
             "contact_number",
+            "legal_name",
+            "school_code",
+            "ges_code",
+            "enabled_levels",
+            "ownership_category",
+            "residency_mode",
+            "timezone",
+            "currency",
+            "language_code",
+            "locale",
+            "exeat_allowed_start_hour",
+            "exeat_allowed_end_hour",
+            "gate_departure_grace_minutes",
             "student_id_default_layout",
             "student_id_default_format",
         )
@@ -2863,6 +3159,24 @@ class SchoolIdentityForm(forms.ModelForm):
             "logo": forms.ClearableFileInput(attrs={"class": _INPUT_CLASS, "accept": "image/*"}),
             "address": forms.Textarea(attrs={"class": _INPUT_CLASS, "rows": 3}),
             "contact_number": forms.TextInput(attrs={"class": _INPUT_CLASS}),
+            "legal_name": forms.TextInput(attrs={"class": _INPUT_CLASS}),
+            "school_code": forms.TextInput(attrs={"class": _INPUT_CLASS}),
+            "ges_code": forms.TextInput(attrs={"class": _INPUT_CLASS}),
+            "ownership_category": forms.Select(attrs={"class": _INPUT_CLASS}),
+            "residency_mode": forms.Select(attrs={"class": _INPUT_CLASS}),
+            "timezone": forms.TextInput(attrs={"class": _INPUT_CLASS}),
+            "currency": forms.TextInput(attrs={"class": _INPUT_CLASS}),
+            "language_code": forms.TextInput(attrs={"class": _INPUT_CLASS}),
+            "locale": forms.TextInput(attrs={"class": _INPUT_CLASS}),
+            "exeat_allowed_start_hour": forms.NumberInput(
+                attrs={"class": _INPUT_CLASS, "min": 0, "max": 23}
+            ),
+            "exeat_allowed_end_hour": forms.NumberInput(
+                attrs={"class": _INPUT_CLASS, "min": 1, "max": 24}
+            ),
+            "gate_departure_grace_minutes": forms.NumberInput(
+                attrs={"class": _INPUT_CLASS, "min": 0, "max": 1440}
+            ),
             "student_id_default_layout": forms.Select(attrs={"class": _INPUT_CLASS}),
             "student_id_default_format": forms.Select(attrs={"class": _INPUT_CLASS}),
         }
@@ -2872,6 +3186,19 @@ class SchoolIdentityForm(forms.ModelForm):
             "logo": "School logo",
             "address": "Address",
             "contact_number": "Contact number",
+            "legal_name": "Legal name",
+            "school_code": "School code",
+            "ges_code": "GES code",
+            "enabled_levels": "School levels",
+            "ownership_category": "Ownership",
+            "residency_mode": "Residency mode",
+            "timezone": "Timezone",
+            "currency": "Currency",
+            "language_code": "Language",
+            "locale": "Locale",
+            "exeat_allowed_start_hour": "Exeat allowed start hour",
+            "exeat_allowed_end_hour": "Exeat allowed end hour",
+            "gate_departure_grace_minutes": "Gate departure grace period (minutes)",
             "student_id_default_layout": "Default ID card layout",
             "student_id_default_format": "Default ID card file format",
         }

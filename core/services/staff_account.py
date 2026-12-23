@@ -45,6 +45,8 @@ def sync_staff_account_lifecycle(
     phone_number: str = "",
     department=None,
     department_provided: bool = False,
+    campus=None,
+    campus_provided: bool = False,
     house=None,
     house_provided: bool = False,
     dormitories=None,
@@ -87,6 +89,9 @@ def sync_staff_account_lifecycle(
             department if (is_teacher_flag or role == StaffRole.HOD) else None
         )
         update_fields.append("department")
+    if campus_provided:
+        profile.campus = campus
+        update_fields.append("campus")
 
     profile.save(update_fields=update_fields)
 

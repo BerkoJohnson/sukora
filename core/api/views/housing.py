@@ -26,7 +26,12 @@ from core.models import (
     StaffRole,
     Student,
 )
-from core.permissions import SCHOOL_WIDE_BOARDING_ROLES, get_house_scope
+from core.permissions import (
+    SCHOOL_WIDE_BOARDING_ROLES,
+    filter_queryset_by_campus,
+    get_campus_scope,
+    get_house_scope,
+)
 from core.services.occupancy import (
     ACTIVE_ENROLLMENT_STATUSES,
     active_boarders,
@@ -57,9 +62,12 @@ def _placement_house(request, house_id):
             "house_id must be a valid UUID.",
             fields={"house_id": ["Provide a valid house UUID."]},
         )
+    campus = get_campus_scope(request.api_user)
     house = House.objects.filter(pk=parsed_id).first()
-    if house is None:
-        raise NotFound("House was not found.")
+    if house is None or (
+        campus is not None and str(house.campus_id) != str(campus.pk)
+    ):
+        raise NotFound("House was not found in your scope.")
     return house
 
 
@@ -622,25 +630,34 @@ def housing_overview(request):
             to_attr="active_capacity_exceptions",
         ),
     )
-    houses = House.objects.annotate(
-        boarder_count=Count(
-            "students",
-            filter=Q(
-                students__residency=Student.ResidencyStatus.BOARDING,
-                students__status__in=ACTIVE_ENROLLMENT_STATUSES,
-            ),
-            distinct=True,
-        )
-    ).prefetch_related(
-        Prefetch("dormitories", queryset=dormitories),
-        "housemasters",
-    ).order_by("display_order", "name")
+    houses = filter_queryset_by_campus(
+        request.api_user,
+        House.objects.annotate(
+            boarder_count=Count(
+                "students",
+                filter=Q(
+                    students__residency=Student.ResidencyStatus.BOARDING,
+                    students__status__in=ACTIVE_ENROLLMENT_STATUSES,
+                ),
+                distinct=True,
+            )
+        ).prefetch_related(
+            Prefetch("dormitories", queryset=dormitories),
+            "housemasters",
+        ).order_by("display_order", "name"),
+        "campus_id",
+    )
     all_houses = list(houses)
     house_payloads = [_house_payload(house) for house in all_houses]
 
-    boarders = Student.objects.filter(
-        residency=Student.ResidencyStatus.BOARDING,
-        status__in=ACTIVE_ENROLLMENT_STATUSES,
+    boarders = filter_queryset_by_campus(
+        request.api_user,
+        Student.objects.filter(
+            residency=Student.ResidencyStatus.BOARDING,
+            status__in=ACTIVE_ENROLLMENT_STATUSES,
+        ),
+        "campus_id",
+        fallback_campus_lookups=("house__campus_id",),
     )
     total_boarders = boarders.count()
     unplaced_boarders = boarders.filter(
@@ -648,9 +665,15 @@ def housing_overview(request):
         | Q(dormitory__isnull=True)
         | ~Q(dormitory__house_id=F("house_id"))
     ).count()
-    normal_capacity = Dormitory.objects.aggregate(total=Sum("capacity"))["total"] or 0
+    scoped_dorms = filter_queryset_by_campus(
+        request.api_user, Dormitory.objects.all(), "house__campus_id"
+    )
+    normal_capacity = scoped_dorms.aggregate(total=Sum("capacity"))["total"] or 0
+    scoped_exceptions = filter_queryset_by_campus(
+        request.api_user, active_exceptions, "dormitory__house__campus_id"
+    )
     exception_capacity = sum(
-        row.additional_capacity for row in active_exceptions
+        row.additional_capacity for row in scoped_exceptions
     )
     capacity = normal_capacity + exception_capacity
     housed_boarders = max(total_boarders - unplaced_boarders, 0)

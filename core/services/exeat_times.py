@@ -1,10 +1,67 @@
 """School-local time window for exeat schedules and gate departures."""
 
+from datetime import timedelta
 from zoneinfo import ZoneInfo
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
+from django.db import DatabaseError
 from django.utils import timezone
+
+
+def _school_configuration():
+    try:
+        from core.models import SchoolConfiguration
+
+        return (
+            SchoolConfiguration.objects.only(
+                "exeat_allowed_start_hour",
+                "exeat_allowed_end_hour",
+                "gate_departure_grace_minutes",
+            )
+            .filter(pk=1)
+            .first()
+        )
+    except (AssertionError, DatabaseError, RuntimeError):
+        return None
+
+
+def exeat_allowed_hours():
+    configuration = _school_configuration()
+    if configuration is not None:
+        return (
+            int(configuration.exeat_allowed_start_hour),
+            int(configuration.exeat_allowed_end_hour),
+        )
+    return (
+        int(getattr(settings, "EXEAT_ALLOWED_START_HOUR", 5)),
+        int(getattr(settings, "EXEAT_ALLOWED_END_HOUR", 18)),
+    )
+
+
+def exeat_allowed_start_hour():
+    return exeat_allowed_hours()[0]
+
+
+def exeat_allowed_end_hour():
+    return exeat_allowed_hours()[1]
+
+
+def gate_departure_grace_minutes():
+    configuration = _school_configuration()
+    if configuration is not None:
+        return int(configuration.gate_departure_grace_minutes)
+    return int(getattr(settings, "GATE_DEPARTURE_GRACE_MINUTES", 30))
+
+
+def gate_departure_available_at(exeat_or_departure, *, grace_minutes=None):
+    """Return when gate departure logging opens for a scheduled pass."""
+    departure = getattr(exeat_or_departure, "expected_departure", exeat_or_departure)
+    if departure is None:
+        return None
+    if grace_minutes is None:
+        grace_minutes = gate_departure_grace_minutes()
+    return departure - timedelta(minutes=grace_minutes)
 
 
 def exeat_timezone():
@@ -19,24 +76,19 @@ def in_allowed_exeat_window(value):
     if timezone.is_naive(value):
         value = timezone.make_aware(value, zone)
     hour = timezone.localtime(value, zone).hour
-    return (
-        getattr(settings, "EXEAT_ALLOWED_START_HOUR", 5)
-        <= hour
-        < getattr(settings, "EXEAT_ALLOWED_END_HOUR", 18)
-    )
+    start, end = exeat_allowed_hours()
+    return start <= hour < end
 
 
 def exeat_window_label():
-    start = getattr(settings, "EXEAT_ALLOWED_START_HOUR", 5)
-    end = getattr(settings, "EXEAT_ALLOWED_END_HOUR", 18)
+    start, end = exeat_allowed_hours()
     return f"{start:02d}:00-{end:02d}:00"
 
 
 def night_window_message():
-    start = getattr(settings, "EXEAT_ALLOWED_START_HOUR", 5)
-    end = getattr(settings, "EXEAT_ALLOWED_END_HOUR", 18)
+    start, end = exeat_allowed_hours()
     return (
-        "Exeat departures and returns must be scheduled at or after "
+        "Exeat departures must be scheduled at or after "
         f"{start:02d}:00 and before {end:02d}:00 school time. Reschedule this "
         "pass within those hours, or use the documented emergency override "
         "if the departure must proceed tonight."
@@ -44,8 +96,7 @@ def night_window_message():
 
 
 def gate_night_window_message():
-    start = getattr(settings, "EXEAT_ALLOWED_START_HOUR", 5)
-    end = getattr(settings, "EXEAT_ALLOWED_END_HOUR", 18)
+    start, end = exeat_allowed_hours()
     return (
         "Gate departures can only be logged at or after "
         f"{start:02d}:00 and before {end:02d}:00 school time. Use the documented "
@@ -60,6 +111,7 @@ def validate_exeat_schedule(
     category=None,
     is_emergency_override=False,
     allow_night_pending=False,
+    enforce_window=True,
 ):
     """Validate an exeat travel window consistently across forms, models, and APIs."""
     errors = {}
@@ -82,19 +134,14 @@ def validate_exeat_schedule(
         errors.update(duration_errors)
 
     if (
-        departure
+        enforce_window
+        and departure
         and expected_return
         and not is_emergency_override
         and not allow_night_pending
-        and (
-            not in_allowed_exeat_window(departure)
-            or not in_allowed_exeat_window(expected_return)
-        )
+        and not in_allowed_exeat_window(departure)
     ):
-        for field_name in ("expected_departure", "expected_return"):
-            value = departure if field_name == "expected_departure" else expected_return
-            if value is not None and not in_allowed_exeat_window(value):
-                errors[field_name] = night_window_message()
+        errors["expected_departure"] = night_window_message()
 
     if errors:
         raise ValidationError(errors)

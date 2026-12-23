@@ -88,7 +88,21 @@
           <p class="mt-1 text-sm text-slate-600 dark:text-slate-400">Choose the programme and academic year for the application.</p>
         </div>
         <div class="grid gap-4 sm:grid-cols-2">
-          {% include "core/partials/form_field.html" with field=form.programme %}
+          {% if form.show_school_level %}
+          {% include "core/partials/form_field.html" with field=form.school_level %}
+          {% endif %}
+          <div class="space-y-1.5" data-programme-field {% if form.programme.errors %}data-field-errors{% endif %}>
+            <label for="{{ form.programme.id_for_label }}" class="block text-sm font-medium text-slate-700">
+              {{ form.programme.label }}<span class="text-rose-600" aria-hidden="true"> *</span>
+            </label>
+            {{ form.programme }}
+            {% for error in form.programme.errors %}
+            <p class="text-xs font-medium text-rose-700" role="alert">{{ error }}</p>
+            {% endfor %}
+          </div>
+          {% if form.fields.campus.queryset.exists %}
+          {% include "core/partials/form_field.html" with field=form.campus %}
+          {% endif %}
           {% include "core/partials/form_field.html" with field=form.academic_year %}
         </div>
       </section>
@@ -108,7 +122,9 @@
             <div><dt class="text-xs text-slate-500 dark:text-slate-400">Applicant</dt><dd class="mt-0.5 font-medium text-slate-800 dark:text-slate-100" x-text="summary.applicant"></dd></div>
             <div><dt class="text-xs text-slate-500 dark:text-slate-400">Gender</dt><dd class="mt-0.5 font-medium text-slate-800 dark:text-slate-100" x-text="summary.gender"></dd></div>
             <div><dt class="text-xs text-slate-500 dark:text-slate-400">Date of birth</dt><dd class="mt-0.5 font-medium text-slate-800 dark:text-slate-100" x-text="summary.dateOfBirth"></dd></div>
+            {% if form.show_school_level %}<div><dt class="text-xs text-slate-500 dark:text-slate-400">School level</dt><dd class="mt-0.5 font-medium text-slate-800 dark:text-slate-100" x-text="summary.schoolLevel"></dd></div>{% endif %}
             <div><dt class="text-xs text-slate-500 dark:text-slate-400">Programme</dt><dd class="mt-0.5 font-medium text-slate-800 dark:text-slate-100" x-text="summary.programme"></dd></div>
+            {% if form.fields.campus.queryset.exists %}<div><dt class="text-xs text-slate-500 dark:text-slate-400">Campus</dt><dd class="mt-0.5 font-medium text-slate-800 dark:text-slate-100" x-text="summary.campus"></dd></div>{% endif %}
             <div><dt class="text-xs text-slate-500 dark:text-slate-400">Academic year</dt><dd class="mt-0.5 font-medium text-slate-800 dark:text-slate-100" x-text="summary.academicYear"></dd></div>
             <div><dt class="text-xs text-slate-500 dark:text-slate-400">Guardian</dt><dd class="mt-0.5 font-medium text-slate-800 dark:text-slate-100" x-text="summary.guardian"></dd></div>
             <div><dt class="text-xs text-slate-500 dark:text-slate-400">Guardian phone</dt><dd class="mt-0.5 font-medium text-slate-800 dark:text-slate-100" x-text="summary.guardianPhone"></dd></div>
@@ -157,7 +173,9 @@
         applicant: "Not provided",
         gender: "Not selected",
         dateOfBirth: "Not provided",
+        schoolLevel: "Not selected",
         programme: "Not selected",
+        campus: "Not selected",
         academicYear: "Not selected",
         guardian: "Not provided",
         guardianPhone: "Not provided",
@@ -166,13 +184,17 @@
         const form = this.$root.querySelector("#admission-application-form");
         if (!form) return;
 
-        const updateSummary = () => this.refreshSummary(form);
+        const updateSummary = () => {
+          this.syncProgramme(form);
+          this.refreshSummary(form);
+        };
         form.addEventListener("input", updateSummary);
         form.addEventListener("change", updateSummary);
         form.addEventListener("draft-save", (event) => {
           event.detail.state.currentStep = this.currentStep;
         });
         form.addEventListener("draft-restore", (event) => {
+          this.syncProgramme(form);
           const restoredStep = Number(event.detail.state.currentStep);
           const invalidField = form.querySelector("[data-admission-step] :invalid");
           if (invalidField) {
@@ -193,6 +215,19 @@
         }
         updateSummary();
       },
+      // Basic school levels (KG to JHS) have no programme.
+      syncProgramme(form) {
+        const level = form.elements.namedItem("school_level");
+        const programme = form.elements.namedItem("programme");
+        const wrapper = form.querySelector("[data-programme-field]");
+        if (!programme || !wrapper) return;
+        const needsProgramme = level
+          ? level.dataset.programmeLevels.split(",").includes(level.value)
+          : programme.required;
+        programme.required = needsProgramme;
+        if (!needsProgramme) programme.value = "";
+        wrapper.hidden = !needsProgramme;
+      },
       refreshSummary(form) {
         const getValue = (name) => {
           const field = form.elements.namedItem(name);
@@ -208,7 +243,9 @@
           applicant: getValue("applicant_full_name"),
           gender: getValue("applicant_gender"),
           dateOfBirth: getValue("date_of_birth"),
+          schoolLevel: getValue("school_level"),
           programme: getValue("programme"),
+          campus: getValue("campus"),
           academicYear: getValue("academic_year"),
           guardian: getValue("guardian_full_name"),
           guardianPhone: getValue("guardian_phone_number"),

@@ -64,6 +64,7 @@ from core.permissions import (
     STUDENT_MANAGEMENT_ROLES,
     STUDENT_RECORD_ROLES,
     STUDENT_REGISTRY_ROLES,
+    filter_queryset_by_campus,
     filter_queryset_by_house,
     get_academic_school_wide_roles,
 )
@@ -127,6 +128,7 @@ def _apply_filters(request, queryset):
             | Q(index_number__icontains=query)
         )
     for param, field in (
+        ("campus_id", "campus_id"),
         ("house_id", "house_id"),
         ("dormitory_id", "dormitory_id"),
         ("class_group_id", "class_group_id"),
@@ -1188,21 +1190,36 @@ def student_options(request):
             "programmes": [
                 programme_payload(row) for row in Programme.objects.order_by("name")
             ],
-            "houses": [house_payload(row) for row in House.objects.order_by("name")],
+            "houses": [
+                house_payload(row)
+                for row in filter_queryset_by_campus(
+                    request.api_user, House.objects.order_by("name"), "campus_id"
+                )
+            ],
             "dormitories": [
                 dormitory_payload(row)
-                for row in Dormitory.objects.select_related("house").order_by("name")
+                for row in filter_queryset_by_campus(
+                    request.api_user,
+                    Dormitory.objects.select_related("house").order_by("name"),
+                    "house__campus_id",
+                )
             ],
             "rooms": [
                 room_payload(row)
-                for row in DormitoryRoom.objects.select_related("dormitory").order_by(
-                    "dormitory__name", "name"
+                for row in filter_queryset_by_campus(
+                    request.api_user,
+                    DormitoryRoom.objects.select_related("dormitory").order_by(
+                        "dormitory__name", "name"
+                    ),
+                    "dormitory__house__campus_id",
                 )
             ],
             "class_groups": [
                 class_group_payload(row)
-                for row in ClassGroup.objects.select_related("programme").order_by(
-                    "name"
+                for row in filter_queryset_by_campus(
+                    request.api_user,
+                    ClassGroup.objects.select_related("programme").order_by("name"),
+                    "campus_id",
                 )
             ],
             "guardians": [
@@ -1238,6 +1255,7 @@ def allocation_options(request):
             "dormitory__name", "name"
         ),
         "dormitory__house_id",
+        campus_lookup="dormitory__house__campus_id",
     )
     return success(request, {"rooms": [room_payload(room) for room in rooms]})
 
@@ -1275,12 +1293,20 @@ def student_registration_options(request):
         programme = Programme.objects.filter(pk=programme_id).first()
         if programme is None:
             raise NotFound("That programme was not found.")
-        options = ClassGroup.objects.filter(
-            Q(programme=programme) | Q(programme__isnull=True)
-        ).order_by("name")
+        options = filter_queryset_by_campus(
+            request.api_user,
+            ClassGroup.objects.filter(
+                Q(programme=programme) | Q(programme__isnull=True)
+            ).order_by("name"),
+            "campus_id",
+        )
     elif option_type == "dormitories":
         house_id = required_uuid("house_id")
-        house = House.objects.filter(pk=house_id).first()
+        house = filter_queryset_by_campus(
+            request.api_user,
+            House.objects.filter(pk=house_id),
+            "campus_id",
+        ).first()
         if house is None:
             raise NotFound("That house was not found.")
         options = Dormitory.objects.filter(house=house).order_by("name")
@@ -1294,7 +1320,11 @@ def student_registration_options(request):
         dormitory_gender = gender_filter()
         if dormitory_gender:
             dormitory_filters["gender"] = dormitory_gender
-        if not Dormitory.objects.filter(**dormitory_filters).exists():
+        if not filter_queryset_by_campus(
+            request.api_user,
+            Dormitory.objects.filter(**dormitory_filters),
+            "house__campus_id",
+        ).exists():
             raise NotFound("That dormitory was not found for the selected house.")
         include_room_id = request.GET.get("include_room_id")
         if include_room_id:

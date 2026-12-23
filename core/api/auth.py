@@ -93,12 +93,26 @@ def house_for_user(user):
     return getattr(housemaster, "house", None)
 
 
+def campus_for_user(user):
+    """Return the user's assigned campus for non-admin accounts, or ``None``."""
+    from core.permissions import get_campus_scope
+
+    return get_campus_scope(user)
+
+
+def scope_campus_id(user):
+    """Return the campus UUID a non-admin user is restricted to, or ``None``."""
+    campus = campus_for_user(user)
+    return campus.pk if campus else None
+
+
 def capabilities(user):
     """Return the role- and entitlement-derived permission map for mobile clients."""
     profile = get_user_profile(user)
     role = role_value(user)
     is_admin = bool(user.is_superuser or (profile and profile.is_admin))
     house = house_for_user(user)
+    campus = campus_for_user(user)
     flags = feature_flags()
     boarding_enabled = flags.get("boarding_management", True)
     movement_enabled = flags.get("movement_safety", True)
@@ -116,6 +130,8 @@ def capabilities(user):
         "is_medical": bool(welfare_enabled and profile and profile.is_medical),
         "house_id": str(house.pk) if house else None,
         "house_name": house.name if house else None,
+        "campus_id": str(campus.pk) if campus else None,
+        "campus_name": campus.name if campus else None,
         "students_view": is_admin or has_entitled_role(user, *STUDENT_RECORD_ROLES),
         "students_edit": is_admin or has_entitled_role(user, *STUDENT_REGISTRY_ROLES),
         "students_manage": is_admin or has_entitled_role(user, *STUDENT_MANAGEMENT_ROLES),

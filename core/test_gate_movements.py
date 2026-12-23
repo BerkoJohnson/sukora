@@ -1,3 +1,6 @@
+from datetime import datetime
+from zoneinfo import ZoneInfo
+
 from django.contrib.auth import get_user_model
 from django.template.loader import render_to_string
 from django.test import TestCase, override_settings
@@ -12,11 +15,20 @@ from core.models import (
     House,
     HouseMaster,
     Programme,
+    SchoolConfiguration,
     StaffRole,
     Student,
     get_user_profile,
 )
-from core.services.gate_movements import record_gate_departure, record_gate_return
+from core.services.exeat_times import (
+    gate_departure_available_at,
+    gate_departure_grace_minutes,
+)
+from core.services.gate_movements import (
+    reconcile_exeat,
+    record_gate_departure,
+    record_gate_return,
+)
 from core.testing import create_active_calendar
 
 
@@ -183,3 +195,127 @@ class GateMovementConcurrencyGuardTests(TestCase):
         )
         self.assertIn("Pass Unused", content)
         self.assertNotIn("Log Gate Return", content)
+
+
+@override_settings(
+    EXEAT_ALLOWED_START_HOUR=0,
+    EXEAT_ALLOWED_END_HOUR=24,
+    GATE_DEPARTURE_GRACE_MINUTES=30,
+)
+class GateDepartureGraceTests(TestCase):
+    def setUp(self):
+        create_active_calendar()
+        programme = Programme.objects.create(name="Grace Science")
+        house = House.objects.create(name="Grace House")
+        dormitory = Dormitory.objects.create(
+            house=house,
+            name="Grace Block",
+            gender=Dormitory.GenderBlock.MALE,
+        )
+        student = Student.objects.create(
+            admission_no="GATE-GRACE-001",
+            index_number="GATE-GRACE-IDX-001",
+            full_name="Grace Student",
+            gender=Student.Gender.MALE,
+            programme=programme,
+            house=house,
+            dormitory=dormitory,
+        )
+        approver = HouseMaster.objects.create(
+            full_name="Grace Approver",
+            staff_id="GATE-GRACE-SENIOR",
+            phone_number="+233200000031",
+            is_senior_housemaster=True,
+        )
+        self.departure = timezone.now() + timezone.timedelta(minutes=20)
+        self.exeat = Exeat.objects.create(
+            student=student,
+            exeat_type=Exeat.ExeatType.TOWN,
+            reason="Grace visit",
+            destination="Town",
+            expected_departure=self.departure,
+            expected_return=self.departure + timezone.timedelta(hours=2),
+            status=Exeat.Status.APPROVED,
+            approved_by=approver,
+        )
+        self.actor = get_user_model().objects.create_user(username="grace-actor")
+
+    def test_record_gate_departure_allows_exact_grace_boundary(self):
+        available_at = gate_departure_available_at(self.exeat)
+        self.assertEqual(
+            available_at, self.departure - timezone.timedelta(minutes=30)
+        )
+
+        with self.assertRaises(ValueError):
+            record_gate_departure(
+                self.exeat,
+                actor=self.actor,
+                recorded_by="Grace Gate",
+                at=available_at - timezone.timedelta(microseconds=1),
+                reconcile_roll_calls=False,
+            )
+
+        _, recorded, _ = record_gate_departure(
+            self.exeat,
+            actor=self.actor,
+            recorded_by="Grace Gate",
+            at=available_at,
+            reconcile_roll_calls=False,
+        )
+        self.assertTrue(recorded)
+
+    def test_school_configuration_grace_overrides_settings_fallback(self):
+        with override_settings(GATE_DEPARTURE_GRACE_MINUTES=12):
+            self.assertEqual(gate_departure_grace_minutes(), 12)
+            self.assertEqual(
+                gate_departure_available_at(self.exeat),
+                self.departure - timezone.timedelta(minutes=12),
+            )
+            SchoolConfiguration.objects.create(gate_departure_grace_minutes=7)
+            self.assertEqual(gate_departure_grace_minutes(), 7)
+            self.assertEqual(
+                gate_departure_available_at(self.exeat),
+                self.departure - timezone.timedelta(minutes=7),
+            )
+
+    def test_grace_preserves_allowed_hours_and_reconciliation_timing(self):
+        zone = ZoneInfo("UTC")
+        departure = datetime(2026, 11, 12, 5, 10, tzinfo=zone)
+        self.exeat.expected_departure = departure
+        self.exeat.expected_return = departure + timezone.timedelta(hours=2)
+        self.exeat.save(update_fields=["expected_departure", "expected_return"])
+
+        with override_settings(
+            EXEAT_TIME_ZONE="UTC",
+            EXEAT_ALLOWED_START_HOUR=5,
+            EXEAT_ALLOWED_END_HOUR=18,
+            GATE_DEPARTURE_GRACE_MINUTES=30,
+        ):
+            with self.assertRaisesRegex(
+                ValueError, "Gate departures can only be logged"
+            ):
+                record_gate_departure(
+                    self.exeat,
+                    actor=self.actor,
+                    recorded_by="Grace Gate",
+                    at=datetime(2026, 11, 12, 4, 50, tzinfo=zone),
+                    reconcile_roll_calls=False,
+                )
+
+        self.exeat.expected_departure = timezone.now() + timezone.timedelta(
+            minutes=20
+        )
+        self.exeat.expected_return = self.exeat.expected_departure + (
+            timezone.timedelta(hours=2)
+        )
+        self.exeat.save(update_fields=["expected_departure", "expected_return"])
+        with self.assertRaisesMessage(
+            ValueError,
+            "A pass can only be reconciled after its scheduled departure time.",
+        ):
+            reconcile_exeat(
+                self.exeat,
+                outcome=ExeatReconciliation.Outcome.UNUSED,
+                reason="Still inside departure grace window",
+                actor=self.actor,
+            )

@@ -21,6 +21,7 @@ from core.permissions import (
     REPORT_ROLES,
     allowed_report_student_scopes,
     can_access_report_type,
+    get_campus_scope,
     get_house_scope,
 )
 
@@ -124,11 +125,13 @@ def boarding_kpi(request):
     if not any(filters.get(field) for field in ("term", "date_from", "date_to")):
         term = AcademicTerm.objects.filter(is_current=True).first()
     house = get_house_scope(request.api_user)
+    campus = get_campus_scope(request.api_user)
     report = get_boarding_kpi_pack(
         house_id=house.pk if house else None,
         term=term,
         date_from=filters.get("date_from"),
         date_to=filters.get("date_to"),
+        campus_id=campus.pk if campus else None,
     )
     return _paginated_report_response(request, report)
 
@@ -172,11 +175,13 @@ def export_boarding_kpi(request):
     if not any(filters.get(field) for field in ("term", "date_from", "date_to")):
         term = AcademicTerm.objects.filter(is_current=True).first()
     house = get_house_scope(request.api_user)
+    campus = get_campus_scope(request.api_user)
     report = get_boarding_kpi_pack(
         house_id=house.pk if house else None,
         term=term,
         date_from=filters.get("date_from"),
         date_to=filters.get("date_to"),
+        campus_id=campus.pk if campus else None,
     )
     report["title"] = "Boarding Termly KPI Pack"
     try:
@@ -187,6 +192,7 @@ def export_boarding_kpi(request):
             filters={
                 "report": "boarding_kpi",
                 "scope": house.name if house else "School-wide",
+                "campus": campus.name if campus else "All campuses",
                 "academic_term": str(term) if term else "All terms",
                 "date_from": filters.get("date_from"),
                 "date_to": filters.get("date_to"),
@@ -213,12 +219,14 @@ def boarding_demographics(request):
             },
         )
     house = get_house_scope(request.api_user)
+    campus = get_campus_scope(request.api_user)
     default_scope = (
         "all" if "all" in allowed_report_student_scopes(request.api_user) else "boarding"
     )
     report = get_boarding_demographics(
         house_id=house.pk if house else None,
         student_scope=scope_form.cleaned_data.get("student_scope") or default_scope,
+        campus_id=campus.pk if campus else None,
     )
     return _paginated_report_response(request, report)
 
@@ -230,12 +238,14 @@ def sms_usage(request):
     _require_report_access(request.api_user, "sms_usage")
     filters = _report_filters(request)
     house = get_house_scope(request.api_user)
+    campus = get_campus_scope(request.api_user)
     term = filters.get("term")
     report = get_sms_usage_summary(
         house_id=house.pk if house else None,
         date_from=filters.get("date_from"),
         date_to=filters.get("date_to"),
         term_id=term.pk if term else None,
+        campus_id=campus.pk if campus else None,
     )
     return _paginated_report_response(request, report)
 
@@ -259,6 +269,8 @@ def _paginate_report_rows(report, offset, page_size):
 def _build_report(request, get_detailed_report):
     filters = _report_filters(request)
     house = get_house_scope(request.api_user)
+    campus = get_campus_scope(request.api_user)
+    campus_id = campus.pk if campus else None
     term = filters.get("term")
     report_type = filters.get("report") or "housing"
     default_scope = (
@@ -270,7 +282,7 @@ def _build_report(request, get_detailed_report):
         digest = hashlib.sha256(payload.encode("utf-8")).hexdigest()[:24]
         schema = getattr(getattr(request, "tenant", None), "schema_name", None) or "public"
         cache_key = (
-            f"mobile_report:{schema}:{request.api_user.pk}:{report_type}:{digest}"
+            f"mobile_report:{schema}:{request.api_user.pk}:{campus_id or 'all'}:{report_type}:{digest}"
         )
         cached = cache.get(cache_key)
         if isinstance(cached, dict):
@@ -288,6 +300,7 @@ def _build_report(request, get_detailed_report):
             if report_type in REPORTS_WITH_STUDENT_SCOPE
             else default_scope
         ),
+        campus_id=campus_id,
     )
     if cache_key:
         cache.set(cache_key, report, timeout=15)
@@ -302,6 +315,7 @@ def export_report(request):
 
     _require_report_access(request.api_user, request.GET.get("report") or "housing")
     filters, house, report = _build_report(request, get_detailed_report)
+    campus = get_campus_scope(request.api_user)
     term = filters.get("term")
     try:
         return export_report_response(
@@ -311,6 +325,7 @@ def export_report(request):
             filters={
                 "report": filters.get("report") or "housing",
                 "scope": house.name if house else "School-wide",
+                "campus": campus.name if campus else "All campuses",
                 "academic_term": str(term) if term else "All terms",
                 "date_from": filters.get("date_from"),
                 "date_to": filters.get("date_to"),

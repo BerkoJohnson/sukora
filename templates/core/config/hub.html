@@ -139,6 +139,7 @@
       <div class="grid gap-4 md:grid-cols-[180px_minmax(0,1fr)]">
         <div role="tablist" aria-label="School structure sections" aria-orientation="vertical" class="flex gap-2 overflow-x-auto rounded-xl border border-slate-200 bg-slate-50 p-2 md:flex-col md:overflow-visible">
           <button type="button" role="tab" aria-selected="true" aria-controls="structure-panel-houses" data-structure-tab data-structure-section="houses" tabindex="0" class="min-h-11 rounded-lg bg-white px-3 py-2 text-left text-sm font-semibold text-emerald-700 shadow-sm ring-1 ring-slate-200">Houses</button>
+          <button type="button" role="tab" aria-selected="false" aria-controls="structure-panel-campuses" data-structure-tab data-structure-section="campuses" tabindex="-1" class="min-h-11 rounded-lg px-3 py-2 text-left text-sm font-medium text-slate-600 hover:bg-white hover:text-slate-900">Campuses</button>
           <button type="button" role="tab" aria-selected="false" aria-controls="structure-panel-dormitories" data-structure-tab data-structure-section="dormitories" tabindex="-1" class="min-h-11 rounded-lg px-3 py-2 text-left text-sm font-medium text-slate-600 hover:bg-white hover:text-slate-900">Dormitories</button>
           <button type="button" role="tab" aria-selected="false" aria-controls="structure-panel-rooms" data-structure-tab data-structure-section="rooms" tabindex="-1" class="min-h-11 rounded-lg px-3 py-2 text-left text-sm font-medium text-slate-600 hover:bg-white hover:text-slate-900">Rooms</button>
           <button type="button" role="tab" aria-selected="false" aria-controls="structure-panel-programmes" data-structure-tab data-structure-section="programmes" tabindex="-1" class="min-h-11 rounded-lg px-3 py-2 text-left text-sm font-medium text-slate-600 hover:bg-white hover:text-slate-900">Programmes</button>
@@ -148,8 +149,26 @@
         <div>
           <div id="structure-panel-houses" role="tabpanel" class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
             <div class="flex items-center justify-between border-b border-slate-100 bg-slate-50 px-5 py-4"><div><h2 class="text-sm font-bold text-slate-800">Houses</h2><p class="text-xs text-slate-500">Names and order</p></div><button type="button" data-open-config-modal="house" aria-label="Add house" title="Add house" class="inline-flex w-9 h-9 items-center justify-center rounded-lg bg-emerald-600 text-white hover:bg-emerald-700"><svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-5 h-5"><path d="M12 5v14M5 12h14"/></svg></button></div>
-            <div class="divide-y divide-slate-100">{% for item in houses %}<div class="flex items-center justify-between gap-3 px-5 py-3 text-sm"><div><span class="font-semibold">{{ item.name }}</span><span class="ml-2 text-xs text-slate-500">{{ item.motto|default:"No motto" }}</span></div><div class="flex shrink-0 gap-1"><button type="button" data-edit-config-modal="house" data-id="{{ item.pk }}" data-name="{{ item.name }}" data-display_order="{{ item.display_order }}" data-motto="{{ item.motto|default:'' }}" aria-label="Edit {{ item.name }}" title="Edit" class="inline-flex w-9 h-9 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-emerald-50 hover:text-emerald-700"><svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button><button type="button" data-delete-config-modal="house" data-id="{{ item.pk }}" data-name="{{ item.name }}" aria-label="Remove {{ item.name }}" title="Remove" class="inline-flex w-9 h-9 items-center justify-center rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50"><svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v5M14 11v5"/></svg></button></div></div>{% empty %}<p class="px-5 py-6 text-center text-sm text-slate-500">No houses yet.</p>{% endfor %}</div>
+            <div class="divide-y divide-slate-100">{% for item in houses %}<div class="flex items-center justify-between gap-3 px-5 py-3 text-sm"><div><span class="font-semibold">{{ item.name }}</span><span class="ml-2 text-xs text-slate-500">{{ item.motto|default:"No motto" }}{% if item.campus %} · {{ item.campus.name }}{% endif %}</span></div><div class="flex shrink-0 gap-1"><button type="button" data-edit-config-modal="house" data-id="{{ item.pk }}" data-name="{{ item.name }}" data-display_order="{{ item.display_order }}" data-motto="{{ item.motto|default:'' }}" data-campus="{{ item.campus_id|default:'' }}" aria-label="Edit {{ item.name }}" title="Edit" class="inline-flex w-9 h-9 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-emerald-50 hover:text-emerald-700"><svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button><button type="button" data-delete-config-modal="house" data-id="{{ item.pk }}" data-name="{{ item.name }}" aria-label="Remove {{ item.name }}" title="Remove" class="inline-flex w-9 h-9 items-center justify-center rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50"><svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v5M14 11v5"/></svg></button></div></div>{% empty %}<p class="px-5 py-6 text-center text-sm text-slate-500">No houses yet.</p>{% endfor %}</div>
             {% include "core/partials/pagination_controls.html" with pagination_page=houses pagination_parameter="houses_page" only %}
+          </div>
+          <div id="structure-panel-campuses" role="tabpanel" hidden class="hidden overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+            <div class="flex items-center justify-between border-b border-slate-100 bg-slate-50 px-5 py-4">
+              <div><h2 class="text-sm font-bold text-slate-800">Campuses</h2><p class="text-xs text-slate-500">School locations and local residency settings</p></div>
+              <button type="button" data-open-config-modal="campus" aria-label="Add campus" title="Add campus" class="inline-flex w-9 h-9 items-center justify-center rounded-lg bg-emerald-600 text-white hover:bg-emerald-700"><svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-5 h-5"><path d="M12 5v14M5 12h14"/></svg></button>
+            </div>
+            <div class="divide-y divide-slate-100">
+              {% for item in campuses %}
+                <div class="flex items-center justify-between gap-3 px-5 py-3 text-sm">
+                  <div class="min-w-0"><span class="font-semibold">{{ item.name }}</span><span class="ml-2 text-xs text-slate-500">{{ item.code }}</span><p class="mt-1 text-xs text-slate-500">{{ item.residency_mode|default:"Inherit school mode" }}{% if item.is_main %} · Main campus{% endif %}</p></div>
+                  <div class="flex shrink-0 gap-1">
+                    <button type="button" data-edit-config-modal="campus" data-id="{{ item.pk }}" data-name="{{ item.name }}" data-code="{{ item.code }}" data-address="{{ item.address }}" data-contact="{{ item.contact }}" data-residency_mode="{{ item.residency_mode }}" data-is_main="{{ item.is_main|yesno:'true,false' }}" data-is_active="{{ item.is_active|yesno:'true,false' }}" aria-label="Edit {{ item.name }}" title="Edit" class="inline-flex w-9 h-9 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-emerald-50 hover:text-emerald-700"><svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button>
+                    <button type="button" data-delete-config-modal="campus" data-id="{{ item.pk }}" data-name="{{ item.name }}" aria-label="Remove {{ item.name }}" title="Remove" class="inline-flex w-9 h-9 items-center justify-center rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50"><svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v5M14 11v5"/></svg></button>
+                  </div>
+                </div>
+              {% empty %}<p class="px-5 py-6 text-center text-sm text-slate-500">No campuses yet.</p>{% endfor %}
+            </div>
+            {% include "core/partials/pagination_controls.html" with pagination_page=campuses pagination_parameter="campuses_page" only %}
           </div>
           <div id="structure-panel-dormitories" role="tabpanel" hidden class="hidden overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
             <div class="flex items-center justify-between border-b border-slate-100 bg-slate-50 px-5 py-4">
@@ -270,33 +289,11 @@
               {% for item in rooms %}
                 <div class="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 text-sm hover:bg-slate-50/50 transition">
                   <div class="flex items-center gap-3 min-w-0">
-                    <div class="flex flex-col gap-1">
-                      <div class="flex items-center gap-2 flex-wrap">
-                        <span class="font-bold text-slate-900 tracking-tight">{{ item.name }}</span>
-                        <!-- Two-Tier Breadcrumb Trail -->
-                        <div class="inline-flex items-center gap-1.5 text-xs">
-                          <span class="inline-flex items-center gap-1 rounded bg-slate-100 border border-slate-200/80 px-2 py-0.5 text-[11px] font-semibold text-slate-700">
-                            {{ item.dormitory.house.name }}
-                          </span>
-                          <span class="text-slate-400 text-xs font-bold">&rsaquo;</span>
-                          <span class="inline-flex items-center gap-1 rounded bg-slate-100 border border-slate-200/80 px-2 py-0.5 text-[11px] font-semibold text-slate-700">
-                            {{ item.dormitory.name }}
-                          </span>
-                        </div>
-                        <!-- Gender Badge -->
-                        {% if item.dormitory.gender == "M" %}
-                          <span class="inline-flex items-center gap-1 rounded-md bg-sky-50 border border-sky-200 px-1.5 py-0.5 text-[10px] font-semibold text-sky-700">
-                            Boys
-                          </span>
-                        {% else %}
-                          <span class="inline-flex items-center gap-1 rounded-md bg-rose-50 border border-rose-200 px-1.5 py-0.5 text-[10px] font-semibold text-rose-700">
-                            Girls
-                          </span>
-                        {% endif %}
-                      </div>
-                      <div class="text-xs text-slate-500">
-                        <span>{{ item.capacity }} bed{{ item.capacity|pluralize }} capacity</span>
-                      </div>
+                    <div class="flex min-w-0 flex-col gap-0.5 sm:flex-row sm:flex-wrap sm:items-baseline sm:gap-2">
+                      <span class="font-bold text-slate-900 tracking-tight">{{ item.name }}</span>
+                      <span class="text-xs text-slate-500">
+                        {{ item.dormitory.house.name }} / {{ item.dormitory.name }} · {% if item.dormitory.gender == "M" %}Boys{% else %}Girls{% endif %} · {{ item.capacity }} bed{{ item.capacity|pluralize }}
+                      </span>
                     </div>
                   </div>
                   <div class="flex shrink-0 items-center gap-1">
@@ -403,6 +400,7 @@
                         data-role="{{ staff.profile.role }}"
                         data-is_teacher="{{ staff.profile.is_teacher|yesno:'true,false' }}"
                         data-department="{{ staff.profile.department_id|default:'' }}"
+                        data-campus="{{ staff.profile.campus_id|default:'' }}"
                         data-headed_departments="{% for hd in staff.profile.headed_departments.all %}{% if not forloop.first %},{% endif %}{{ hd.pk }}{% endfor %}"
                         data-form_master_classes="{% for mc in staff.profile.managed_classes.all %}{% if not forloop.first %},{% endif %}{{ mc.pk }}{% endfor %}"
                         data-house="{% if staff.housemaster and staff.housemaster.house_id %}{{ staff.housemaster.house_id }}{% elif staff.profile.roll_call_dormitories.first %}{{ staff.profile.roll_call_dormitories.first.house_id }}{% endif %}"
@@ -636,6 +634,7 @@
             <div class="min-w-0">
               <p class="truncate text-sm font-semibold text-slate-800">{{ school_configuration.name }}</p>
               <p class="mt-1 truncate text-xs text-slate-500">{{ school_configuration.address|default:"No address set" }}</p>
+              <p class="mt-1 text-xs text-slate-500">Levels: {{ school_configuration.enabled_levels|join:", " }} · {{ school_configuration.residency_mode|title }} · {{ school_configuration.currency }} · {{ school_configuration.timezone }}</p>
             </div>
             <button type="button" data-modal-open="config-school-identity-modal" aria-label="Edit school identity" title="Edit school identity" class="inline-flex w-10 h-10 shrink-0 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-700">
               <svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-5 h-5"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
@@ -793,6 +792,16 @@
       <div class="flex justify-end items-center gap-2.5 border-t border-slate-800 px-6 py-4"><button type="button" data-close-config-modal class="px-4 py-2 border border-slate-700/80 bg-slate-800/60 hover:bg-slate-800 text-slate-300 hover:text-white rounded-xl text-xs font-medium transition">Cancel</button><button class="px-4 py-2 bg-sky-600 hover:bg-sky-500 text-white rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 shadow-sm transition"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg><span>Save house</span></button></div>
     </form>
   </dialog>
+  <dialog id="config-modal-campus" data-modal-compact class="w-[calc(100%-2rem)] max-w-lg rounded-2xl border border-slate-700/80 bg-[#131b2e] p-0 text-white shadow-2xl backdrop:bg-slate-950/85 backdrop:backdrop-blur-md">
+    <form method="post" action="{% url 'core:configuration_entity_create' 'campus' %}" class="space-y-0">{% csrf_token %}
+      <div class="flex items-center justify-between border-b border-slate-800 px-6 py-4">
+        <div><h2 class="text-base font-bold text-white tracking-tight">Add campus</h2></div>
+        <button type="button" data-close-config-modal class="p-1 text-slate-400 hover:text-white rounded-lg transition" title="Close"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg></button>
+      </div>
+      <div class="space-y-3 px-6 py-4 text-xs text-slate-300 [&_label]:block [&_label]:text-xs [&_label]:font-semibold [&_label]:text-slate-300 [&_label]:mb-1.5 [&_input]:w-full [&_input]:rounded-xl [&_input]:border-slate-700/80 [&_input]:bg-[#0f172a]/60 [&_input]:px-3.5 [&_input]:py-2.5 [&_input]:text-xs [&_input]:text-white [&_input]:placeholder-slate-500 [&_input]:focus:border-sky-500 [&_input]:focus:outline-none [&_input]:focus:ring-1 [&_input]:focus:ring-sky-500 [&_input]:transition [&_input[type=checkbox]]:w-auto [&_input[type=checkbox]]:rounded [&_input[type=checkbox]]:border-slate-700 [&_input[type=checkbox]]:bg-slate-800 [&_input[type=checkbox]]:text-sky-500 [&_select]:w-full [&_select]:rounded-xl [&_select]:border-slate-700/80 [&_select]:bg-[#0f172a]/60 [&_select]:px-3.5 [&_select]:py-2.5 [&_select]:text-xs [&_select]:text-white [&_select]:focus:border-sky-500 [&_select]:focus:outline-none [&_select_option]:bg-slate-900 [&_select_option]:text-white [&_textarea]:w-full [&_textarea]:rounded-xl [&_textarea]:border-slate-700/80 [&_textarea]:bg-[#0f172a]/60 [&_textarea]:px-3.5 [&_textarea]:py-2.5 [&_textarea]:text-xs [&_textarea]:text-white [&_textarea]:placeholder-slate-500 [&_textarea]:focus:border-sky-500 [&_textarea]:focus:outline-none [&_p]:mb-3 [&_span.helptext]:text-[11px] [&_span.helptext]:text-slate-400">{{ config_campus_form.as_p }}</div>
+      <div class="flex justify-end items-center gap-2.5 border-t border-slate-800 px-6 py-4"><button type="button" data-close-config-modal class="px-4 py-2 border border-slate-700/80 bg-slate-800/60 hover:bg-slate-800 text-slate-300 hover:text-white rounded-xl text-xs font-medium transition">Cancel</button><button class="px-4 py-2 bg-sky-600 hover:bg-sky-500 text-white rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 shadow-sm transition"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg><span>Save campus</span></button></div>
+    </form>
+  </dialog>
   <dialog id="config-modal-dormitory" class="w-[calc(100%-2rem)] max-w-lg rounded-2xl border border-slate-700/80 bg-[#131b2e] p-0 text-white shadow-2xl backdrop:bg-slate-950/85 backdrop:backdrop-blur-md">
     <form method="post" action="{% url 'core:configuration_entity_create' 'dormitory' %}" class="space-y-0">{% csrf_token %}
       <div class="flex items-center justify-between border-b border-slate-800 px-6 py-4">
@@ -823,17 +832,21 @@
       <div class="flex justify-end items-center gap-2.5 border-t border-slate-800 px-6 py-4"><button type="button" data-close-config-modal class="px-4 py-2 border border-slate-700/80 bg-slate-800/60 hover:bg-slate-800 text-slate-300 hover:text-white rounded-xl text-xs font-medium transition">Cancel</button><button class="px-4 py-2 bg-sky-600 hover:bg-sky-500 text-white rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 shadow-sm transition"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg><span>Save programme</span></button></div>
     </form>
   </dialog>
-  <dialog id="config-modal-classgroup" data-modal-compact class="w-[calc(100%-2rem)] max-w-lg rounded-2xl border border-slate-700/80 bg-[#131b2e] p-0 text-white shadow-2xl backdrop:bg-slate-950/85 backdrop:backdrop-blur-md">
+  <dialog id="config-modal-classgroup" class="w-[calc(100%-2rem)] max-w-lg rounded-2xl border border-slate-700/80 bg-[#131b2e] p-0 text-white shadow-2xl backdrop:bg-slate-950/85 backdrop:backdrop-blur-md">
     <form method="post" action="{% url 'core:configuration_entity_create' 'classgroup' %}" class="space-y-0">{% csrf_token %}
       <div class="flex items-center justify-between border-b border-slate-800 px-6 py-4">
         <div>
           <h2 class="text-base font-bold text-white tracking-tight">Add class group</h2>
-          <p class="mt-0.5 text-[11px] text-slate-400">Name follows {form}{programme_code}{division} (e.g., 1A3 or 2AS).</p>
+          <p class="mt-0.5 text-[11px] text-slate-400">SHS keeps names such as 2VA3; basic classes use names such as KG1A, P4B, or JHS2A.</p>
         </div>
         <button type="button" data-close-config-modal class="p-1 text-slate-400 hover:text-white rounded-lg transition" title="Close"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg></button>
       </div>
       <div class="space-y-3 px-6 py-4 text-xs text-slate-300 [&_label]:block [&_label]:text-xs [&_label]:font-semibold [&_label]:text-slate-300 [&_label]:mb-1.5 [&_input]:w-full [&_input]:rounded-xl [&_input]:border-slate-700/80 [&_input]:bg-[#0f172a]/60 [&_input]:px-3.5 [&_input]:py-2.5 [&_input]:text-xs [&_input]:text-white [&_input]:placeholder-slate-500 [&_input]:focus:border-sky-500 [&_input]:focus:outline-none [&_input]:focus:ring-1 [&_input]:focus:ring-sky-500 [&_input]:transition [&_input[type=checkbox]]:w-auto [&_input[type=checkbox]]:rounded [&_input[type=checkbox]]:border-slate-700 [&_input[type=checkbox]]:bg-slate-800 [&_input[type=checkbox]]:text-sky-500 [&_select]:w-full [&_select]:rounded-xl [&_select]:border-slate-700/80 [&_select]:bg-[#0f172a]/60 [&_select]:px-3.5 [&_select]:py-2.5 [&_select]:text-xs [&_select]:text-white [&_select]:focus:border-sky-500 [&_select]:focus:outline-none [&_select_option]:bg-slate-900 [&_select_option]:text-white [&_textarea]:w-full [&_textarea]:rounded-xl [&_textarea]:border-slate-700/80 [&_textarea]:bg-[#0f172a]/60 [&_textarea]:px-3.5 [&_textarea]:py-2.5 [&_textarea]:text-xs [&_textarea]:text-white [&_textarea]:placeholder-slate-500 [&_textarea]:focus:border-sky-500 [&_textarea]:focus:outline-none [&_p]:mb-3 [&_span.helptext]:text-[11px] [&_span.helptext]:text-slate-400">
-        {{ config_classgroup_form.as_p }}
+        <p>{{ config_classgroup_form.school_level.label_tag }} {{ config_classgroup_form.school_level }}{{ config_classgroup_form.school_level.errors }}</p>
+        <p>{{ config_classgroup_form.grade_number.label_tag }} {{ config_classgroup_form.grade_number }}{{ config_classgroup_form.grade_number.errors }}</p>
+        <p>{{ config_classgroup_form.programme.label_tag }} {{ config_classgroup_form.programme }}{{ config_classgroup_form.programme.errors }}</p>
+        <p>{{ config_classgroup_form.stream.label_tag }} {{ config_classgroup_form.stream }}{{ config_classgroup_form.stream.errors }}</p>
+        <p>{{ config_classgroup_form.campus.label_tag }} {{ config_classgroup_form.campus }}{{ config_classgroup_form.campus.errors }}</p>
         <div class="flex items-center justify-between rounded-xl border border-slate-700/80 bg-[#0f172a]/70 px-3.5 py-2.5">
           <span class="text-[11px] font-semibold text-slate-400">Generated Class Name</span>
           <span id="config-classgroup-preview" class="font-mono text-sm font-bold text-sky-400">—</span>
@@ -864,13 +877,18 @@
       </div>
       <div class="space-y-4 px-6 py-5 text-xs text-slate-300">
         <div><label for="bulk-room-dormitory" class="mb-1.5 block font-semibold">Dormitory</label><select id="bulk-room-dormitory" name="dormitory" required class="w-full rounded-xl border border-slate-700/80 bg-[#0f172a]/60 px-3.5 py-2.5 text-xs text-white"><option value="">Select a dormitory</option>{% for dormitory in all_dormitories %}<option value="{{ dormitory.pk }}">{{ dormitory.house.name }} — {{ dormitory.name }} ({{ dormitory.get_gender_display }})</option>{% endfor %}</select></div>
-        <div><label for="bulk-room-names" class="mb-1.5 block font-semibold">Room names (one per line)</label><textarea id="bulk-room-names" name="room_names" rows="7" required placeholder="Room 1&#10;Room 2&#10;Room 3" class="w-full rounded-xl border border-slate-700/80 bg-[#0f172a]/60 px-3.5 py-2.5 text-xs text-white placeholder-slate-500"></textarea></div>
+        <div><label for="bulk-room-names" class="mb-1.5 block font-semibold">Room names (one per line)</label><textarea id="bulk-room-names" name="room_names" rows="7" required placeholder="Room 1&#10;Room 2&#10;Room 3" class="w-full rounded-xl border border-slate-700/80 bg-[#0f172a]/60 px-3.5 py-2.5 text-xs text-white placeholder-slate-500"></textarea><p id="bulk-room-name-feedback" class="hidden mt-1.5 text-[11px]" role="status" aria-live="polite"></p></div>
         <div><label for="bulk-room-capacity" class="mb-1.5 block font-semibold">Beds per room</label><input id="bulk-room-capacity" name="capacity" type="number" min="1" max="32767" value="4" required class="w-full rounded-xl border border-slate-700/80 bg-[#0f172a]/60 px-3.5 py-2.5 text-xs text-white"></div>
       </div>
-      <div class="flex justify-end items-center gap-2.5 border-t border-slate-800 px-6 py-4"><button type="button" data-close-config-modal class="rounded-xl border border-slate-700/80 bg-slate-800/60 px-4 py-2 text-xs font-medium text-slate-300 hover:bg-slate-800 hover:text-white">Cancel</button><button class="rounded-xl bg-sky-600 px-4 py-2 text-xs font-semibold text-white hover:bg-sky-500">Create rooms</button></div>
+      <div class="flex justify-end items-center gap-2.5 border-t border-slate-800 px-6 py-4"><button type="button" data-close-config-modal class="rounded-xl border border-slate-700/80 bg-slate-800/60 px-4 py-2 text-xs font-medium text-slate-300 hover:bg-slate-800 hover:text-white">Cancel</button><button id="bulk-room-submit" class="rounded-xl bg-sky-600 px-4 py-2 text-xs font-semibold text-white hover:bg-sky-500 disabled:cursor-not-allowed disabled:opacity-50">Create rooms</button></div>
     </form>
   </dialog>
   {{ houses_with_dormitories|json_script:"houses-dormitories-data" }}
+  {{ room_names_by_dormitory|json_script:"dormitory-room-names-data" }}
+  <template id="inactive-campus-options">
+    {% for campus in all_campuses %}{% if not campus.is_active %}<option value="{{ campus.pk }}" data-inactive-campus>{{ campus.name }} (inactive)</option>{% endif %}{% endfor %}
+  </template>
+
   <dialog id="config-modal-staff" class="w-[calc(100%-2rem)] max-w-2xl rounded-2xl border border-slate-700/80 bg-[#131b2e] p-0 text-white shadow-2xl backdrop:bg-slate-950/85 backdrop:backdrop-blur-md">
     <form method="post" action="{% url 'core:configuration_entity_create' 'staff' %}" class="space-y-0" id="staff-config-form">
       {% csrf_token %}
@@ -986,6 +1004,20 @@
             <p class="text-[11px] text-slate-400">Optional — leave blank if the Assistant Headmaster (Academics) or Admin will assign class(es) later.</p>
           </div>
         </div>
+
+        {% if all_campuses %}
+        <!-- Section: Campus -->
+        <div class="rounded-xl border border-slate-700/60 bg-[#0b1120]/70 p-4">
+          <label for="staff-field-campus" class="block text-xs font-semibold text-slate-300 mb-1.5">Campus</label>
+          <select name="campus" id="staff-field-campus" class="w-full rounded-xl border border-slate-700/80 bg-[#0f172a]/60 px-3.5 py-2.5 text-xs text-white focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500 transition">
+            <option value="">All campuses</option>
+            {% for campus in all_campuses %}{% if campus.is_active %}
+              <option value="{{ campus.pk }}" class="bg-slate-900 text-white">{{ campus.name }}</option>
+            {% endif %}{% endfor %}
+          </select>
+          <p class="text-[11px] text-slate-400 mt-1.5">Staff with a campus see only that campus's records. Administrators always see every campus.</p>
+        </div>
+        {% endif %}
 
         <!-- Section: House & Dormitory Supervision (Boarding Roles Only) -->
         <div id="staff-house-dorm-section" class="hidden rounded-xl border border-slate-700/60 bg-[#0b1120]/70 p-4 flex flex-col gap-4">
@@ -1188,6 +1220,61 @@
   (() => {
     // Staff modal logic: single Teacher checkbox + single official role & conditional sections
     const housesData = JSON.parse(document.getElementById("houses-dormitories-data")?.textContent || "[]");
+    const roomNamesByDormitory = JSON.parse(document.getElementById("dormitory-room-names-data")?.textContent || "{}");
+    const bulkRoomForm = document.querySelector("#config-bulk-rooms-modal form");
+    const bulkRoomDormitory = document.getElementById("bulk-room-dormitory");
+    const bulkRoomNames = document.getElementById("bulk-room-names");
+    const bulkRoomFeedback = document.getElementById("bulk-room-name-feedback");
+    const bulkRoomSubmit = document.getElementById("bulk-room-submit");
+
+    function updateBulkRoomDuplicateState() {
+      if (!bulkRoomNames || !bulkRoomFeedback || !bulkRoomSubmit || !bulkRoomDormitory) return false;
+      const names = bulkRoomNames.value.split(/\r?\n/).map((name) => name.trim()).filter(Boolean);
+      const existing = new Set(
+        (roomNamesByDormitory[bulkRoomDormitory.value] || []).map((name) => name.trim().toLowerCase())
+      );
+      const seen = new Set();
+      const existingDuplicates = new Set();
+      const repeatedNames = new Set();
+
+      names.forEach((name) => {
+        const normalized = name.toLowerCase();
+        if (existing.has(normalized)) existingDuplicates.add(name);
+        if (seen.has(normalized)) repeatedNames.add(name);
+        seen.add(normalized);
+      });
+
+      const hasDuplicates = existingDuplicates.size > 0 || repeatedNames.size > 0;
+      let feedback = "";
+      if (names.length && !bulkRoomDormitory.value) {
+        feedback = "Select a dormitory to check for existing room names.";
+      } else if (hasDuplicates) {
+        const issues = [];
+        if (existingDuplicates.size) issues.push(`Already in this dormitory: ${Array.from(existingDuplicates).join(", ")}`);
+        if (repeatedNames.size) issues.push(`Repeated in this list: ${Array.from(repeatedNames).join(", ")}`);
+        feedback = `${issues.join(". ")}. Rename or remove the duplicate names before creating rooms.`;
+      } else if (names.length) {
+        feedback = "No duplicate room names found.";
+      }
+
+      bulkRoomFeedback.textContent = feedback;
+      bulkRoomFeedback.classList.toggle("hidden", !feedback);
+      bulkRoomFeedback.classList.toggle("text-rose-300", hasDuplicates);
+      bulkRoomFeedback.classList.toggle("text-emerald-300", names.length > 0 && !hasDuplicates && Boolean(bulkRoomDormitory.value));
+      bulkRoomFeedback.classList.toggle("text-amber-300", names.length > 0 && !bulkRoomDormitory.value);
+      bulkRoomNames.setAttribute("aria-invalid", String(hasDuplicates));
+      bulkRoomSubmit.disabled = hasDuplicates;
+      return hasDuplicates;
+    }
+
+    if (bulkRoomNames && bulkRoomDormitory) {
+      bulkRoomNames.addEventListener("input", updateBulkRoomDuplicateState);
+      bulkRoomDormitory.addEventListener("change", updateBulkRoomDuplicateState);
+      bulkRoomForm?.addEventListener("submit", (event) => {
+        if (updateBulkRoomDuplicateState()) event.preventDefault();
+      });
+    }
+
     const staffModal = document.getElementById("config-modal-staff");
     const roleSelect = document.getElementById("staff-field-role");
     const isTeacherCheckbox = document.getElementById("staff-field-is_teacher");
@@ -1347,6 +1434,20 @@
       });
     }
 
+    // Inactive campuses are not offered for new assignments, but a record that
+    // already uses one must keep it when its other details are edited.
+    const inactiveCampusOptions = document.getElementById("inactive-campus-options");
+
+    function offerInactiveCampus(form, campusId = "") {
+      const select = form.elements.namedItem("campus");
+      if (!(select instanceof HTMLSelectElement)) return;
+      select.querySelectorAll("[data-inactive-campus]").forEach((option) => option.remove());
+      if (!campusId || !inactiveCampusOptions) return;
+      const option = Array.from(inactiveCampusOptions.content.children)
+        .find((candidate) => candidate.value === campusId);
+      if (option) select.append(option.cloneNode(true));
+    }
+
     function rebaselineDialogForm(form) {
       if (form && typeof form._resetDirtyBaseline === "function") {
         form._resetDirtyBaseline();
@@ -1367,11 +1468,13 @@
         const form = modal?.querySelector("form");
         if (!modal || !form) return;
         const entity = openBtn.dataset.openConfigModal;
+        offerInactiveCampus(form);
         form.reset();
         form.action = `/configuration/save/${entity}/`;
         const heading = modal.querySelector("h2");
         const names = {
           year: "school year", term: "term or semester", period: "school calendar period",
+          campus: "campus",
           house: "house", dormitory: "dormitory", room: "room", programme: "programme",
           department: "department",
           classgroup: "class group", staff: "staff member",
@@ -1425,6 +1528,7 @@
         const heading = modal.querySelector("h2");
         const names = {
           year: "school year", term: "term or semester", period: "school calendar period",
+          campus: "campus",
           house: "house", dormitory: "dormitory", room: "room", programme: "programme",
           department: "department",
           classgroup: "class group", staff: "staff member",
@@ -1433,6 +1537,7 @@
         };
         if (heading) heading.textContent = `Edit ${names[entity] || entity.replaceAll("_", " ")}`;
 
+        offerInactiveCampus(form, editBtn.dataset.campus);
         for (const [key, value] of Object.entries(editBtn.dataset)) {
           if (key === "editConfigModal" || key === "id") continue;
           const field = form.elements.namedItem(key);
@@ -1509,15 +1614,29 @@
       if (!configClassModal || !configClassPreview) return;
       const classForm = configClassModal.querySelector("form");
       if (!classForm) return;
-      const formLevel = (classForm.elements.namedItem("form_level")?.value || "").trim();
+      const schoolLevel = (classForm.elements.namedItem("school_level")?.value || "").trim();
+      const gradeNumber = (classForm.elements.namedItem("grade_number")?.value || "").trim();
       const progSelect = classForm.elements.namedItem("programme");
+      if (progSelect) progSelect.required = ["SHS", "SHTS"].includes(schoolLevel);
       const optText = progSelect && progSelect.selectedOptions && progSelect.selectedOptions[0]
         ? progSelect.selectedOptions[0].textContent
         : "";
       const codeMatch = optText.match(/\(([^)]+)\)\s*$/);
       const progCode = codeMatch && codeMatch[1] !== "No code set" ? codeMatch[1].trim() : "";
-      const division = (classForm.elements.namedItem("division")?.value || "").trim();
-      configClassPreview.textContent = formLevel && progCode ? `${formLevel}${progCode}${division}` : "—";
+      const stream = (classForm.elements.namedItem("stream")?.value || "").trim().toUpperCase();
+      const prefixes = {
+        KG: `KG${gradeNumber}`,
+        PRIMARY: `P${gradeNumber}`,
+        JHS: `JHS${gradeNumber}`,
+        SHS: `${gradeNumber}${progCode}`,
+        SHTS: `SHTS${gradeNumber}${progCode}`,
+      };
+      const prefix = prefixes[schoolLevel] || "";
+      const separator = stream && /^\d/.test(stream) && schoolLevel !== "SHS" ? "-" : "";
+      configClassPreview.textContent = prefix && gradeNumber
+        && (!["SHS", "SHTS"].includes(schoolLevel) || progCode)
+        ? `${prefix}${separator}${stream}`
+        : "—";
     }
     if (configClassModal) {
       configClassModal.addEventListener("input", updateConfigClassGroupPreview);

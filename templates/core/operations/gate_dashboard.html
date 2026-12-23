@@ -205,9 +205,9 @@
                 </td>
                 <td class="px-4 py-3 whitespace-nowrap text-slate-600 dark:text-slate-300">
                   <div>{{ exeat.expected_departure|date:"M d, H:i" }}</div>
-                  {% if exeat.expected_departure <= current_time and exeat.expected_return > current_time %}
+                  {% if exeat.gate_departure_available_at <= current_time and exeat.expected_return > current_time %}
                     <span class="text-[9px] font-bold text-emerald-600 dark:text-emerald-400 uppercase tracking-wider block">Window Active</span>
-                  {% elif exeat.expected_departure > current_time %}
+                  {% elif exeat.gate_departure_available_at > current_time %}
                     <span class="text-[9px] text-slate-400 dark:text-slate-500 block">Scheduled later</span>
                   {% endif %}
                 </td>

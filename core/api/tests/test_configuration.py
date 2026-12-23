@@ -411,6 +411,49 @@ class ConfigurationApiTests(TestCase):
             1,
         )
 
+    def test_school_identity_updates_exeat_hours_and_gate_grace_with_audit(self):
+        response = self._request(
+            "patch",
+            "/api/v1/configuration/school-identity/",
+            {
+                "exeat_allowed_start_hour": 6,
+                "exeat_allowed_end_hour": 21,
+                "gate_departure_grace_minutes": 45,
+            },
+        )
+
+        self.assertEqual(response.status_code, 200, response.content)
+        payload = response.json()["data"]
+        self.assertEqual(payload["exeat_allowed_start_hour"], 6)
+        self.assertEqual(payload["exeat_allowed_end_hour"], 21)
+        self.assertEqual(payload["gate_departure_grace_minutes"], 45)
+        identity = SchoolConfiguration.objects.get(pk=1)
+        self.assertEqual(identity.exeat_allowed_start_hour, 6)
+        self.assertEqual(identity.exeat_allowed_end_hour, 21)
+        self.assertEqual(identity.gate_departure_grace_minutes, 45)
+        audit_event = ConfigurationAuditLog.objects.get(
+            event=ConfigurationAuditLog.Event.SCHOOL_IDENTITY_CHANGED,
+            actor=self.admin,
+        )
+        self.assertEqual(audit_event.details["previous"]["exeat_allowed_start_hour"], 0)
+        self.assertEqual(audit_event.details["current"]["exeat_allowed_end_hour"], 21)
+
+    def test_school_identity_rejects_inverted_exeat_hours(self):
+        response = self._request(
+            "patch",
+            "/api/v1/configuration/school-identity/",
+            {
+                "exeat_allowed_start_hour": 18,
+                "exeat_allowed_end_hour": 6,
+            },
+        )
+
+        self.assertEqual(response.status_code, 400, response.content)
+        self.assertIn(
+            "exeat_allowed_end_hour",
+            response.json()["error"]["fields"],
+        )
+
     def test_school_identity_accepts_multipart_logo_clear_flag(self):
         identity = SchoolConfiguration.get_solo()
         identity.logo = "school/crest.png"

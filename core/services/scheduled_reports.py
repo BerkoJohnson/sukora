@@ -15,6 +15,7 @@ from core.permissions import (
     REPORT_ROLES,
     allowed_report_student_scopes,
     can_access_report_type,
+    get_campus_scope,
     get_house_scope,
 )
 from core.services.report_export import export_report_response
@@ -70,6 +71,7 @@ def _deliver_report(subscription):
         raise PermissionDenied("Insights & analytics reports are not enabled for this school.")
 
     house = get_house_scope(user)
+    campus = get_campus_scope(user)
     today = timezone.localdate()
     date_from, date_to = _report_period(subscription, today)
     default_scope = (
@@ -78,6 +80,7 @@ def _deliver_report(subscription):
     report = get_detailed_report(
         subscription.report_type,
         house_id=house.pk if house else None,
+        campus_id=campus.pk if campus else None,
         date_from=date_from,
         date_to=date_to,
         student_scope=default_scope,
@@ -89,6 +92,7 @@ def _deliver_report(subscription):
         filters={
             "report": subscription.report_type,
             "scope": house.name if house else "School-wide",
+            "campus": campus.name if campus else "All campuses",
             "date_from": date_from,
             "date_to": date_to,
             "frequency": subscription.frequency,

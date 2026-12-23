@@ -352,6 +352,7 @@ def _create_dispute(request):
         request.api_user,
         RollCallEntry.objects.select_related("student", "session"),
         "session__house_id",
+        campus_lookup="session__house__campus_id",
     )
     if not form.is_valid():
         raise APIError(

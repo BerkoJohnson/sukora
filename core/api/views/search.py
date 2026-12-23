@@ -129,6 +129,7 @@ def global_search(request):
             .filter(Q(name__icontains=query) | Q(house__name__icontains=query))
             .order_by("house__display_order", "house__name", "name"),
             "house_id",
+            campus_lookup="house__campus_id",
         )
         results["dormitories"] = [
             dormitory_payload(row) for row in dormitories[:4]

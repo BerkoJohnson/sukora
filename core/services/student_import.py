@@ -25,6 +25,9 @@ from core.models import (
     Guardian,
     House,
     Programme,
+    SchoolConfiguration,
+    BASIC_SCHOOL_LEVELS,
+    SECONDARY_SCHOOL_LEVELS,
     Student,
 )
 from core.services.roster import normalize_roster_house_name
@@ -36,7 +39,6 @@ REQUIRED_COLUMNS = {
     "index_number",
     "full_name",
     "gender",
-    "programme",
 }
 COLUMN_ALIASES = {
     "admissionno": "admission_no",
@@ -298,6 +300,7 @@ def validate_student_roster(
         return RosterValidation(
             errors=["This tenant's subscription does not include roster import."]
         )
+    school_configuration = SchoolConfiguration.get_solo()
 
     extension = Path(uploaded_file.name).suffix.lower()
     if extension not in {".csv", ".xlsx"}:
@@ -340,6 +343,8 @@ def validate_student_roster(
                 if auto_admission_from_index
                 else REQUIRED_COLUMNS
             )
+            if set(school_configuration.enabled_levels or ()) & SECONDARY_SCHOOL_LEVELS:
+                required_cols = required_cols | {"programme"}
             missing = required_cols - available
             if missing:
                 errors.append(
@@ -383,7 +388,9 @@ def validate_student_roster(
             code_matches = programme_index.setdefault(programme.code.casefold(), [])
             if all(match.pk != programme.pk for match in code_matches):
                 code_matches.append(programme)
-    class_index = _reference_index(ClassGroup.objects.all(), "name")
+    class_index = _reference_index(
+        ClassGroup.objects.select_related("programme", "campus"), "name"
+    )
     house_index = _reference_index(House.objects.all(), "name")
     dormitories = list(Dormitory.objects.select_related("house").all())
     dormitory_occupancy = {
@@ -523,7 +530,11 @@ def validate_student_roster(
             "residency",
             location,
             errors,
-            Student.ResidencyStatus.BOARDING,
+            (
+                Student.ResidencyStatus.DAY
+                if school_configuration.is_day_only
+                else Student.ResidencyStatus.BOARDING
+            ),
         )
         status = _choice_value(
             row.get("status", ""),
@@ -545,6 +556,52 @@ def validate_student_roster(
             if class_value
             else None
         )
+        if (
+            not row.get("residency", "").strip()
+            and class_group
+            and class_group.campus_id
+            and class_group.campus.residency_mode == "day"
+        ):
+            residency = Student.ResidencyStatus.DAY
+        if not programme and class_group and class_group.programme_id:
+            programme = class_group.programme
+        school_level = (
+            class_group.school_level
+            if class_group and class_group.school_level
+            else "SHS"
+            if class_group and class_group.form_level
+            else None
+        )
+        if (
+            school_level in SECONDARY_SCHOOL_LEVELS
+            and not programme
+        ):
+            errors.append(
+                f"{location}: a programme is required for SHS and SHTS students."
+            )
+        if school_level in BASIC_SCHOOL_LEVELS and programme:
+            errors.append(
+                f"{location}: basic school students cannot be assigned a programme."
+            )
+        residency_mode = (
+            class_group.campus.residency_mode
+            if class_group and class_group.campus_id and class_group.campus.residency_mode
+            else school_configuration.residency_mode
+        )
+        if (
+            status not in Student.INACTIVE_STATUSES
+            and residency_mode == "day"
+            and residency != Student.ResidencyStatus.DAY
+        ):
+            errors.append(f"{location}: this school or campus only supports day students.")
+        if (
+            status not in Student.INACTIVE_STATUSES
+            and residency_mode == "boarding"
+            and residency != Student.ResidencyStatus.BOARDING
+        ):
+            errors.append(
+                f"{location}: this school or campus only supports boarding students."
+            )
         house_value = row.get("house", "").strip()
         house = (
             _reference(
@@ -749,6 +806,13 @@ def validate_student_roster(
             dormitory=dormitory,
             room=room,
             class_group=class_group,
+            campus=(
+                class_group.campus
+                if class_group and class_group.campus_id
+                else house.campus
+                if house and house.campus_id
+                else None
+            ),
             guardian=guardian,
             secondary_guardian=secondary_guardian,
             residency=residency,
@@ -893,12 +957,13 @@ def _validate_staged_placements(staged):
     placement_errors = []
     for item in staged:
         student = item.student
-        if student.programme_id not in programmes:
+        if student.programme_id and student.programme_id not in programmes:
             placement_errors.append(
                 f"{item.location}: the selected programme changed or no longer exists."
             )
             continue
-        student.programme = programmes[student.programme_id]
+        if student.programme_id:
+            student.programme = programmes[student.programme_id]
         if student.house_id:
             house = houses.get(student.house_id)
             if house is None:
@@ -1182,7 +1247,7 @@ def commit_student_roster(validation, progress_callback=None):
                     if (
                         not student.expected_completion_year_id
                         and student.status == Student.EnrollmentStatus.ENROLLED
-                        and student.level == AcademicTerm.LevelChoice.SHS_3
+                        and student.is_terminal_cohort
                     )
                 ]
                 if students_needing_completion_year:

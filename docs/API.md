@@ -318,7 +318,7 @@ the current token stays valid.
 | `GET` | `/search/?q=` | Bearer | A/S/H/T/M/G/Teacher | Role-scoped cross-workflow search |
 | `GET` | `/houses/occupancy/` | Bearer | A/S | House, dormitory, and room occupancy overview |
 | `GET` | `/meta/` | Bearer | Any | User, school, canonical origin, features, enums |
-| `GET` | `/reference/` | Bearer | Any | Terms, years, houses, dormitories, rooms, programmes, classes, staff |
+| `GET` | `/reference/` | Bearer | Any | Terms, years, campuses, houses, dormitories, rooms, programmes, classes, staff |
 | `GET` | `/dashboard/` | Bearer | Any | Role-aware home summary |
 | `GET` | `/notifications/` | Bearer | Any | Merged staff + roll-call notification feed |
 | `POST` | `/notifications/read-all/` | Bearer | Any | Mark all (or one `kind`) read |
@@ -326,7 +326,8 @@ the current token stays valid.
 
 `/dashboard/` returns only sections the role may see:
 
-- `scope` — `school_wide` and the assigned `house` (if any).
+- `scope` — `school_wide`, the assigned `house` (if any), and the assigned
+  `campus` (if any). `school_wide` is `false` for staff limited to a campus.
 - `students` — totals/enrolled/boarding/on-exeat for A/S/H (house-scoped for H).
 - `exeats` — active, on-pass, overdue, today's departures/returns, upcoming;
   `pending_approvals` and `latest_pending` for approvers.
@@ -340,6 +341,15 @@ the assigned house for house-scoped staff. School-wide administrators and
 senior housemasters receive school-wide structure. Other roles without a house
 assignment receive no house structure; academic terms and class/programme
 choices remain school-wide reference data.
+
+Staff assigned to a campus (`capabilities.campus_id` and `campus_name` in
+`/meta/`) receive only that campus's structure, including class groups, and
+`campuses` contains just that campus. Administrators and staff without a campus
+receive every active campus. Records on another campus return `404`. House and
+student payloads carry `campus_id`; class groups also carry `school_level`,
+`grade_number`, and `stream`; students also carry `school_level`. `programme`
+is `null` for basic-level classes and students.
+
 The response also includes active `exeat_categories` for callers with Exeat
 access and active `disciplinary_codes` for callers with conduct access; each
 list is empty when the caller lacks that capability. The `/meta/` capability
@@ -399,13 +409,18 @@ record.
 
 School identity updates accept the editable `SchoolIdentityForm` fields:
 `name`, `short_name`, `logo`, `address`, `contact_number`,
-`student_id_default_layout`, and `student_id_default_format`. JSON requests
+`student_id_default_layout`, `student_id_default_format`, `legal_name`,
+`school_code`, `ges_code`, `enabled_levels` (an array of `KG`, `PRIMARY`, `JHS`,
+`SHS`, `SHTS`), `ownership_category`, `residency_mode`, `timezone`, `currency`,
+`language_code`, `locale`, `exeat_allowed_start_hour` (0–23),
+`exeat_allowed_end_hour` (1–24, exclusive), and `gate_departure_grace_minutes`
+(0–1440). JSON requests
 can update text/default fields. Use `multipart/form-data` for a logo upload;
 `clear_logo` may be a multipart boolean string (`true` or `false`) to remove
 the current logo. Uploading and clearing the logo in the same request is
 rejected. The response includes `logo_url` and the current student ID defaults.
 
-The allowlisted entity names are `year`, `term`, `period`, `programme`, `house`,
+The allowlisted entity names are `year`, `term`, `period`, `programme`, `campus`, `house`,
 `dormitory`, `room`, `classgroup`, `exeat_category`, and `disciplinary_code`.
 Create and update payloads follow the corresponding existing model form fields;
 unknown fields and invalid relationships return `400 validation_error`.
@@ -417,7 +432,8 @@ uses the shared activation services and records the acting administrator.
 Staff-account endpoints reuse `StaffAccountForm` and the configuration-hub
 role rules. The list includes only `is_staff` accounts and is paginated.
 Creation requires `username`, `first_name`, `last_name`, `role`, and a starting
-`password`; `email`, `phone_number`, and `is_active` are optional.
+`password`; `email`, `phone_number`, `campus_id`, and `is_active` are optional.
+Send `campus_id: null` to remove a campus assignment.
 Housemasters and house tutors require `roll_call_dormitory_ids`, an array of
 dormitory IDs they may access. Responses include those IDs and any linked
 `house_id`/`house_name`. Housemaster house assignments are managed on the

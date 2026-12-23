@@ -88,6 +88,18 @@ def _plural(count, singular, plural=None):
     return f"{count} {plural or singular + 's'}"
 
 
+def _apply_campus_filter(queryset, campus_id, primary_lookup, *, fallback_lookups=()):
+    """Restrict a report queryset to ``campus_id`` with optional legacy fallbacks."""
+    if campus_id is None:
+        return queryset
+    condition = Q(**{primary_lookup: campus_id})
+    if fallback_lookups:
+        null_primary = Q(**{f"{primary_lookup}__isnull": True})
+        for fallback in fallback_lookups:
+            condition |= null_primary & Q(**{fallback: campus_id})
+    return queryset.filter(condition)
+
+
 def _filter_student_scope(queryset, student_scope, lookup="student__residency"):
     residency = {
         "boarding": Student.ResidencyStatus.BOARDING,
@@ -136,9 +148,9 @@ def _cohort_bucket(cohorts, gender):
     return cohorts[key]
 
 
-def get_dashboard_metrics(house_id=None):
+def get_dashboard_metrics(house_id=None, campus_id=None):
     """
-    Aggregates high-level metrics, optionally scoped to one house.
+    Aggregates high-level metrics, optionally scoped to one house or campus.
     """
     now = timezone.now()
     current_term = AcademicTerm.objects.filter(is_current=True).first()
@@ -149,6 +161,9 @@ def get_dashboard_metrics(house_id=None):
     ).filter(residency=Student.ResidencyStatus.BOARDING)
     if house_id is not None:
         boarders = boarders.filter(house_id=house_id)
+    boarders = _apply_campus_filter(
+        boarders, campus_id, "campus_id", fallback_lookups=("house__campus_id",)
+    )
     total_boarders = boarders.count()
 
     # 2. Active Exeats & Overdue
@@ -166,6 +181,12 @@ def get_dashboard_metrics(house_id=None):
     )
     if house_id is not None:
         active_exeat_qs = active_exeat_qs.filter(student__house_id=house_id)
+    active_exeat_qs = _apply_campus_filter(
+        active_exeat_qs,
+        campus_id,
+        "student__campus_id",
+        fallback_lookups=("student__house__campus_id",),
+    )
     active_exeats = active_exeat_qs.count()
     overdue_exeats = active_exeat_qs.filter(expected_return__lte=now).count()
 
@@ -177,12 +198,19 @@ def get_dashboard_metrics(house_id=None):
         )
         if house_id is not None:
             term_infractions = term_infractions.filter(student__house_id=house_id)
+        term_infractions = _apply_campus_filter(
+            term_infractions,
+            campus_id,
+            "student__campus_id",
+            fallback_lookups=("student__house__campus_id",),
+        )
         total_infractions = term_infractions.count()
 
         # Breakdown by House
         houses = House.objects.all()
         if house_id is not None:
             houses = houses.filter(pk=house_id)
+        houses = _apply_campus_filter(houses, campus_id, "campus_id")
         house_breakdown = houses.annotate(
             infraction_count=Count(
                 "students__disciplinary_records",
@@ -203,6 +231,7 @@ def get_dashboard_metrics(house_id=None):
     )
     if house_id is not None:
         recent_sessions = recent_sessions.filter(house_id=house_id)
+    recent_sessions = _apply_campus_filter(recent_sessions, campus_id, "house__campus_id")
 
     attendance_totals = recent_sessions.aggregate(
         total_expected=Count("entries"),
@@ -235,18 +264,20 @@ def get_detailed_report(
     date_to=None,
     term_id=None,
     student_scope="all",
+    campus_id=None,
 ):
     """Build a scoped, printable detail report as column labels and row values."""
     if student_scope not in {"all", "boarding", "day"}:
         raise ValueError("Choose all students, boarding students, or day students.")
     if report_type == "placement_exceptions":
-        return _placement_exception_report(house_id=house_id)
+        return _placement_exception_report(house_id=house_id, campus_id=campus_id)
     if report_type == "attendance_league":
         return _attendance_league_report(
             house_id=house_id,
             date_from=date_from,
             date_to=date_to,
             term_id=term_id,
+            campus_id=campus_id,
         )
     if report_type == "overdue_register":
         return _overdue_register_report(
@@ -254,6 +285,7 @@ def get_detailed_report(
             date_from=date_from,
             date_to=date_to,
             term_id=term_id,
+            campus_id=campus_id,
         )
     if report_type == "gate_conflicts":
         return _gate_conflict_report(
@@ -261,6 +293,7 @@ def get_detailed_report(
             date_from=date_from,
             date_to=date_to,
             term_id=term_id,
+            campus_id=campus_id,
         )
     if report_type == "approval_turnaround":
         return _approval_turnaround_report(
@@ -268,6 +301,7 @@ def get_detailed_report(
             date_from=date_from,
             date_to=date_to,
             term_id=term_id,
+            campus_id=campus_id,
         )
     if report_type == "exeat_analytics":
         return _exeat_analytics_report(
@@ -275,15 +309,17 @@ def get_detailed_report(
             date_from=date_from,
             date_to=date_to,
             term_id=term_id,
+            campus_id=campus_id,
         )
     if report_type == "room_register":
-        return _room_register_report(house_id=house_id)
+        return _room_register_report(house_id=house_id, campus_id=campus_id)
     if report_type == "staff_activity":
         return _staff_activity_report(
             house_id=house_id,
             date_from=date_from,
             date_to=date_to,
             term_id=term_id,
+            campus_id=campus_id,
         )
     if report_type == "welfare_infirmary":
         return _welfare_infirmary_report(
@@ -292,11 +328,13 @@ def get_detailed_report(
             date_to=date_to,
             term_id=term_id,
             student_scope=student_scope,
+            campus_id=campus_id,
         )
     if report_type == "data_completeness":
         return _data_completeness_report(
             house_id=house_id,
             student_scope=student_scope,
+            campus_id=campus_id,
         )
     if report_type == "movement_concerns":
         return _movement_concern_report(
@@ -304,6 +342,7 @@ def get_detailed_report(
             date_from=date_from,
             date_to=date_to,
             term_id=term_id,
+            campus_id=campus_id,
         )
     if report_type == "conduct_normalized":
         conduct_scope = student_scope if student_scope != "all" else "boarding"
@@ -313,6 +352,7 @@ def get_detailed_report(
             date_to=date_to,
             term_id=term_id,
             student_scope=conduct_scope,
+            campus_id=campus_id,
         )
     if report_type == "intervention_effectiveness":
         return _intervention_effectiveness_report(
@@ -321,12 +361,14 @@ def get_detailed_report(
             date_to=date_to,
             term_id=term_id,
             student_scope=student_scope,
+            campus_id=campus_id,
         )
 
     if report_type == "housing":
         houses = House.objects.all().order_by("display_order", "name")
         if house_id is not None:
             houses = houses.filter(pk=house_id)
+        houses = _apply_campus_filter(houses, campus_id, "campus_id")
         houses = houses.annotate(
             boarder_count=Count(
                 "students",
@@ -432,6 +474,7 @@ def get_detailed_report(
         )
         if house_id is not None:
             dormitories = dormitories.filter(house_id=house_id)
+        dormitories = _apply_campus_filter(dormitories, campus_id, "house__campus_id")
         dormitories_by_house = {}
         for dormitory in dormitories:
             dormitories_by_house.setdefault(dormitory["house_id"], []).append(dormitory)
@@ -460,6 +503,7 @@ def get_detailed_report(
         )
         if house_id is not None:
             rooms = rooms.filter(dormitory__house_id=house_id)
+        rooms = _apply_campus_filter(rooms, campus_id, "dormitory__house__campus_id")
         rooms_by_dormitory = {}
         total_room_capacity = 0
         total_room_occupied = 0
@@ -715,6 +759,9 @@ def get_detailed_report(
         )
         if house_id is not None:
             awaiting_boarders = awaiting_boarders.filter(house_id=house_id)
+        awaiting_boarders = _apply_campus_filter(
+            awaiting_boarders, campus_id, "campus_id", fallback_lookups=("house__campus_id",)
+        )
         awaiting_students = [
             {
                 "name": student.full_name,
@@ -736,6 +783,9 @@ def get_detailed_report(
         )
         if house_id is not None:
             room_unassigned_boarders = room_unassigned_boarders.filter(house_id=house_id)
+        room_unassigned_boarders = _apply_campus_filter(
+            room_unassigned_boarders, campus_id, "campus_id", fallback_lookups=("house__campus_id",)
+        )
         room_unassigned_students = [
             {
                 "name": student.full_name,
@@ -759,6 +809,9 @@ def get_detailed_report(
         )
         if house_id is not None:
             bed_unassigned_boarders = bed_unassigned_boarders.filter(house_id=house_id)
+        bed_unassigned_boarders = _apply_campus_filter(
+            bed_unassigned_boarders, campus_id, "campus_id", fallback_lookups=("house__campus_id",)
+        )
         bed_unassigned_students = [
             {
                 "name": student.full_name,
@@ -890,6 +943,7 @@ def get_detailed_report(
         ).order_by("-date", "-created_at")
         if house_id is not None:
             sessions = sessions.filter(house_id=house_id)
+        sessions = _apply_campus_filter(sessions, campus_id, "house__campus_id")
         if date_from:
             sessions = sessions.filter(date__gte=date_from)
         if date_to:
@@ -968,6 +1022,9 @@ def get_detailed_report(
         ).exclude(session__status=RollCallSession.Status.VOIDED)
         if house_id is not None:
             absent_entries = absent_entries.filter(session__house_id=house_id)
+        absent_entries = _apply_campus_filter(
+            absent_entries, campus_id, "session__house__campus_id"
+        )
         if date_from:
             absent_entries = absent_entries.filter(session__date__gte=date_from)
         if date_to:
@@ -1087,6 +1144,9 @@ def get_detailed_report(
         exeats = Exeat.objects.all().order_by("-expected_departure")
         if house_id is not None:
             exeats = exeats.filter(student__house_id=house_id)
+        exeats = _apply_campus_filter(
+            exeats, campus_id, "student__campus_id", fallback_lookups=("student__house__campus_id",)
+        )
         if date_from:
             exeats = exeats.filter(expected_departure__date__gte=date_from)
         if date_to:
@@ -1272,6 +1332,9 @@ def get_detailed_report(
     ).order_by("-created_at")
     if house_id is not None:
         incidents = incidents.filter(student__house_id=house_id)
+    incidents = _apply_campus_filter(
+        incidents, campus_id, "student__campus_id", fallback_lookups=("student__house__campus_id",)
+    )
     if date_from:
         incidents = incidents.filter(created_at__date__gte=date_from)
     if date_to:
@@ -1461,7 +1524,7 @@ def _resolve_report_period(term=None, date_from=None, date_to=None):
     return start, end
 
 
-def get_boarding_kpi_pack(house_id=None, term=None, date_from=None, date_to=None):
+def get_boarding_kpi_pack(house_id=None, term=None, date_from=None, date_to=None, campus_id=None):
     """Build a scoped boarding and student-welfare KPI pack."""
     now = timezone.now()
     start, end = _resolve_report_period(term, date_from, date_to)
@@ -1471,6 +1534,9 @@ def get_boarding_kpi_pack(house_id=None, term=None, date_from=None, date_to=None
     )
     if house_id is not None:
         student_scope_qs = student_scope_qs.filter(house_id=house_id)
+    student_scope_qs = _apply_campus_filter(
+        student_scope_qs, campus_id, "campus_id", fallback_lookups=("house__campus_id",)
+    )
 
     boarding_q = Q(residency=Student.ResidencyStatus.BOARDING)
     student_counts = student_scope_qs.aggregate(
@@ -1498,6 +1564,7 @@ def get_boarding_kpi_pack(house_id=None, term=None, date_from=None, date_to=None
     dormitories = Dormitory.objects.all()
     if house_id is not None:
         dormitories = dormitories.filter(house_id=house_id)
+    dormitories = _apply_campus_filter(dormitories, campus_id, "house__campus_id")
     dorm_rows = list(
         dormitories.annotate(
             occupied=Count(
@@ -1524,6 +1591,9 @@ def get_boarding_kpi_pack(house_id=None, term=None, date_from=None, date_to=None
     exeats = Exeat.objects.all()
     if house_id is not None:
         exeats = exeats.filter(student__house_id=house_id)
+    exeats = _apply_campus_filter(
+        exeats, campus_id, "student__campus_id", fallback_lookups=("student__house__campus_id",)
+    )
     if term is not None:
         exeats = exeats.filter(academic_term=term)
     if start is not None:
@@ -1564,6 +1634,9 @@ def get_boarding_kpi_pack(house_id=None, term=None, date_from=None, date_to=None
     )
     if house_id is not None:
         active_qs = active_qs.filter(student__house_id=house_id)
+    active_qs = _apply_campus_filter(
+        active_qs, campus_id, "student__campus_id", fallback_lookups=("student__house__campus_id",)
+    )
     active_counts = active_qs.aggregate(
         active_out=Count("id", distinct=True),
         overdue=Count("id", filter=Q(expected_return__lte=now), distinct=True),
@@ -1574,6 +1647,7 @@ def get_boarding_kpi_pack(house_id=None, term=None, date_from=None, date_to=None
     sessions = RollCallSession.objects.filter(status=RollCallSession.Status.COMPLETED)
     if house_id is not None:
         sessions = sessions.filter(house_id=house_id)
+    sessions = _apply_campus_filter(sessions, campus_id, "house__campus_id")
     if term is not None:
         sessions = sessions.filter(academic_term=term)
     if start is not None:
@@ -1584,6 +1658,9 @@ def get_boarding_kpi_pack(house_id=None, term=None, date_from=None, date_to=None
     incidents = DisciplinaryRecord.objects.all()
     if house_id is not None:
         incidents = incidents.filter(student__house_id=house_id)
+    incidents = _apply_campus_filter(
+        incidents, campus_id, "student__campus_id", fallback_lookups=("student__house__campus_id",)
+    )
     if term is not None:
         incidents = incidents.filter(academic_term=term)
     if start is not None:
@@ -1757,12 +1834,15 @@ def _student_cohort_meta(student):
     return f"{student.admission_no} · {level} · {gender}"
 
 
-def _placement_exception_report(house_id=None):
+def _placement_exception_report(house_id=None, campus_id=None):
     boarders = Student.objects.exclude(
         status=Student.EnrollmentStatus.COMPLETED
     ).filter(residency=Student.ResidencyStatus.BOARDING)
     if house_id is not None:
         boarders = boarders.filter(house_id=house_id)
+    boarders = _apply_campus_filter(
+        boarders, campus_id, "campus_id", fallback_lookups=("house__campus_id",)
+    )
 
     rows = []
     house_anomalies = {}
@@ -1854,6 +1934,9 @@ def _placement_exception_report(house_id=None):
     )
     if house_id is not None:
         day_misassigned = day_misassigned.filter(house_id=house_id)
+    day_misassigned = _apply_campus_filter(
+        day_misassigned, campus_id, "campus_id", fallback_lookups=("house__campus_id",)
+    )
     for student in day_misassigned:
         h_name = student.house.name if student.house else "Unassigned"
         _bump_house(h_name, "other")
@@ -1883,6 +1966,7 @@ def _placement_exception_report(house_id=None):
     )
     if house_id is not None:
         dormitories = dormitories.filter(house_id=house_id)
+    dormitories = _apply_campus_filter(dormitories, campus_id, "house__campus_id")
     over_dorms = dormitories.filter(occupied__gt=F("capacity"))
     for dormitory in over_dorms:
         _bump_house(dormitory.house.name, "other")
@@ -1914,6 +1998,7 @@ def _placement_exception_report(house_id=None):
     )
     if house_id is not None:
         rooms = rooms.filter(dormitory__house_id=house_id)
+    rooms = _apply_campus_filter(rooms, campus_id, "dormitory__house__campus_id")
     over_rooms = rooms.filter(occupied__gt=F("capacity"))
     for room in over_rooms:
         _bump_house(room.dormitory.house.name, "other")
@@ -2010,13 +2095,14 @@ def _placement_exception_report(house_id=None):
 
 
 def _attendance_league_report(
-    house_id=None, date_from=None, date_to=None, term_id=None
+    house_id=None, date_from=None, date_to=None, term_id=None, campus_id=None
 ):
     all_sessions = RollCallSession.objects.exclude(
         status=RollCallSession.Status.VOIDED
     )
     if house_id is not None:
         all_sessions = all_sessions.filter(house_id=house_id)
+    all_sessions = _apply_campus_filter(all_sessions, campus_id, "house__campus_id")
     if date_from:
         all_sessions = all_sessions.filter(date__gte=date_from)
     if date_to:
@@ -2169,11 +2255,14 @@ def _attendance_league_report(
     }
 
 
-def _overdue_register_report(house_id=None, date_from=None, date_to=None, term_id=None):
+def _overdue_register_report(house_id=None, date_from=None, date_to=None, term_id=None, campus_id=None):
     now = timezone.now()
     exeats = Exeat.objects.filter(status=Exeat.Status.APPROVED)
     if house_id is not None:
         exeats = exeats.filter(student__house_id=house_id)
+    exeats = _apply_campus_filter(
+        exeats, campus_id, "student__campus_id", fallback_lookups=("student__house__campus_id",)
+    )
     if term_id:
         exeats = exeats.filter(academic_term_id=term_id)
 
@@ -2362,13 +2451,14 @@ def _overdue_register_report(house_id=None, date_from=None, date_to=None, term_i
     }
 
 
-def _gate_conflict_report(house_id=None, date_from=None, date_to=None, term_id=None):
+def _gate_conflict_report(house_id=None, date_from=None, date_to=None, term_id=None, campus_id=None):
     """Report roll-call marks that conflicted with logged gate departures."""
     entries = RollCallEntry.objects.filter(
         gate_conflict_at__isnull=False,
     ).exclude(session__status=RollCallSession.Status.VOIDED)
     if house_id is not None:
         entries = entries.filter(session__house_id=house_id)
+    entries = _apply_campus_filter(entries, campus_id, "session__house__campus_id")
     if date_from:
         entries = entries.filter(session__date__gte=date_from)
     if date_to:
@@ -2522,12 +2612,15 @@ def _gate_conflict_report(house_id=None, date_from=None, date_to=None, term_id=N
 
 
 def _approval_turnaround_report(
-    house_id=None, date_from=None, date_to=None, term_id=None
+    house_id=None, date_from=None, date_to=None, term_id=None, campus_id=None
 ):
     """Summarize decision volume, guardian consent channels, and immutable approval turnaround."""
     exeats = Exeat.objects.exclude(status=Exeat.Status.PENDING)
     if house_id is not None:
         exeats = exeats.filter(student__house_id=house_id)
+    exeats = _apply_campus_filter(
+        exeats, campus_id, "student__campus_id", fallback_lookups=("student__house__campus_id",)
+    )
     if date_from:
         exeats = exeats.filter(created_at__date__gte=date_from)
     if date_to:
@@ -2746,11 +2839,14 @@ def _approval_turnaround_report(
     }
 
 
-def _exeat_analytics_report(house_id=None, date_from=None, date_to=None, term_id=None):
+def _exeat_analytics_report(house_id=None, date_from=None, date_to=None, term_id=None, campus_id=None):
     """Analyze exeat types, cohort mobility by SHS form level, free-text destinations, and scheduled durations."""
     exeats = Exeat.objects.select_related("student", "student__class_group")
     if house_id is not None:
         exeats = exeats.filter(student__house_id=house_id)
+    exeats = _apply_campus_filter(
+        exeats, campus_id, "student__campus_id", fallback_lookups=("student__house__campus_id",)
+    )
     if date_from:
         exeats = exeats.filter(expected_departure__date__gte=date_from)
     if date_to:
@@ -2900,7 +2996,7 @@ def _exeat_analytics_report(house_id=None, date_from=None, date_to=None, term_id
     }
 
 
-def _room_register_report(house_id=None):
+def _room_register_report(house_id=None, campus_id=None):
     """Summarize room capacity, boarding occupancy, exact vacant bed slots, and block rollups."""
     active_boarder_q = Q(
         students__residency=Student.ResidencyStatus.BOARDING,
@@ -2917,6 +3013,7 @@ def _room_register_report(house_id=None):
     )
     if house_id is not None:
         rooms = rooms.filter(dormitory__house_id=house_id)
+    rooms = _apply_campus_filter(rooms, campus_id, "dormitory__house__campus_id")
     rooms = list(
         rooms.order_by(
             "dormitory__house__display_order",
@@ -3096,7 +3193,7 @@ def _room_register_report(house_id=None):
     }
 
 
-def get_boarding_demographics(house_id=None, student_scope="all"):
+def get_boarding_demographics(house_id=None, student_scope="all", campus_id=None):
     """Summarize active students by residency, programme, house, gender, and level."""
     if student_scope not in {"all", "boarding", "day"}:
         raise ValueError("Choose all students, boarding students, or day students.")
@@ -3105,6 +3202,9 @@ def get_boarding_demographics(house_id=None, student_scope="all"):
     )
     if house_id is not None:
         students = students.filter(house_id=house_id)
+    students = _apply_campus_filter(
+        students, campus_id, "campus_id", fallback_lookups=("house__campus_id",)
+    )
     students = _filter_student_scope(students, student_scope, lookup="residency")
 
     total = students.count()
@@ -3203,7 +3303,7 @@ def get_boarding_demographics(house_id=None, student_scope="all"):
     }
 
 
-def get_sms_usage_summary(house_id=None, date_from=None, date_to=None, term_id=None):
+def get_sms_usage_summary(house_id=None, date_from=None, date_to=None, term_id=None, campus_id=None):
     """Summarize delivery health and tenant-level monthly SMS quota usage."""
     from tenancy.entitlements import quota_limit, sms_monthly_usage
 
@@ -3216,6 +3316,12 @@ def get_sms_usage_summary(house_id=None, date_from=None, date_to=None, term_id=N
         deliveries = deliveries.filter(exeat__academic_term_id=term_id)
     if house_id is not None:
         deliveries = deliveries.filter(exeat__student__house_id=house_id)
+    deliveries = _apply_campus_filter(
+        deliveries,
+        campus_id,
+        "exeat__student__campus_id",
+        fallback_lookups=("exeat__student__house__campus_id",),
+    )
 
     total = deliveries.count()
     by_status = {
@@ -3299,11 +3405,12 @@ def get_sms_usage_summary(house_id=None, date_from=None, date_to=None, term_id=N
     }
 
 
-def _staff_activity_report(house_id=None, date_from=None, date_to=None, term_id=None):
+def _staff_activity_report(house_id=None, date_from=None, date_to=None, term_id=None, campus_id=None):
     """Summarize attributed staff actions and records without a named officer."""
     house_masters = HouseMaster.objects.select_related("house").order_by("full_name")
     if house_id is not None:
         house_masters = house_masters.filter(house_id=house_id)
+    house_masters = _apply_campus_filter(house_masters, campus_id, "house__campus_id")
 
     roll_calls = RollCallSession.objects.exclude(
         status=RollCallSession.Status.VOIDED
@@ -3331,6 +3438,26 @@ def _staff_activity_report(house_id=None, date_from=None, date_to=None, term_id=
         incidents = incidents.filter(student__house_id=house_id)
         resolutions = resolutions.filter(entry__session__house_id=house_id)
         gate_movements = gate_movements.filter(exeat__student__house_id=house_id)
+    if campus_id is not None:
+        roll_calls = _apply_campus_filter(roll_calls, campus_id, "house__campus_id")
+        approvals = _apply_campus_filter(
+            approvals, campus_id, "student__campus_id", fallback_lookups=("student__house__campus_id",)
+        )
+        phone_consents = _apply_campus_filter(
+            phone_consents, campus_id, "student__campus_id", fallback_lookups=("student__house__campus_id",)
+        )
+        incidents = _apply_campus_filter(
+            incidents, campus_id, "student__campus_id", fallback_lookups=("student__house__campus_id",)
+        )
+        resolutions = _apply_campus_filter(
+            resolutions, campus_id, "entry__session__house__campus_id"
+        )
+        gate_movements = _apply_campus_filter(
+            gate_movements,
+            campus_id,
+            "exeat__student__campus_id",
+            fallback_lookups=("exeat__student__house__campus_id",),
+        )
     if date_from:
         roll_calls = roll_calls.filter(date__gte=date_from)
         approvals = approvals.filter(decided_at__date__gte=date_from)
@@ -3555,7 +3682,7 @@ def _staff_activity_report(house_id=None, date_from=None, date_to=None, term_id=
 
 
 def _welfare_infirmary_report(
-    house_id=None, date_from=None, date_to=None, term_id=None, student_scope="all"
+    house_id=None, date_from=None, date_to=None, term_id=None, student_scope="all", campus_id=None
 ):
     """Summarize students with infirmary roll-call marks, medical exeats, or sick-bay admissions."""
     infirmary = RollCallEntry.objects.filter(
@@ -3573,6 +3700,16 @@ def _welfare_infirmary_report(
         )
         medical = medical.filter(student__house_id=house_id)
         sick_bay = sick_bay.filter(student__house_id=house_id)
+    if campus_id is not None:
+        infirmary = _apply_campus_filter(
+            infirmary, campus_id, "student__campus_id", fallback_lookups=("student__house__campus_id",)
+        )
+        medical = _apply_campus_filter(
+            medical, campus_id, "student__campus_id", fallback_lookups=("student__house__campus_id",)
+        )
+        sick_bay = _apply_campus_filter(
+            sick_bay, campus_id, "student__campus_id", fallback_lookups=("student__house__campus_id",)
+        )
     if date_from:
         infirmary = infirmary.filter(session__date__gte=date_from)
         medical = medical.filter(expected_departure__date__gte=date_from)
@@ -3736,7 +3873,7 @@ def _welfare_infirmary_report(
     }
 
 
-def _data_completeness_report(house_id=None, student_scope="all"):
+def _data_completeness_report(house_id=None, student_scope="all", campus_id=None):
     """List student register records with missing guardian, identity, or placement data."""
     students = (
         Student.objects.exclude(status=Student.EnrollmentStatus.COMPLETED)
@@ -3746,6 +3883,9 @@ def _data_completeness_report(house_id=None, student_scope="all"):
     students = _filter_student_scope(students, student_scope, lookup="residency")
     if house_id is not None:
         students = students.filter(house_id=house_id)
+    students = _apply_campus_filter(
+        students, campus_id, "campus_id", fallback_lookups=("house__campus_id",)
+    )
 
     counters = {"guardian": 0, "dob": 0, "photo": 0, "dorm": 0, "room": 0}
     house_hygiene = {}
@@ -3881,7 +4021,7 @@ def _data_completeness_report(house_id=None, student_scope="all"):
     }
 
 
-def _movement_concern_report(house_id=None, date_from=None, date_to=None, term_id=None):
+def _movement_concern_report(house_id=None, date_from=None, date_to=None, term_id=None, campus_id=None):
     """Report public QR-scan concerns raised about student movements."""
     concerns = MovementConcernReport.objects.select_related(
         "student",
@@ -3890,6 +4030,9 @@ def _movement_concern_report(house_id=None, date_from=None, date_to=None, term_i
     )
     if house_id is not None:
         concerns = concerns.filter(student__house_id=house_id)
+    concerns = _apply_campus_filter(
+        concerns, campus_id, "student__campus_id", fallback_lookups=("student__house__campus_id",)
+    )
     if date_from:
         concerns = concerns.filter(created_at__date__gte=date_from)
     if date_to:
@@ -4000,11 +4143,13 @@ def _conduct_normalized_report(
     date_to=None,
     term_id=None,
     student_scope="all",
+    campus_id=None,
 ):
     """Compare active disciplinary records per 100 students in the selected scope."""
     houses = House.objects.all().order_by("display_order", "name")
     if house_id is not None:
         houses = houses.filter(pk=house_id)
+    houses = _apply_campus_filter(houses, campus_id, "campus_id")
     active_students_filter = Q(
         students__status__in=(
             Student.EnrollmentStatus.ENROLLED,
@@ -4038,6 +4183,12 @@ def _conduct_normalized_report(
     active_records = _filter_student_scope(active_records, student_scope)
     if house_id is not None:
         active_records = active_records.filter(student__house_id=house_id)
+    active_records = _apply_campus_filter(
+        active_records,
+        campus_id,
+        "student__campus_id",
+        fallback_lookups=("student__house__campus_id",),
+    )
     if date_from:
         active_records = active_records.filter(created_at__date__gte=date_from)
     if date_to:
@@ -4172,12 +4323,16 @@ def _intervention_effectiveness_report(
     date_to=None,
     term_id=None,
     student_scope="all",
+    campus_id=None,
 ):
     """Summarize corrections, time to correction, and recurrence by student."""
     records = DisciplinaryRecord.objects.all()
     records = _filter_student_scope(records, student_scope)
     if house_id is not None:
         records = records.filter(student__house_id=house_id)
+    records = _apply_campus_filter(
+        records, campus_id, "student__campus_id", fallback_lookups=("student__house__campus_id",)
+    )
     if date_from:
         records = records.filter(created_at__date__gte=date_from)
     if date_to:

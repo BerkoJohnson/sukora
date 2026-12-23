@@ -237,13 +237,19 @@ def _draw_front(image, draw, fonts, colors, layout, student, school_configuratio
     if layout == "crest":
         info_x = 306
         draw.text((info_x, 184), _fit_text(draw, student.full_name, fonts["title"], 653), font=fonts["title"], fill=colors["text"])
-        draw.text((info_x, 241), _fit_text(draw, student.programme.name, fonts["label"], 653), font=fonts["label"], fill=colors["accent"])
+        programme_label = student.programme.name if student.programme_id else (
+            student.class_group.name if student.class_group_id else ""
+        )
+        draw.text((info_x, 241), _fit_text(draw, programme_label, fonts["label"], 653), font=fonts["label"], fill=colors["accent"])
         _draw_student_fields(draw, fonts, student, info_x, 300, 2, colors, 305)
         _draw_geometric_footer(draw)
     else:
         info_x = 44
         draw.text((info_x, 184), _fit_text(draw, student.full_name, fonts["title"], 685), font=fonts["title"], fill=colors["text"])
-        draw.text((info_x, 241), _fit_text(draw, student.programme.name, fonts["label"], 685), font=fonts["label"], fill=colors["accent"])
+        programme_label = student.programme.name if student.programme_id else (
+            student.class_group.name if student.class_group_id else ""
+        )
+        draw.text((info_x, 241), _fit_text(draw, programme_label, fonts["label"], 685), font=fonts["label"], fill=colors["accent"])
         _draw_student_fields(draw, fonts, student, info_x, 300, 2, colors, 330)
         if layout == "classic":
             draw.rectangle((0, CARD_HEIGHT - 15, CARD_WIDTH, CARD_HEIGHT), fill=colors["accent"])

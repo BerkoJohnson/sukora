@@ -355,6 +355,21 @@ def bulk_approve_exeats(request):
                     .filter(pk=exeat_id)
                     .first()
                 )
+                allow_night_pending = bool(
+                    exeat is not None
+                    and exeat.status == Exeat.Status.PENDING
+                    and (
+                        exeat.exeat_type == Exeat.ExeatType.EMERGENCY
+                        or (
+                            getattr(exeat, "category", None)
+                            and getattr(
+                                exeat.category,
+                                "allows_restricted_override",
+                                False,
+                            )
+                        )
+                    )
+                )
                 if exeat is None:
                     result = {"exeat_id": exeat_id, "result": "not_approvable"}
                 elif exeat.exeat_type == Exeat.ExeatType.EMERGENCY:
@@ -369,9 +384,10 @@ def bulk_approve_exeats(request):
                         "exeat_id": exeat_id,
                         "result": "missing_guardian_consent",
                     }
-                elif not exeat.is_emergency_override and not (
-                    in_allowed_exeat_window(exeat.expected_departure)
-                    and in_allowed_exeat_window(exeat.expected_return)
+                elif (
+                    not exeat.is_emergency_override
+                    and not allow_night_pending
+                    and not in_allowed_exeat_window(exeat.expected_departure)
                 ):
                     result = {
                         "exeat_id": exeat_id,

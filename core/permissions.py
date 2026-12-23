@@ -296,6 +296,101 @@ def allowed_report_student_scopes(user) -> tuple:
     return ("boarding",)
 
 
+def get_campus_scope(user):
+    """Return the user's assigned Campus, or None for all-campus staff.
+
+    Invariants (D11 / O-008):
+    - Superusers and ADMIN accounts always have all-campus scope (None).
+    - Staff with ``profile.campus_id is None`` retain all-campus scope (None),
+      preserving single-campus deployments and existing tests.
+    - Non-admin staff with ``profile.campus_id`` set are ALWAYS restricted to
+      that campus, even when ``campus.is_active`` is False (fail closed).
+    """
+    if not user or not user.is_authenticated:
+        raise PermissionDenied("An authenticated staff account is required.")
+    if user.is_superuser:
+        return None
+    profile = get_user_profile(user)
+    if profile is None or profile.has_role(*ADMIN_ROLES):
+        return None
+    if not profile.campus_id:
+        return None
+    # Load campus without filtering by is_active so deactivating a campus
+    # never widens a restricted account back to school-wide access.
+    from core.models import Campus
+
+    campus = getattr(profile, "campus", None)
+    if campus is None:
+        campus = Campus.objects.filter(pk=profile.campus_id).first()
+    if campus is None:
+        raise PermissionDenied("Assigned campus could not be resolved.")
+    return campus
+
+
+def campus_filter_q(
+    campus,
+    campus_lookup="campus_id",
+    *,
+    fallback_campus_lookups=(),
+):
+    """Build a fail-closed Q filter for ``campus`` with optional legacy fallbacks.
+
+    Matches rows where ``campus_lookup == campus.pk`` OR (``campus_lookup IS NULL``
+    AND one of ``fallback_campus_lookups`` equals ``campus.pk``). Never matches
+    rows belonging to another campus or completely untagged rows.
+    """
+    condition = Q(**{campus_lookup: campus.pk})
+    if fallback_campus_lookups:
+        null_primary = Q(**{f"{campus_lookup}__isnull": True})
+        for fallback in fallback_campus_lookups:
+            condition |= null_primary & Q(**{fallback: campus.pk})
+    return condition
+
+
+def filter_queryset_by_campus(
+    user,
+    queryset,
+    campus_lookup="campus_id",
+    *,
+    fallback_campus_lookups=(),
+):
+    """Restrict ``queryset`` to the user's assigned campus, if any."""
+    campus = get_campus_scope(user)
+    if campus is None:
+        return queryset
+    return queryset.filter(
+        campus_filter_q(
+            campus,
+            campus_lookup,
+            fallback_campus_lookups=fallback_campus_lookups,
+        )
+    )
+
+
+def filter_queryset_by_student_campus(user, queryset, student_lookup=""):
+    """Restrict ``queryset`` to students on the user's assigned campus.
+
+    ``student_lookup`` is the path to the student ("" for Student itself). A
+    student without a campus of their own inherits their house's campus.
+    """
+    prefix = f"{student_lookup}__" if student_lookup else ""
+    return filter_queryset_by_campus(
+        user,
+        queryset,
+        f"{prefix}campus_id",
+        fallback_campus_lookups=(f"{prefix}house__campus_id",),
+    )
+
+
+def can_access_campus(user, campus_id, *, fallback_campus_id=None) -> bool:
+    """Return True if ``user`` may access a record assigned to ``campus_id``."""
+    scope = get_campus_scope(user)
+    if scope is None:
+        return True
+    effective_campus_id = campus_id if campus_id is not None else fallback_campus_id
+    return effective_campus_id is not None and str(effective_campus_id) == str(scope.pk)
+
+
 def get_house_scope(user, *, school_wide_roles=()):
     """Return the user's house, or None for school-wide authorized staff."""
     if not user or not user.is_authenticated:
@@ -377,13 +472,41 @@ def get_gate_house_scope(user):
 
 
 def filter_queryset_by_house(
-    user, queryset, house_lookup, *, school_wide_roles=()
+    user,
+    queryset,
+    house_lookup,
+    *,
+    school_wide_roles=(),
+    campus_lookup=None,
+    fallback_campus_lookups=(),
 ):
-    """Restrict a queryset by its house relation for non-privileged staff."""
+    """Restrict a queryset by campus and house relation for non-privileged staff."""
     house = get_house_scope(user, school_wide_roles=school_wide_roles)
-    if house is None:
-        return queryset
-    return queryset.filter(**{house_lookup: house.pk})
+    if house is not None:
+        queryset = queryset.filter(**{house_lookup: house.pk})
+    campus = get_campus_scope(user)
+    if campus is not None:
+        resolved_lookup = campus_lookup
+        resolved_fallbacks = fallback_campus_lookups
+        if resolved_lookup is None:
+            if house_lookup == "house_id":
+                resolved_lookup = "campus_id"
+                resolved_fallbacks = ("house__campus_id",)
+            elif house_lookup.endswith("__house_id"):
+                prefix = house_lookup[: -len("__house_id")]
+                resolved_lookup = f"{prefix}__campus_id"
+                resolved_fallbacks = (f"{house_lookup[: -len('_id')]}__campus_id",)
+            elif house_lookup == "pk":
+                resolved_lookup = "campus_id"
+        if resolved_lookup is not None:
+            queryset = queryset.filter(
+                campus_filter_q(
+                    campus,
+                    resolved_lookup,
+                    fallback_campus_lookups=resolved_fallbacks,
+                )
+            )
+    return queryset
 
 
 def get_roll_call_dormitories(user):
@@ -400,15 +523,31 @@ def get_roll_call_dormitories(user):
 
 
 def filter_queryset_by_roll_call_dormitory(
-    user, queryset, dormitory_lookup="dormitory_id"
+    user,
+    queryset,
+    dormitory_lookup="dormitory_id",
+    *,
+    campus_lookup=None,
 ):
-    """Restrict roll-call records to dormitories assigned to the account."""
+    """Restrict roll-call records to assigned dormitories and assigned campus."""
     dormitories = get_roll_call_dormitories(user)
-    if dormitories is None:
-        return queryset
-    return queryset.filter(
-        **{f"{dormitory_lookup}__in": dormitories.values("pk")}
-    )
+    if dormitories is not None:
+        queryset = queryset.filter(
+            **{f"{dormitory_lookup}__in": dormitories.values("pk")}
+        )
+    campus = get_campus_scope(user)
+    if campus is not None:
+        resolved_lookup = campus_lookup
+        if resolved_lookup is None:
+            # "pk" means the queryset is Dormitory itself.
+            if dormitory_lookup in ("dormitory_id", "pk"):
+                resolved_lookup = "house__campus_id"
+            elif dormitory_lookup.endswith("__dormitory_id"):
+                prefix = dormitory_lookup[: -len("__dormitory_id")]
+                resolved_lookup = f"{prefix}__house__campus_id"
+        if resolved_lookup is not None:
+            queryset = queryset.filter(**{resolved_lookup: campus.pk})
+    return queryset
 
 
 def _teacher_class_ids_for_profile(profile):
@@ -475,7 +614,12 @@ def filter_exeats_for_user(user, queryset):
                     )
                 if is_form_master:
                     condition |= Q(student__class_group_id__in=assigned_class_ids)
-            return queryset.filter(condition).distinct()
+            return filter_queryset_by_campus(
+                user,
+                queryset.filter(condition).distinct(),
+                "student__campus_id",
+                fallback_campus_lookups=("student__house__campus_id",),
+            )
         if profile.role in (
             StaffRole.ACADEMIC_HEAD,
             StaffRole.HOD,
@@ -488,9 +632,19 @@ def filter_exeats_for_user(user, queryset):
         and not user.is_superuser
         and not profile.has_role(*SCHOOL_WIDE_BOARDING_ROLES, StaffRole.HOUSEMASTER)
     ):
-        return queryset.filter(exeat_type=Exeat.ExeatType.MEDICAL)
+        return filter_queryset_by_campus(
+            user,
+            queryset.filter(exeat_type=Exeat.ExeatType.MEDICAL),
+            "student__campus_id",
+            fallback_campus_lookups=("student__house__campus_id",),
+        )
     if profile and profile.role == StaffRole.GATE_OFFICER and not user.is_superuser:
-        return queryset.filter(status=Exeat.Status.APPROVED)
+        return filter_queryset_by_campus(
+            user,
+            queryset.filter(status=Exeat.Status.APPROVED),
+            "student__campus_id",
+            fallback_campus_lookups=("student__house__campus_id",),
+        )
     return filter_queryset_by_house(user, queryset, "student__house_id")
 
 
@@ -540,6 +694,14 @@ def can_approve_exeat_check(user, exeat, profile=None) -> bool:
     if not profile:
         return False
     if not profile.has_role(*EXEAT_APPROVAL_ROLES):
+        return False
+    if exeat.student_id and not can_access_campus(
+        user,
+        exeat.student.campus_id,
+        fallback_campus_id=(
+            exeat.student.house.campus_id if exeat.student.house_id else None
+        ),
+    ):
         return False
     if (
         not profile.has_role(*SCHOOL_WIDE_BOARDING_ROLES, StaffRole.MEDICAL)

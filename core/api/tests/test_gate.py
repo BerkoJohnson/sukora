@@ -243,6 +243,91 @@ class GateVerifyTests(TestCase):
         self.assertFalse(data["can_depart"])
         self.assertTrue(any("pending" in w.lower() for w in data["warnings"]))
 
+    def test_pass_within_gate_departure_grace_is_active_and_can_depart(self):
+        now = timezone.now()
+        student = create_student(
+            "GATE-GRACE-001", full_name="Grace Mensah", house=self.house
+        )
+        exeat = Exeat.objects.create(
+            student=student,
+            exeat_type=Exeat.ExeatType.TOWN,
+            expected_departure=now + timedelta(minutes=10),
+            expected_return=now + timedelta(hours=3),
+            destination="Town",
+            reason="Grace window visit",
+        )
+        exeat.status = Exeat.Status.APPROVED
+        exeat.approved_by_user = self.admin
+        exeat.save()
+
+        qr_response = self._post("gate", str(student.public_token))
+        self.assertEqual(qr_response.status_code, 200, qr_response.content)
+        qr_data = qr_response.json()["data"]
+        self.assertEqual(qr_data["match"], "student")
+        self.assertIsNotNone(qr_data["exeat"])
+        self.assertEqual(qr_data["exeat"]["exeat_number"], exeat.exeat_number)
+        self.assertTrue(qr_data["can_depart"])
+        self.assertFalse(
+            any("Departure opens at" in w for w in qr_data["warnings"])
+        )
+
+        exact_response = self._post("gate", exeat.exeat_number)
+        self.assertEqual(exact_response.status_code, 200)
+        self.assertTrue(exact_response.json()["data"]["can_depart"])
+
+        token = token_from(login(self.client, "gate"))
+        depart_response = self.client.post(
+            "/api/v1/gate/depart/",
+            data=json.dumps({"exeat_id": str(exeat.pk)}),
+            content_type="application/json",
+            **auth(token),
+        )
+        self.assertEqual(depart_response.status_code, 200, depart_response.content)
+        self.assertTrue(depart_response.json()["data"]["recorded"])
+
+    def test_pass_outside_gate_departure_grace_cannot_depart(self):
+        now = timezone.now()
+        student = create_student(
+            "GATE-GRACE-002", full_name="Scheduled Mensah", house=self.house
+        )
+        exeat = Exeat.objects.create(
+            student=student,
+            exeat_type=Exeat.ExeatType.TOWN,
+            expected_departure=now + timedelta(minutes=45),
+            expected_return=now + timedelta(hours=3),
+            destination="Town",
+            reason="Scheduled later",
+        )
+        exeat.status = Exeat.Status.APPROVED
+        exeat.approved_by_user = self.admin
+        exeat.save()
+
+        exact_response = self._post("gate", exeat.exeat_number)
+        self.assertEqual(exact_response.status_code, 200)
+        exact_data = exact_response.json()["data"]
+        self.assertFalse(exact_data["can_depart"])
+        self.assertTrue(
+            any("Departure opens at" in w for w in exact_data["warnings"])
+        )
+
+        qr_response = self._post("gate", str(student.public_token))
+        self.assertEqual(qr_response.status_code, 200)
+        qr_data = qr_response.json()["data"]
+        self.assertIsNone(qr_data["exeat"])
+        self.assertFalse(qr_data["can_depart"])
+
+        token = token_from(login(self.client, "gate"))
+        depart_response = self.client.post(
+            "/api/v1/gate/depart/",
+            data=json.dumps({"exeat_id": str(exeat.pk)}),
+            content_type="application/json",
+            **auth(token),
+        )
+        self.assertEqual(depart_response.status_code, 409)
+        self.assertEqual(
+            depart_response.json()["error"]["code"], "gate_state_error"
+        )
+
     def test_missing_code_returns_validation_error(self):
         token = token_from(login(self.client, "gate"))
         response = self.client.post(

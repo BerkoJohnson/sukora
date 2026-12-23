@@ -123,6 +123,7 @@ class MobileOperationsApiTests(TestCase):
             date_from=date(2026, 11, 1),
             date_to=date(2026, 11, 10),
             term_id=term.pk,
+            campus_id=None,
         )
         self.assertEqual(response.json()["data"]["gauge"]["used"], 3)
         self.assertEqual(response.json()["pagination"]["total"], 1)

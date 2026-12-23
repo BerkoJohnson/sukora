@@ -198,6 +198,7 @@
       data-dirty-form
       data-lock-submit
       data-student-registration-options="{% url 'core:student_registration_options' %}"
+      {% if form.has_basic_levels %}data-has-basic-levels{% endif %}
       data-current-room-id="{{ student.room_id|default:'' }}"
       data-current-student-id="{{ student.pk|default:'' }}"
       @submit="onFormSubmit($event)"
@@ -367,14 +368,30 @@
           </p>
         </div>
 
+        {% if form.fields.campus.queryset.exists %}
+        <!-- Campus -->
+        <div>
+          <label for="{{ form.campus.id_for_label }}" class="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+            {{ form.campus.label }}
+          </label>
+          {{ form.campus }}
+          {% for error in form.campus.errors %}
+          <p class="mt-1 text-[10px] font-medium text-rose-700 dark:text-rose-400">{{ error }}</p>
+          {% endfor %}
+        </div>
+        {% endif %}
+
         <!-- Academic Programme & Class Stream -->
         <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <!-- Programme -->
           <div>
             <label for="{{ form.programme.id_for_label }}" class="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
-              {{ form.programme.label }} <span class="text-rose-600">*</span>
+              {{ form.programme.label }}{% if not form.has_basic_levels %} <span class="text-rose-600">*</span>{% endif %}
             </label>
             {{ form.programme }}
+            {% if form.has_basic_levels %}
+            <p class="mt-1 text-[10px] text-slate-500 dark:text-slate-400">Leave blank for basic-level classes (KG to JHS).</p>
+            {% endif %}
             {% for error in form.programme.errors %}
             <p class="mt-1 text-[10px] font-medium text-rose-700 dark:text-rose-400">{{ error }}</p>
             {% endfor %}
@@ -868,14 +885,21 @@
         }
 
         if (step === 2) {
-          const programmeEl = form.elements.namedItem("programme");
           const residencyEl = form.elements.namedItem("residency");
-          if (!programmeEl || !programmeEl.value || !programmeEl.value.trim()) return false;
+          if (!this.academicChoice(form)) return false;
           if (!residencyEl || !residencyEl.value || !residencyEl.value.trim()) return false;
           return true;
         }
 
         return true;
+      },
+
+      // A programme is required, except where a basic-level class stands in for it.
+      academicChoice(form) {
+        const programmeEl = form.elements.namedItem("programme");
+        if (programmeEl && programmeEl.value) return true;
+        const classEl = form.elements.namedItem("class_group");
+        return Boolean("hasBasicLevels" in form.dataset && classEl && classEl.value);
       },
 
       canAccessStep(step) {
@@ -912,7 +936,7 @@
         if (step === 2) {
           const programmeEl = form.elements.namedItem("programme");
           if (programmeEl && !programmeEl.disabled) {
-            if (!programmeEl.value || !programmeEl.value.trim() || !programmeEl.checkValidity()) {
+            if (!this.academicChoice(form)) {
               if (report) {
                 this.currentStep = 2;
                 this.$nextTick(() => {
@@ -1172,12 +1196,14 @@
       programmeSelect.addEventListener("change", (event) => {
         resetSelect(classGroupSelect);
         setStatus("class_group");
-        if (event.target.value) {
+        if (event.target.value || "hasBasicLevels" in registrationForm.dataset) {
           loadOptions(
             classGroupSelect,
             "class_groups",
             { programme_id: event.target.value },
-            "No class groups are configured for this programme."
+            event.target.value
+              ? "No class groups are configured for this programme."
+              : "No basic-level class groups are configured."
           );
         }
       });

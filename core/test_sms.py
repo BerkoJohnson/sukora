@@ -960,19 +960,24 @@ class SMSConfigurationViewTests(TestCase):
         self.assertContains(response, 'data-configuration-tab')
         self.assertContains(response, "ArrowRight")
         self.assertContains(response, "ArrowLeft")
-        fragment = self.client.get(
-            reverse("core:configuration"),
-            {"classes_page": 2},
-            HTTP_HX_REQUEST="true",
-            HTTP_HX_TARGET="#structure-panel-classgroups",
-        )
-        self.assertEqual(fragment.status_code, 200)
-        self.assertNotContains(fragment, "<html")
-        self.assertContains(fragment, 'id="structure-panel-classgroups"')
-        self.assertNotContains(fragment, 'role="tabpanel" hidden')
-        self.assertNotContains(fragment, 'class="hidden overflow-hidden')
-        self.assertContains(fragment, 'hx-get="?classes_page=1"')
-        self.assertContains(fragment, 'hx-swap="outerHTML"')
+        for hx_target in (
+            "div#structure-panel-classgroups",
+            "structure-panel-classgroups",
+        ):
+            with self.subTest(hx_target=hx_target):
+                fragment = self.client.get(
+                    reverse("core:configuration"),
+                    {"classes_page": 2},
+                    HTTP_HX_REQUEST="true",
+                    HTTP_HX_TARGET=hx_target,
+                )
+                self.assertEqual(fragment.status_code, 200)
+                self.assertNotContains(fragment, "<html")
+                self.assertContains(fragment, 'id="structure-panel-classgroups"')
+                self.assertNotContains(fragment, 'role="tabpanel" hidden')
+                self.assertNotContains(fragment, 'class="hidden overflow-hidden')
+                self.assertContains(fragment, 'hx-get="?classes_page=1"')
+                self.assertContains(fragment, 'hx-swap="outerHTML"')
 
     def test_admin_can_preview_group_sms_without_creating_campaign(self):
         house = House.objects.create(name="Group SMS Preview House")

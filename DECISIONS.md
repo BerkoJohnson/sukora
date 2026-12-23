@@ -45,7 +45,7 @@ Until a scoped medical permission is implemented, medical emergencies are author
 **Decision:** Escalation is graduated and configurable:
 
 | Trigger | Action |
-|---|---|
+| --- | --- |
 | Expected return time passes | Notify guardian and housemaster. |
 | +2 hours | Notify Senior Housemaster and create a written incident. |
 | +6 hours | Notify Headmaster. |
@@ -172,7 +172,7 @@ These are internal targets, not a contractual service-level agreement, until a t
 Published tiers (per academic term, three months):
 
 | Tier | Term subscription | Per student, per month | Published ceiling |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | Starter | GH₵500 | GH₵0.50 | 500 students |
 | Standard | GH₵1,000 | GH₵0.65 | 1,500 students |
 | Premium | GH₵2,000 | GH₵0.80 | 2,500 students |
@@ -233,12 +233,61 @@ The 2026-12-07 `SUKORA_MASTER_SPEC.md` records Option A as the future product di
 
 ---
 
+## D11 — Configurable school profile, levels, residency, and campuses
+
+- **Status:** Adopted
+- **Date:** 2026-12-19
+- **References:** `SUKORA_MASTER_SPEC.md` `SCH-01`..`SCH-10`, roadmap `P2.1`
+
+**Decision:** Each tenant represents one school and configures its identity, enabled
+educational levels, residency mode, locale, and optional campuses within that tenant.
+
+- Use explicit school level, grade, stream, and campus fields for new class groups;
+  retain legacy SHS name parsing as a fallback for existing records.
+- Programmes are required for SHS/SHTS classes and students, and optional for KG,
+  Primary, and JHS.
+- Default enabled levels to `["SHS"]` and residency mode to `mixed` to preserve
+  existing school behavior.
+- Campuses are tenant-local organizational locations with server-side campus-scoped
+  access control (`O-008`). `ADMIN` / superusers and staff with `campus=None` retain
+  all-campus access (preserving single-campus behavior). Any non-admin assigned to a
+  campus is strictly restricted to that campus across Web views, REST API endpoints,
+  search, admissions, gate, sick bay, roll call, housing, and reports, with `404` on
+  out-of-campus record lookups. Deactivating a campus never widens access.
+- Finance ledgers, guardian portal accounts, and KG/Primary report-card templates
+  remain out of scope.
+
+---
+
+## D12 — Exeat hours apply to departures, per school
+
+- **Status:** Implemented; approving role to be confirmed
+- **Date:** 2026-12-19
+- **References:** `core/services/exeat_times.py`, `core/migrations/0103_school_configuration_exeat_hours_and_gate_grace.py`
+
+**Old rule:** One system-wide window (`EXEAT_ALLOWED_START_HOUR` /
+`EXEAT_ALLOWED_END_HOUR`) applied to both the scheduled departure and the scheduled
+return, each time a pass was validated. The gate could not log a departure before the
+scheduled time.
+
+**New rule:**
+
+- Each school sets its own hours. The environment values only seed new schools.
+- Only the scheduled **departure** must fall inside the hours. A return may be scheduled
+  at any time after departure, within the category's maximum duration.
+- The hours are checked when a pass is created, not each time it is saved later, so
+  changing a school's hours does not invalidate existing passes. The gate still checks
+  the actual departure time.
+- The gate may log a departure up to `gate_departure_grace_minutes` early (default 30).
+
+---
+
 ## Role model
 
 The following role mapping is approved:
 
 | Person / function | Pilot mapping | Target |
-|---|---|---|
+| --- | --- | --- |
 | Headmaster | Named `ADMIN` account | Dedicated `HEADMASTER` role before scale-up |
 | Assistant head | `SENIOR_HOUSEMASTER` for boarding operations | Confirm whether school-wide `ADMIN` is also required |
 | Medical / infirmary lead | No system access until a scoped medical permission exists | Scoped medical role; never `ADMIN` by default |
