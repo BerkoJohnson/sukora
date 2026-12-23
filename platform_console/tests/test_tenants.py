@@ -1,9 +1,19 @@
+from smtplib import SMTPException
+from unittest.mock import patch
+
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
+from django.core import mail
 from django.test import TestCase, override_settings
 from django_pgschemas.schema import activate_public
 
-from tenancy.models import Domain, PlanTier, Tenant, TenantSubscription
+from tenancy.models import (
+    Domain,
+    PlanTier,
+    PlatformAuditLog,
+    Tenant,
+    TenantSubscription,
+)
 
 
 class PlatformRequestMarkerMiddleware:
@@ -160,3 +170,83 @@ class PlatformTenantManagementTests(TestCase):
         self.assertEqual(response.status_code, 403)
         tenant_without_subscription.refresh_from_db()
         self.assertFalse(tenant_without_subscription.is_active)
+
+    def _create_waiting_administrator(self, **values):
+        administrator = get_user_model()(
+            pk=901,
+            username="north-admin",
+            email="north-admin@example.test",
+            **values,
+        )
+        administrator.set_unusable_password()
+        return administrator
+
+    def _send_link(self, administrator):
+        with patch(
+            "tenancy.services.administrators.list_administrators_awaiting_sign_in",
+            return_value=[administrator],
+        ):
+            return self.client.post(
+                "/schools/north_senior_high/administrators/sign-in-link/",
+                {"user_id": administrator.pk},
+                HTTP_HOST="platform.example.test",
+                follow=True,
+            )
+
+    def _activate_with_domain(self):
+        Tenant.objects.filter(pk=self.tenant.pk).update(is_active=True)
+        Domain.objects.create(
+            tenant=self.tenant, domain="north.example.test", is_verified=True
+        )
+
+    def test_sign_in_link_uses_the_school_address_and_is_audited(self):
+        self._activate_with_domain()
+
+        response = self._send_link(self._create_waiting_administrator())
+
+        self.assertContains(response, "Sign-in link sent to north-admin@example.test.")
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].to, ["north-admin@example.test"])
+        self.assertIn(
+            "http://north.example.test/auth/password-reset/confirm/",
+            mail.outbox[0].body,
+        )
+        event = PlatformAuditLog.objects.get(action="administrator_sign_in_link")
+        self.assertEqual(event.operator, "tenant-owner")
+        self.assertNotIn("password-reset", f"{event.detail}{event.metadata}")
+
+    def test_sign_in_link_is_refused_until_the_school_is_active(self):
+        response = self._send_link(self._create_waiting_administrator())
+
+        self.assertContains(response, "Activate the school before")
+        self.assertEqual(mail.outbox, [])
+
+    def test_failed_email_is_reported_and_not_audited(self):
+        self._activate_with_domain()
+
+        with (
+            self.assertLogs("tenancy.services.administrators", level="ERROR"),
+            patch(
+                "tenancy.services.administrators.EmailMultiAlternatives.send",
+                side_effect=SMTPException("refused"),
+            ),
+        ):
+            response = self._send_link(self._create_waiting_administrator())
+
+        self.assertContains(response, "The email could not be sent.")
+        self.assertFalse(
+            PlatformAuditLog.objects.filter(
+                action="administrator_sign_in_link"
+            ).exists()
+        )
+
+    def test_non_owner_cannot_send_a_sign_in_link(self):
+        self._activate_with_domain()
+        operator = get_user_model().objects.create_user(username="support-only")
+        operator.groups.add(Group.objects.create(name="platform_support"))
+        self.client.force_login(operator)
+
+        response = self._send_link(self._create_waiting_administrator())
+
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(mail.outbox, [])

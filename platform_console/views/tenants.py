@@ -1,4 +1,5 @@
 from datetime import date, datetime, timedelta
+from urllib.parse import urlsplit
 
 from django.contrib import messages
 from django.core.exceptions import ValidationError
@@ -9,6 +10,7 @@ from django.urls import reverse
 from django.views.decorators.http import require_POST
 
 from platform_console.decorators import (
+    is_platform_owner,
     platform_owner_write_required,
     platform_required,
 )
@@ -29,6 +31,10 @@ from tenancy.models import (
     Tenant,
     TenantCapacityException,
     TenantSMSWallet,
+)
+from tenancy.services.administrators import (
+    list_administrators_awaiting_sign_in,
+    send_administrator_sign_in_link,
 )
 from tenancy.services.backups import list_tenant_backups
 from tenancy.services.domains import add_tenant_domain, set_primary_domain
@@ -103,6 +109,12 @@ def tenant_detail_view(request, schema_name):
             tenant_schema=tenant.schema_name
         )[:50],
         "active_tab": tab,
+        "awaiting_administrators": (
+            list_administrators_awaiting_sign_in(tenant)
+            if tab == "overview"
+            else []
+        ),
+        "can_send_sign_in_link": is_platform_owner(request.user),
         "domain_form": TenantDomainForm(),
         "feature_form": TenantFeatureForm(
             plan_tier=subscription.plan_tier if subscription else "free",
@@ -185,6 +197,32 @@ def tenant_set_status(request, schema_name):
             operator=request.user.get_username(),
         )
         messages.success(request, "School status updated.")
+    except ValidationError as error:
+        messages.error(request, " ".join(error.messages))
+    return redirect(
+        f"{reverse('platform_console:tenant_detail', args=[tenant.schema_name])}?tab=overview"
+    )
+
+
+@require_POST
+@platform_owner_write_required
+def tenant_send_sign_in_link(request, schema_name):
+    tenant = get_object_or_404(Tenant, schema_name=schema_name)
+    # The console and the school hosts share one server, so a non-standard port
+    # (local development) applies to the school's address as well.
+    port = urlsplit(f"//{request.get_host()}").port
+    try:
+        administrator = send_administrator_sign_in_link(
+            tenant,
+            request.POST.get("user_id"),
+            operator=request.user.get_username(),
+            scheme=request.scheme,
+            port=port,
+        )
+        messages.success(
+            request,
+            f"Sign-in link sent to {administrator.email}.",
+        )
     except ValidationError as error:
         messages.error(request, " ".join(error.messages))
     return redirect(

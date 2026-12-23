@@ -362,6 +362,14 @@ def reconcile_subscription_lifecycle(tenant_schema: str | None = None) -> int:
     return reconcile_all_subscription_lifecycle()
 
 
+@shared_task
+def process_platform_jobs() -> int:
+    """Run queued Platform Console jobs, such as provisioning a new school."""
+    from tenancy.services.jobs import process_platform_jobs as process_queued_jobs
+
+    return process_queued_jobs()
+
+
 def _check_sms_quota_low_for_current_tenant() -> bool:
     from core.models import SMSConfiguration
     from core.services.sms_alerts import notify_sms_quota_low

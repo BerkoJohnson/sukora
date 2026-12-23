@@ -1,4 +1,5 @@
 import hashlib
+from datetime import timedelta
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -8,10 +9,16 @@ from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, override_settings
 from django.urls import reverse
+from django.utils import timezone
 from django_pgschemas.schema import activate_public
 
 from platform_console.forms.onboarding import build_onboarding_structure_formsets
-from tenancy.models import OnboardingSession, OnboardingStatus
+from tenancy.models import (
+    OnboardingSession,
+    OnboardingStatus,
+    PlatformJob,
+    PlatformJobStatus,
+)
 
 
 class PlatformRequestMarkerMiddleware:
@@ -280,6 +287,7 @@ class PlatformOnboardingWizardTests(TestCase):
             {
                 "step": "6",
                 "username": "north-admin",
+                "email": "north-admin@example.test",
                 "create_admin": "on",
             },
             HTTP_HOST="platform.example.test",
@@ -292,6 +300,84 @@ class PlatformOnboardingWizardTests(TestCase):
         self.assertEqual(session.completed_step, 6)
         self.assertEqual(session.step_data["username"], "north-admin")
         apply_step.assert_called_once()
+
+    @patch("platform_console.views.onboarding.apply_onboarding_step")
+    def test_admin_step_requires_an_email_for_the_sign_in_link(self, apply_step):
+        session = OnboardingSession.objects.create(
+            operator="onboarding-owner",
+            current_step=6,
+            completed_step=5,
+            status=OnboardingStatus.IN_PROGRESS,
+        )
+
+        response = self.client.post(
+            f"/onboarding/{session.pk}/",
+            {"step": "6", "username": "north-admin", "create_admin": "on"},
+            HTTP_HOST="platform.example.test",
+        )
+
+        self.assertContains(response, "Enter an email address")
+        apply_step.assert_not_called()
+
+    def _session_with_job(self, status):
+        job = PlatformJob.objects.create(
+            kind="onboarding.provision", status=status, log=f"Job is {status}."
+        )
+        return OnboardingSession.objects.create(
+            operator="onboarding-owner",
+            current_step=6 if status == PlatformJobStatus.SUCCEEDED else 5,
+            completed_step=5 if status == PlatformJobStatus.SUCCEEDED else 4,
+            status=OnboardingStatus.PROVISIONING,
+            job=job,
+        )
+
+    def _provisioning_page(self, session):
+        return self.client.get(
+            f"/onboarding/{session.pk}/?step=5",
+            HTTP_HOST="platform.example.test",
+        )
+
+    def test_wizard_shows_progress_while_a_job_is_waiting_or_running(self):
+        for status in (PlatformJobStatus.QUEUED, PlatformJobStatus.RUNNING):
+            with self.subTest(status=status):
+                session = self._session_with_job(status)
+                page = self._provisioning_page(session)
+                self.assertContains(page, f"Job is {status}.")
+                self.assertContains(page, 'hx-trigger="every 3s"')
+                self.assertNotContains(page, "Queue provisioning")
+
+                # Each refresh must keep polling until the job finishes.
+                refresh = self.client.get(
+                    reverse(
+                        "platform_console:onboarding_job_progress",
+                        args=[session.pk],
+                    ),
+                    HTTP_HOST="platform.example.test",
+                )
+                self.assertContains(refresh, '<section id="job-progress"')
+                self.assertContains(refresh, 'hx-trigger="every 3s"')
+
+    def test_finished_job_links_to_the_administrator_step(self):
+        session = self._session_with_job(PlatformJobStatus.SUCCEEDED)
+
+        page = self._provisioning_page(session)
+
+        self.assertContains(page, f'href="/onboarding/{session.pk}/?step=6"')
+        self.assertNotContains(page, 'hx-trigger="every 3s"')
+        self.assertNotContains(page, 'name="step" value="6"')
+
+    def test_failed_or_interrupted_job_can_be_queued_again(self):
+        failed = self._session_with_job(PlatformJobStatus.FAILED)
+        interrupted = self._session_with_job(PlatformJobStatus.RUNNING)
+        PlatformJob.objects.filter(pk=interrupted.job_id).update(
+            updated_at=timezone.now() - timedelta(hours=1)
+        )
+
+        for session in (failed, interrupted):
+            with self.subTest(session=session.pk):
+                page = self._provisioning_page(session)
+                self.assertContains(page, "Queue again")
+                self.assertNotContains(page, 'hx-trigger="every 3s"')
 
     @patch("platform_console.views.onboarding.apply_onboarding_step")
     def test_readiness_step_marks_session_completed(self, apply_step):
@@ -382,6 +468,78 @@ class PlatformOnboardingWizardTests(TestCase):
         self.assertEqual(structure["dormitories"], [])
         session.refresh_from_db()
         self.assertEqual(session.completed_step, 8)
+
+    def _post_structure(self, values):
+        session = OnboardingSession.objects.create(
+            operator="onboarding-owner",
+            current_step=8,
+            completed_step=7,
+            status=OnboardingStatus.IN_PROGRESS,
+        )
+        with patch(
+            "platform_console.views.onboarding.apply_onboarding_step"
+        ) as apply_step:
+            response = self.client.post(
+                f"/onboarding/{session.pk}/",
+                {**self._structure_management_forms(), "step": "8", **values},
+                HTTP_HOST="platform.example.test",
+            )
+        session.refresh_from_db()
+        return response, session, apply_step
+
+    def test_structure_step_can_be_skipped_from_the_browser(self):
+        response, session, apply_step = self._post_structure(
+            {"skip_structure": "on"}
+        )
+
+        self.assertEqual(response.status_code, 302, self._step_errors(response))
+        self.assertEqual(session.current_step, 9)
+        structure = apply_step.call_args.kwargs["values"]["structure"]
+        self.assertFalse(any(structure.values()), structure)
+
+    def test_rows_hidden_without_a_parent_do_not_block_the_step(self):
+        # A name typed before its house was removed stays in the hidden section.
+        response, session, apply_step = self._post_structure(
+            {
+                "skip_structure": "on",
+                "dormitories-0-gender": "F",
+                "dormitories-0-name": "Left behind",
+            }
+        )
+
+        self.assertEqual(response.status_code, 302, self._step_errors(response))
+        structure = apply_step.call_args.kwargs["values"]["structure"]
+        self.assertEqual(structure["dormitories"], [])
+
+    def test_incomplete_visible_row_is_still_rejected(self):
+        response, session, apply_step = self._post_structure(
+            {
+                "create_houses": "on",
+                "houses-0-name": "North House",
+                "create_dormitories": "on",
+                "dormitories-0-name": "Block A",
+            }
+        )
+
+        self.assertContains(response, "This field is required.")
+        self.assertEqual(session.current_step, 8)
+        apply_step.assert_not_called()
+
+    def test_row_naming_an_unknown_parent_is_still_rejected(self):
+        response, session, apply_step = self._post_structure(
+            {
+                "create_dormitories": "on",
+                "dormitories-0-house_name": "",
+                "dormitories-0-name": "",
+                "create_class_groups": "on",
+                "class_groups-0-programme_name": "Unknown programme",
+                "class_groups-0-divisions": "1",
+            }
+        )
+
+        self.assertContains(response, "Select a valid choice.")
+        self.assertEqual(session.current_step, 8)
+        apply_step.assert_not_called()
 
     def test_structure_add_buttons_only_add_rows_in_the_browser(self):
         session = OnboardingSession.objects.create(
@@ -949,6 +1107,15 @@ class PlatformOnboardingWizardTests(TestCase):
                     f"{key}-MAX_NUM_FORMS": "20",
                 }
             )
+        # Browsers submit the first option of a dropdown with no blank choice,
+        # even when its row is untouched or its section is hidden.
+        data.update(
+            {
+                "dormitories-0-gender": "M",
+                "rooms-0-dormitory_gender": "M",
+                "class_groups-0-form_level": "1",
+            }
+        )
         return data
 
     @staticmethod

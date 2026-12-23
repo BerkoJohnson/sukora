@@ -64,6 +64,10 @@ DB_PASSWORD = os.getenv("PGPASSWORD", "") or "postgres"
 DB_HOST = os.getenv("PGHOST", "").strip() or "localhost"
 DB_PORT = os.getenv("PGPORT", "").strip() or "5432"
 DB_SSLMODE = os.getenv("PGSSLMODE", "").strip()
+if not DB_SSLMODE:
+    # libpq reads PGSSLMODE from the environment itself and rejects a blank
+    # value, so a "PGSSLMODE=" line in .env must behave as if it were absent.
+    os.environ.pop("PGSSLMODE", None)
 
 # Application definition
 
@@ -645,7 +649,11 @@ CELERY_ACCEPT_CONTENT = ["json"]
 CELERY_RESULT_SERIALIZER = "json"
 CELERY_TASK_IGNORE_RESULT = True
 CELERY_BROKER_CONNECTION_TIMEOUT = 2
-CELERY_BEAT_SCHEDULE = {
+PERIODIC_TASK_SCHEDULE = {
+    "platform-jobs": {
+        "task": "core.tasks.process_platform_jobs",
+        "schedule": 60.0,
+    },
     "reconcile-subscription-lifecycle": {
         "task": "core.tasks.reconcile_subscription_lifecycle",
         "schedule": 60 * 60.0,
@@ -691,10 +699,9 @@ CELERY_BEAT_SCHEDULE = {
         "schedule": 24 * 60 * 60.0,
     },
 }
-if not BACKGROUND_JOBS_ENABLED:
-    # The database scheduler would otherwise load periodic rows left in
-    # django_celery_beat. The explicit switch means "do not schedule anything".
-    CELERY_BEAT_SCHEDULE = {}
+# The database scheduler would otherwise load periodic rows left in
+# django_celery_beat. The explicit switch means "do not schedule anything".
+CELERY_BEAT_SCHEDULE = PERIODIC_TASK_SCHEDULE if BACKGROUND_JOBS_ENABLED else {}
 
 ADMINS = tuple(
     (name or email, email)

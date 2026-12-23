@@ -61,6 +61,21 @@ def tenant_context(schema):
     return get_active_tenant(schema)
 
 
+def setup_tenant_context(schema):
+    """Return the tenant context for commands that prepare a school.
+
+    Activation requires a calendar, so setup must also reach a school that has
+    been provisioned but not activated yet.
+    """
+
+    if not schema:
+        return nullcontext()
+    tenant = Tenant.objects.filter(schema_name=schema).first()
+    if tenant is None:
+        raise CommandError(f"Tenant schema '{schema}' was not found.")
+    return tenant
+
+
 def format_validation_error(error):
     """Turn Django validation errors into a concise command-line message."""
 
@@ -325,7 +340,7 @@ class TenantSetupCommand(BaseCommand):
         schema = options.get("schema")
         if options.get("list"):
             validate_tenant_mode(schema)
-            with tenant_context(schema):
+            with setup_tenant_context(schema):
                 self.list_entities()
             return
 
@@ -339,7 +354,7 @@ class TenantSetupCommand(BaseCommand):
             return
 
         validate_tenant_mode(schema)
-        with tenant_context(schema):
+        with setup_tenant_context(schema):
             try:
                 with transaction.atomic():
                     instance = self.perform_create(options)

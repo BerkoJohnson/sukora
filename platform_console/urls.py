@@ -8,6 +8,7 @@ from platform_console.views.tenants import (
     tenant_detail_view,
     tenant_edit_features,
     tenant_list_view,
+    tenant_send_sign_in_link,
     tenant_set_primary,
     tenant_set_status,
 )
@@ -66,6 +67,11 @@ urlpatterns = [
         "schools/<str:schema_name>/status/",
         tenant_set_status,
         name="tenant_set_status",
+    ),
+    path(
+        "schools/<str:schema_name>/administrators/sign-in-link/",
+        tenant_send_sign_in_link,
+        name="tenant_send_sign_in_link",
     ),
     path(
         "schools/<str:schema_name>/features/",

@@ -17,6 +17,12 @@ Do not use this as a second task plan or copy unrelated task details into it.
   - `entitlement_value()` explicitly returns `False` for `ineffective_groups` (active `TenantFeatureEntitlement` rows outside `[starts_at, expires_at]`) so expired/future windows fail closed under Option A defaults.
   - `website/pricing.py` copy reflects Option A with `PRICING_PUBLIC_ENABLED = False` (`website.tests.test_pricing` guards intact).
 
+## School Setup and First Administrator Sign-in (2026-12-23)
+- `tenancy/management/commands/_school_setup.py`: the `create_*` setup commands use `setup_tenant_context`, which accepts a school that is not active yet because activation requires a calendar. Roster import and year progression keep `tenant_context`/`get_active_tenant`, which are active-only.
+- `schoolsystem/settings/base.py`: declare scheduled tasks in `PERIODIC_TASK_SCHEDULE`; `CELERY_BEAT_SCHEDULE` is that mapping only when `BACKGROUND_JOBS_ENABLED` is on. Each key must also exist in `run_periodic_job.PERIODIC_JOBS` (tested) and in the README 10.5 cron list. A blank `PGSSLMODE` is removed from the environment because libpq rejects it.
+- `tenancy/services/administrators.py`: a console-created administrator has no password. A platform owner emails a single-use link from the school's Overview tab; it works only for active schools and accounts without a password, and is audited as `administrator_sign_in_link`.
+- `sukora-main` (remote `sukora`) shares no history with `staging/render-preview` (remote `origin`). README 10.7 has the one-time server move.
+
 ## Platform Feature Catalog
 - The six consolidated feature keys are defined by `tenancy.entitlements.CANONICAL_FEATURE_GROUPS`; `tenancy.services.feature_catalog` supplies their catalog metadata and an owner-triggered, idempotent creator for missing `FeatureGroupDefinition` rows.
 - The Platform Console exposes this catalog at `/features/`; syncing creates only missing canonical definitions and records `feature_catalog_sync` in `PlatformAuditLog`. It does not change tenant entitlements or billing.
@@ -354,7 +360,7 @@ Do not use this as a second task plan or copy unrelated task details into it.
   - **Package Management:** `uv` by Astral for fast virtualenv creation and locked dependency installation (`~/.local/bin/uv`).
 - **Zero-Celery Background Task Execution:**
   - Configured with `BACKGROUND_JOBS_ENABLED=False`, `CELERY_TASK_ALWAYS_EAGER=True`, and `CELERY_ALLOW_LOOPBACK_BROKER=True` in `.env`.
-  - All 9 background tasks execute via Linux Cron (`/etc/cron.d/schoolsystem-tasks`) using `manage.py run_periodic_job <job-id>`:
+  - All 12 background tasks execute via Linux Cron (`/etc/cron.d/schoolsystem-tasks`) using `manage.py run_periodic_job <job-id>`:
     1. `dispatch-queued-sms-deliveries` (every 2 mins)
     2. `expire-unfinished-roll-calls` (every 5 mins)
     3. `check-overdue-exeats-for-sms` (every 15 mins)
@@ -364,6 +370,9 @@ Do not use this as a second task plan or copy unrelated task details into it.
     7. `backup-to-gdrive.sh` (daily at 02:00)
     8. `cleanup-expired-student-id-exports` (daily at 03:00)
     9. `phase-out-shs3-students-after-academic-year` (daily at 04:00; completes the final year of every level)
+    10. `dispatch-queued-whatsapp-deliveries` (every 2 mins)
+    11. `platform-jobs` (every minute; provisions console-created schools)
+    12. `reconcile-subscription-lifecycle` (hourly; also marks invoices overdue)
 - **Offsite Backups to Google Drive:**
   - Automated bash runner `/usr/local/bin/backup-to-gdrive.sh` combines schema-isolated dumps (`tenant_backup --all --include-media --allow-empty-media --verify`), full cluster `pg_dump -Fc`, 14-day local retention pruning, and offsite sync via `rclone copy` to a connected 2 TB Google Drive (`SHS_Database_Backups`).
 - **Comprehensive Documentation:**

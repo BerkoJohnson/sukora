@@ -550,7 +550,7 @@ requires explicit connection values and does not silently fall back to localhost
 | Variable | Default | Controls |
 | :--- | :--- | :--- |
 | `TENANCY_ENABLED` | `false` | Turn schema-per-school isolation on/off. Accepts `true/1/yes/on`. |
-| `PLATFORM_ADMIN_DOMAIN` | *(empty)* | Optional hostname that returns a small JSON status payload instead of activating a school. It is **not** a browser admin interface. |
+| `PLATFORM_ADMIN_DOMAIN` | *(empty)* | Reserved hostname that serves the operator-only Platform Console (section 12). It must not be a school's hostname or listed in `PUBLIC_WEBSITE_DOMAIN`. Leave it empty to switch the console off. |
 
 ### 6.4 Static files and media
 
@@ -1640,19 +1640,25 @@ automatically from `schoolsystem/__init__.py`. That is why every command uses `-
 ### 8.3 Scheduled periodic tasks
 
 Defined in `schoolsystem/settings/base.py` (`CELERY_BEAT_SCHEDULE`). In multi-school mode each task
-fans out to every active tenant. The system defines 9 scheduled background jobs:
+fans out to every active tenant, except `platform-jobs` and `reconcile-subscription-lifecycle`, which
+run once for the whole platform. The system defines 12 scheduled background jobs. Celery Beat runs
+them at an interval, so a "24 h" job runs a day after its last run, not at a fixed time. The Linux
+Cron setup in section 10.5 uses fixed times instead.
 
 | Scheduler key | Task | Interval | What it does |
 | :--- | :--- | :--- | :--- |
-| `dispatch-queued-sms-deliveries` | `core.tasks.dispatch_queued_sms_deliveries` | 60–120 s | Recovers stale deliveries and sends queued guardian/gate SMS notifications. |
-| `expire-unfinished-roll-calls` | `core.tasks.expire_unfinished_roll_calls` | 5 min | Closes and marks roll-call sessions left in progress past the cutoff as `Expired`. |
+| `platform-jobs` | `core.tasks.process_platform_jobs` | 60 s | Runs queued Platform Console jobs, such as creating a new school's schema. |
+| `reconcile-subscription-lifecycle` | `core.tasks.reconcile_subscription_lifecycle` | 1 hour | Moves ended subscriptions into their grace period or suspension and marks unpaid invoices overdue. |
+| `dispatch-queued-sms-deliveries` | `core.tasks.dispatch_queued_sms_deliveries` | 60 s | Recovers stale deliveries and sends queued guardian/gate SMS notifications. |
+| `dispatch-queued-whatsapp-deliveries` | `core.tasks.dispatch_queued_whatsapp_deliveries` | 60 s | Sends queued WhatsApp notifications. |
+| `expire-unfinished-roll-calls` | `core.tasks.expire_unfinished_roll_calls` | 60 s | Closes and marks roll-call sessions left in progress past the cutoff as `Expired`. |
 | `check-overdue-exeats-for-sms` | `core.tasks.enqueue_overdue_exeat_reminders` | 15 min | Queues daily overdue-return reminders for students still off-campus past curfew. |
 | `send-scheduled-report-emails` | `core.tasks.send_scheduled_report_emails` | 15 min | Dispatches recurring boarding and attendance reports to subscribed staff. |
 | `check-sms-quota-low` | `core.tasks.check_sms_quota_low` | 1 hour | Alerts administrators when a school's monthly SMS quota is running low. |
-| `send-daily-boarding-digest` | `core.tasks.send_daily_boarding_digest` | 24 h (05:30) | Compiles morning boarding metrics (unplaced students, active exeats) for housemasters. |
-| `backup-active-tenants` | `core.tasks.backup_active_tenants` | 24 h (02:00) | Triggers automated schema-isolated backups across all active school tenants. |
-| `cleanup-expired-student-id-exports` | `core.tasks.cleanup_expired_student_id_exports` | 24 h (03:00) | Deletes expired temporary student ID card export archives and QR ZIP artifacts. |
-| `phase-out-shs3-students-after-academic-year` | `core.tasks.phase_out_shs3_students` | 24 h (04:00) | Marks enrolled final-year students completed after an academic year's configured end date. |
+| `send-daily-boarding-digest` | `core.tasks.send_daily_boarding_digest` | 24 h | Compiles morning boarding metrics (unplaced students, active exeats) for housemasters. |
+| `backup-active-tenants` | `core.tasks.backup_active_tenants` | 24 h | Triggers automated schema-isolated backups across all active school tenants. |
+| `cleanup-expired-student-id-exports` | `core.tasks.cleanup_expired_student_id_exports` | 24 h | Deletes expired temporary student ID card export archives and QR ZIP artifacts. |
+| `phase-out-shs3-students-after-academic-year` | `core.tasks.phase_out_shs3_students` | 24 h | Marks enrolled final-year students completed after an academic year's configured end date. |
 
 The final year is the last one the school teaches the student, such as JHS 3, SHS 3, or SHTS 3. Primary 6 counts only when the school has no JHS. The task keeps its original `shs3` name because deployed schedules use it.
 
@@ -1681,6 +1687,8 @@ celery -A schoolsystem beat   --loglevel=INFO
 request. Run periodic tasks manually from the Render shell with:
 
 ```shell
+python manage.py run_periodic_job platform-jobs
+python manage.py run_periodic_job reconcile-subscription-lifecycle
 python manage.py run_periodic_job dispatch-queued-sms-deliveries
 python manage.py run_periodic_job check-sms-quota-low
 python manage.py run_periodic_job check-overdue-exeats-for-sms
@@ -2039,7 +2047,7 @@ Test with **synthetic or appropriately protected data only.**
 
 This section documents the verified, self-contained production architecture running on a Linux KVM VPS
 (such as RackNerd, Hetzner, DigitalOcean, or Linode). This setup hosts the Django application, local
-PostgreSQL 16, local Redis, Nginx, Gunicorn, all 9 scheduled background tasks via Linux Cron, and automated
+PostgreSQL 16, local Redis, Nginx, Gunicorn, all 12 scheduled background tasks via Linux Cron, and automated
 offsite database backups to Google Drive.
 
 ### 10.1 Production Architecture Overview
@@ -2053,7 +2061,7 @@ offsite database backups to Google Drive.
 | **Application Server** | Gunicorn 23.0 | 3 sync workers listening on unix socket `/run/schoolsystem.sock`, managed as an auto-restarting `systemd` service. |
 | **Web Server & SSL** | Nginx 1.24 + Certbot | Reverse proxy with HTTP/2, static file caching, and free auto-renewing Let's Encrypt TLS certificates. |
 | **DNS Resolution** | Spaceship (or any registrar) | Wildcard A-record (`*`), root (`@`), and `www` all pointing to the VPS public IPv4 address. |
-| **Scheduled Tasks** | Linux Cron (`/etc/cron.d/`) | Runs all 9 scheduled jobs via `manage.py run_periodic_job` with zero Celery Beat worker overhead. |
+| **Scheduled Tasks** | Linux Cron (`/etc/cron.d/`) | Runs all 12 scheduled jobs via `manage.py run_periodic_job` with zero Celery Beat worker overhead. |
 | **Offsite Backups** | `rclone` + Google Drive | Daily at 02:00 AM: exports schema dumps, SHA-256 hashes, media tarballs, and full cluster dumps to Google Drive (`SHS_Database_Backups`). |
 
 ---
@@ -2151,7 +2159,7 @@ Copy the printed `ssh-ed25519 ...` line.
 ```bash
 mkdir -p /var/www
 cd /var/www
-git clone -b staging/render-preview git@github.com:<owner>/<repo>.git schoolsystem
+git clone -b sukora-main git@github.com:<owner>/sukora.git schoolsystem
 cd /var/www/schoolsystem
 
 # Create Python 3.12 virtual environment and install packages
@@ -2179,6 +2187,8 @@ PGSCHEMAS_LIMIT_SET_CALLS=True
 DATABASE_CONN_HEALTH_CHECKS=False
 
 TENANCY_ENABLED=True
+# Optional: the reserved hostname for the Platform Console (section 12).
+# PLATFORM_ADMIN_DOMAIN=console.ecreativesys.com
 ALLOWED_HOSTS=*
 PUBLIC_WEBSITE_DOMAIN=ecreativesys.com,www.ecreativesys.com
 CSRF_TRUSTED_ORIGINS=https://*.ecreativesys.com,https://ecreativesys.com,https://www.ecreativesys.com
@@ -2348,7 +2358,7 @@ CREATE EXTENSION IF NOT EXISTS pg_trgm SCHEMA public;
 
 ---
 
-### 10.5 All 10 Background Tasks Scheduled via Linux Cron
+### 10.5 All 12 Background Tasks Scheduled via Linux Cron
 
 In single-VPS deployment, background jobs run through Linux Cron with `manage.py run_periodic_job` and
 `CELERY_TASK_ALWAYS_EAGER=True`. This delivers **100% reliable execution** with **zero memory overhead**
@@ -2392,6 +2402,12 @@ CELERY_TASK_ALWAYS_EAGER=True
 
 # 10. Complete Final-Year Students After Academic Year (Daily at 04:00 AM)
 0 4 * * * root cd /var/www/schoolsystem && .venv/bin/python manage.py run_periodic_job phase-out-shs3-students-after-academic-year >> /var/log/shs3-phaseout.log 2>&1
+
+# 11. Platform Console Jobs, such as creating a new school (Every minute)
+* * * * * root cd /var/www/schoolsystem && .venv/bin/python manage.py run_periodic_job platform-jobs >> /var/log/platform-jobs.log 2>&1
+
+# 12. Subscription Grace/Suspension and Overdue Invoices (Hourly)
+10 * * * * root cd /var/www/schoolsystem && .venv/bin/python manage.py run_periodic_job reconcile-subscription-lifecycle >> /var/log/subscriptions.log 2>&1
 EOF
 
 chmod 644 /etc/cron.d/schoolsystem-tasks
@@ -2470,21 +2486,98 @@ Whenever you push code fixes, template improvements, or new migrations from your
 # On your local development machine:
 git add -A
 git commit -m "feat: your new feature"
-git push origin staging/render-preview
+git push sukora sukora-main   # "sukora" is the remote for the sukora repository
 ```
 
 Then SSH into your VPS and run this **5-step deployment command**:
 
 ```bash
 cd /var/www/schoolsystem
-git pull origin staging/render-preview
+git pull
 ~/.local/bin/uv pip install -r requirements.txt --python .venv
 .venv/bin/python manage.py migrate_neon
 DJANGO_SETTINGS_MODULE=schoolsystem.settings.production .venv/bin/python manage.py collectstatic --noinput
 systemctl restart schoolsystem
+git rev-parse --short HEAD   # must match the commit you pushed
 ```
 
 The app updates in under 10 seconds without downtime.
+
+#### Moving an existing server to the `sukora` repository (once)
+
+A server cloned from the older repository runs `staging/render-preview`. That branch shares no
+history with `sukora-main`, so `git pull` cannot bring in the current code. Do this once, during a
+quiet period, and rehearse it on staging first.
+
+**1. Prepare, while the site is still running.** GitHub does not accept the same deploy key on two
+repositories, so create a second one and add it under **Deploy keys** in the `sukora` repository:
+
+```bash
+ssh-keygen -t ed25519 -C "vps-sukora-deploy-key" -f ~/.ssh/id_ed25519_sukora -N ""
+cat >> ~/.ssh/config << 'EOF'
+Host github-sukora
+  HostName github.com
+  User git
+  IdentityFile ~/.ssh/id_ed25519_sukora
+  IdentitiesOnly yes
+EOF
+cat ~/.ssh/id_ed25519_sukora.pub
+```
+
+After adding the key on GitHub:
+
+```bash
+cd /var/www/schoolsystem
+git status --short                                          # stop here if this lists changed files
+git branch --show-current | tee ~/schoolsystem-old-branch   # needed to go back
+git remote add sukora git@github-sukora:<owner>/sukora.git
+git fetch sukora
+```
+
+**2. Stop the site and its scheduled jobs, then back up.** Nothing written after the backup would
+survive going back to it:
+
+```bash
+mv /etc/cron.d/schoolsystem-tasks ~/schoolsystem-tasks.paused
+systemctl stop schoolsystem
+/usr/local/bin/backup-to-gdrive.sh
+ls -lh .private/backups/full_cluster | tail -1              # confirm a new, non-empty dump
+```
+
+**3. Switch, migrate and restart:**
+
+```bash
+git switch -c sukora-main --track sukora/sukora-main
+~/.local/bin/uv pip install -r requirements.txt --python .venv
+export DJANGO_SETTINGS_MODULE=schoolsystem.settings.production
+DATABASE_CONNECTION_OPTIONS="-c statement_timeout=0" .venv/bin/python manage.py migrate_neon
+.venv/bin/python manage.py collectstatic --noinput
+.venv/bin/python manage.py check --deploy --fail-level ERROR
+systemctl start schoolsystem
+```
+
+**4. Check it, then turn the scheduled jobs back on.** Compare the commit with GitHub, sign in to a
+school, and recreate `/etc/cron.d/schoolsystem-tasks` from section 10.5, which has two new jobs:
+
+```bash
+git rev-parse --short HEAD
+curl -fsS https://<a-school-hostname>/healthz
+```
+
+**Going back.** The older code does not match the migrated database, so restore the backup as well.
+Restore into a new database and keep the migrated one until you are sure:
+
+```bash
+systemctl stop schoolsystem
+sudo -u postgres createdb -O eden_db_admin eden_dorm_system_rollback
+pg_restore -h 127.0.0.1 -U eden_db_admin --no-owner -d eden_dorm_system_rollback <full-dump-file>
+git switch "$(cat ~/schoolsystem-old-branch)"
+~/.local/bin/uv pip install -r requirements.txt --python .venv
+# Set PGDATABASE=eden_dorm_system_rollback in .env, then:
+DJANGO_SETTINGS_MODULE=schoolsystem.settings.production .venv/bin/python manage.py collectstatic --noinput
+systemctl start schoolsystem
+mv ~/schoolsystem-tasks.paused /etc/cron.d/schoolsystem-tasks
+```
 
 ---
 
@@ -2771,6 +2864,15 @@ time-limited support-access tokens, and help articles. `platform_support` and `p
 operators can create and update support records; `platform_billing` remains read-only for the
 console. Support tokens are bcrypt-hashed and shown once, and they authorize an approval record
 only—they do not create live remote tenant access.
+
+**Adding a school from the console.** Open **Onboarding**, start a new school and complete the steps.
+Step 5 queues the work that creates the school, and the `platform-jobs` scheduled job runs it within
+about a minute (sections 8.3 and 10.5). If that job is not scheduled, the school stays queued; run
+`manage.py run_periodic_job platform-jobs` to process it by hand. The administrator created in step 6
+has no password yet. After the school is active, open it under **Schools** and choose **Send
+administrator sign-in link**. The link goes to the administrator's email address, works once and
+expires after `PASSWORD_RESET_TIMEOUT` (24 hours by default). You can send it again until they have
+chosen a password.
 
 Authenticated school staff can submit Help & Support tickets, reply to their own tickets, and
 read published help articles. Ticket records are scoped by tenant and submitting username;

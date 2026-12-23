@@ -33,9 +33,11 @@ class Command(BaseCommand):
 
     def handle(self, *args, **options):
         if options["job"] == "reconcile-subscription-lifecycle":
-            from tenancy.services.lifecycle import reconcile_subscription_lifecycle
+            from tenancy.services.lifecycle import (
+                reconcile_all_subscription_lifecycle,
+            )
 
-            summary = reconcile_subscription_lifecycle()
+            summary = reconcile_all_subscription_lifecycle()
             self.stdout.write(
                 self.style.SUCCESS(
                     f"Scheduled job 'reconcile-subscription-lifecycle' "

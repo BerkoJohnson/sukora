@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Set your administrator password</title>
+</head>
+<body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background-color: #f1f5f9; margin: 0; padding: 24px; color: #1e293b;">
+  <div style="max-width: 560px; margin: 0 auto; background-color: #ffffff; border-radius: 12px; border: 1px solid #e2e8f0; overflow: hidden;">
+    <div style="background-color: #0f172a; padding: 24px 32px; text-align: center;">
+      <h1 style="color: #ffffff; margin: 0; font-size: 20px; font-weight: 700;">{{ school_name }}</h1>
+    </div>
+    <div style="padding: 32px; font-size: 14px; line-height: 1.6; color: #475569;">
+      <p style="margin-top: 0;">Hello <strong>{{ administrator_name }}</strong>,</p>
+      <p>Your administrator account is ready. Your username is <code>{{ username }}</code>.</p>
+      <div style="text-align: center; margin: 28px 0;">
+        <a href="{{ sign_in_url }}" style="display: inline-block; background-color: #0f172a; color: #ffffff; text-decoration: none; font-weight: 600; padding: 12px 28px; border-radius: 8px;">Choose your password</a>
+      </div>
+      <p>The link works once and expires in {{ expiry_hours }} hours. If it has expired, ask your platform contact to send a new one.</p>
+      <p>If the button does not work, copy this link into your browser:<br>
+        <span style="word-break: break-all; color: #0369a1; font-size: 12px;">{{ sign_in_url }}</span></p>
+      <p style="margin-bottom: 0; color: #64748b;">If you were not expecting this email, you can ignore it.</p>
+    </div>
+  </div>
+</body>
+</html>

@@ -1,5 +1,6 @@
 import hashlib
 import re
+from datetime import timedelta
 
 from django.contrib import messages
 from django.core.exceptions import ValidationError
@@ -7,6 +8,7 @@ from django.core.management import CommandError
 from django.db import transaction
 from django.http import HttpResponseForbidden
 from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from platform_console.decorators import (
@@ -27,7 +29,7 @@ from platform_console.forms.onboarding import (
     OnboardingStructureForm,
     build_onboarding_structure_formsets,
 )
-from tenancy.models import OnboardingSession, OnboardingStatus
+from tenancy.models import OnboardingSession, OnboardingStatus, PlatformJobStatus
 from tenancy.services.jobs import create_platform_job
 from tenancy.services.onboarding import (
     apply_onboarding_step,
@@ -41,6 +43,34 @@ _ROSTER_ROW_ERROR = re.compile(
     r"^(?P<sheet>.+?), row \d+: (?P<message>.+)$"
 )
 _ROSTER_ERROR_PREVIEW_LIMIT = 5
+# A provisioning run that stops reporting for this long was interrupted.
+_STALLED_JOB_AFTER = timedelta(minutes=15)
+
+
+def _job_progress_context(session):
+    """Describe the provisioning job and whether it may be queued (again)."""
+    job = session.job
+    in_progress = job is not None and job.status in {
+        PlatformJobStatus.QUEUED,
+        PlatformJobStatus.RUNNING,
+    }
+    stalled = (
+        job is not None
+        and job.status == PlatformJobStatus.RUNNING
+        and job.updated_at < timezone.now() - _STALLED_JOB_AFTER
+    )
+    return {
+        "session": session,
+        "job": job,
+        "job_in_progress": in_progress and not stalled,
+        "job_stalled": stalled,
+        "can_queue_job": (
+            job is None
+            or stalled
+            or job.status
+            in {PlatformJobStatus.FAILED, PlatformJobStatus.CANCELLED}
+        ),
+    }
 
 
 def _summarize_roster_errors(errors):
@@ -317,7 +347,7 @@ def onboarding_wizard(request, session_id=None):
             _show_form_errors(request, step_form)
 
     context = {
-        "session": session,
+        **_job_progress_context(session),
         "step": step,
         "step_form": step_form,
         "structure_formsets": structure_formsets,
@@ -597,7 +627,12 @@ def _save_step(request, session, step, values):
         return False
     messages.success(
         request,
-        "Onboarding complete." if step == 10 else f"Onboarding step {step} saved.",
+        (
+            "Onboarding complete. Once the school is active, send the "
+            "administrator a sign-in link from the school's page."
+        )
+        if step == 10
+        else f"Onboarding step {step} saved.",
     )
     return True
 
@@ -684,10 +719,8 @@ def onboarding_start_provision(request, session_id):
 @platform_required
 def onboarding_job_progress(request, session_id):
     session = get_object_or_404(OnboardingSession, pk=session_id)
-    job = session.job
-    context = {"session": session, "job": job}
     return render(
         request,
         "platform_console/onboarding/partials/job_progress.html",
-        context,
+        _job_progress_context(session),
     )

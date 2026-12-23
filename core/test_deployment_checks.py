@@ -1,3 +1,6 @@
+import os
+import subprocess
+import sys
 from unittest.mock import patch
 
 from django.conf import settings
@@ -32,6 +35,33 @@ class TenantDatabaseHostCheckTests(SimpleTestCase):
             errors = tenant_database_host_check(None)
 
         self.assertEqual(errors, [])
+
+
+class BlankSslModeTests(SimpleTestCase):
+    def _ssl_mode_after_loading_settings(self, value):
+        result = subprocess.run(
+            [
+                sys.executable,
+                "-c",
+                "import os; from schoolsystem.settings import base; "
+                "print(repr(os.environ.get('PGSSLMODE')), "
+                "base.DATABASES['default']['OPTIONS'].get('sslmode'))",
+            ],
+            cwd=settings.BASE_DIR,
+            env={**os.environ, "PGSSLMODE": value},
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        return result.stdout.strip()
+
+    def test_blank_value_is_hidden_from_libpq(self):
+        self.assertEqual(self._ssl_mode_after_loading_settings(""), "None None")
+
+    def test_configured_value_is_kept(self):
+        self.assertEqual(
+            self._ssl_mode_after_loading_settings("require"), "'require' require"
+        )
 
 
 class BackgroundJobsCheckTests(SimpleTestCase):

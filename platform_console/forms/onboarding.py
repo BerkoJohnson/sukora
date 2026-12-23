@@ -187,6 +187,15 @@ class OnboardingAdminForm(StyledOnboardingForm):
         cleaned_data = super().clean()
         if cleaned_data.get("create_admin") and not cleaned_data.get("username"):
             self.add_error("username", "Enter a username for the administrator.")
+        if (
+            cleaned_data.get("create_admin")
+            and not cleaned_data.get("email")
+            and "email" not in self.errors
+        ):
+            self.add_error(
+                "email",
+                "Enter an email address so the administrator can receive a sign-in link.",
+            )
         return cleaned_data
 
 
@@ -259,6 +268,12 @@ class OnboardingReadinessForm(StyledOnboardingForm):
 
 class InlineStructureForm(StyledOnboardingForm):
     field_widths = {}
+    # Dropdowns without a blank choice. Browsers submit their first option even
+    # for an untouched row, so they never count as something the user entered.
+    preselected_fields = ()
+    # The page hides a section, and any errors in it, until this field has at
+    # least one parent record to choose from.
+    parent_field = None
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -274,6 +289,19 @@ class InlineStructureForm(StyledOnboardingForm):
                 " w-full",
                 width_classes,
             )
+
+    def has_changed(self):
+        if self._is_hidden_without_parent():
+            return False
+        return any(name not in self.preselected_fields for name in self.changed_data)
+
+    def _is_hidden_without_parent(self):
+        if self.parent_field is None:
+            return False
+        has_choices = any(
+            value for value, _ in self.fields[self.parent_field].choices
+        )
+        return not has_choices and not self[self.parent_field].data
 
 
 class OnboardingHouseEntryForm(InlineStructureForm):
@@ -298,6 +326,8 @@ class OnboardingDormitoryEntryForm(InlineStructureForm):
         "gender": "w-40",
         "capacity": "w-20",
     }
+    preselected_fields = ("gender",)
+    parent_field = "house_name"
 
     house_name = forms.ChoiceField()
     name = forms.CharField(max_length=100)
@@ -317,6 +347,8 @@ class OnboardingRoomEntryForm(InlineStructureForm):
         "name": "w-40",
         "capacity": "w-20",
     }
+    preselected_fields = ("dormitory_gender",)
+    parent_field = "dormitory_name"
 
     house_name = forms.ChoiceField()
     dormitory_name = forms.ChoiceField()
@@ -370,6 +402,8 @@ class OnboardingClassGroupEntryForm(InlineStructureForm):
         "programme_name": "w-48",
         "divisions": "w-20",
     }
+    preselected_fields = ("form_level",)
+    parent_field = "programme_name"
 
     form_level = forms.ChoiceField(
         choices=(("1", "Form 1"), ("2", "Form 2"), ("3", "Form 3"))

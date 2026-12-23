@@ -1,6 +1,6 @@
 from io import StringIO
 from unittest import skipUnless
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from django.conf import settings
 from django.core.management import call_command
@@ -82,7 +82,7 @@ class SchoolSetupCommandGuardTests(SimpleTestCase):
 
         with self.assertRaisesMessage(
             CommandError,
-            "Tenant schema 'missing_school' was not found or is inactive.",
+            "Tenant schema 'missing_school' was not found.",
         ):
             call_command(
                 "create_house",
@@ -90,6 +90,27 @@ class SchoolSetupCommandGuardTests(SimpleTestCase):
                 schema="missing_school",
                 stdout=StringIO(),
             )
+
+    @patch("tenancy.management.commands._school_setup.Tenant.objects")
+    def test_only_setup_commands_accept_a_school_that_is_not_active(
+        self, tenant_objects
+    ):
+        inactive_school = object()
+
+        def filter_tenants(**conditions):
+            matches = Mock()
+            matches.first.return_value = (
+                None if conditions.get("is_active") else inactive_school
+            )
+            return matches
+
+        tenant_objects.filter.side_effect = filter_tenants
+
+        self.assertIs(
+            _school_setup.setup_tenant_context("new_school"), inactive_school
+        )
+        with self.assertRaisesMessage(CommandError, "was not found or is inactive."):
+            _school_setup.tenant_context("new_school")
 
     @override_settings(TENANCY_ENABLED=True)
     @patch("tenancy.management.commands._guided.call_command")
