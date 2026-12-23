@@ -222,7 +222,7 @@
             <tr data-page-item>
               <td class="px-3 py-2 font-semibold text-slate-800 dark:text-slate-200">{{ entry.action }}</td>
               <td class="px-3 py-2 text-slate-700 dark:text-slate-300">{{ entry.block }}{% if entry.teacher %} · {{ entry.teacher }}{% endif %}</td>
-              <td class="px-3 py-2 text-slate-500 dark:text-slate-400">{{ entry.details|default:entry.reason }}</td>
+              <td class="px-3 py-2 text-slate-500 dark:text-slate-400">{% if entry.details or entry.reason %}{% firstof entry.details entry.reason %}{% elif entry.to %}Moved from {{ entry.from }} to {{ entry.to }}{% else %}—{% endif %}</td>
             </tr>
             {% endfor %}
           </tbody>

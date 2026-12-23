@@ -14,7 +14,7 @@
 
   <div class="rounded-xl border border-slate-200 bg-white p-5 text-sm">
     <dl class="grid gap-3 sm:grid-cols-2">
-      <div><dt class="text-slate-500">Authorized by</dt><dd class="font-medium text-slate-900">{{ review.authorized_by.get_full_name|default:review.authorized_by.username }}</dd></div>
+      <div><dt class="text-slate-500">Authorized by</dt><dd class="font-medium text-slate-900">{% firstof review.authorized_by.get_full_name review.authorized_by.username "Former user" %}</dd></div>
       <div><dt class="text-slate-500">Authorized at</dt><dd class="font-medium text-slate-900">{{ review.authorized_at|date:"d M Y, H:i" }}</dd></div>
       <div class="sm:col-span-2"><dt class="text-slate-500">Immediate reason</dt><dd class="mt-1 whitespace-pre-line text-slate-800">{{ review.reason }}</dd></div>
     </dl>

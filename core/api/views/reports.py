@@ -5,6 +5,7 @@ import hashlib
 from urllib.parse import urlencode
 
 from django.core.cache import cache
+from django.db.models import Q
 from django.utils import timezone
 from django.utils.dateparse import parse_date
 

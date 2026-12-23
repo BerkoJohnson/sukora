@@ -130,7 +130,7 @@
             <div class="grid grid-cols-2 gap-3">
                 <div>
                     <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Reported By</div>
-                    <div class="text-slate-100 font-medium mt-0.5">{{ record.teacher_incident_report.reported_by_name_snapshot|default:record.teacher_incident_report.reported_by.get_full_name|default:"Teacher" }}</div>
+                    <div class="text-slate-100 font-medium mt-0.5">{% firstof record.teacher_incident_report.reported_by_name_snapshot record.teacher_incident_report.reported_by.get_full_name "Teacher" %}</div>
                 </div>
                 <div>
                     <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Report Status</div>

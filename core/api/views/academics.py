@@ -4,7 +4,6 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 
-from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db.models import Case, IntegerField, Q, Value, When
 from django.utils import timezone
 
@@ -637,16 +636,14 @@ def submit_incident_referral(request):
         raise NotFound("Student not found.")
     if code is None:
         raise NotFound("Conduct code not found.")
-    try:
-        report = submit_teacher_incident(
-            actor=request.api_user,
-            student=student,
-            code=code,
-            description=description,
-            immediate_action=str(payload.get("immediate_action") or "").strip(),
-        )
-    except (PermissionDenied, DjangoValidationError, ValueError) as exc:
-        raise Forbidden(str(exc))
+    # api_endpoint reports a refusal as 403 and invalid details as 400.
+    report = submit_teacher_incident(
+        actor=request.api_user,
+        student=student,
+        code=code,
+        description=description,
+        immediate_action=str(payload.get("immediate_action") or "").strip(),
+    )
     return success(
         request,
         {

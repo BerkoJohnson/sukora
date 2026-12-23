@@ -1,8 +1,10 @@
 """Mobile API tests for the timetable and class/lesson attendance endpoints."""
 import json
 from datetime import time, timedelta
+from unittest.mock import patch
 
 from django.core.cache import cache
+from django.core.exceptions import PermissionDenied
 from django.urls import reverse
 from django.utils import timezone
 
@@ -12,14 +14,17 @@ from core.models import (
     ClassAttendance,
     ClassAttendanceRecord,
     Department,
+    DisciplinaryCode,
     FormMasterAssignment,
     LessonAttendance,
     LessonAttendanceRecord,
     Period,
     Schedule,
     StaffRole,
+    Student,
     Subject,
     TeacherClassification,
+    TeacherIncidentReport,
     TimeSlot,
     TimeTable,
 )
@@ -390,3 +395,46 @@ class TimetableApiTests(AcademicsApiTestCase):
         class_b = str(self.class_b.pk)
         self.assertEqual(self._slots(self.head_a, class_group_id=class_b), [])
         self.assertEqual(len(self._slots(self.head, class_group_id=class_b)), 1)
+
+
+class IncidentReferralApiTests(AcademicsApiTestCase):
+    def setUp(self):
+        cache.clear()
+        self.code = DisciplinaryCode.objects.create(name="API Lateness", code="ALATE")
+
+    def _refer(self, student):
+        return self.client.post(
+            "/api/v1/academics/conduct/referrals/",
+            data=json.dumps(
+                {
+                    "student_id": str(student.pk),
+                    "code_id": str(self.code.pk),
+                    "description": "Late to class",
+                }
+            ),
+            content_type="application/json",
+            **auth(issue_token(self.teacher)),
+        )
+
+    def test_referral_errors_are_reported_clearly(self):
+        Student.objects.filter(pk=self.other.pk).update(
+            status=Student.EnrollmentStatus.WITHDRAWN
+        )
+        with patch(
+            "core.api.views.academics.Student.objects", Student.all_objects
+        ):
+            response = self._refer(self.other)
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json()["error"]["code"], "validation_error")
+        self.assertIn("student", response.json()["error"]["fields"])
+
+        with patch(
+            "core.api.views.academics.submit_teacher_incident",
+            side_effect=PermissionDenied("Only active teaching staff may refer."),
+        ):
+            response = self._refer(self.present)
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(
+            response.json()["error"]["message"], "Only active teaching staff may refer."
+        )
+        self.assertFalse(TeacherIncidentReport.objects.exists())

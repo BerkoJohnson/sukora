@@ -3603,6 +3603,47 @@ class TimetableAndTeachingViewsTests(TestCase):
         assessment.refresh_from_db()
         self.assertFalse(assessment.is_locked)
 
+    def test_academic_head_locks_a_gradebook_that_has_no_teacher(self):
+        self.client.force_login(self.acad_head_user)
+        response = self.client.post(
+            reverse("core:academic_head_dashboard"),
+            {
+                "action": "toggle_assessment_lock",
+                "class_group_id": str(self.cg_2as.pk),
+                "subject_id": str(self.subject.pk),
+                "locked": "1",
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        assessment = Assessment.objects.get(class_group=self.cg_2as, subject=self.subject)
+        self.assertTrue(assessment.is_locked)
+        # The academic head is not the class's teacher.
+        self.assertIsNone(assessment.teacher)
+
+    def test_dashboard_shows_every_kind_of_solver_repair(self):
+        timetable = TimeTable.objects.create(academic_year=self.academic_year)
+        TimetableGenerationReport.objects.create(
+            timetable=timetable,
+            academic_year=self.academic_year,
+            summary_json={
+                "resolution_log": [
+                    {"action": "block_relocation_repair", "block": "A", "details": "Moved B"},
+                    {"action": "advisory_preference_override", "block": "C", "reason": "Slot taken"},
+                    {
+                        "action": "free_slot_relocation",
+                        "block": "D",
+                        "from": "Monday P1",
+                        "to": "Friday P2",
+                    },
+                    {"action": "unknown_repair", "block": "E"},
+                ]
+            },
+        )
+        self.client.force_login(self.acad_head_user)
+        response = self.client.get(reverse("core:timetable_dashboard"))
+        for text in ("Moved B", "Slot taken", "Monday P1", "Friday P2", "unknown_repair"):
+            self.assertContains(response, text)
+
     def test_future_year_form_master_does_not_overwrite_live_class_and_remarks_persist(self):
         from core.models import ClassAttendanceRecord
         from core.services.teaching_learning import sync_current_year_form_masters

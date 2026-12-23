@@ -745,7 +745,7 @@
                 <div>
                   <p class="text-sm font-semibold text-slate-800">{{ audit_event.description }}</p>
                   <p class="text-xs text-slate-500">
-                    {{ audit_event.actor.get_full_name|default:audit_event.actor.username|default:"Former user" }}
+                    {% firstof audit_event.actor.get_full_name audit_event.actor.username "Former user" %}
                     · {{ audit_event.get_event_display }}
                   </p>
                 </div>

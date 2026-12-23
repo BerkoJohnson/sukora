@@ -27,7 +27,7 @@
         <div class="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
           <div>
             <p class="text-xs font-semibold text-slate-900">{{ review.exeat.exeat_number }} — {{ review.exeat.student.full_name }}</p>
-            <p class="mt-1 text-xs text-slate-600">{{ review.get_review_type_display }} · authorized by {{ review.authorized_by.get_full_name|default:review.authorized_by.username }}</p>
+            <p class="mt-1 text-xs text-slate-600">{{ review.get_review_type_display }} · authorized by {% firstof review.authorized_by.get_full_name review.authorized_by.username "Former user" %}</p>
             <p class="mt-1 text-xs text-slate-600">{{ review.reason|truncatewords:24 }}</p>
           </div>
           <div class="shrink-0 text-left sm:text-right">

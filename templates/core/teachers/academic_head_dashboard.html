@@ -194,7 +194,7 @@
               <span class="font-bold text-slate-900 dark:text-white">{{ rep.student.full_name }}</span>
               <span class="rounded-full bg-slate-200 px-2 py-0.5 text-[10px] font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-300">{{ rep.get_status_display }}</span>
             </div>
-            <div class="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">{{ rep.offense }} · {% if rep.student.class_group %}{{ rep.student.class_group.name }} · {% endif %}{{ rep.reported_by.get_full_name|default:rep.reported_by.username }}</div>
+            <div class="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">{{ rep.offense }} · {% if rep.student.class_group %}{{ rep.student.class_group.name }} · {% endif %}{% firstof rep.reported_by.get_full_name rep.reported_by.username rep.reported_by_name_snapshot "Former user" %}</div>
           </a>
           {% empty %}
           <p class="py-4 text-center text-slate-500 dark:text-slate-400">No classroom or Form Master conduct reports submitted yet.</p>

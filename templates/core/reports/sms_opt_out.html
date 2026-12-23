@@ -80,7 +80,7 @@
             <tr data-table-pagination-index="{{ forloop.counter0 }}" x-show="rowIsVisible({{ forloop.counter0 }})" class="align-top hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
               <td class="px-3 py-2.5 font-mono text-slate-900 dark:text-white">{{ entry.phone_number }}</td>
               <td class="max-w-md px-3 py-2.5 whitespace-pre-wrap text-slate-700 dark:text-slate-300">{{ entry.reason }}</td>
-              <td class="px-3 py-2.5 text-slate-700 dark:text-slate-300">{{ entry.recorded_by.get_full_name|default:entry.recorded_by.username|default:"-" }}</td>
+              <td class="px-3 py-2.5 text-slate-700 dark:text-slate-300">{% firstof entry.recorded_by.get_full_name entry.recorded_by.username "-" %}</td>
               <td class="px-3 py-2.5 whitespace-nowrap text-slate-600 dark:text-slate-400">{{ entry.created_at|date:"Y-m-d H:i" }}</td>
               <td class="px-3 py-2.5">
                 {% if entry.active %}
@@ -91,7 +91,7 @@
                   </form>
                 {% else %}
                   <span class="text-emerald-700 dark:text-emerald-400">Consent restored</span>
-                  <span class="block text-xs text-slate-500 dark:text-slate-400">{{ entry.revoked_by.get_full_name|default:entry.revoked_by.username|default:"" }} {{ entry.revoked_at|date:"Y-m-d H:i" }}</span>
+                  <span class="block text-xs text-slate-500 dark:text-slate-400">{% firstof entry.revoked_by.get_full_name entry.revoked_by.username %} {{ entry.revoked_at|date:"Y-m-d H:i" }}</span>
                 {% endif %}
               </td>
             </tr>

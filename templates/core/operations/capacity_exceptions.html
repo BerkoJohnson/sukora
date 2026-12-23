@@ -35,7 +35,7 @@
           {% for exception in active_exceptions %}
           <div class="px-4 py-3 text-xs">
             <p class="font-semibold text-slate-900">{{ exception.dormitory }} <span class="font-normal text-slate-500">+{{ exception.additional_capacity }} places</span></p>
-            <p class="mt-1 text-[11px] text-slate-500">Until {{ exception.ends_at|date:"d M Y, H:i" }} · approved by {{ exception.approved_by.get_full_name|default:exception.approved_by.username }}</p>
+            <p class="mt-1 text-[11px] text-slate-500">Until {{ exception.ends_at|date:"d M Y, H:i" }} · approved by {% firstof exception.approved_by.get_full_name exception.approved_by.username "Former user" %}</p>
             <p class="mt-1 text-slate-600">{{ exception.reason }}</p>
           </div>
           {% empty %}

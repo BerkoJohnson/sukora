@@ -1323,7 +1323,7 @@ def academic_head_dashboard_view(request):
                 academic_term=active_term,
                 class_group=cg_obj,
                 subject=sub_obj,
-                defaults={"teacher": tc_match.teacher if tc_match else profile},
+                defaults={"teacher": tc_match.teacher if tc_match else None},
             )
             desired_raw = (request.POST.get("locked") or "").strip().lower()
             desired_locked = (

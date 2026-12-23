@@ -73,6 +73,18 @@ class ReportsApiParityTests(TestCase):
         self.assertEqual(data["last_error"], "Gateway unavailable")
         self.assertEqual(data["attempts"], 2)
 
+    @patch("core.api.views.reports.get_house_scope")
+    def test_sms_delivery_detail_can_be_limited_to_a_house(self, house_scope):
+        house_scope.return_value = self.house
+        delivery = SMSDelivery.objects.create(
+            event_type=SMSDelivery.EventType.GROUP,
+            phone_number="+233240000001",
+            message="Boarding update",
+            dedupe_key=f"test-delivery-{uuid4()}",
+        )
+        response = self._request(self.admin, sms_delivery_detail, "", delivery.pk)
+        self.assertEqual(response.status_code, 404)
+
     @patch("core.services.reports.get_detailed_report")
     def test_printable_json_returns_unpaginated_report_rows(self, get_report):
         get_report.return_value = {

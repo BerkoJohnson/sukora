@@ -44,7 +44,7 @@
         <div class="max-w-[85%] rounded-2xl px-4 py-2.5 text-xs shadow-xs {% if msg.direction == 'inbound' %}bg-white border border-slate-200 text-slate-800 dark:bg-slate-800 dark:border-slate-700 dark:text-slate-100{% elif msg.sender_type == 'staff' %}bg-emerald-600 text-white{% else %}bg-slate-800 text-white dark:bg-[#1e293b] dark:border dark:border-slate-700{% endif %}">
           <div class="mb-1 flex items-center justify-between gap-4 text-[10px] {% if msg.direction == 'inbound' %}text-slate-500 dark:text-slate-400{% else %}text-white/75{% endif %}">
             <span class="font-semibold">
-              {% if msg.sender_type == 'parent' %}Parent / Guardian{% elif msg.sender_type == 'staff' %}{{ msg.sent_by.get_full_name|default:msg.sent_by.username|default:"School Staff" }}{% else %}Automated Help Menu{% endif %}
+              {% if msg.sender_type == 'parent' %}Parent / Guardian{% elif msg.sender_type == 'staff' %}{% firstof msg.sent_by.get_full_name msg.sent_by.username "School Staff" %}{% else %}Automated Help Menu{% endif %}
             </span>
             <span>{{ msg.created_at|date:"d M H:i" }}</span>
           </div>
