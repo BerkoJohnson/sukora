@@ -24,7 +24,11 @@ from core.models import (
 )
 from core.services.calendar_guard import assert_active_term
 from core.services.guardian_decisions import guardian_rejected
-from core.services.exeat_policy import evaluate_exeat_policy
+from core.services.exeat_policy import (
+    ensure_required_confirmations,
+    evaluate_exeat_policy,
+    resolve_category,
+)
 from core.services.exeat_times import (
     night_window_message,
     validate_exeat_not_in_past,
@@ -61,9 +65,48 @@ def _notify_roles(*, roles, kind, title, message, url=""):
     return len(notifications)
 
 
+MEDICAL_SIGN_OFF = "medical"
+
+
+def missing_sign_offs(exeat, *, actor=None):
+    """Return ``{type: status}`` for the sign-offs still blocking approval (D14).
+
+    Give ``actor`` to leave out the medical sign-off that a medical lead's own
+    approval records. A declined sign-off always blocks until it is changed.
+    """
+    category = resolve_category(exeat)
+    required = category.required_confirmation_roles if category else []
+    statuses = dict(exeat.confirmations.values_list("confirmation_type", "status"))
+    missing = {}
+    for name in required:
+        name = str(name or "").strip().lower()
+        status = statuses.get(name, ExeatConfirmation.Status.PENDING)
+        if name and status != ExeatConfirmation.Status.CONFIRMED:
+            missing[name] = status
+    if (
+        actor is not None
+        and exeat.exeat_type == Exeat.ExeatType.MEDICAL
+        and missing.get(MEDICAL_SIGN_OFF) == ExeatConfirmation.Status.PENDING
+    ):
+        profile = get_user_profile(actor)
+        if profile is not None and profile.is_medical:
+            del missing[MEDICAL_SIGN_OFF]
+    return missing
+
+
+def missing_sign_offs_message(missing):
+    """Name the missing sign-offs, marking any that were declined."""
+    names = [
+        name.title()
+        + (" (declined)" if status == ExeatConfirmation.Status.DECLINED else "")
+        for name, status in missing.items()
+    ]
+    return f"Sign-off needed before approval: {', '.join(names)}."
+
+
 @transaction.atomic
 def decide_exeat_confirmation(exeat, *, confirmation_type, status, actor, notes=""):
-    """Teacher or authorized staff confirms an exeat category requirement."""
+    """Record a sign-off the exeat's category requires, while it is pending."""
     confirmation_type = str(confirmation_type or "").strip().lower()
     if status not in (
         ExeatConfirmation.Status.CONFIRMED,
@@ -71,45 +114,28 @@ def decide_exeat_confirmation(exeat, *, confirmation_type, status, actor, notes=
     ):
         raise ValueError("Confirmation must be confirmed or declined.")
 
+    locked = Exeat.objects.select_for_update(of=("self",)).get(pk=exeat.pk)
+    if locked.status != Exeat.Status.PENDING:
+        raise ValueError(
+            "A sign-off can only be given or changed while the request is pending."
+        )
+    ensure_required_confirmations(locked)
     confirmation = exeat.confirmations.select_for_update().filter(
         confirmation_type=confirmation_type
     ).first()
     if confirmation is None:
         raise ValueError("This exeat does not require that confirmation.")
 
-    profile = get_user_profile(actor)
-    is_leadership_override = bool(
-        actor
-        and actor.is_authenticated
-        and (
-            actor.is_superuser
-            or (
-                profile is not None
-                and (
-                    profile.is_admin
-                    or profile.is_domestic_head
-                    or profile.is_senior_housemaster
-                )
-            )
-        )
-    )
-    if not is_leadership_override:
-        if profile is None:
-            raise ValueError("This account is not authorized to give this confirmation.")
+    from core.permissions import can_sign_off_exeat
+
+    if not can_sign_off_exeat(actor, exeat, confirmation_type):
         if confirmation_type == "teacher":
-            from core.permissions import can_teacher_confirm_exeat
+            raise ValueError(
+                "You may only confirm passes for students in your assigned classes."
+            )
+        raise ValueError("This account is not authorized to give this confirmation.")
 
-            if not can_teacher_confirm_exeat(actor, exeat):
-                raise ValueError(
-                    "You may only confirm passes for students in your assigned classes."
-                )
-        else:
-            role = getattr(profile, "role", "")
-            if not role or role.lower() != confirmation_type:
-                raise ValueError(
-                    "This account is not authorized to give this confirmation."
-                )
-
+    previous_status = confirmation.status
     confirmation.status = status
     confirmation.confirmed_by = actor
     confirmation.confirmed_at = timezone.now() if status == ExeatConfirmation.Status.CONFIRMED else None
@@ -128,7 +154,7 @@ def decide_exeat_confirmation(exeat, *, confirmation_type, status, actor, notes=
             f"{status.title()} confirmation '{confirmation_type}' "
             f"for {exeat.exeat_number}"
         ),
-        before={"status": ExeatConfirmation.Status.PENDING},
+        before={"status": previous_status},
         after={
             "status": status,
             "confirmation_type": confirmation_type,
@@ -378,6 +404,17 @@ def approve_exeat(
         raise ValueError(
             "Guardian consent is required for this exeat category before ordinary approval."
         )
+    missing = missing_sign_offs(locked, actor=actor)
+    if missing:
+        raise ValueError(missing_sign_offs_message(missing))
+    if MEDICAL_SIGN_OFF in missing_sign_offs(locked):
+        _confirmation, policy = decide_exeat_confirmation(
+            locked,
+            confirmation_type=MEDICAL_SIGN_OFF,
+            status=ExeatConfirmation.Status.CONFIRMED,
+            actor=actor,
+            notes="Given with the medical lead's approval.",
+        )
     if policy["status"] == "exception_required":
         override_reason = (
             policy_override_reason or locked.policy_override_reason or ""
@@ -385,11 +422,6 @@ def approve_exeat(
         if not override_reason:
             raise ValueError(
                 "A restricted-period exception reason is required before approval."
-            )
-        if policy["missing_confirmations"]:
-            raise ValueError(
-                "Required confirmations are pending: "
-                + ", ".join(policy["missing_confirmations"])
             )
         locked.policy_override_reason = override_reason
         policy = evaluate_exeat_policy(locked)

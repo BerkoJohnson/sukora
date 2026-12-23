@@ -330,6 +330,35 @@ pass could still let a student leave.
 
 ---
 
+## D14 — Required sign-offs block approval all term
+
+- **Status:** Implemented
+- **Approved by:** Project owner (2026-12-23)
+- **Date:** 2026-12-23
+- **References:** `core/services/exeat_workflow.py`, `core/permissions.py`
+
+**Old rule:** A category's sign-offs were checked only when the pass fell in a restricted
+period, such as examinations. In ordinary weeks a medical pass could be approved with no
+medical sign-off, and medical staff had no way to give one.
+
+**New rule:**
+
+- A pass cannot be approved until every sign-off its category lists is confirmed. By
+  default Medical passes need `medical` and Academic Activity passes need `teacher`.
+- The medical lead gives the medical sign-off. A teacher or form master assigned to the
+  student's class gives the teacher sign-off. The Headmaster/`ADMIN`, Assistant Headmaster
+  (Domestic), and Senior Housemaster may give either.
+- A medical lead's own approval of a medical pass records the medical sign-off. Senior
+  leaders must record a sign-off before they approve.
+- A declined sign-off blocks approval until someone who may give it changes it.
+- Sign-offs can be given or changed only while the request is pending.
+- The emergency override does not need a sign-off. It still needs a reason and creates a
+  24-hour review.
+
+**Reason:** The listed sign-offs were not protecting students outside restricted periods.
+
+---
+
 ## Role model
 
 The following role mapping is approved:

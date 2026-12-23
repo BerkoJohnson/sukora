@@ -205,6 +205,8 @@ from .permissions import (
     EXEAT_APPROVAL_ROLES,
     EXEAT_OVERRIDE_ROLES,
     EXEAT_CREATE_ROLES,
+    EXEAT_SIGN_OFF_ROLES,
+    can_sign_off_exeat,
     CONDUCT_ROLES,
     CONDUCT_MANAGEMENT_ROLES,
     DISPUTE_ROLES,
@@ -294,6 +296,8 @@ from .services.exeat_workflow import (
     cancel_exeat,
     decide_exeat_review,
     decide_exeat_confirmation,
+    missing_sign_offs,
+    missing_sign_offs_message,
     reschedule_exeat,
     reject_exeat,
 )
@@ -1209,12 +1213,7 @@ def domestic_head_dashboard_view(request):
 
 
 @login_required
-@role_required(
-    StaffRole.TEACHER,
-    StaffRole.ADMIN,
-    StaffRole.DOMESTIC_HEAD,
-    StaffRole.SENIOR_HOUSEMASTER,
-)
+@role_required(*EXEAT_SIGN_OFF_ROLES)
 @require_POST
 @tenant_feature_required("exeat_gate")
 def exeat_confirmation_view(request, pk):
@@ -1495,6 +1494,7 @@ def exeat_bulk_approve_view(request):
     skipped_emergency = 0
     skipped_guardian_rejection = 0
     skipped_guardian_consent = 0
+    skipped_sign_off = 0
     skipped_night_window = 0
 
     for exeat_id in exeat_ids:
@@ -1524,6 +1524,9 @@ def exeat_bulk_approve_view(request):
                     continue
                 if evaluate_exeat_policy(exeat).get("missing_guardian_consent"):
                     skipped_guardian_consent += 1
+                    continue
+                if missing_sign_offs(exeat, actor=request.user):
+                    skipped_sign_off += 1
                     continue
                 allow_night_pending = (
                     exeat.status == Exeat.Status.PENDING
@@ -1559,6 +1562,8 @@ def exeat_bulk_approve_view(request):
         msg += f" {skipped_guardian_rejection} request(s) were not approved because the guardian rejected them."
     if skipped_guardian_consent:
         msg += f" {skipped_guardian_consent} request(s) require guardian consent before approval."
+    if skipped_sign_off:
+        msg += f" {skipped_sign_off} request(s) need a medical or teacher sign-off before approval."
     if skipped_night_window:
         msg += (
             f" {skipped_night_window} request(s) fall outside the "
@@ -1659,6 +1664,13 @@ def exeat_approvals_hub_view(request):
         exeat.is_high_risk = exeat.expected_departure <= now or (exeat.expected_departure - now).total_seconds() < 7200
         exeat.has_placement_gap = not exeat.student.house_id or not exeat.student.dormitory_id
         exeat.policy_evaluation = evaluate_exeat_policy(exeat)
+        if exeat.policy_evaluation.get("missing_confirmations"):
+            missing = missing_sign_offs(exeat, actor=request.user)
+            exeat.sign_off_message = (
+                missing_sign_offs_message(missing)
+                if missing
+                else "Your approval will record the medical sign-off."
+            )
 
     # Also pass current user's HM record so the "Signing off as" banner is accurate
     current_hm = getattr(request.user, "housemaster", None)
@@ -5968,6 +5980,15 @@ def exeat_detail_view(request, pk):
         .first()
     )
 
+    exeat_confirmations = list(exeat.confirmations.select_related("confirmed_by"))
+    for confirmation in exeat_confirmations:
+        confirmation.can_sign_off = (
+            exeat.status == Exeat.Status.PENDING
+            and can_sign_off_exeat(
+                request.user, exeat, confirmation.confirmation_type
+            )
+        )
+
     return render(
         request,
         "core/exeats/detail.html",
@@ -5984,9 +6005,7 @@ def exeat_detail_view(request, pk):
             "sms_enabled": sms_enabled,
             "whatsapp_consent_available": whatsapp_consent_available,
             "online_consent_channel_available": online_consent_channel_available,
-            "exeat_confirmations": exeat.confirmations.select_related(
-                "confirmed_by"
-            ).all(),
+            "exeat_confirmations": exeat_confirmations,
         },
     )
 

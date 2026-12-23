@@ -30,6 +30,7 @@ from core.models import (
     AuditEvent,
     Exeat,
     ExeatCategory,
+    ExeatConfirmation,
     ExeatReview,
     Guardian,
     SMSConfiguration,
@@ -54,6 +55,7 @@ from core.services.guardian_decisions import (
 from core.services.exeat_workflow import (
     approve_exeat,
     approve_with_override,
+    decide_exeat_confirmation,
     cancel_exeat,
     reschedule_exeat,
 )
@@ -1129,6 +1131,14 @@ class GuardianConsentPhase2WorkflowTests(_AnsweredRequest, TestCase):
             self.category.guardian_consent_required = True
             self.category.save(update_fields=["guardian_consent_required"])
 
+    def _medical_sign_off(self, exeat):
+        decide_exeat_confirmation(
+            exeat,
+            confirmation_type="medical",
+            status=ExeatConfirmation.Status.CONFIRMED,
+            actor=self.admin,
+        )
+
     def test_category_guardian_consent_required_blocks_ordinary_single_approval(self):
         SMSConfiguration.objects.update_or_create(pk=1, defaults={"enabled": True})
         now = timezone.now()
@@ -1221,6 +1231,7 @@ class GuardianConsentPhase2WorkflowTests(_AnsweredRequest, TestCase):
         self.assertContains(detail_response, "ordinary approval is not blocked")
         self.assertNotContains(detail_response, "Issue Consent Link")
 
+        self._medical_sign_off(exeat)
         self.client.post(reverse("core:exeat_action", args=[exeat.pk, "approve"]))
         exeat.refresh_from_db()
         self.assertEqual(exeat.status, Exeat.Status.APPROVED)
@@ -1242,6 +1253,7 @@ class GuardianConsentPhase2WorkflowTests(_AnsweredRequest, TestCase):
             expected_return=expected_return,
             status=Exeat.Status.PENDING,
         )
+        self._medical_sign_off(second)
         self.client.force_login(self.admin)
         self.client.post(
             reverse("core:exeat_bulk_approve"),
@@ -1386,6 +1398,7 @@ class GuardianConsentPhase2WorkflowTests(_AnsweredRequest, TestCase):
         exeat.refresh_from_db()
         self.assertEqual(exeat.guardian_decision, Exeat.GuardianDecision.APPROVED)
 
+        self._medical_sign_off(exeat)
         approve_exeat(exeat, actor=self.hm)
         exeat.refresh_from_db()
         self.assertEqual(exeat.status, Exeat.Status.APPROVED)
@@ -1432,6 +1445,7 @@ class GuardianConsentPhase2WorkflowTests(_AnsweredRequest, TestCase):
         self.assertFalse(policy["missing_guardian_consent"])
         self.assertTrue(policy["guardian_consent_waived_channels_disabled"])
 
+        self._medical_sign_off(exeat)
         approve_exeat(exeat, actor=self.hm)
         exeat.refresh_from_db()
         self.assertEqual(exeat.status, Exeat.Status.APPROVED)

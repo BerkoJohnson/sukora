@@ -606,6 +606,33 @@ def can_teacher_confirm_exeat(user, exeat) -> bool:
     return exeat.student.class_group_id in _teacher_class_ids_for_profile(profile)
 
 
+# Staff who may reach the sign-off action; can_sign_off_exeat decides each one.
+EXEAT_SIGN_OFF_ROLES = (
+    StaffRole.ADMIN,
+    StaffRole.DOMESTIC_HEAD,
+    StaffRole.SENIOR_HOUSEMASTER,
+    StaffRole.MEDICAL,
+    StaffRole.TEACHER,
+    StaffRole.FORM_MASTER,
+)
+
+
+def can_sign_off_exeat(user, exeat, confirmation_type) -> bool:
+    """Return True if `user` may give or change this sign-off (D14)."""
+    if user is None or not user.is_authenticated:
+        return False
+    if user.is_superuser:
+        return True
+    profile = get_user_profile(user)
+    if profile is None:
+        return False
+    if profile.is_admin or profile.is_domestic_head or profile.is_senior_housemaster:
+        return True
+    if confirmation_type == "teacher":
+        return can_teacher_confirm_exeat(user, exeat)
+    return (profile.role or "").lower() == confirmation_type
+
+
 def filter_exeats_for_user(user, queryset):
     """Apply the correct exeat scope, including class-scoped teachers/form masters."""
     profile = get_user_profile(user)
@@ -1235,7 +1262,7 @@ _WORKSPACE_URL_ROUTE_MAP = {
     "exeat_reschedule": ("admin", "domestic_head", "boarding"),
     "exeat_override": ("admin", "domestic_head", "boarding", "medical"),
     "exeat_record_guardian_decision": ("admin", "domestic_head", "boarding"),
-    "exeat_confirmation": ("admin", "domestic_head", "boarding", "teaching"),
+    "exeat_confirmation": ("admin", "domestic_head", "boarding", "medical", "teaching", "form_master"),
     "exeat_review_queue": ("admin", "domestic_head", "medical"),
     "exeat_review_decision": ("admin", "domestic_head", "medical"),
     "student_search": (

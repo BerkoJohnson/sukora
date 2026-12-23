@@ -884,7 +884,7 @@ access to the school-wide duty roster.
 | `GET` | `/exeats/reviews/` | A/S | List pending or completed post-hoc reviews |
 | `POST` | `/exeats/reviews/<review_id>/decision/` | A/S | Decide a specific post-hoc review |
 | `GET` | `/exeats/<id>/` | A/S/H/T/M | Detail |
-| `POST` | `/exeats/<id>/confirm/` | Teacher/A/S | Record a required exeat confirmation |
+| `POST` | `/exeats/<id>/confirm/` | Teacher/Form Master/Medical/A/D/S | Record a required exeat confirmation |
 | `POST` | `/exeats/<id>/approve/` | A/S/H/M | Approve a normal pass |
 | `POST` | `/exeats/<id>/reject/` | A/S/H/M | Reject with a required reason |
 | `POST` | `/exeats/<id>/override/` | A/S/M | Emergency approval + 24h review |
@@ -930,7 +930,8 @@ Approvers can use the API to see only what they may act on via
 Bulk approval accepts `{"exeat_ids":["<uuid>", ...]}` for up to 100 requests
 and an optional `Idempotency-Key`. Each result reports whether the request was
 approved, not approvable, an emergency requiring individual review, blocked by
-guardian rejection, outside the allowed time window, or invalid. Emergency
+guardian rejection, missing guardian consent, missing a required sign-off
+(`missing_confirmations`), outside the allowed time window, or invalid. Emergency
 passes are never bulk-approved; each eligible request still uses the shared
 approval policy and side effects. The review queue accepts
 `status=pending|reviewed|all` (default `pending`) and standard pagination.
@@ -942,7 +943,13 @@ is rejected.
 `status=confirmed|declined`, and optional `notes`. It reuses the shared
 confirmation policy, records the authenticated staff member, returns the
 updated exeat and policy state, accepts an `Idempotency-Key`, and returns
-`409 confirmation_conflict` for an invalid transition. Exeat details include
+`409 confirmation_conflict` when the caller may not give that sign-off or the
+request is no longer pending. Medical staff give `medical`; a Teacher or Form
+Master of the student's class gives `teacher`; administrators, Domestic Heads
+and Senior Housemasters may give either. `approve` returns
+`409 missing_confirmations` until every sign-off the category requires is
+confirmed. A medical lead's own approval of a medical pass records the
+`medical` sign-off, unless it was declined. `override` does not need one. Exeat details include
 `guardian_consent` (`required`, `decision`, `decided_at`) and the full
 chronological `confirmations` history, including confirmer, status, timestamps,
 and notes. Exeat list summaries include `guardian_consent` for consent badges.

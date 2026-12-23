@@ -305,15 +305,19 @@
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
                 <div>
                     <div class="text-xs font-bold text-slate-800">{{ confirmation.confirmation_type|title }} confirmation</div>
-                    <div class="text-[10px] text-slate-500">{{ confirmation.get_status_display }}</div>
+                    <div class="text-[10px] text-slate-500">{{ confirmation.get_status_display }}{% if confirmation.confirmed_by %} by {{ confirmation.confirmed_by.get_full_name|default:confirmation.confirmed_by.username }}{% endif %}</div>
                 </div>
-                {% if exeat.status == 'Pending' and user_profile.role == 'TEACHER' and confirmation.status == 'pending' %}
+                {% if confirmation.can_sign_off %}
                 <form method="post" action="{% url 'core:exeat_confirmation' exeat.pk %}" class="flex flex-wrap items-center gap-2">
                     {% csrf_token %}
                     <input type="hidden" name="confirmation_type" value="{{ confirmation.confirmation_type }}">
-                    <input type="text" name="notes" maxlength="500" placeholder="Confirmation note" class="px-2 py-1.5 text-xs rounded-lg border border-slate-200 bg-white">
+                    <input type="text" name="notes" maxlength="500" placeholder="Confirmation note" aria-label="Confirmation note" class="px-2 py-1.5 text-xs rounded-lg border border-slate-200 bg-white">
+                    {% if confirmation.status != 'confirmed' %}
                     <button type="submit" name="status" value="confirmed" class="px-2.5 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-bold">Confirm</button>
+                    {% endif %}
+                    {% if confirmation.status != 'declined' %}
                     <button type="submit" name="status" value="declined" class="px-2.5 py-1.5 rounded-lg bg-rose-600 text-white text-xs font-bold">Decline</button>
+                    {% endif %}
                 </form>
                 {% endif %}
             </div>

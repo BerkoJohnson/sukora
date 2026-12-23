@@ -47,6 +47,7 @@ from core.permissions import (
     EXEAT_ROLES,
     EXEAT_REVIEW_ROLES,
     EXEAT_OVERRIDE_ROLES,
+    EXEAT_SIGN_OFF_ROLES,
     can_approve_exeat_check,
     filter_exeats_for_user,
     filter_queryset_by_house,
@@ -58,6 +59,8 @@ from core.services.exeat_workflow import (
     approve_with_override,
     cancel_exeat,
     decide_exeat_confirmation,
+    missing_sign_offs,
+    missing_sign_offs_message,
     decide_exeat_review,
     reschedule_exeat,
     reject_exeat as reject_exeat_service,
@@ -339,6 +342,7 @@ def bulk_approve_exeats(request):
         "emergency_requires_individual_review": 0,
         "guardian_rejected": 0,
         "missing_guardian_consent": 0,
+        "missing_confirmations": 0,
         "outside_allowed_window": 0,
         "validation_failed": 0,
     }
@@ -387,6 +391,11 @@ def bulk_approve_exeats(request):
                     result = {
                         "exeat_id": exeat_id,
                         "result": "missing_guardian_consent",
+                    }
+                elif missing_sign_offs(exeat, actor=request.api_user):
+                    result = {
+                        "exeat_id": exeat_id,
+                        "result": "missing_confirmations",
                     }
                 elif (
                     not exeat.is_emergency_override
@@ -678,6 +687,11 @@ def approve_exeat(request, exeat_id):
             "Guardian consent is required for this exeat category before ordinary approval.",
             code="missing_guardian_consent",
         )
+    missing = missing_sign_offs(exeat, actor=request.api_user)
+    if missing:
+        raise Conflict(
+            missing_sign_offs_message(missing), code="missing_confirmations"
+        )
 
     remarks = str(payload.get("approval_remarks") or "").strip()
     policy_override_reason = str(payload.get("policy_override_reason") or "").strip()
@@ -709,12 +723,7 @@ def approve_exeat(request, exeat_id):
 
 @api_endpoint(
     ["POST"],
-    roles=(
-        StaffRole.TEACHER,
-        StaffRole.ADMIN,
-        StaffRole.DOMESTIC_HEAD,
-        StaffRole.SENIOR_HOUSEMASTER,
-    ),
+    roles=EXEAT_SIGN_OFF_ROLES,
     features=("exeat_gate",),
 )
 @idempotent

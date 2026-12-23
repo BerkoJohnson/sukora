@@ -110,6 +110,59 @@ class ExeatLifecycleTests(TestCase):
         ExeatMovement.objects.get_or_create(exeat=exeat)
         return exeat
 
+    def _medical_sign_off(self, exeat_id, username="admin", expected=200):
+        response = self._post(
+            username,
+            f"/api/v1/exeats/{exeat_id}/confirm/",
+            {"confirmation_type": "medical", "status": "confirmed"},
+        )
+        self.assertEqual(response.status_code, expected, response.content)
+        return response.json()
+
+    def test_medical_pass_needs_a_sign_off_that_medical_staff_can_give(self):
+        SMSConfiguration.objects.update_or_create(pk=1, defaults={"enabled": False})
+        WhatsAppConfiguration.objects.update_or_create(pk=1, defaults={"enabled": False})
+        create_staff("medic", role=StaffRole.MEDICAL)
+        category = ExeatCategory.objects.get(code="medical")
+        exeat = self._create_exeat(
+            exeat_type=Exeat.ExeatType.MEDICAL, category_id=str(category.pk)
+        )
+        approve = f"/api/v1/exeats/{exeat['id']}/approve/"
+
+        refused = self._post("hm", approve)
+        self.assertEqual(refused.status_code, 409, refused.content)
+        self.assertEqual(refused.json()["error"]["code"], "missing_confirmations")
+        self.assertIn("Medical", refused.json()["error"]["message"])
+        bulk = self._post(
+            "hm", "/api/v1/exeats/bulk-approve/", {"exeat_ids": [exeat["id"]]}
+        )
+        self.assertEqual(bulk.json()["data"]["counts"]["missing_confirmations"], 1)
+
+        self._medical_sign_off(exeat["id"], username="hm", expected=403)
+        signed = self._medical_sign_off(exeat["id"], username="medic")
+        self.assertEqual(signed["data"]["confirmation"]["status"], "confirmed")
+        self.assertEqual(self._post("hm", approve).status_code, 200)
+
+        late = self._medical_sign_off(exeat["id"], username="medic", expected=409)
+        self.assertEqual(late["error"]["code"], "confirmation_conflict")
+
+    def test_medical_lead_can_bulk_approve_without_a_separate_sign_off(self):
+        SMSConfiguration.objects.update_or_create(pk=1, defaults={"enabled": False})
+        WhatsAppConfiguration.objects.update_or_create(pk=1, defaults={"enabled": False})
+        medic = create_staff("medic", role=StaffRole.MEDICAL)
+        category = ExeatCategory.objects.get(code="medical")
+        exeat = self._create_exeat(
+            exeat_type=Exeat.ExeatType.MEDICAL, category_id=str(category.pk)
+        )
+
+        bulk = self._post(
+            "medic", "/api/v1/exeats/bulk-approve/", {"exeat_ids": [exeat["id"]]}
+        )
+
+        self.assertEqual(bulk.json()["data"]["counts"]["approved"], 1, bulk.content)
+        sign_off = Exeat.objects.get(pk=exeat["id"]).confirmations.get()
+        self.assertEqual(sign_off.confirmed_by, medic)
+
     def test_house_tutor_can_create_request(self):
         data = self._create_exeat(username="tutor")
         self.assertEqual(data["status"], Exeat.Status.PENDING)
@@ -358,6 +411,7 @@ class ExeatLifecycleTests(TestCase):
         self.assertEqual(
             Exeat.objects.get(pk=medical["id"]).guardian_decision_token_hash, ""
         )
+        self._medical_sign_off(medical["id"])
         single = self._post("hm", f"/api/v1/exeats/{medical['id']}/approve/")
         self.assertEqual(single.status_code, 200, single.content)
         self.assertEqual(single.json()["data"]["status"], Exeat.Status.APPROVED)
@@ -370,6 +424,7 @@ class ExeatLifecycleTests(TestCase):
             exeat_type=Exeat.ExeatType.MEDICAL,
             category_id=str(category.pk),
         )
+        self._medical_sign_off(second["id"])
         bulk = self._post(
             "admin",
             "/api/v1/exeats/bulk-approve/",
