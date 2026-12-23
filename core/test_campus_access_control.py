@@ -31,12 +31,17 @@ from core.models import (
     AdmissionApplication,
     Campus,
     ClassGroup,
+    Department,
+    DisciplinaryCode,
     DisciplinaryRecord,
     Dormitory,
+    DormitoryCapacityException,
     DormitoryRoom,
     Exeat,
     ExeatCategory,
     ExeatMovement,
+    ExeatReview,
+    FormMasterAssignment,
     GateVisitorLog,
     House,
     Programme,
@@ -47,7 +52,11 @@ from core.models import (
     SickBayVisit,
     StaffRole,
     Student,
+    Subject,
+    TeacherClassification,
+    TeacherIncidentReport,
     UserProfile,
+    get_exeat_queue_stats,
 )
 from core.permissions import (
     can_access_campus,
@@ -57,7 +66,8 @@ from core.permissions import (
     filter_queryset_by_roll_call_dormitory,
     get_campus_scope,
 )
-from core.services.reports import get_boarding_demographics
+from core.services.reports import get_boarding_demographics, get_boarding_kpi_pack
+from core.services.teacher_lookup import teacher_students
 
 User = get_user_model()
 
@@ -915,3 +925,271 @@ class CampusScopedAPITests(CampusScopeBaseTestCase):
             **auth(self.gate_a_token),
         )
         self.assertEqual(cross_depart.status_code, 404)
+
+
+class CampusScopedLeadershipAndTeacherTests(CampusScopeBaseTestCase):
+    """Teacher lookup, academic oversight, exeat reviews and capacity exceptions."""
+
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.teacher_a = cls._staff("cmp_teacher_a", StaffRole.TEACHER)
+        cls.teacher_all = create_staff("cmp_teacher_all", role=StaffRole.TEACHER)
+        cls.academic_a = cls._staff("cmp_academic_a", StaffRole.ACADEMIC_HEAD)
+        cls.domestic_a = cls._staff("cmp_domestic_a", StaffRole.DOMESTIC_HEAD)
+        cls.subject = Subject.objects.create(
+            name="Campus Physics",
+            code="CPHY",
+            department=Department.objects.create(name="Campus Science", code="CSCI"),
+        )
+        cls.code = DisciplinaryCode.objects.create(name="Campus Lateness", code="CLATE")
+
+        now = timezone.now()
+        cls.capacity_a, cls.capacity_b = (
+            DormitoryCapacityException.objects.create(
+                dormitory=dormitory,
+                starts_at=now - timedelta(hours=1),
+                ends_at=now + timedelta(days=1),
+                additional_capacity=2,
+                reason=f"Overflow {dormitory.name}",
+                approved_by=cls.admin,
+            )
+            for dormitory in (cls.dorm_a, cls.dorm_b)
+        )
+        # Reviews normally follow an emergency override; only visibility matters.
+        ExeatReview.objects.bulk_create(
+            ExeatReview(
+                exeat=exeat, authorized_by=cls.admin, due_at=now - timedelta(hours=1)
+            )
+            for exeat in (cls.exeat_a, cls.exeat_b)
+        )
+        cls.review_a = ExeatReview.objects.get(exeat=cls.exeat_a)
+        cls.review_b = ExeatReview.objects.get(exeat=cls.exeat_b)
+
+    @classmethod
+    def _staff(cls, username, role):
+        user = create_staff(username, role=role)
+        user.profile.campus = cls.campus_a
+        user.profile.save(update_fields=["campus"])
+        return user
+
+    def setUp(self):
+        cache.clear()
+
+    def _api(self, method, path, user, payload=None):
+        kwargs = auth(issue_token(user))
+        if payload is not None:
+            kwargs.update(data=json.dumps(payload), content_type="application/json")
+        return getattr(self.client, method)(f"/api/v1/{path}", **kwargs)
+
+    def _teach_class_b(self, user):
+        TeacherClassification.objects.create(
+            academic_year=self.year,
+            teacher=user.profile,
+            class_group=self.class_b,
+            subject=self.subject,
+        )
+
+    # --- Teachers ---
+
+    def test_teacher_lookup_is_limited_to_the_campus(self):
+        found = set(teacher_students(self.teacher_a))
+        self.assertIn(self.student_a, found)
+        self.assertIn(self.student_a_legacy, found)
+        self.assertNotIn(self.student_b, found)
+        self.assertNotIn(self.student_untagged, found)
+        self.assertIn(self.student_b, set(teacher_students(self.teacher_all)))
+
+    def test_teacher_pages_and_photos_hide_other_campus(self):
+        self.client.force_login(self.teacher_a)
+        for name, query in (
+            ("teacher_student_lookup", {"q": "Campus"}),
+            ("teacher_incident_create", {"q": "Campus"}),
+            ("global_search", {"q": "Campus"}),
+        ):
+            with self.subTest(page=name):
+                response = self.client.get(reverse(f"core:{name}"), query)
+                self.assertContains(response, "Ama Campus North")
+                self.assertNotContains(response, "Kofi Campus South")
+        photo = self.client.get(reverse("core:student_photo", args=[self.student_b.pk]))
+        self.assertNotEqual(photo.status_code, 200)
+
+    def test_incident_referral_api_rejects_other_campus_student(self):
+        for student, expected in ((self.student_b, 404), (self.student_a, 201)):
+            with self.subTest(student=student.full_name):
+                response = self._api(
+                    "post",
+                    "academics/conduct/referrals/",
+                    self.teacher_a,
+                    {
+                        "student_id": str(student.pk),
+                        "code_id": str(self.code.pk),
+                        "description": "Arrived late.",
+                    },
+                )
+                self.assertEqual(response.status_code, expected, response.content)
+        self.assertFalse(TeacherIncidentReport.objects.filter(student=self.student_b).exists())
+
+    # --- Academic oversight ---
+
+    def test_academic_head_opens_only_own_campus_records(self):
+        self.client.force_login(self.academic_a)
+        for name, own, other in (
+            ("class_broadsheet", (self.class_a.pk,), (self.class_b.pk,)),
+            ("student_report_card", (self.student_a.pk,), (self.student_b.pk,)),
+            (
+                "subject_assessment",
+                (self.class_a.pk, self.subject.pk),
+                (self.class_b.pk, self.subject.pk),
+            ),
+        ):
+            with self.subTest(page=name):
+                url = f"core:{name}"
+                self.assertEqual(self.client.get(reverse(url, args=own)).status_code, 200)
+                self.assertEqual(self.client.get(reverse(url, args=other)).status_code, 404)
+
+    def test_admin_and_unassigned_academic_head_keep_every_campus(self):
+        unassigned = create_staff("cmp_academic_all", role=StaffRole.ACADEMIC_HEAD)
+        for user in (self.admin, unassigned):
+            self.client.force_login(user)
+            for name, pk in (
+                ("class_broadsheet", self.class_b.pk),
+                ("student_report_card", self.student_b.pk),
+            ):
+                with self.subTest(user=user.username, page=name):
+                    response = self.client.get(reverse(f"core:{name}", args=[pk]))
+                    self.assertEqual(response.status_code, 200)
+
+    def test_directly_assigned_class_stays_open_on_another_campus(self):
+        self._teach_class_b(self.teacher_a)
+        self.client.force_login(self.teacher_a)
+        page = self.client.get(
+            reverse("core:subject_assessment", args=[self.class_b.pk, self.subject.pk])
+        )
+        self.assertEqual(page.status_code, 200)
+
+    def test_academic_head_dashboard_limits_classes_and_actions(self):
+        self.client.force_login(self.academic_a)
+        url = reverse("core:academic_head_dashboard")
+        response = self.client.get(url)
+        self.assertEqual(
+            [row["class_group"] for row in response.context["class_rows"]], [self.class_a]
+        )
+        for class_group, expected in ((self.class_b, False), (self.class_a, True)):
+            self.client.post(
+                url,
+                {
+                    "action": "assign_form_master",
+                    "class_group": str(class_group.pk),
+                    "teacher": str(self.teacher_a.profile.pk),
+                },
+            )
+            self.assertEqual(
+                FormMasterAssignment.objects.filter(class_group=class_group).exists(),
+                expected,
+            )
+
+    def test_form_master_rollover_stays_on_the_campus(self):
+        previous = AcademicYear.objects.create(
+            name="2001/2002",
+            start_date=self.year.start_date.replace(year=2001),
+            end_date=self.year.start_date.replace(year=2001) + timedelta(days=300),
+        )
+        for class_group, teacher in (
+            (self.class_a, self.teacher_a),
+            (self.class_b, self.teacher_all),
+        ):
+            FormMasterAssignment.objects.create(
+                academic_year=previous, class_group=class_group, teacher=teacher.profile
+            )
+        self.client.force_login(self.academic_a)
+        self.client.post(
+            reverse("core:academic_head_dashboard"),
+            {"action": "rollover_form_masters", "source_year": str(previous.pk)},
+        )
+        rolled = FormMasterAssignment.objects.filter(academic_year=self.year)
+        self.assertEqual([row.class_group for row in rolled], [self.class_a])
+
+    def test_academics_api_is_limited_to_the_campus(self):
+        for user in (self.academic_a, self.teacher_a):
+            for suffix in (
+                "attendance/",
+                f"subjects/{self.subject.pk}/attendance/",
+                f"subjects/{self.subject.pk}/assessments/",
+            ):
+                with self.subTest(user=user.username, path=suffix):
+                    other = self._api(
+                        "get", f"academics/classes/{self.class_b.pk}/{suffix}", user
+                    )
+                    self.assertEqual(other.status_code, 404, other.content)
+        suffix = f"subjects/{self.subject.pk}/assessments/"
+        own = self._api(
+            "get", f"academics/classes/{self.class_a.pk}/{suffix}", self.academic_a
+        )
+        self.assertEqual(own.status_code, 200)
+        self._teach_class_b(self.teacher_a)
+        taught = self._api(
+            "get", f"academics/classes/{self.class_b.pk}/{suffix}", self.teacher_a
+        )
+        self.assertEqual(taught.status_code, 200)
+
+    # --- Boarding leadership ---
+
+    def test_exeat_review_api_is_limited_to_the_campus(self):
+        for user in (self.senior_a, self.domestic_a):
+            with self.subTest(user=user.username):
+                queue = self._api("get", "exeats/reviews/", user)
+                self.assertEqual(queue.status_code, 200)
+                data = queue.json()["data"]
+                self.assertEqual(data["overdue_count"], 1)
+                self.assertEqual(
+                    [row["id"] for row in data["items"]], [str(self.review_a.pk)]
+                )
+                decision = self._api(
+                    "post",
+                    f"exeats/reviews/{self.review_b.pk}/decision/",
+                    user,
+                    {"outcome": ExeatReview.Outcome.values[0], "notes": "Checked"},
+                )
+                self.assertEqual(decision.status_code, 404)
+        self.review_b.refresh_from_db()
+        self.assertEqual(self.review_b.status, ExeatReview.Status.PENDING)
+
+    def test_capacity_exception_api_is_limited_to_the_campus(self):
+        path = "operations/capacity-exceptions/"
+        listed = self._api("get", path, self.domestic_a)
+        self.assertEqual(
+            [row["id"] for row in listed.json()["data"]], [str(self.capacity_a.pk)]
+        )
+        start = timezone.now() + timedelta(days=5)
+        created = self._api(
+            "post",
+            path,
+            self.domestic_a,
+            {
+                "dormitory": str(self.dorm_b.pk),
+                "starts_at": start.isoformat(),
+                "ends_at": (start + timedelta(days=1)).isoformat(),
+                "additional_capacity": 1,
+                "reason": "Overflow",
+            },
+        )
+        self.assertEqual(created.status_code, 400)
+        self.assertIn("dormitory", created.json()["error"]["fields"])
+
+    def test_kpi_pack_and_overdue_count_are_limited_to_the_campus(self):
+        report = str(get_boarding_kpi_pack(campus_id=self.campus_a.pk))
+        self.assertIn("Overflow North Block", report)
+        self.assertNotIn("Overflow South Block", report)
+
+        past = timezone.now() - timedelta(hours=1)
+        for exeat in (self.exeat_a, self.exeat_b):
+            Exeat.objects.filter(pk=exeat.pk).update(
+                expected_departure=past - timedelta(hours=5), expected_return=past
+            )
+            ExeatMovement.objects.create(
+                exeat=exeat, actual_departure=past - timedelta(hours=5)
+            )
+        for user, expected in ((self.senior_a, 1), (self.admin, 2)):
+            stats = get_exeat_queue_stats(Exeat.objects.none(), user)
+            self.assertEqual(stats["overdue_returns"], expected)

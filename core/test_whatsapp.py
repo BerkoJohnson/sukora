@@ -913,6 +913,21 @@ class WhatsAppTwoWayHelpAndInboxTests(TestCase):
         self.assertContains(inbox_resp, "Akosua Mensah")
         self.assertContains(inbox_resp, "24h Reply Window Open")
 
+        # Searching by student finds primary and secondary guardians.
+        secondary = Guardian.objects.create(
+            full_name="Second Guardian", phone_number="+233249998877"
+        )
+        self.student.secondary_guardian = secondary
+        self.student.save(update_fields=["secondary_guardian"])
+        WhatsAppConversation.objects.create(
+            phone_number=secondary.phone_number, guardian=secondary
+        )
+        found = self.client.get(
+            reverse("core:whatsapp_inbox"), {"q": self.student.full_name}
+        )
+        self.assertContains(found, "Akosua Mensah")
+        self.assertContains(found, "Second Guardian")
+
         with self.captureOnCommitCallbacks(execute=True):
             reply_resp = self.client.post(
                 reverse("core:whatsapp_reply", args=[conversation.pk]),

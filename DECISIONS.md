@@ -254,6 +254,10 @@ educational levels, residency mode, locale, and optional campuses within that te
   campus is strictly restricted to that campus across Web views, REST API endpoints,
   search, admissions, gate, sick bay, roll call, housing, and reports, with `404` on
   out-of-campus record lookups. Deactivating a campus never widens access.
+- Teacher student lookup, incident reporting, and academic oversight follow the same
+  rule (2026-12-23; lookup was previously school-wide). Classes a person directly
+  teaches or manages stay open on any campus. Staff who work across campuses should
+  have no campus assigned.
 - Finance ledgers, guardian portal accounts, and KG/Primary report-card templates
   remain out of scope.
 

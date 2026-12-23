@@ -5,6 +5,7 @@ import uuid
 from datetime import datetime
 
 from django.core.exceptions import ValidationError as DjangoValidationError
+from django.db.models import Q
 from django.utils import timezone
 
 from core.api.base import (
@@ -35,6 +36,9 @@ from core.models import (
 )
 from core.permissions import (
     TIMETABLE_MANAGEMENT_ROLES,
+    can_access_class_group,
+    filter_queryset_by_student_campus,
+    get_campus_scope,
     get_user_profile,
     is_academic_head_or_admin,
     is_form_master_for_class,
@@ -125,6 +129,14 @@ def my_timetable(request):
         or is_academic_head_or_admin(request.api_user)
     ):
         qs = qs.filter(teacher=profile)
+    campus = get_campus_scope(request.api_user)
+    if campus is not None:
+        # The caller's own lessons and managed classes stay visible on any campus.
+        qs = qs.filter(
+            Q(class_group__campus_id=campus.pk)
+            | Q(teacher=profile)
+            | Q(class_group__form_master=profile)
+        )
 
     slots = []
     for slot in qs:
@@ -167,6 +179,8 @@ def class_attendance(request, class_group_id):
     year = AcademicYear.objects.filter(is_current=True).first()
     if year is None:
         raise Conflict("Configure an active Academic Year before recording attendance.")
+    if not can_access_class_group(request.api_user, cg, academic_year=year):
+        raise NotFound("Class group not found.")
     term = AcademicTerm.objects.filter(
         academic_year=year,
         is_current=True,
@@ -243,6 +257,8 @@ def lesson_attendance(request, class_group_id, subject_id):
     year = AcademicYear.objects.filter(is_current=True).first()
     if year is None:
         raise Conflict("Configure an active Academic Year before recording lessons.")
+    if not can_access_class_group(request.api_user, cg, academic_year=year):
+        raise NotFound("Class group or subject not found.")
     term = AcademicTerm.objects.filter(
         academic_year=year,
         is_current=True,
@@ -312,6 +328,8 @@ def subject_assessment_summary(request, class_group_id, subject_id):
     year = AcademicYear.objects.filter(is_current=True).first()
     if year is None:
         raise Conflict("Configure an active Academic Year first.")
+    if not can_access_class_group(request.api_user, cg, academic_year=year):
+        raise NotFound("Class group or subject not found.")
     term = AcademicTerm.objects.filter(
         academic_year=year,
         is_current=True,
@@ -478,7 +496,9 @@ def submit_incident_referral(request):
             "code_id must be a valid UUID.",
             fields={"code_id": ["Provide a valid conduct code UUID."]},
         )
-    student = Student.objects.filter(pk=student_id).first()
+    student = filter_queryset_by_student_campus(
+        request.api_user, Student.objects.filter(pk=student_id)
+    ).first()
     code = DisciplinaryCode.objects.filter(pk=code_uuid, is_active=True).first()
     if student is None:
         raise NotFound("Student not found.")

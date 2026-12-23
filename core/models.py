@@ -6946,6 +6946,11 @@ def get_exeat_queue_stats(scoped_pending_qs, user):
             )
         )
     )
+    from core.permissions import filter_queryset_by_student_campus
+
+    overdue_returns_qs = filter_queryset_by_student_campus(
+        user, overdue_returns_qs, "student"
+    )
     # For regular Housemasters scope overdue to their own house, not global
     if not (
         user.is_superuser

@@ -934,6 +934,26 @@ def is_form_master_for_class(user, class_group, academic_year=None) -> bool:
     return qs.exists()
 
 
+def can_access_class_group(user, class_group, academic_year=None) -> bool:
+    """Return whether the user's campus assignment lets them open ``class_group``.
+
+    This is only the campus check; callers still apply their own role checks.
+    Classes the user directly teaches or manages stay open on any campus.
+    """
+    if can_access_campus(user, class_group.campus_id):
+        return True
+    if is_form_master_for_class(user, class_group, academic_year=academic_year):
+        return True
+    from core.models import TeacherClassification
+
+    taught = TeacherClassification.objects.filter(
+        teacher=get_user_profile(user), class_group=class_group
+    )
+    if academic_year is not None:
+        taught = taught.filter(academic_year=academic_year)
+    return taught.exists()
+
+
 def can_lock_subject_assessment(user, subject=None) -> bool:
     """
     Return True strictly if `user` may lock or unlock an `Assessment` gradebook:

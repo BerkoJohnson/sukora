@@ -37,6 +37,7 @@ from core.permissions import (
     ADMIN_ROLES,
     DOMESTIC_LEADERSHIP_ROLES,
     LATE_RETURN_ROLES,
+    filter_queryset_by_campus,
     filter_queryset_by_house,
 )
 from core.services.late_returns import resolve_late_return_incident
@@ -261,6 +262,11 @@ def dormitory_capacity_exceptions(request):
     if request.method == "POST":
         form = DormitoryCapacityExceptionForm(parse_json(request))
         form.instance.approved_by = request.api_user
+        form.fields["dormitory"].queryset = filter_queryset_by_campus(
+            request.api_user,
+            form.fields["dormitory"].queryset,
+            "house__campus_id",
+        )
         if not form.is_valid():
             raise APIError(
                 "validation_error",
@@ -305,8 +311,12 @@ def dormitory_capacity_exceptions(request):
         ).get(pk=exception.pk)
         return success(request, _capacity_exception_payload(exception), status=201)
 
-    queryset = DormitoryCapacityException.objects.select_related(
-        "dormitory", "dormitory__house", "approved_by"
+    queryset = filter_queryset_by_campus(
+        request.api_user,
+        DormitoryCapacityException.objects.select_related(
+            "dormitory", "dormitory__house", "approved_by"
+        ),
+        "dormitory__house__campus_id",
     )
     status_filter = (request.GET.get("status") or "active").strip().lower()
     now = timezone.now()

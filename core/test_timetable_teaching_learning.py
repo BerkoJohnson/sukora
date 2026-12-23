@@ -1547,6 +1547,32 @@ class TimetableAndTeachingViewsTests(TestCase):
         )
         self.assertIn("Daily class attendance saved", attendance_body)
 
+    def test_student_report_card_counts_class_attendance(self):
+        for offset, status in enumerate(
+            (
+                ClassAttendanceRecord.Status.PRESENT,
+                ClassAttendanceRecord.Status.LATE,
+                ClassAttendanceRecord.Status.ABSENT,
+            )
+        ):
+            register = ClassAttendance.objects.create(
+                academic_year=self.academic_year,
+                academic_term=self.term,
+                class_group=self.cg_2as,
+                date=date(2026, 10, 5) + timedelta(days=offset),
+            )
+            ClassAttendanceRecord.objects.create(
+                attendance=register, student=self.student, status=status
+            )
+        self.client.force_login(self.acad_head_user)
+        url = reverse("core:student_report_card", args=[self.student.pk])
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context["report_card"]["attendance_present"], 2)
+        self.assertEqual(response.context["report_card"]["attendance_total"], 3)
+        pdf = self.client.get(url, {"format": "pdf"})
+        self.assertEqual(pdf["Content-Type"], "application/pdf")
+
     def test_academic_head_cannot_access_hod_operations_but_can_review_summary(self):
         self.client.force_login(self.acad_head_user)
         hod_url = reverse("core:hod_dashboard")

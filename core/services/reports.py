@@ -1723,6 +1723,9 @@ def get_boarding_kpi_pack(house_id=None, term=None, date_from=None, date_to=None
     ).filter(cancelled_at__isnull=True)
     if house_id is not None:
         capacity_exceptions = capacity_exceptions.filter(dormitory__house_id=house_id)
+    capacity_exceptions = _apply_campus_filter(
+        capacity_exceptions, campus_id, "dormitory__house__campus_id"
+    )
     if start is not None:
         capacity_exceptions = capacity_exceptions.filter(ends_at__date__gte=start)
     if end is not None:

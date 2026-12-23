@@ -345,7 +345,10 @@ choices remain school-wide reference data.
 Staff assigned to a campus (`capabilities.campus_id` and `campus_name` in
 `/meta/`) receive only that campus's structure, including class groups, and
 `campuses` contains just that campus. Administrators and staff without a campus
-receive every active campus. Records on another campus return `404`. House and
+receive every active campus. Records on another campus return `404`, including
+exeat reviews, incident-referral students, and academic class endpoints; a class
+the caller directly teaches or manages stays open. A capacity exception for
+another campus's dormitory returns `400 validation_error`. House and
 student payloads carry `campus_id`; class groups also carry `school_level`,
 `grade_number`, and `stream`; students also carry `school_level`. `programme`
 is `null` for basic-level classes and students.

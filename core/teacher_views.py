@@ -11,7 +11,7 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import Q
-from django.http import HttpResponse
+from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -53,10 +53,14 @@ from core.models import (
 from core.permissions import (
     ADMIN_ROLES,
     SCHOOL_WIDE_BOARDING_ROLES,
+    can_access_class_group,
     can_access_teaching_workspace,
     can_lock_subject_assessment,
     can_submit_classroom_conduct,
+    filter_queryset_by_campus,
+    filter_queryset_by_student_campus,
     get_available_workspaces,
+    get_campus_scope,
     get_form_master_eligible_profiles_queryset,
     get_teaching_eligible_profiles_queryset,
     is_academic_head_or_admin,
@@ -1173,6 +1177,10 @@ def academic_head_dashboard_view(request):
         messages.error(request, "Access denied: Academic Head or Administrator role required.")
         return redirect("core:dashboard")
 
+    campus_scope = get_campus_scope(request.user)
+    scoped_class_groups = filter_queryset_by_campus(
+        request.user, ClassGroup.objects.all()
+    )
     selected_year, active_term = _resolve_active_year_and_term(request)
     if not selected_year:
         messages.error(request, "Create an Academic Year first.")
@@ -1205,7 +1213,7 @@ def academic_head_dashboard_view(request):
         if action == "assign_form_master":
             class_uid = _uuid_or_none(request.POST.get("class_group"))
             teacher_uid = _uuid_or_none(request.POST.get("teacher"))
-            class_group = ClassGroup.objects.filter(pk=class_uid).first() if class_uid else None
+            class_group = scoped_class_groups.filter(pk=class_uid).first() if class_uid else None
             teacher = UserProfile.objects.filter(pk=teacher_uid).select_related("user").first() if teacher_uid else None
             if not (class_group and teacher):
                 messages.error(request, "Please select both a valid Class Group and Teacher.")
@@ -1243,6 +1251,7 @@ def academic_head_dashboard_view(request):
                 actor=request.user,
                 overwrite_existing=overwrite,
                 notify=True,
+                campus_id=campus_scope.pk if campus_scope is not None else None,
             )
             messages.success(
                 request,
@@ -1253,7 +1262,7 @@ def academic_head_dashboard_view(request):
         elif action == "toggle_assessment_lock":
             cg_uid = _uuid_or_none(request.POST.get("class_group_id"))
             sub_uid = _uuid_or_none(request.POST.get("subject_id"))
-            cg_obj = ClassGroup.objects.filter(pk=cg_uid).first() if cg_uid else None
+            cg_obj = scoped_class_groups.filter(pk=cg_uid).first() if cg_uid else None
             sub_obj = (
                 Subject.objects.select_related("department").filter(pk=sub_uid).first()
                 if sub_uid
@@ -1367,6 +1376,10 @@ def academic_head_dashboard_view(request):
                 return _redirect_with_year(request, "core:academic_head_dashboard", selected_year, extra_params=redirect_params)
             sub_uid = _uuid_or_none(request.POST.get("subject"))
             cg_uid = _uuid_or_none(request.POST.get("class_group"))
+            reminder_class = scoped_class_groups.filter(pk=cg_uid).first() if cg_uid else None
+            if cg_uid and reminder_class is None:
+                messages.error(request, "Select a valid class group for the assessment reminder.")
+                return _redirect_with_year(request, "core:academic_head_dashboard", selected_year, extra_params=redirect_params)
             due_date = _parse_iso_date(request.POST.get("due_date"))
             try:
                 create_assessment_reminder(
@@ -1376,7 +1389,7 @@ def academic_head_dashboard_view(request):
                     title=request.POST.get("title", ""),
                     due_date=due_date,
                     actor=request.user,
-                    class_group=ClassGroup.objects.filter(pk=cg_uid).first() if cg_uid else None,
+                    class_group=reminder_class,
                     subject=Subject.objects.filter(pk=sub_uid).first() if sub_uid else None,
                     notes=request.POST.get("notes", ""),
                 )
@@ -1387,7 +1400,7 @@ def academic_head_dashboard_view(request):
 
     overview = get_academic_head_overview(selected_year, target_date=target_date)
     class_groups = list(
-        ClassGroup.objects.select_related("programme", "form_master__user").order_by("name")
+        scoped_class_groups.select_related("programme", "form_master__user").order_by("name")
     )
     assignments_by_class = {
         a.class_group_id: a
@@ -1881,6 +1894,10 @@ def subject_assessment_view(request, class_pk, subject_pk):
     selected_year, active_term = _resolve_active_year_and_term(
         request, class_group=class_group
     )
+    if not can_access_class_group(
+        request.user, class_group, academic_year=selected_year
+    ):
+        raise Http404("No class group matches the given query.")
 
     is_assigned_teacher = bool(
         request.user.is_superuser
@@ -2309,6 +2326,10 @@ def class_broadsheet_view(request, class_pk):
         request,
         class_group=class_group,
     )
+    if not can_access_class_group(
+        request.user, class_group, academic_year=selected_year
+    ):
+        raise Http404("No class group matches the given query.")
     profile = get_user_profile(request.user)
     is_form_master = bool(
         profile
@@ -2453,6 +2474,10 @@ def student_report_card_view(request, student_pk):
             )
         )
     )
+    if not is_form_master and not filter_queryset_by_student_campus(
+        request.user, Student.objects.filter(pk=student.pk)
+    ).exists():
+        raise Http404("No student matches the given query.")
     if not (
         request.user.is_superuser
         or is_academic_head_or_admin(request.user)

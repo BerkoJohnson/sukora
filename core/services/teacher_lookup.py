@@ -13,7 +13,10 @@ from django.utils import timezone
 from django.utils.dateparse import parse_date, parse_datetime
 
 from core.models import AcademicTerm, Exeat, ExeatReconciliation, HouseMaster, StaffRole
-from core.permissions import can_submit_classroom_conduct
+from core.permissions import (
+    can_submit_classroom_conduct,
+    filter_queryset_by_student_campus,
+)
 from core.services.occupancy import active_students
 
 
@@ -22,8 +25,8 @@ def teacher_students(user):
         user.is_superuser or can_submit_classroom_conduct(user)
     ):
         raise PermissionDenied("Teacher student lookup is not available to this account.")
-    # School isolation is provided by the current tenant schema, not a house bypass.
-    return active_students()
+    # Lookup spans every house, but staff assigned to a campus see only that campus.
+    return filter_queryset_by_student_campus(user, active_students())
 
 
 def validate_lookup_at(at, now=None):

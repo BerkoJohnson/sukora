@@ -11194,7 +11194,8 @@ def whatsapp_inbox_view(request):
             Q(phone_number__icontains=search_query)
             | Q(display_name__icontains=search_query)
             | Q(guardian__full_name__icontains=search_query)
-            | Q(guardian__students__full_name__icontains=search_query)
+            | Q(guardian__dependents__full_name__icontains=search_query)
+            | Q(guardian__secondary_dependents__full_name__icontains=search_query)
         ).distinct()
 
     conversations_page, _ = paginate_queryset(

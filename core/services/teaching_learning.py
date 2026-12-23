@@ -224,18 +224,23 @@ def carry_over_form_masters_to_year(
     actor: Any = None,
     overwrite_existing: bool = False,
     notify: bool = True,
+    campus_id: Any = None,
 ) -> Dict[str, Any]:
     """
     Bulk re-assign Form Masters from `source_year` into `target_year` so the
     Academic Head can roll over or adjust yearly Form Master assignments easily.
+    ``campus_id`` limits the roll-over to one campus's classes.
     """
     _require_academic_head_or_admin(actor)
 
+    source_queryset = FormMasterAssignment.objects.filter(
+        academic_year=source_year,
+        is_active=True,
+    )
+    if campus_id is not None:
+        source_queryset = source_queryset.filter(class_group__campus_id=campus_id)
     source_assignments = list(
-        FormMasterAssignment.objects.filter(
-            academic_year=source_year,
-            is_active=True,
-        ).select_related("class_group", "teacher__user")
+        source_queryset.select_related("class_group", "teacher__user")
     )
 
     created_or_updated: List[FormMasterAssignment] = []
@@ -2624,11 +2629,11 @@ def get_student_terminal_report_card(
 
     attendance_qs = ClassAttendanceRecord.objects.filter(
         student=student,
-        class_attendance__academic_year=academic_year,
+        attendance__academic_year=academic_year,
     )
     if academic_term is not None:
         attendance_qs = attendance_qs.filter(
-            class_attendance__academic_term=academic_term
+            attendance__academic_term=academic_term
         )
     attendance_total = attendance_qs.count()
     attendance_present = attendance_qs.filter(

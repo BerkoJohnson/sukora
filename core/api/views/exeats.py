@@ -50,6 +50,7 @@ from core.permissions import (
     can_approve_exeat_check,
     filter_exeats_for_user,
     filter_queryset_by_house,
+    filter_queryset_by_student_campus,
 )
 from core.services.exeat_workflow import (
     MAX_BULK_APPROVALS,
@@ -425,7 +426,10 @@ def bulk_approve_exeats(request):
 )
 def exeat_review_queue(request):
     status_filter = (request.GET.get("status") or "pending").strip().lower()
-    queryset = ExeatReview.objects.select_related(
+    reviews = filter_queryset_by_student_campus(
+        request.api_user, ExeatReview.objects.all(), "exeat__student"
+    )
+    queryset = reviews.select_related(
         "exeat__student",
         "exeat__student__house",
         "authorized_by",
@@ -444,7 +448,7 @@ def exeat_review_queue(request):
         "due_at" if status_filter == "pending" else "-created_at"
     )
     items, pagination = paginate(request, queryset, _review_api_payload)
-    pending = ExeatReview.objects.filter(
+    pending = reviews.filter(
         status=ExeatReview.Status.PENDING,
         due_at__lte=timezone.now(),
     )
@@ -466,7 +470,10 @@ def exeat_review_queue(request):
 @idempotent
 def decide_review_by_id(request, review_id):
     review = (
-        ExeatReview.objects.select_related(
+        filter_queryset_by_student_campus(
+            request.api_user, ExeatReview.objects.all(), "exeat__student"
+        )
+        .select_related(
             "exeat__student",
             "authorized_by",
             "reviewed_by",
