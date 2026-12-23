@@ -5,7 +5,7 @@ import uuid
 from datetime import datetime
 
 from django.core.exceptions import ValidationError as DjangoValidationError
-from django.db.models import Q
+from django.db.models import Case, IntegerField, Q, Value, When
 from django.utils import timezone
 
 from core.api.base import (
@@ -26,6 +26,7 @@ from core.models import (
     ClassWork,
     Examination,
     DisciplinaryCode,
+    Period,
     Schedule,
     StaffRole,
     Student,
@@ -54,6 +55,11 @@ from core.services.teaching_learning import (
     record_classwork_marks,
     record_exam_marks,
 )
+from core.teacher_views import (
+    _can_teach_or_oversee,
+    _resolve_active_year_and_term,
+    _validate_operational_window,
+)
 
 
 ACADEMIC_READER_ROLES = (
@@ -63,6 +69,9 @@ ACADEMIC_READER_ROLES = (
     StaffRole.FORM_MASTER,
     StaffRole.TEACHER,
 )
+
+# Column sizes shared by the class and lesson attendance models.
+ATTENDANCE_TEXT_LIMIT = 200
 
 
 def _profile(user):
@@ -96,6 +105,73 @@ def _date(value):
         )
 
 
+def _attendance_text(value, field_name):
+    text = str(value or "").strip()
+    if len(text) > ATTENDANCE_TEXT_LIMIT:
+        raise APIError(
+            "validation_error",
+            f"{field_name} is too long.",
+            fields={field_name: [f"Use at most {ATTENDANCE_TEXT_LIMIT} characters."]},
+        )
+    return text
+
+
+def _student_map(payload, field_name):
+    """Read an object keyed by student ID, with the IDs normalized."""
+    raw = payload.get(field_name)
+    if raw is None:
+        raw = {}
+    if not isinstance(raw, dict):
+        raise APIError(
+            "validation_error",
+            f"{field_name} must be an object.",
+            fields={field_name: ["Expected an object map."]},
+        )
+    values = {}
+    for key, value in raw.items():
+        try:
+            key = str(uuid.UUID(str(key).strip()))
+        except ValueError:
+            pass  # Reported below as an unknown student.
+        values[key] = value
+    return values
+
+
+def _register_entries(payload, sheet):
+    """Return the submitted statuses and remarks for a complete register.
+
+    The attendance services mark every omitted student Present, so an incomplete
+    save is refused instead of silently changing those records. Students out on an
+    exeat, in the sick bay, or at an official activity may be omitted.
+    """
+    entries = _student_map(payload, "entries")
+    remarks = _student_map(payload, "remarks")
+    enrolled = {str(row["student"].pk) for row in sheet["rows"]}
+    required = {
+        str(row["student"].pk) for row in sheet["rows"] if not row["has_exception"]
+    }
+    errors = {}
+    for field_name, values in (("entries", entries), ("remarks", remarks)):
+        unknown = sorted(set(values) - enrolled)
+        if unknown:
+            errors.setdefault(field_name, []).append(
+                f"Not enrolled in this class: {', '.join(unknown)}."
+            )
+    missing = sorted(required - set(entries))
+    if missing:
+        errors.setdefault("entries", []).append(
+            f"Add a status for every student. Missing: {', '.join(missing)}."
+        )
+    if errors:
+        raise APIError(
+            "validation_error", "The register is incomplete or invalid.", fields=errors
+        )
+    return (
+        {key: str(value) for key, value in entries.items()},
+        {key: _attendance_text(value, "remarks") for key, value in remarks.items()},
+    )
+
+
 @api_endpoint(
     ["GET"],
     roles=ACADEMIC_READER_ROLES,
@@ -116,10 +192,20 @@ def my_timetable(request):
 
     qs = Schedule.objects.filter(timetable=timetable).select_related(
         "class_group",
-        "period",
+        "period__timeslot",
         "subject",
         "teacher__user",
-    ).order_by("period__day_of_week", "period__start_time")
+    ).order_by(
+        Case(
+            *(
+                When(period__day=day, then=Value(position))
+                for day, position in Period.DAY_ORDER.items()
+            ),
+            output_field=IntegerField(),
+        ),
+        "period__timeslot__order",
+        "class_group__name",
+    )
 
     class_group_id = str(request.GET.get("class_group_id") or "").strip()
     if class_group_id:
@@ -143,9 +229,9 @@ def my_timetable(request):
         slots.append(
             {
                 "id": str(slot.pk),
-                "day": slot.period.get_day_of_week_display(),
-                "start_time": slot.period.start_time.strftime("%H:%M"),
-                "end_time": slot.period.end_time.strftime("%H:%M"),
+                "day": slot.period.get_day_display(),
+                "start_time": slot.period.timeslot.start.strftime("%H:%M"),
+                "end_time": slot.period.timeslot.end.strftime("%H:%M"),
                 "class_group": {
                     "id": str(slot.class_group_id),
                     "name": slot.class_group.name,
@@ -172,7 +258,7 @@ def my_timetable(request):
 )
 @idempotent
 def class_attendance(request, class_group_id):
-    profile = _profile(request.api_user)
+    _profile(request.api_user)
     cg = ClassGroup.objects.filter(pk=_uuid(class_group_id, "class_group_id")).first()
     if cg is None:
         raise NotFound("Class group not found.")
@@ -181,64 +267,74 @@ def class_attendance(request, class_group_id):
         raise Conflict("Configure an active Academic Year before recording attendance.")
     if not can_access_class_group(request.api_user, cg, academic_year=year):
         raise NotFound("Class group not found.")
-    term = AcademicTerm.objects.filter(
-        academic_year=year,
-        is_current=True,
-    ).first()
-    target_date = _date(request.GET.get("date"))
+    is_form_master = request.api_user.is_superuser or is_form_master_for_class(
+        request.api_user, cg, academic_year=year
+    )
+    if not (is_form_master or is_academic_head_or_admin(request.api_user)):
+        raise Forbidden("You do not have permission to view this class register.")
 
     if request.method == "GET":
+        target_date = _date(request.GET.get("date"))
         sheet = get_class_attendance_sheet(
-            class_group=cg,
-            academic_year=year,
-            academic_term=term,
-            attendance_date=target_date,
+            academic_year=year, class_group=cg, target_date=target_date
         )
         return success(
             request,
             {
                 "class_group": {"id": str(cg.pk), "name": cg.name},
                 "date": target_date.isoformat(),
-                "summary": sheet["summary"],
+                "is_marked": sheet["is_marked"],
+                "summary": {
+                    "total": sheet["students_count"],
+                    "present": sheet["present_count"],
+                    "absent": sheet["absent_count"],
+                    "late": sheet["late_count"],
+                    "excused": sheet["excused_count"],
+                    "on_exeat": sheet["exeat_count"],
+                    "infirmary": sheet["infirmary_count"],
+                },
                 "rows": [
                     {
                         "student_id": str(row["student"].pk),
                         "full_name": row["student"].full_name,
                         "admission_no": row["student"].admission_no,
-                        "status": row["suggested_status"],
+                        "status": row["status"],
                         "remarks": row["remarks"],
-                        "locked": bool(row["locked"]),
+                        "locked": row["has_exception"],
                     }
                     for row in sheet["rows"]
                 ],
             },
         )
 
+    if not is_form_master:
+        raise Forbidden("Only the assigned Form Master may mark this class register.")
     payload = parse_json(request)
-    entries = payload.get("entries") or {}
-    remarks = payload.get("remarks") or {}
-    if not isinstance(entries, dict):
-        raise APIError(
-            "validation_error",
-            "entries must be an object.",
-            fields={"entries": ["Expected an object map."]},
-        )
+    target_date = _date(payload.get("date"))
+    _, term = _resolve_active_year_and_term(request, class_group=cg)
+    term = _validate_operational_window(year, term, attendance_date=target_date)
+    sheet = get_class_attendance_sheet(
+        academic_year=year, class_group=cg, target_date=target_date
+    )
+    statuses, remarks = _register_entries(payload, sheet)
+    saved = sheet["session"]
     session = record_daily_class_attendance(
-        class_group=cg,
         academic_year=year,
         academic_term=term,
-        attendance_date=_date(payload.get("date")),
-        marked_by=profile,
-        status_map={str(key): str(value) for key, value in entries.items()},
-        remarks_map={str(key): str(value) for key, value in remarks.items()},
-        notes=str(payload.get("notes") or ""),
+        class_group=cg,
+        actor=request.api_user,
+        status_by_student_id=statuses,
+        remarks_by_student_id=remarks,
+        attendance_date=target_date,
+        notes=(
+            _attendance_text(payload["notes"], "notes")
+            if "notes" in payload
+            else (saved.notes if saved else "")
+        ),
     )
     return success(
         request,
-        {
-            "session_id": str(session.pk),
-            "date": _date(payload.get("date")).isoformat(),
-        },
+        {"session_id": str(session.pk), "date": target_date.isoformat()},
     )
 
 
@@ -259,19 +355,35 @@ def lesson_attendance(request, class_group_id, subject_id):
         raise Conflict("Configure an active Academic Year before recording lessons.")
     if not can_access_class_group(request.api_user, cg, academic_year=year):
         raise NotFound("Class group or subject not found.")
-    term = AcademicTerm.objects.filter(
-        academic_year=year,
-        is_current=True,
-    ).first()
-    target_date = _date(request.GET.get("date"))
+    is_assigned_teacher = _can_teach_or_oversee(
+        request.api_user, profile, cg, subject, academic_year=year
+    )
+    if not (
+        is_assigned_teacher
+        or is_form_master_for_class(request.api_user, cg, academic_year=year)
+        or can_lock_subject_assessment(request.api_user, subject)
+    ):
+        raise Forbidden("You do not have permission to view this lesson register.")
 
     if request.method == "GET":
+        target_date = _date(request.GET.get("date"))
+        teacher = profile
+        if not is_assigned_teacher:
+            # Leadership and Form Masters read the assigned teacher's register.
+            assignment = (
+                TeacherClassification.objects.filter(
+                    academic_year=year, class_group=cg, subject=subject
+                )
+                .select_related("teacher")
+                .first()
+            )
+            teacher = assignment.teacher if assignment else None
         sheet = get_lesson_attendance_sheet(
+            academic_year=year,
             class_group=cg,
             subject=subject,
-            academic_year=year,
-            academic_term=term,
-            attendance_date=target_date,
+            teacher=teacher,
+            target_date=target_date,
         )
         return success(
             request,
@@ -279,36 +391,57 @@ def lesson_attendance(request, class_group_id, subject_id):
                 "class_group": cg.name,
                 "subject": subject.display_label,
                 "date": target_date.isoformat(),
+                "is_marked": sheet["is_marked"],
                 "rows": [
                     {
                         "student_id": str(row["student"].pk),
                         "full_name": row["student"].full_name,
-                        "status": row["suggested_status"],
+                        "status": row["status"],
                         "remarks": row["remarks"],
-                        "locked": bool(row["locked"]),
+                        "locked": row["has_exception"],
                     }
                     for row in sheet["rows"]
                 ],
             },
         )
 
+    if not is_assigned_teacher:
+        raise Forbidden("Only the assigned teacher may mark this lesson register.")
     payload = parse_json(request)
-    entries = payload.get("entries") or {}
-    remarks = payload.get("remarks") or {}
-    lesson = record_lesson_attendance(
+    target_date = _date(payload.get("date"))
+    _, term = _resolve_active_year_and_term(request, class_group=cg)
+    term = _validate_operational_window(year, term, attendance_date=target_date)
+    sheet = get_lesson_attendance_sheet(
+        academic_year=year,
         class_group=cg,
         subject=subject,
         teacher=profile,
+        target_date=target_date,
+    )
+    statuses, remarks = _register_entries(payload, sheet)
+    # Save to the register the GET shows, keeping details only the web form sets.
+    saved = sheet["session"]
+    lesson = record_lesson_attendance(
         academic_year=year,
         academic_term=term,
-        attendance_date=_date(payload.get("date")),
-        status_map={str(key): str(value) for key, value in entries.items()},
-        remarks_map={str(key): str(value) for key, value in remarks.items()},
-        topic=str(payload.get("topic") or ""),
+        class_group=cg,
+        subject=subject,
+        teacher=profile,
+        status_by_student_id=statuses,
+        remarks_by_student_id=remarks,
+        attendance_date=target_date,
+        period=saved.period if saved else None,
+        schedule=saved.schedule if saved else None,
+        topic_taught=(
+            _attendance_text(payload["topic"], "topic")
+            if "topic" in payload
+            else (saved.topic_taught if saved else "")
+        ),
+        remarks=saved.remarks if saved else "",
     )
     return success(
         request,
-        {"lesson_attendance_id": str(lesson.pk), "date": _date(payload.get("date")).isoformat()},
+        {"lesson_attendance_id": str(lesson.pk), "date": target_date.isoformat()},
     )
 
 

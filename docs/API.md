@@ -941,6 +941,54 @@ and returns `410` for a known but unavailable link or `404` for an unknown
 token. Responses are non-cacheable and marked `noindex, nofollow`; they never
 return the link token, guardian phone, or student admission/index number.
 
+### 4.6.1 Academics
+
+All of these need the `academic_features` feature. Classes on another campus
+return `404` to campus-limited staff, except classes they teach or manage.
+"Leadership" below means administrators and academic heads.
+
+| Method | Path | Who | Purpose |
+| :--- | :--- | :--- | :--- |
+| `GET` | `/academics/timetable/` | Teaching staff, HODs, leadership | Current year's timetable, Monday to Friday |
+| `GET` | `/academics/classes/<class_id>/attendance/` | The class's form master, leadership | Read the daily class register |
+| `POST` | `/academics/classes/<class_id>/attendance/` | The class's form master | Save the daily class register |
+| `GET` | `/academics/classes/<class_id>/subjects/<subject_id>/attendance/` | The assigned teacher, the class's form master, the subject's HOD, leadership | Read the lesson register |
+| `POST` | `/academics/classes/<class_id>/subjects/<subject_id>/attendance/` | The assigned teacher | Save the lesson register |
+| `GET`, `POST` | `/academics/classes/<class_id>/subjects/<subject_id>/assessments/` | The assigned teacher, the class's form master (read only), leadership | Read results, enter marks, or lock the gradebook |
+| `POST` | `/academics/conduct/referrals/` | Teachers and form masters | Report a classroom incident (also needs `student_welfare`) |
+
+The timetable returns the caller's own lessons, or every class for leadership;
+`class_group_id` selects one class. A draft timetable is returned too, as on
+the web.
+
+Both register reads accept `date` (`YYYY-MM-DD`, default today) and return
+`is_marked` and `rows` with `student_id`, `full_name`, `status`, `remarks`, and
+`locked`. `locked` means the status comes from an exeat, sick-bay visit, or
+official activity. The class register also returns `summary` counts. Leadership,
+HODs, and form masters see the assigned teacher's lesson register.
+
+Register saves accept an `Idempotency-Key` and this body:
+
+```json
+{
+  "date": "2026-10-05",
+  "entries": {"<student_id>": "Present"},
+  "remarks": {"<student_id>": "Arrived at 8:15"},
+  "notes": "Class register only",
+  "topic": "Lesson register only"
+}
+```
+
+- `entries` must list every enrolled student who is not `locked`. A missing or
+  unknown student returns `400 validation_error` and nothing is saved.
+- Class statuses are `Present`, `Absent`, `Late`, `Excused`, `OnExeat`, and
+  `Infirmary`. Lesson statuses are `Present`, `Absent`, `Late`, and `Excused`.
+- Saving again replaces that day's statuses and student remarks. `notes` and
+  `topic` are kept when omitted. Text is limited to 200 characters.
+- Future dates are refused, and an active academic year and term are required.
+- Lesson saves do not accept a period. They update the register returned by the
+  matching `GET`, or create one without a period.
+
 ### Public student-pass status and concern reports
 
 `GET /public/students/<token>/pass/` returns only the pass-status booleans
