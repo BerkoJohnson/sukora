@@ -25,7 +25,10 @@ from core.services.whatsapp import (
     resolve_whatsapp_conversation,
     send_staff_whatsapp_reply,
 )
-from core.permissions import DOMESTIC_LEADERSHIP_ROLES
+from core.permissions import (
+    DOMESTIC_LEADERSHIP_ROLES,
+    filter_whatsapp_conversations_by_campus,
+)
 from tenancy.entitlements import feature_enabled
 
 
@@ -52,6 +55,12 @@ def _ensure_available():
         raise Forbidden("WhatsApp Help is not available for this school.")
 
 
+def _visible_conversations(request):
+    return filter_whatsapp_conversations_by_campus(
+        request.api_user, WhatsAppConversation.objects.all()
+    )
+
+
 @api_endpoint(
     ["GET"],
     roles=DOMESTIC_LEADERSHIP_ROLES,
@@ -59,7 +68,7 @@ def _ensure_available():
 )
 def whatsapp_inbox(request):
     _ensure_available()
-    qs = WhatsAppConversation.objects.select_related("guardian", "resolved_by")
+    qs = _visible_conversations(request).select_related("guardian", "resolved_by")
     active_filter = (request.GET.get("filter") or "all").strip()
     if active_filter == "needs_reply":
         qs = qs.filter(needs_staff_reply=True, is_resolved=False)
@@ -83,7 +92,7 @@ def whatsapp_inbox(request):
 )
 def whatsapp_detail(request, conversation_id):
     _ensure_available()
-    conversation = WhatsAppConversation.objects.filter(pk=conversation_id).first()
+    conversation = _visible_conversations(request).filter(pk=conversation_id).first()
     if conversation is None:
         raise NotFound("WhatsApp conversation not found.")
     payload = _conversation_payload(conversation)
@@ -110,7 +119,7 @@ def whatsapp_detail(request, conversation_id):
 @idempotent
 def whatsapp_reply(request, conversation_id):
     _ensure_available()
-    conversation = WhatsAppConversation.objects.filter(pk=conversation_id).first()
+    conversation = _visible_conversations(request).filter(pk=conversation_id).first()
     if conversation is None:
         raise NotFound("WhatsApp conversation not found.")
     body = str(parse_json(request).get("body") or parse_json(request).get("message") or "").strip()
@@ -141,7 +150,7 @@ def whatsapp_reply(request, conversation_id):
 @idempotent
 def whatsapp_resolve(request, conversation_id):
     _ensure_available()
-    conversation = WhatsAppConversation.objects.filter(pk=conversation_id).first()
+    conversation = _visible_conversations(request).filter(pk=conversation_id).first()
     if conversation is None:
         raise NotFound("WhatsApp conversation not found.")
     payload = parse_json(request)

@@ -7,6 +7,7 @@ from core.api.base import (
     APIError,
     Conflict,
     Forbidden,
+    NotFound,
     api_endpoint,
     idempotent,
     paginate,
@@ -31,6 +32,11 @@ def _campaign_payload(campaign):
         "house": (
             {"id": str(campaign.house_id), "name": campaign.house.name}
             if campaign.house_id
+            else None
+        ),
+        "campus": (
+            {"id": str(campaign.campus_id), "name": campaign.campus.name}
+            if campaign.campus_id
             else None
         ),
         "message": campaign.message,
@@ -65,8 +71,8 @@ def _campaign_payload(campaign):
     }
 
 
-def _validated_campaign_form(payload, *, emergency=False):
-    allowed_fields = {"scope", "house_id", "form", "message"}
+def _validated_campaign_form(payload, *, user, emergency=False):
+    allowed_fields = {"scope", "house_id", "campus_id", "form", "message"}
     if emergency:
         allowed_fields.add("reason")
     unexpected = set(payload) - allowed_fields
@@ -83,16 +89,17 @@ def _validated_campaign_form(payload, *, emergency=False):
     form_data = {
         "scope": str(payload.get("scope") or "").strip(),
         "house": str(payload.get("house_id") or "").strip(),
+        "campus": str(payload.get("campus_id") or "").strip(),
         "form": str(payload.get("form") or "").strip(),
         "message": str(payload.get("message") or "").strip(),
     }
     if emergency:
         form_data["reason"] = str(payload.get("reason") or "").strip()
     form_class = EmergencySMSForm if emergency else GroupSMSForm
-    form = form_class(form_data)
+    form = form_class(form_data, user=user)
     if not form.is_valid():
         fields = {
-            "house_id" if field == "house" else field: [
+            f"{field}_id" if field in ("house", "campus") else field: [
                 str(error) for error in errors
             ]
             for field, errors in form.errors.items()
@@ -107,7 +114,7 @@ def _validated_campaign_form(payload, *, emergency=False):
 
 def _campaign_with_relations(campaign_id):
     return GroupSMSCampaign.objects.select_related(
-        "house", "created_by", "decided_by", "reviewed_by"
+        "house", "campus", "created_by", "decided_by", "reviewed_by"
     ).get(pk=campaign_id)
 
 
@@ -119,9 +126,11 @@ def _campaign_with_relations(campaign_id):
 @idempotent
 def campaigns(request):
     if request.method == "GET":
-        queryset: QuerySet[GroupSMSCampaign] = GroupSMSCampaign.objects.select_related(
-            "house", "created_by", "decided_by", "reviewed_by"
-        )
+        from core.services.group_sms import visible_group_sms_campaigns
+
+        queryset: QuerySet[GroupSMSCampaign] = visible_group_sms_campaigns(
+            request.api_user
+        ).select_related("house", "campus", "created_by", "decided_by", "reviewed_by")
         items, pagination = paginate(request, queryset, _campaign_payload)
         return success(
             request,
@@ -141,7 +150,7 @@ def campaigns(request):
             "SMS dispatch is disabled for this school.",
             code="sms_dispatch_disabled",
         )
-    cleaned = _validated_campaign_form(parse_json(request))
+    cleaned = _validated_campaign_form(parse_json(request), user=request.api_user)
     from core.services.group_sms import create_group_sms_campaign
 
     campaign = create_group_sms_campaign(
@@ -149,6 +158,7 @@ def campaigns(request):
         scope=cleaned["scope"],
         house=cleaned["house"],
         form=cleaned["form"],
+        campus=cleaned["campus"],
         message=cleaned["message"],
     )
     return success(
@@ -169,7 +179,7 @@ def preview_campaign(request):
             "SMS dispatch is disabled for this school.",
             code="sms_dispatch_disabled",
         )
-    cleaned = _validated_campaign_form(parse_json(request))
+    cleaned = _validated_campaign_form(parse_json(request), user=request.api_user)
     from core.services.group_sms import (
         FORM_SCOPES,
         count_unreachable_for_form,
@@ -178,7 +188,7 @@ def preview_campaign(request):
     )
 
     recipients, withheld = get_group_sms_recipients_with_holdbacks(
-        cleaned["scope"], cleaned["house"], cleaned["form"]
+        cleaned["scope"], cleaned["house"], cleaned["form"], cleaned["campus"]
     )
     form_scope = cleaned["scope"] in FORM_SCOPES
     return success(
@@ -191,13 +201,23 @@ def preview_campaign(request):
                 if cleaned["house"]
                 else None
             ),
+            "campus": (
+                {"id": str(cleaned["campus"].pk), "name": cleaned["campus"].name}
+                if cleaned["campus"]
+                else None
+            ),
             "recipient_group": describe_recipient_group(
-                cleaned["scope"], cleaned["form"], cleaned["house"]
+                cleaned["scope"],
+                cleaned["form"],
+                cleaned["house"],
+                cleaned["campus"],
             ),
             "estimated_recipients": len(recipients),
             "withheld_opt_outs": len(withheld),
             "unreachable_students": (
-                count_unreachable_for_form(cleaned["house"]) if form_scope else 0
+                count_unreachable_for_form(cleaned["house"], cleaned["campus"])
+                if form_scope
+                else 0
             ),
         },
     )
@@ -215,7 +235,9 @@ def send_emergency_campaign(request):
             "SMS dispatch is disabled for this school.",
             code="sms_dispatch_disabled",
         )
-    cleaned = _validated_campaign_form(parse_json(request), emergency=True)
+    cleaned = _validated_campaign_form(
+        parse_json(request), user=request.api_user, emergency=True
+    )
     from core.services.group_sms import send_emergency_sms_campaign
 
     campaign = send_emergency_sms_campaign(
@@ -223,6 +245,8 @@ def send_emergency_campaign(request):
         scope=cleaned["scope"],
         house=cleaned["house"],
         form=cleaned["form"],
+        campus=cleaned["campus"],
+        every_campus=cleaned["every_campus"],
         message=cleaned["message"],
         reason=cleaned["reason"],
     )

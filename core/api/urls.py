@@ -488,6 +488,11 @@ urlpatterns = [
     ),
     path("gate/visitors/", campus_care.gate_visitors, name="gate_visitors"),
     path(
+        "gate/visitors/bulk-checkout/",
+        campus_care.gate_visitors_bulk_checkout,
+        name="gate_visitors_bulk_checkout",
+    ),
+    path(
         "gate/visitors/<uuid:visitor_id>/checkout/",
         campus_care.gate_visitor_checkout,
         name="gate_visitor_checkout",

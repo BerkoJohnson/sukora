@@ -7,6 +7,7 @@ from django.conf import settings
 from django.core.cache import cache
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
+from django.db.models import Q
 from django.urls import reverse
 from django.utils import timezone
 from django_pgschemas.schema import get_current_schema
@@ -22,7 +23,11 @@ from core.models import (
     UserProfile,
     get_user_profile,
 )
-from core.permissions import DOMESTIC_LEADERSHIP_ROLES
+from core.permissions import (
+    DOMESTIC_LEADERSHIP_ROLES,
+    campus_filter_q,
+    get_campus_scope,
+)
 from core.services.sms import (
     enqueue_sms_delivery_task,
     normalize_phone_number,
@@ -42,6 +47,7 @@ def _reserve_campaign_submission(
     house,
     message,
     form,
+    campus=None,
     emergency_reason="",
 ):
     fingerprint = "\0".join(
@@ -49,6 +55,7 @@ def _reserve_campaign_submission(
             str(actor.pk),
             str(scope),
             str(getattr(house, "pk", "")),
+            str(getattr(campus, "pk", "")),
             (form or "").strip(),
             message,
             (emergency_reason or "").strip(),
@@ -96,8 +103,64 @@ def _require_campaign_composer(actor):
 FORM_SCOPES = (GroupSMSCampaign.Scope.FORM, GroupSMSCampaign.Scope.FORM_IN_HOUSE)
 
 
-def describe_recipient_group(scope, form="", house=None):
+def visible_group_sms_campaigns(user, queryset=None):
+    """Campaigns ``user`` may see: their own campus's and those for every campus.
+
+    A campaign without a campus is addressed to the whole school, so campus staff
+    see it too, unless it went to a house that is not on their campus.
+    """
+    if queryset is None:
+        queryset = GroupSMSCampaign.objects.all()
+    campus = get_campus_scope(user)
+    if campus is None:
+        return queryset
+    return queryset.filter(
+        Q(campus=campus)
+        | Q(campus__isnull=True, house__isnull=True)
+        | Q(campus__isnull=True, house__campus=campus)
+    )
+
+
+def _resolve_campaign_campus(actor, campus, house, *, every_campus=False):
+    """Return the campus a send is limited to, or None for every campus.
+
+    Staff assigned to a campus always send to it. Only an emergency broadcast may
+    pass ``every_campus`` to go wider.
+    """
+    own_campus = get_campus_scope(actor)
+    if own_campus is not None:
+        if campus is not None and campus.pk != own_campus.pk:
+            raise PermissionDenied("You may only message guardians on your own campus.")
+        if house is not None and house.campus_id != own_campus.pk:
+            raise ValidationError("Choose a house on your own campus.")
+        return None if every_campus else own_campus
+    if every_campus:
+        return None
+    if (
+        campus is not None
+        and house is not None
+        and house.campus_id
+        and house.campus_id != campus.pk
+    ):
+        raise ValidationError("The chosen house is not on the chosen campus.")
+    return campus
+
+
+def _filter_students_by_campus(students, campus):
+    if campus is None:
+        return students
+    return students.filter(
+        campus_filter_q(campus, fallback_campus_lookups=("house__campus_id",))
+    )
+
+
+def describe_recipient_group(scope, form="", house=None, campus=None):
     """Name the recipient group the way a guardian would expect to read it."""
+    label = _describe_scope(scope, form, house)
+    return f"{label}, {campus.name}" if campus is not None else label
+
+
+def _describe_scope(scope, form, house):
     form = (form or "").strip()
     house_name = getattr(house, "name", None)
     if scope == GroupSMSCampaign.Scope.FORM:
@@ -109,7 +172,9 @@ def describe_recipient_group(scope, form="", house=None):
     return "All boarders"
 
 
-def get_group_sms_recipients_with_holdbacks(scope, house=None, form=None):
+def get_group_sms_recipients_with_holdbacks(
+    scope, house=None, form=None, campus=None
+):
     """Return (recipients, numbers withheld by the opt-out register).
 
     An emergency broadcast has to state how many guardians it did not reach, so
@@ -138,6 +203,7 @@ def get_group_sms_recipients_with_holdbacks(scope, house=None, form=None):
         if not house:
             raise ValidationError("Choose a house for this recipient group.")
         students = students.filter(house=house)
+    students = _filter_students_by_campus(students, campus)
 
     recipients = {}
     for student in students.order_by("full_name"):
@@ -164,11 +230,11 @@ def get_group_sms_recipients_with_holdbacks(scope, house=None, form=None):
     return recipients, withheld
 
 
-def get_group_sms_recipients(scope, house=None, form=None):
-    return get_group_sms_recipients_with_holdbacks(scope, house, form)[0]
+def get_group_sms_recipients(scope, house=None, form=None, campus=None):
+    return get_group_sms_recipients_with_holdbacks(scope, house, form, campus)[0]
 
 
-def count_unreachable_for_form(house=None):
+def count_unreachable_for_form(house=None, campus=None):
     """Active students with a guardian but no class group, so no form send reaches them.
 
     A form notice looks complete once it reports a guardian count, so the
@@ -185,26 +251,31 @@ def count_unreachable_for_form(house=None):
     )
     if house:
         students = students.filter(house=house)
-    return students.count()
+    return _filter_students_by_campus(students, campus).count()
 
 
 @transaction.atomic
-def create_group_sms_campaign(*, actor, scope, house, message, form=""):
+def create_group_sms_campaign(
+    *, actor, scope, house, message, form="", campus=None
+):
     _require_campaign_composer(actor)
+    campus = _resolve_campaign_campus(actor, campus, house)
     form = (form or "").strip()
-    recipients = get_group_sms_recipients(scope, house, form)
+    recipients = get_group_sms_recipients(scope, house, form, campus)
     idempotency_key, existing = _reserve_campaign_submission(
         actor=actor,
         scope=scope,
         house=house,
         message=message,
         form=form,
+        campus=campus,
     )
     if existing is not None:
         return existing
     campaign = GroupSMSCampaign.objects.create(
         scope=scope,
         house=house,
+        campus=campus,
         form=form if scope in FORM_SCOPES else "",
         message=message,
         recipient_count=len(recipients),
@@ -225,6 +296,7 @@ def create_group_sms_campaign(*, actor, scope, house, message, form=""):
             "scope": campaign.scope,
             "recipient_count": campaign.recipient_count,
             "house_id": str(campaign.house_id) if campaign.house_id else None,
+            "campus_id": str(campaign.campus_id) if campaign.campus_id else None,
             "form": campaign.form or None,
         },
         metadata={"source": "group_sms_campaign"},
@@ -273,7 +345,7 @@ def decide_group_sms_campaign(*, campaign_id, actor, approve, decision_note=""):
         raise ValidationError("SMS dispatch is disabled for this school.")
 
     recipients = get_group_sms_recipients(
-        campaign.scope, campaign.house, campaign.form
+        campaign.scope, campaign.house, campaign.form, campaign.campus
     )
     schema = get_current_schema()
     tenant_schema = getattr(schema, "schema_name", None) if schema else None
@@ -376,6 +448,10 @@ def _notify_senior_staff(campaign, *, actor, withheld_count):
                 continue
             if profile.user_id in seen:
                 continue
+            if not visible_group_sms_campaigns(
+                profile.user, GroupSMSCampaign.objects.filter(pk=campaign.pk)
+            ).exists():
+                continue
             seen.add(profile.user_id)
             recipients.append(profile.user)
 
@@ -388,6 +464,7 @@ def _notify_senior_staff(campaign, *, actor, withheld_count):
             if withheld_count
             else ""
         )
+        campus_note = f" on {campaign.campus.name}" if campaign.campus_id else ""
         sender_name = actor.get_full_name() or actor.get_username()
         StaffNotification.objects.bulk_create(
             [
@@ -399,7 +476,7 @@ def _notify_senior_staff(campaign, *, actor, withheld_count):
                     ),
                     message=(
                         f"{sender_name} sent an emergency guardian broadcast to "
-                        f"{campaign.recipient_count} guardians{withheld_note}. "
+                        f"{campaign.recipient_count} guardians{campus_note}{withheld_note}. "
                         f"Reason: {campaign.emergency_reason}. A second senior "
                         "account must review it within 24 hours."
                     ),
@@ -416,16 +493,30 @@ def _notify_senior_staff(campaign, *, actor, withheld_count):
 
 
 @transaction.atomic
-def send_emergency_sms_campaign(*, actor, scope, house, message, reason, form=""):
+def send_emergency_sms_campaign(
+    *,
+    actor,
+    scope,
+    house,
+    message,
+    reason,
+    form="",
+    campus=None,
+    every_campus=False,
+):
     """Send to guardians now and be reviewed within 24 hours.
 
     This is the break-glass route for an incident that cannot wait for a second
     approver. It still resolves recipients through the opt-out register and still
     spends from the monthly quota; what it skips is the second-person approval,
     which is replaced by a mandatory reason and a review by a different senior
-    account.
+    account. Staff assigned to a campus reach that campus unless they pass
+    ``every_campus``, because a school-wide danger must not wait for someone else.
     """
     _require_emergency_authority(actor)
+    campus = _resolve_campaign_campus(
+        actor, campus, house, every_campus=every_campus
+    )
     reason = (reason or "").strip()
     if not reason:
         raise ValidationError(
@@ -435,7 +526,9 @@ def send_emergency_sms_campaign(*, actor, scope, house, message, reason, form=""
         raise ValidationError("SMS dispatch is disabled for this school.")
 
     form = (form or "").strip()
-    recipients, withheld = get_group_sms_recipients_with_holdbacks(scope, house, form)
+    recipients, withheld = get_group_sms_recipients_with_holdbacks(
+        scope, house, form, campus
+    )
 
     schema = get_current_schema()
     tenant_schema = getattr(schema, "schema_name", None) if schema else None
@@ -450,6 +543,7 @@ def send_emergency_sms_campaign(*, actor, scope, house, message, reason, form=""
         house=house,
         message=message,
         form=form,
+        campus=campus,
         emergency_reason=reason,
     )
     if existing is not None:
@@ -481,6 +575,7 @@ def send_emergency_sms_campaign(*, actor, scope, house, message, reason, form=""
         campaign = GroupSMSCampaign.objects.create(
             scope=scope,
             house=house,
+            campus=campus,
             form=form if scope in FORM_SCOPES else "",
             message=message,
             status=GroupSMSCampaign.Status.EMERGENCY_SENT,
@@ -515,6 +610,7 @@ def send_emergency_sms_campaign(*, actor, scope, house, message, reason, form=""
         after={
             "status": campaign.status,
             "scope": campaign.scope,
+            "campus_id": str(campaign.campus_id) if campaign.campus_id else None,
             "recipient_count": campaign.recipient_count,
             "opted_out_withheld": len(withheld),
             "reason": campaign.emergency_reason,
@@ -536,7 +632,9 @@ def send_emergency_sms_campaign(*, actor, scope, house, message, reason, form=""
 def decide_emergency_sms_review(*, campaign_id, actor, outcome, note=""):
     """Record the second-person verdict on a break-glass broadcast."""
     _require_emergency_authority(actor)
-    campaign = GroupSMSCampaign.objects.select_for_update().get(pk=campaign_id)
+    campaign = visible_group_sms_campaigns(
+        actor, GroupSMSCampaign.objects.select_for_update(of=("self",))
+    ).get(pk=campaign_id)
     if campaign.status != GroupSMSCampaign.Status.EMERGENCY_SENT:
         raise ValidationError("Only an emergency broadcast is reviewed here.")
     if campaign.created_by_id == actor.pk:

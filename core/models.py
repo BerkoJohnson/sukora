@@ -4095,6 +4095,14 @@ class GroupSMSCampaign(BaseModel):
         blank=True,
         related_name="sms_campaigns",
     )
+    campus = models.ForeignKey(
+        "Campus",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="sms_campaigns",
+        help_text="Limits the recipients to one campus. Empty means every campus.",
+    )
     form = models.CharField(
         max_length=1,
         blank=True,

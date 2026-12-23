@@ -8,6 +8,7 @@ from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client, RequestFactory, TestCase
 from django.urls import reverse
@@ -23,12 +24,13 @@ from core.api.tests.factories import (
     login,
     token_from,
 )
-from core.api.views.campus_care import gate_visitors_bulk_checkout
+from core.api.views import whatsapp as whatsapp_api
 from core.forms import ClassGroupForm, HouseForm
 from core.models import (
     AcademicTerm,
     AcademicYear,
     AdmissionApplication,
+    AssessmentReminder,
     Campus,
     ClassGroup,
     Department,
@@ -43,6 +45,7 @@ from core.models import (
     ExeatReview,
     FormMasterAssignment,
     GateVisitorLog,
+    GroupSMSCampaign,
     House,
     Programme,
     RollCallCorrection,
@@ -50,12 +53,17 @@ from core.models import (
     RollCallSession,
     ScheduledReportEmail,
     SickBayVisit,
+    SMSConfiguration,
+    StaffNotification,
     StaffRole,
     Student,
     Subject,
+    TeacherAttendance,
     TeacherClassification,
     TeacherIncidentReport,
     UserProfile,
+    WhatsAppConfiguration,
+    WhatsAppConversation,
     get_exeat_queue_stats,
 )
 from core.permissions import (
@@ -66,8 +74,14 @@ from core.permissions import (
     filter_queryset_by_roll_call_dormitory,
     get_campus_scope,
 )
+from core.services.group_sms import (
+    create_group_sms_campaign,
+    decide_group_sms_campaign,
+    send_emergency_sms_campaign,
+)
 from core.services.reports import get_boarding_demographics, get_boarding_kpi_pack
 from core.services.teacher_lookup import teacher_students
+from core.services.whatsapp import enqueue_group_campaign_whatsapp
 
 User = get_user_model()
 
@@ -668,14 +682,12 @@ class CampusScopedActionTests(CampusScopeBaseTestCase):
         self.assertEqual(other.status_code, 404)
 
     def test_visitor_bulk_checkout_api_leaves_other_campus_signed_in(self):
-        # The view has no URL route yet, so call it directly.
-        request = RequestFactory().post(
+        response = self.client.post(
             "/api/v1/gate/visitors/bulk-checkout/",
             data="{}",
             content_type="application/json",
             **auth(issue_token(self.gate_a)),
         )
-        response = gate_visitors_bulk_checkout(request)
         self.assertEqual(response.status_code, 200, response.content)
         signed_in = set(
             GateVisitorLog.objects.filter(checked_out_at__isnull=True).values_list(
@@ -1193,3 +1205,528 @@ class CampusScopedLeadershipAndTeacherTests(CampusScopeBaseTestCase):
         for user, expected in ((self.senior_a, 1), (self.admin, 2)):
             stats = get_exeat_queue_stats(Exeat.objects.none(), user)
             self.assertEqual(stats["overdue_returns"], expected)
+
+    # --- Dashboards ---
+
+    def _staff_b(self, username, role=StaffRole.TEACHER):
+        user = self._staff(username, role)
+        user.profile.campus = self.campus_b
+        user.profile.save(update_fields=["campus"])
+        return user
+
+    def _incident(self, student):
+        return TeacherIncidentReport.objects.create(
+            student=student,
+            academic_term=self.term,
+            code=self.code,
+            offense=f"Noise {student.full_name}",
+            severity=self.code.severity,
+            description="Observed in class",
+            reported_by=self.admin,
+        )
+
+    def test_academic_head_overview_is_limited_to_the_campus(self):
+        teacher_b = self._staff_b("cmp_teacher_b")
+        shared = self._staff_b("cmp_teacher_shared")
+        for teacher, class_group in (
+            (self.teacher_a, self.class_a),
+            (teacher_b, self.class_b),
+        ):
+            TeacherClassification.objects.create(
+                academic_year=self.year,
+                teacher=teacher.profile,
+                class_group=class_group,
+                subject=self.subject,
+            )
+        other_subject = Subject.objects.create(
+            name="Campus Biology", code="CBIO", department=self.subject.department
+        )
+        for class_group in (self.class_a, self.class_b):
+            TeacherClassification.objects.create(
+                academic_year=self.year,
+                teacher=shared.profile,
+                class_group=class_group,
+                subject=other_subject,
+            )
+        for student in (self.student_a, self.student_b):
+            self._incident(student)
+
+        url = reverse("core:academic_head_dashboard")
+        self.client.force_login(self.academic_a)
+        response = self.client.get(url)
+        overview = response.context["overview"]
+        self.assertEqual(overview["total_classes"], 1)
+        self.assertEqual(overview["total_teacher_allocations"], 2)
+        self.assertEqual(overview["conduct_reports_count"], 1)
+        rows = {
+            row["teacher"].pk: row for row in response.context["teacher_attendance"]["rows"]
+        }
+        self.assertEqual(set(rows), {self.teacher_a.profile.pk, shared.profile.pk})
+        # Only the shared teacher's class on this campus is counted.
+        self.assertEqual(rows[shared.profile.pk]["allocated_classes_count"], 1)
+        self.assertEqual(
+            {profile.pk for profile in response.context["teachers"]}, set(rows)
+        )
+        self.assertNotContains(response, "Kofi Campus South")
+        self.assertNotContains(response, "cmp_teacher_b")
+
+        self.client.force_login(self.admin)
+        overview = self.client.get(url).context["overview"]
+        self.assertEqual(overview["total_classes"], 2)
+        self.assertEqual(overview["total_teacher_allocations"], 4)
+        self.assertEqual(overview["conduct_reports_count"], 2)
+
+    def test_academic_head_cannot_act_on_another_campus_teacher(self):
+        teacher_b = self._staff_b("cmp_teacher_b")
+        self.client.force_login(self.academic_a)
+        url = reverse("core:academic_head_dashboard")
+        for teacher, expected in ((teacher_b, False), (self.teacher_a, True)):
+            self.client.post(
+                url,
+                {
+                    "action": "record_teacher_attendance",
+                    "teacher": str(teacher.profile.pk),
+                    "status": TeacherAttendance.Status.PRESENT,
+                },
+            )
+            self.client.post(
+                url,
+                {
+                    "action": "create_assessment_reminder",
+                    "teacher": str(teacher.profile.pk),
+                    "title": "Mark SBA",
+                    "due_date": timezone.localdate().isoformat(),
+                },
+            )
+            self.assertEqual(
+                TeacherAttendance.objects.filter(teacher=teacher.profile).exists(), expected
+            )
+            self.assertEqual(
+                AssessmentReminder.objects.filter(teacher=teacher.profile).exists(), expected
+            )
+
+    def _hod_with_both_campuses(self):
+        hod = self._staff("cmp_hod_a", StaffRole.TEACHER)
+        department = self.subject.department
+        department.head = hod.profile
+        department.save(update_fields=["head"])
+        teacher_b = self._staff_b("cmp_teacher_b")
+        allocations = [
+            TeacherClassification.objects.create(
+                academic_year=self.year,
+                teacher=teacher.profile,
+                class_group=class_group,
+                subject=self.subject,
+            )
+            for teacher, class_group in (
+                (self.teacher_a, self.class_a),
+                (teacher_b, self.class_b),
+            )
+        ]
+        return hod, teacher_b, allocations
+
+    def _login_as_hod(self, user):
+        self.client.force_login(user)
+        session = self.client.session
+        session["active_workspace"] = "hod"
+        session.save()
+
+    def test_hod_dashboard_is_limited_to_the_campus(self):
+        hod, teacher_b, (allocation_a, allocation_b) = self._hod_with_both_campuses()
+        reminder_a, reminder_b = (
+            AssessmentReminder.objects.create(
+                academic_year=self.year,
+                teacher=allocation.teacher,
+                subject=self.subject,
+                class_group=allocation.class_group,
+                title=f"SBA {allocation.class_group.name}",
+                due_date=timezone.localdate(),
+            )
+            for allocation in (allocation_a, allocation_b)
+        )
+        self._login_as_hod(hod)
+        response = self.client.get(reverse("core:hod_dashboard"))
+        self.assertEqual(response.status_code, 200)
+        context = response.context
+        self.assertEqual(context["allocations"], [allocation_a])
+        self.assertEqual(list(context["class_groups"]), [self.class_a])
+        self.assertEqual(context["department_reminders"], [reminder_a])
+        self.assertNotIn(
+            teacher_b.profile.pk,
+            {row["teacher"].pk for row in context["dept_teacher_attendance"]["rows"]},
+        )
+        self.assertNotContains(response, "cmp_teacher_b")
+        self.assertNotContains(response, self.class_b.name)
+
+        self.client.force_login(self.admin)
+        context = self.client.get(reverse("core:hod_dashboard")).context
+        self.assertCountEqual(context["allocations"], [allocation_a, allocation_b])
+
+    def test_hod_cannot_change_another_campus(self):
+        hod, teacher_b, (allocation_a, allocation_b) = self._hod_with_both_campuses()
+        reminder_b = AssessmentReminder.objects.create(
+            academic_year=self.year,
+            teacher=teacher_b.profile,
+            subject=self.subject,
+            title="SBA South",
+            due_date=timezone.localdate(),
+        )
+        self._login_as_hod(hod)
+        url = reverse("core:hod_dashboard")
+        for payload in (
+            {"action": "remove_assignment", "classification_id": str(allocation_b.pk)},
+            {"action": "toggle_reminder", "reminder_id": str(reminder_b.pk)},
+            {
+                "action": "record_teacher_attendance",
+                "teacher": str(teacher_b.profile.pk),
+                "status": TeacherAttendance.Status.ABSENT,
+            },
+            {
+                "action": "assign_teacher",
+                "subject": str(self.subject.pk),
+                "class_group": str(self.class_b.pk),
+                "teacher": str(self.teacher_a.profile.pk),
+            },
+            {"action": "notify_department"},
+        ):
+            self.assertEqual(self.client.post(url, payload).status_code, 302)
+        allocation_a.refresh_from_db()
+        allocation_b.refresh_from_db()
+        reminder_b.refresh_from_db()
+        self.assertEqual(allocation_b.teacher, teacher_b.profile)
+        self.assertFalse(reminder_b.is_completed)
+        self.assertFalse(TeacherAttendance.objects.exists())
+        self.assertIsNotNone(allocation_a.notified_at)
+        self.assertIsNone(allocation_b.notified_at)
+
+    def test_hod_without_campus_teachers_notifies_nobody(self):
+        hod, _teacher_b, (allocation_a, allocation_b) = self._hod_with_both_campuses()
+        allocation_a.delete()
+        self._login_as_hod(hod)
+        self.client.post(reverse("core:hod_dashboard"), {"action": "notify_department"})
+        allocation_b.refresh_from_db()
+        self.assertIsNone(allocation_b.notified_at)
+
+
+class CampusScopedMessagingTests(CampusScopeBaseTestCase):
+    """Guardian group SMS, emergency broadcasts and the WhatsApp inbox."""
+
+    PHONE_A = "+233240000201"
+    PHONE_B = "+233240000202"
+    PHONE_SHARED = "+233240000203"
+    PHONE_UNKNOWN = "+233240000204"
+
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        # The base fixture gives every student one guardian; separate them here.
+        cls.guardian_a = create_guardian("Guardian North", cls.PHONE_A)
+        cls.guardian_b = create_guardian("Guardian South", cls.PHONE_B)
+        cls.shared = create_guardian("Guardian Both", cls.PHONE_SHARED)
+        Student.objects.filter(pk=cls.student_a.pk).update(
+            guardian=cls.guardian_a, secondary_guardian=cls.shared
+        )
+        Student.objects.filter(pk=cls.student_b.pk).update(
+            guardian=cls.guardian_b, secondary_guardian=cls.shared
+        )
+        Student.objects.filter(pk=cls.student_a_legacy.pk).update(guardian=cls.guardian_a)
+        type(cls.shared).objects.update(whatsapp_opt_in=True)
+        cls.domestic_a = create_staff("cmp_domestic_a", role=StaffRole.DOMESTIC_HEAD)
+        cls.domestic_b = create_staff("cmp_domestic_b", role=StaffRole.DOMESTIC_HEAD)
+        for user, campus in (
+            (cls.domestic_a, cls.campus_a),
+            (cls.domestic_b, cls.campus_b),
+        ):
+            user.profile.campus = campus
+            user.profile.save(update_fields=["campus"])
+        SMSConfiguration.objects.update_or_create(pk=1, defaults={"enabled": True})
+        WhatsAppConfiguration.objects.update_or_create(pk=1, defaults={"enabled": True})
+        now = timezone.now()
+        cls.chat_a, cls.chat_b, cls.chat_shared, cls.chat_unknown = (
+            WhatsAppConversation.objects.create(
+                phone_number=phone,
+                guardian=guardian,
+                display_name=f"Chat {phone}",
+                last_inbound_at=now,
+                needs_staff_reply=True,
+            )
+            for phone, guardian in (
+                (cls.PHONE_A, cls.guardian_a),
+                (cls.PHONE_B, cls.guardian_b),
+                (cls.PHONE_SHARED, cls.shared),
+                (cls.PHONE_UNKNOWN, None),
+            )
+        )
+
+    def setUp(self):
+        cache.clear()
+
+    def _create(self, actor, **overrides):
+        return create_group_sms_campaign(
+            **{
+                "actor": actor,
+                "scope": GroupSMSCampaign.Scope.ALL_BOARDERS,
+                "house": None,
+                "message": "Notice",
+                **overrides,
+            }
+        )
+
+    def _emergency(self, actor, **overrides):
+        return send_emergency_sms_campaign(
+            **{
+                "actor": actor,
+                "scope": GroupSMSCampaign.Scope.ALL_BOARDERS,
+                "house": None,
+                "message": "Urgent",
+                "reason": "Flood warning",
+                **overrides,
+            }
+        )
+
+    @staticmethod
+    def _phones(campaign):
+        return set(campaign.deliveries.values_list("phone_number", flat=True))
+
+    def _api(self, method, path, user, payload=None):
+        kwargs = auth(issue_token(user))
+        if payload is not None:
+            kwargs.update(data=json.dumps(payload), content_type="application/json")
+        return getattr(self.client, method)(f"/api/v1/{path}", **kwargs)
+
+    # --- Group SMS ---
+
+    def test_campus_campaign_keeps_its_campus_through_approval(self):
+        campaign = self._create(self.domestic_a)
+        self.assertEqual(campaign.campus, self.campus_a)
+        self.assertEqual(campaign.recipient_count, 1)
+        # The approver covers every campus; the campaign must not widen.
+        campaign = decide_group_sms_campaign(
+            campaign_id=campaign.pk, actor=self.admin, approve=True
+        )
+        self.assertEqual(self._phones(campaign), {self.PHONE_A})
+
+    def test_whatsapp_copies_follow_the_campaign_campus(self):
+        campaign = self._create(self.domestic_a)
+        GroupSMSCampaign.objects.filter(pk=campaign.pk).update(
+            status=GroupSMSCampaign.Status.APPROVED
+        )
+        campaign.refresh_from_db()
+        phones = {d.phone_number for d in enqueue_group_campaign_whatsapp(campaign)}
+        self.assertEqual(phones, {self.PHONE_A, self.PHONE_SHARED})
+
+    def test_administrator_reaches_every_campus_or_one(self):
+        self.assertEqual(self._create(self.admin).recipient_count, 2)
+        campaign = self._create(self.admin, campus=self.campus_b)
+        self.assertEqual(campaign.campus, self.campus_b)
+        self.assertEqual(campaign.recipient_count, 1)
+        with self.assertRaises(ValidationError):
+            self._create(self.admin, campus=self.campus_b, house=self.house_a)
+
+    def test_campus_staff_cannot_address_another_campus(self):
+        with self.assertRaises(PermissionDenied):
+            self._create(self.domestic_a, campus=self.campus_b)
+        with self.assertRaises(ValidationError):
+            self._create(
+                self.domestic_a,
+                scope=GroupSMSCampaign.Scope.HOUSE,
+                house=self.house_b,
+            )
+        self.assertFalse(GroupSMSCampaign.objects.exists())
+
+    def test_emergency_defaults_to_the_campus_and_can_reach_all(self):
+        campaign = self._emergency(self.domestic_a)
+        self.assertEqual(campaign.campus, self.campus_a)
+        self.assertEqual(self._phones(campaign), {self.PHONE_A})
+        campaign = self._emergency(self.domestic_a, every_campus=True)
+        self.assertIsNone(campaign.campus)
+        self.assertEqual(self._phones(campaign), {self.PHONE_A, self.PHONE_B})
+
+    def test_emergency_notice_and_review_stay_with_staff_who_can_see_it(self):
+        campaign = self._emergency(self.domestic_b)
+        notified = set(
+            StaffNotification.objects.filter(
+                kind=StaffNotification.Kind.EMERGENCY_BROADCAST
+            ).values_list("user__username", flat=True)
+        )
+        self.assertIn("cmp_admin", notified)
+        self.assertIn("cmp_dom_all", notified)
+        self.assertIn("cmp_domestic_b", notified)
+        self.assertNotIn("cmp_domestic_a", notified)
+
+        path = f"sms/campaigns/{campaign.pk}/emergency-review/"
+        review = {"outcome": "upheld"}
+        self.assertEqual(
+            self._api("post", path, self.domestic_a, review).status_code, 404
+        )
+        self.client.force_login(self.domestic_a)
+        response = self.client.post(
+            reverse("core:group_sms"),
+            {"action": "review", "campaign_id": campaign.pk, "review_outcome": "upheld"},
+        )
+        self.assertEqual(response.status_code, 404)
+        campaign.refresh_from_db()
+        self.assertIsNone(campaign.reviewed_by)
+
+        everyone = self._emergency(self.domestic_b, every_campus=True)
+        path = f"sms/campaigns/{everyone.pk}/emergency-review/"
+        response = self._api("post", path, self.domestic_a, review)
+        self.assertEqual(response.status_code, 200, response.content)
+
+    def test_group_sms_page_limits_choices_and_history(self):
+        self._create(self.domestic_b, message="South only notice")
+        self._create(
+            self.admin,
+            scope=GroupSMSCampaign.Scope.HOUSE,
+            house=self.house_b,
+            message="South house notice",
+        )
+        self._create(self.admin, message="Whole school notice")
+        self.client.force_login(self.domestic_a)
+        response = self.client.get(reverse("core:group_sms"))
+        self.assertNotContains(response, "South only notice")
+        self.assertNotContains(response, "South house notice")
+        self.assertNotContains(response, "South House")
+        self.assertNotContains(response, "South Campus")
+        self.assertContains(response, "Whole school notice")
+        own = str(self.campus_a.pk)
+        self.assertEqual(
+            [value for value, _ in response.context["form"].fields["campus"].choices],
+            [own],
+        )
+        self.assertEqual(
+            [
+                value
+                for value, _ in response.context["emergency_form"].fields["campus"].choices
+            ],
+            [own, "all"],
+        )
+
+        payload = {"action": "submit", "scope": "all_boarders", "message": "Web notice"}
+        self.client.post(reverse("core:group_sms"), {**payload, "campus": "all"})
+        self.assertFalse(GroupSMSCampaign.objects.filter(message="Web notice").exists())
+        self.client.post(reverse("core:group_sms"), payload)
+        self.assertEqual(
+            GroupSMSCampaign.objects.get(message="Web notice").campus, self.campus_a
+        )
+
+    def test_web_emergency_form_can_reach_every_campus(self):
+        self.client.force_login(self.domestic_a)
+        for choice, expected in (("", self.campus_a), ("all", None)):
+            self.client.post(
+                reverse("core:group_sms"),
+                {
+                    "action": "emergency_send",
+                    "emergency-campus": choice,
+                    "emergency-scope": "all_boarders",
+                    "emergency-message": f"Urgent {choice}",
+                    "emergency-reason": "Flood",
+                },
+            )
+            campaign = GroupSMSCampaign.objects.get(message=f"Urgent {choice}".strip())
+            self.assertEqual(campaign.campus, expected)
+
+    def test_group_sms_api_is_limited_to_the_campus(self):
+        self._create(self.domestic_b, message="South only notice")
+        payload = {"scope": "all_boarders", "message": "API notice"}
+        items = self._api("get", "sms/campaigns/", self.domestic_a).json()["data"]["items"]
+        self.assertEqual(items, [])
+        preview = self._api("post", "sms/campaigns/preview/", self.domestic_a, payload)
+        self.assertEqual(preview.json()["data"]["estimated_recipients"], 1)
+        self.assertEqual(preview.json()["data"]["campus"]["name"], "North Campus")
+        for campus_id in ("all", str(self.campus_b.pk)):
+            response = self._api(
+                "post", "sms/campaigns/", self.domestic_a, {**payload, "campus_id": campus_id}
+            )
+            self.assertEqual(response.status_code, 400)
+            self.assertIn("campus_id", response.json()["error"]["fields"])
+        created = self._api("post", "sms/campaigns/", self.domestic_a, payload)
+        self.assertEqual(created.status_code, 201, created.content)
+        self.assertEqual(created.json()["data"]["campus"]["id"], str(self.campus_a.pk))
+        emergency = self._api(
+            "post",
+            "sms/campaigns/emergency/",
+            self.domestic_a,
+            {**payload, "reason": "Flood", "campus_id": "all"},
+        )
+        self.assertEqual(emergency.status_code, 201, emergency.content)
+        self.assertIsNone(emergency.json()["data"]["campus"])
+
+    def test_a_campus_with_campaigns_cannot_be_deleted(self):
+        empty = Campus.objects.create(name="East Campus", code="EAST")
+        self._create(self.admin)
+        GroupSMSCampaign.objects.update(campus=empty)
+        self.client.force_login(self.admin)
+        self.client.post(
+            reverse("core:configuration_entity_delete", args=["campus", empty.pk])
+        )
+        self.assertTrue(Campus.objects.filter(pk=empty.pk).exists())
+
+    # --- WhatsApp inbox ---
+
+    def test_whatsapp_inbox_is_limited_to_the_campus(self):
+        url = reverse("core:whatsapp_inbox")
+        self.client.force_login(self.domestic_a)
+        response = self.client.get(url)
+        self.assertCountEqual(
+            response.context["conversations"].object_list, [self.chat_a, self.chat_shared]
+        )
+        self.assertEqual(response.context["counts"]["total"], 2)
+        self.assertEqual(response.context["counts"]["unrecognized"], 0)
+        self.assertEqual(response.context["whatsapp_needs_reply_count"], 2)
+        # A shared guardian's other child is not named, nor searchable.
+        thread = self.client.get(url, {"conversation": self.chat_shared.pk})
+        self.assertEqual(thread.context["selected_conversation"], self.chat_shared)
+        self.assertEqual(thread.context["linked_students"], [self.student_a])
+        found = self.client.get(url, {"q": "Kofi Campus South"})
+        self.assertEqual(list(found.context["conversations"].object_list), [])
+        # Another campus's thread is not opened by its address.
+        other = self.client.get(url, {"conversation": self.chat_b.pk})
+        self.assertNotEqual(other.context["selected_conversation"], self.chat_b)
+
+        for user in (self.admin, self.domestic_unassigned):
+            self.client.force_login(user)
+            response = self.client.get(url)
+            self.assertEqual(response.context["counts"]["total"], 4)
+            # The badge cache must not reuse the campus count.
+            self.assertEqual(response.context["whatsapp_needs_reply_count"], 4)
+
+    def test_whatsapp_actions_are_limited_to_the_campus(self):
+        self.client.force_login(self.domestic_a)
+        for chat in (self.chat_b, self.chat_unknown):
+            for name in ("whatsapp_reply", "whatsapp_resolve_conversation"):
+                response = self.client.post(
+                    reverse(f"core:{name}", args=[chat.pk]), {"message": "Hello"}
+                )
+                self.assertEqual(response.status_code, 404, name)
+            self.assertFalse(chat.messages.exists())
+        self.client.post(reverse("core:whatsapp_resolve_conversation", args=[self.chat_a.pk]))
+        self.chat_a.refresh_from_db()
+        self.assertTrue(self.chat_a.is_resolved)
+
+    def test_whatsapp_api_is_limited_to_the_campus(self):
+        # These views have no URL route yet, so call them directly.
+        headers = auth(issue_token(self.domestic_a))
+
+        def call(view, method, *args):
+            request = getattr(RequestFactory(), method)(
+                "/api/v1/whatsapp/",
+                **(
+                    {"data": '{"message": "Hello"}', "content_type": "application/json"}
+                    if method == "post"
+                    else {}
+                ),
+                **headers,
+            )
+            return view(request, *args)
+
+        listing = json.loads(call(whatsapp_api.whatsapp_inbox, "get").content)
+        self.assertEqual(
+            {item["id"] for item in listing["data"]},
+            {str(self.chat_a.pk), str(self.chat_shared.pk)},
+        )
+        for chat, status in ((self.chat_b, 404), (self.chat_a, 200)):
+            response = call(whatsapp_api.whatsapp_detail, "get", chat.pk)
+            self.assertEqual(response.status_code, status)
+        for view in (whatsapp_api.whatsapp_reply, whatsapp_api.whatsapp_resolve):
+            self.assertEqual(call(view, "post", self.chat_b.pk).status_code, 404)

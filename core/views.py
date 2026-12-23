@@ -215,7 +215,9 @@ from .permissions import (
     allowed_report_student_scopes,
     can_access_report_type,
     filter_queryset_by_campus,
+    can_access_campus,
     filter_queryset_by_student_campus,
+    filter_whatsapp_conversations_by_campus,
     filter_queryset_by_house,
     filter_queryset_by_roll_call_dormitory,
     filter_exeats_for_user,
@@ -270,6 +272,7 @@ from .services.group_sms import (
     describe_recipient_group,
     get_group_sms_recipients,
     send_emergency_sms_campaign,
+    visible_group_sms_campaigns,
 )
 from .services.sms_optout import (
     process_inbound_sms_keyword,
@@ -8620,10 +8623,10 @@ def gate_verify_pass_view(request):
             "is_repeat_scan": is_repeat_scan,
             "query": q,
             "query_too_short": query_too_short,
+            "current_time": timezone.now(),
         },
     )
 
-            "current_time": timezone.now(),
 
 @login_required
 @tenant_feature_required("movement_safety")
@@ -9405,11 +9408,13 @@ def group_sms_view(request):
     # make an emergency broadcast light up "required" errors on the ordinary
     # campaign form it never filled in.
     form = GroupSMSForm(
-        request.POST if request.method == "POST" and action in ("preview", "submit") else None
+        request.POST if request.method == "POST" and action in ("preview", "submit") else None,
+        user=request.user,
     )
     emergency_form = EmergencySMSForm(
         request.POST if request.method == "POST" and action == "emergency_send" else None,
         prefix="emergency",
+        user=request.user,
     )
     estimated_recipients = None
     preview_recipients = []
@@ -9438,7 +9443,7 @@ def group_sms_view(request):
             if isinstance(campaign_id, HttpResponse):
                 return campaign_id
             campaign = get_object_or_404(
-                GroupSMSCampaign,
+                visible_group_sms_campaigns(request.user),
                 pk=campaign_id,
             )
             try:
@@ -9468,7 +9473,7 @@ def group_sms_view(request):
             if isinstance(campaign_id, HttpResponse):
                 return campaign_id
             campaign = get_object_or_404(
-                GroupSMSCampaign,
+                visible_group_sms_campaigns(request.user),
                 pk=campaign_id,
             )
             try:
@@ -9495,6 +9500,8 @@ def group_sms_view(request):
                         message=cleaned["message"],
                         reason=cleaned["reason"],
                         form=cleaned.get("form", ""),
+                        campus=cleaned["campus"],
+                        every_campus=cleaned["every_campus"],
                     )
                 except (ValidationError, PermissionDenied) as error:
                     emergency_form.add_error(None, _sms_error_text(error))
@@ -9514,11 +9521,14 @@ def group_sms_view(request):
             scope = cleaned["scope"]
             house = cleaned.get("house")
             form_number = cleaned.get("form", "")
+            campus = cleaned["campus"]
             try:
-                recipients = get_group_sms_recipients(scope, house, form_number)
+                recipients = get_group_sms_recipients(
+                    scope, house, form_number, campus
+                )
                 estimated_recipients = len(recipients)
                 recipient_group_label = describe_recipient_group(
-                    scope, form_number, house
+                    scope, form_number, house, campus
                 )
                 if scope in (
                     GroupSMSCampaign.Scope.FORM,
@@ -9527,7 +9537,8 @@ def group_sms_view(request):
                     unreachable_students = count_unreachable_for_form(
                         house
                         if scope == GroupSMSCampaign.Scope.FORM_IN_HOUSE
-                        else None
+                        else None,
+                        campus,
                     )
                 preview_recipients = [
                     (name, f"...{phone[-4:]}") for phone, name in recipients.items()
@@ -9539,6 +9550,7 @@ def group_sms_view(request):
                         house=house,
                         message=cleaned["message"],
                         form=form_number,
+                        campus=campus,
                     )
                     messages.success(
                         request,
@@ -9558,20 +9570,20 @@ def group_sms_view(request):
         "recipient_group_label": recipient_group_label,
         "unreachable_students": unreachable_students,
         "sms_enabled": sms_enabled,
-        "campaigns": GroupSMSCampaign.objects.select_related(
-            "house", "created_by", "decided_by"
+        "campaigns": visible_group_sms_campaigns(request.user).select_related(
+            "house", "campus", "created_by", "decided_by"
         ).exclude(
             status=GroupSMSCampaign.Status.EMERGENCY_SENT
         )[:30],
-        "pending_reviews": GroupSMSCampaign.objects.filter(
+        "pending_reviews": visible_group_sms_campaigns(request.user).filter(
             status=GroupSMSCampaign.Status.EMERGENCY_SENT,
             reviewed_by__isnull=True,
-        ).select_related("created_by", "house"),
+        ).select_related("created_by", "house", "campus"),
         "review_deadline": timezone.now() - timezone.timedelta(hours=24),
-        "reviewed_broadcasts": GroupSMSCampaign.objects.filter(
+        "reviewed_broadcasts": visible_group_sms_campaigns(request.user).filter(
             status=GroupSMSCampaign.Status.EMERGENCY_SENT,
             reviewed_by__isnull=False,
-        ).select_related("created_by", "reviewed_by", "house")[:10],
+        ).select_related("created_by", "reviewed_by", "house", "campus")[:10],
         "review_outcomes": GroupSMSCampaign.ReviewOutcome.choices,
         "can_approve_campaigns": request.user.is_superuser
         or bool(profile and profile.role == StaffRole.ADMIN),
@@ -10484,6 +10496,7 @@ def delete_configuration_entity_view(request, entity, entity_id):
             (instance.students, "student(s)"),
             (instance.admission_applications, "admission application(s)"),
             (instance.staff_profiles, "staff profile(s)"),
+            (instance.sms_campaigns, "guardian SMS campaign(s)"),
         ):
             count = relation.count()
             if count:
@@ -11120,7 +11133,9 @@ def set_whatsapp_two_way_view(request):
     return redirect(_configuration_return_url(request, "whatsapp_two_way"))
 
 
-def _whatsapp_thread_context(conversation: WhatsAppConversation | None) -> dict:
+def _whatsapp_thread_context(
+    conversation: WhatsAppConversation | None, user
+) -> dict:
     from core.services.whatsapp import match_guardian_and_active_students
 
     if conversation is None:
@@ -11139,6 +11154,15 @@ def _whatsapp_thread_context(conversation: WhatsAppConversation | None) -> dict:
     _guardian, linked_students = match_guardian_and_active_students(
         conversation.phone_number
     )
+    linked_students = [
+        student
+        for student in linked_students
+        if can_access_campus(
+            user,
+            student.campus_id,
+            fallback_campus_id=student.house.campus_id if student.house else None,
+        )
+    ]
     quick_topics = list(
         WhatsAppHelpTopic.objects.filter(is_active=True).order_by(
             "display_order", "title"
@@ -11168,7 +11192,10 @@ def whatsapp_inbox_view(request):
     search_query = (request.GET.get("q") or "").strip()
     selected_id = (request.GET.get("conversation") or "").strip()
 
-    counts = WhatsAppConversation.objects.aggregate(
+    visible_conversations = filter_whatsapp_conversations_by_campus(
+        request.user, WhatsAppConversation.objects.all()
+    )
+    counts = visible_conversations.aggregate(
         total=Count("id"),
         needs_reply=Count("id", filter=Q(needs_staff_reply=True, is_resolved=False)),
         verified=Count("id", filter=Q(guardian__isnull=False)),
@@ -11176,7 +11203,7 @@ def whatsapp_inbox_view(request):
         resolved=Count("id", filter=Q(is_resolved=True)),
     )
 
-    conversations_qs = WhatsAppConversation.objects.select_related(
+    conversations_qs = visible_conversations.select_related(
         "guardian", "resolved_by"
     )
     if active_filter == "needs_reply":
@@ -11191,13 +11218,16 @@ def whatsapp_inbox_view(request):
         conversations_qs = conversations_qs.filter(is_resolved=True)
 
     if search_query:
+        named_students = filter_queryset_by_student_campus(
+            request.user, Student.objects.filter(full_name__icontains=search_query)
+        )
         conversations_qs = conversations_qs.filter(
             Q(phone_number__icontains=search_query)
             | Q(display_name__icontains=search_query)
             | Q(guardian__full_name__icontains=search_query)
-            | Q(guardian__dependents__full_name__icontains=search_query)
-            | Q(guardian__secondary_dependents__full_name__icontains=search_query)
-        ).distinct()
+            | Q(guardian__in=named_students.values("guardian"))
+            | Q(guardian__in=named_students.values("secondary_guardian"))
+        )
 
     conversations_page, _ = paginate_queryset(
         conversations_qs.order_by("-needs_staff_reply", "-last_inbound_at", "-updated_at"),
@@ -11209,7 +11239,7 @@ def whatsapp_inbox_view(request):
     selected_conversation = None
     if selected_id:
         try:
-            selected_conversation = WhatsAppConversation.objects.select_related(
+            selected_conversation = visible_conversations.select_related(
                 "guardian", "resolved_by"
             ).filter(pk=selected_id).first()
         except ValidationError:
@@ -11217,7 +11247,7 @@ def whatsapp_inbox_view(request):
     if selected_conversation is None and conversations_page.object_list:
         selected_conversation = conversations_page.object_list[0]
 
-    thread_ctx = _whatsapp_thread_context(selected_conversation)
+    thread_ctx = _whatsapp_thread_context(selected_conversation, request.user)
     if (
         request.headers.get("HX-Request") == "true"
         and request.GET.get("partial") == "thread"
@@ -11253,7 +11283,12 @@ def whatsapp_reply_view(request, pk):
     if not is_whatsapp_available_for_current_tenant():
         raise PermissionDenied("WhatsApp Help is not available for this school.")
 
-    conversation = get_object_or_404(WhatsAppConversation, pk=pk)
+    conversation = get_object_or_404(
+        filter_whatsapp_conversations_by_campus(
+            request.user, WhatsAppConversation.objects.all()
+        ),
+        pk=pk,
+    )
     form = WhatsAppStaffReplyForm(request.POST)
     if not form.is_valid():
         messages.error(request, "Enter a valid reply message (max 2,000 characters).")
@@ -11289,7 +11324,12 @@ def whatsapp_resolve_conversation_view(request, pk):
     if not is_whatsapp_available_for_current_tenant():
         raise PermissionDenied("WhatsApp Help is not available for this school.")
 
-    conversation = get_object_or_404(WhatsAppConversation, pk=pk)
+    conversation = get_object_or_404(
+        filter_whatsapp_conversations_by_campus(
+            request.user, WhatsAppConversation.objects.all()
+        ),
+        pk=pk,
+    )
     reopen = request.POST.get("action") == "reopen"
     resolve_whatsapp_conversation(conversation, request.user, reopen=reopen)
     if reopen:

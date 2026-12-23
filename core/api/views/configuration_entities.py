@@ -319,6 +319,7 @@ def _delete_blockers(entity, instance):
             (instance.students, "student(s)"),
             (instance.admission_applications, "admission application(s)"),
             (instance.staff_profiles, "staff profile(s)"),
+            (instance.sms_campaigns, "guardian SMS campaign(s)"),
         ):
             count = relation.count()
             if count:

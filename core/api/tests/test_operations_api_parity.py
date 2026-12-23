@@ -2,11 +2,10 @@ import json
 from datetime import timedelta
 
 from django.core.cache import cache
-from django.test import RequestFactory, TestCase, override_settings
+from django.test import TestCase, override_settings
 from django.utils import timezone
 
 from core.api.tests.factories import create_school, create_staff
-from core.api.views.campus_care import gate_visitors_bulk_checkout
 from core.models import APIAccessToken, GateVisitorLog, StaffRole
 
 
@@ -16,18 +15,16 @@ class OperationsApiParityTests(TestCase):
         cache.clear()
         create_school()
         self.gate = create_staff("bulk-gate", role=StaffRole.GATE_OFFICER)
-        self.factory = RequestFactory()
         _token, self.raw_token = APIAccessToken.issue(self.gate)
 
     def _post(self, payload, **headers):
-        request = self.factory.post(
+        return self.client.post(
             "/api/v1/gate/visitors/bulk-checkout/",
             data=json.dumps(payload),
             content_type="application/json",
             HTTP_AUTHORIZATION=f"Bearer {self.raw_token}",
             **headers,
         )
-        return gate_visitors_bulk_checkout(request)
 
     def _body(self, response):
         return json.loads(response.content)

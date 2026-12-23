@@ -258,6 +258,17 @@ educational levels, residency mode, locale, and optional campuses within that te
   rule (2026-12-23; lookup was previously school-wide). Classes a person directly
   teaches or manages stay open on any campus. Staff who work across campuses should
   have no campus assigned.
+- Guardian messaging follows the same rule (2026-12-23; it was previously
+  school-wide). An Assistant Headmaster (Domestic) assigned to a campus sends group
+  SMS to that campus only. An **emergency broadcast** starts on their campus but may
+  be widened to every campus, because a school-wide danger must not wait; the 24-hour
+  review still applies. Campaigns without a campus are addressed to every campus and
+  stay visible to all campuses, unless they went to a house on another campus.
+- In the WhatsApp inbox, a guardian with children on two campuses is visible to both,
+  each seeing only its own students. Numbers that match no guardian are visible only
+  to administrators and staff without a campus.
+- The academic head and HOD dashboards count a teacher on a campus when they are
+  assigned to it or teach a class there.
 - Finance ledgers, guardian portal accounts, and KG/Primary report-card templates
   remain out of scope.
 
@@ -265,7 +276,8 @@ educational levels, residency mode, locale, and optional campuses within that te
 
 ## D12 — Exeat hours apply to departures, per school
 
-- **Status:** Implemented; approving role to be confirmed
+- **Status:** Implemented
+- **Approved by:** School management / project owner (2026-12-23)
 - **Date:** 2026-12-19
 - **References:** `core/services/exeat_times.py`, `core/migrations/0103_school_configuration_exeat_hours_and_gate_grace.py`
 

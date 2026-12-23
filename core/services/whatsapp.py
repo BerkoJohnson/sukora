@@ -31,6 +31,7 @@ from core.models import (
     WhatsAppHelpTopic,
     WhatsAppMessage,
 )
+from core.permissions import campus_filter_q
 from core.services.sms import normalize_phone_number
 from schoolsystem.cache import cache_delete_now_and_on_commit
 
@@ -349,6 +350,12 @@ def _group_campaign_students(campaign: GroupSMSCampaign):
         students = students.filter(class_group__name__startswith=campaign.form)
     else:
         students = students.filter(residency=Student.ResidencyStatus.BOARDING)
+    if campaign.campus_id:
+        students = students.filter(
+            campus_filter_q(
+                campaign.campus, fallback_campus_lookups=("house__campus_id",)
+            )
+        )
     return students.order_by("full_name")
 
 

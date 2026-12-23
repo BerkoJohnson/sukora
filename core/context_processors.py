@@ -36,6 +36,7 @@ from core.permissions import (
     REPORT_ROLES,
     can_access_report_type,
     filter_queryset_by_student_campus,
+    filter_whatsapp_conversations_by_campus,
     get_campus_scope,
     can_log_gate_check,
     can_manage_timetable,
@@ -180,17 +181,29 @@ def whatsapp_enabled_safe() -> bool:
         return False
 
 
-def whatsapp_needs_reply_count_safe() -> int:
-    """Return cached count of parent WhatsApp conversations needing staff attention."""
+def whatsapp_needs_reply_count_safe(user) -> int:
+    """Return cached count of parent WhatsApp conversations needing ``user``'s attention."""
     try:
-        cached = cache.get(WHATSAPP_NEEDS_REPLY_CACHE_KEY)
-        if isinstance(cached, int):
-            return cached
-        count = WhatsAppConversation.objects.filter(
-            needs_staff_reply=True,
-            is_resolved=False,
+        campus = get_campus_scope(user)
+        campus_key = str(campus.pk) if campus is not None else "all"
+        # One entry holds every campus's count, so a single delete clears them all.
+        counts = cache.get(WHATSAPP_NEEDS_REPLY_CACHE_KEY)
+        if not isinstance(counts, dict):
+            counts = {}
+        if campus_key in counts:
+            return counts[campus_key]
+        count = filter_whatsapp_conversations_by_campus(
+            user,
+            WhatsAppConversation.objects.filter(
+                needs_staff_reply=True,
+                is_resolved=False,
+            ),
         ).count()
-        cache_set_on_commit(WHATSAPP_NEEDS_REPLY_CACHE_KEY, count, timeout=30)
+        cache_set_on_commit(
+            WHATSAPP_NEEDS_REPLY_CACHE_KEY,
+            {**counts, campus_key: count},
+            timeout=30,
+        )
         return count
     except DatabaseError:
         return 0
@@ -834,7 +847,7 @@ def header_context(request) -> Dict[str, Any]:
     )
     whatsapp_enabled = whatsapp_enabled_safe() if can_view_whatsapp_inbox else False
     whatsapp_needs_reply_count = (
-        whatsapp_needs_reply_count_safe() if can_view_whatsapp_inbox else 0
+        whatsapp_needs_reply_count_safe(user) if can_view_whatsapp_inbox else 0
     )
     can_view_config = is_super or bool(profile and profile.has_role(StaffRole.ADMIN))
     can_view_config_audit = is_super or bool(profile and profile.has_role(*ADMIN_ROLES))

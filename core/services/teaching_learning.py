@@ -57,6 +57,7 @@ from core.models import (
 )
 from core.permissions import (
     NON_TEACHING_ROLES,
+    campus_filter_q,
     is_academic_head_or_admin,
     is_hod_user,
 )
@@ -332,9 +333,29 @@ def configure_form_master_assignment_for_staff(
     return assignment
 
 
+def filter_teachers_by_campus(teachers, campus, academic_year):
+    """Limit ``teachers`` to those assigned to ``campus`` or teaching a class there."""
+    if campus is None:
+        return teachers
+    return teachers.filter(
+        Q(campus=campus)
+        | Q(
+            pk__in=TeacherClassification.objects.filter(
+                academic_year=academic_year, class_group__campus=campus
+            ).values("teacher_id")
+        )
+    )
+
+
+def _on_campus(queryset, campus, lookup="class_group__campus"):
+    """Limit ``queryset`` to classes on ``campus``; None keeps every campus."""
+    return queryset if campus is None else queryset.filter(**{lookup: campus})
+
+
 def get_academic_head_overview(
     academic_year: AcademicYear,
     target_date: Optional[date] = None,
+    campus=None,
 ) -> Dict[str, Any]:
     """
     Return a comprehensive Teaching & Learning oversight summary for the Academic Head:
@@ -344,17 +365,26 @@ def get_academic_head_overview(
     - School-wide Teacher Attendance & lesson delivery compliance
     - Student Class & Lesson Attendance rates per ClassGroup + SBA gradebook coverage
     - Recent classroom conduct reports
+
+    Passing ``campus`` limits every figure to that campus's classes and students.
     """
     timetable = TimeTable.objects.filter(academic_year=academic_year).first()
-    class_groups = list(ClassGroup.objects.select_related("programme", "form_master__user").order_by("name"))
+    class_groups = list(
+        _on_campus(ClassGroup.objects.all(), campus, "campus")
+        .select_related("programme", "form_master__user")
+        .order_by("name")
+    )
     total_classes = len(class_groups)
-    form_master_count = FormMasterAssignment.objects.filter(
-        academic_year=academic_year,
-        is_active=True,
+    form_master_count = _on_campus(
+        FormMasterAssignment.objects.filter(
+            academic_year=academic_year,
+            is_active=True,
+        ),
+        campus,
     ).count()
 
-    classifications_qs = TeacherClassification.objects.filter(
-        academic_year=academic_year
+    classifications_qs = _on_campus(
+        TeacherClassification.objects.filter(academic_year=academic_year), campus
     )
     total_allocations = classifications_qs.count()
     notified_allocations = classifications_qs.filter(
@@ -395,6 +425,7 @@ def get_academic_head_overview(
     teacher_attendance_summary = get_department_teacher_attendance_summary(
         academic_year=academic_year,
         target_date=target_date,
+        campus=campus,
     )
 
     # School-wide student class attendance & lesson attendance aggregation
@@ -500,9 +531,17 @@ def get_academic_head_overview(
     year_conduct_filter = Q(academic_term__academic_year=academic_year) | Q(
         academic_term__isnull=True
     )
+    conduct_reports = TeacherIncidentReport.objects.filter(year_conduct_filter)
+    if campus is not None:
+        conduct_reports = conduct_reports.filter(
+            campus_filter_q(
+                campus,
+                "student__campus_id",
+                fallback_campus_lookups=("student__house__campus_id",),
+            )
+        )
     conduct_qs = (
-        TeacherIncidentReport.objects.filter(year_conduct_filter)
-        .select_related("student", "student__class_group", "reported_by")
+        conduct_reports.select_related("student", "student__class_group", "reported_by")
         .order_by("-created_at")
     )
 
@@ -548,7 +587,7 @@ def get_academic_head_overview(
     }
     conduct_by_class = {
         row["student__class_group_id"]: row["cnt"]
-        for row in TeacherIncidentReport.objects.filter(year_conduct_filter)
+        for row in conduct_reports.order_by()
         .values("student__class_group_id")
         .annotate(cnt=Count("id"))
     }
@@ -649,16 +688,16 @@ def get_academic_head_overview(
         "notified_teacher_allocations": notified_allocations,
         "assigned_teachers_count": len(assigned_teacher_ids),
         "preferences_submitted_count": preferences_submitted,
-        "lesson_attendance_sessions": LessonAttendance.objects.filter(
-            academic_year=academic_year
+        "lesson_attendance_sessions": _on_campus(
+            LessonAttendance.objects.filter(academic_year=academic_year), campus
         ).count(),
-        "class_attendance_sessions_count": ClassAttendance.objects.filter(
-            academic_year=academic_year
+        "class_attendance_sessions_count": _on_campus(
+            ClassAttendance.objects.filter(academic_year=academic_year), campus
         ).count(),
         "student_class_attendance_rate": student_class_attendance_rate,
         "student_lesson_attendance_rate": student_lesson_attendance_rate,
-        "assessments_count": Assessment.objects.filter(
-            academic_year=academic_year
+        "assessments_count": _on_campus(
+            Assessment.objects.filter(academic_year=academic_year), campus
         ).count(),
         "departments": departments_summary,
         "teacher_attendance_summary": teacher_attendance_summary,
@@ -1658,10 +1697,12 @@ def get_department_teacher_attendance_summary(
     academic_year: AcademicYear,
     department: Optional[Department] = None,
     target_date: Optional[date] = None,
+    campus=None,
 ) -> Dict[str, Any]:
     """
     Build a teacher attendance and lesson-delivery summary for either a specific
     `department` (HOD view) or all teaching staff school-wide (Academic Head view).
+    Passing ``campus`` keeps its teachers and counts only their work in its classes.
     """
     day = target_date or timezone.localdate()
 
@@ -1705,7 +1746,11 @@ def get_department_teacher_attendance_summary(
         teacher_ids = eligible_ids | allocated_ids
 
     teachers = list(
-        UserProfile.objects.filter(pk__in=teacher_ids, user__is_active=True)
+        filter_teachers_by_campus(
+            UserProfile.objects.filter(pk__in=teacher_ids, user__is_active=True),
+            campus,
+            academic_year,
+        )
         .select_related("user", "department")
         .order_by("user__first_name", "user__last_name", "user__username")
     )
@@ -1734,6 +1779,10 @@ def get_department_teacher_attendance_summary(
         alloc_filter &= Q(subject__department=department)
         lesson_filter &= Q(subject__department=department)
         assess_filter &= Q(subject__department=department)
+    if campus is not None:
+        alloc_filter &= Q(class_group__campus=campus)
+        lesson_filter &= Q(class_group__campus=campus)
+        assess_filter &= Q(class_group__campus=campus)
 
     alloc_counts = {
         row["teacher_id"]: row["cnt"]

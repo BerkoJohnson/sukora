@@ -541,6 +541,13 @@ students; boarder scopes remain boarding-only. Preview returns
 `estimated_recipients`, `withheld_opt_outs`, and `unreachable_students`
 (`unreachable_students` is nonzero only for form scopes).
 
+All three campaign endpoints accept an optional `campus_id`: a campus UUID, or
+`all` for every campus. Administrators and staff without a campus default to
+every campus. Staff assigned to a campus default to their own and may send `all`
+only for an emergency broadcast; any other value returns `400 validation_error`.
+Campaign and preview responses carry `campus` (`null` means every campus), and
+campus staff list and review only campaigns that reach their campus.
+
 Create a standard campaign with `POST /sms/campaigns/`, for example
 `{"scope":"form_house","house_id":"…","form":"3","message":"…"}`. A different
 administrator must approve a pending campaign through
@@ -783,6 +790,7 @@ invalid transitions return `409 dispute_state_error`; self-review returns
 | `POST` | `/gate/verify/` | A/G | Resolve a card/QR/exeat/admission/index code |
 | `POST` | `/gate/depart/` | A/G | Record departure against an exeat |
 | `POST` | `/gate/return/` | A/G | Record return against an exeat |
+| `POST` | `/gate/visitors/bulk-checkout/` | A/G | Sign out every visitor still on site; `{"only_overstay": true}` limits it to visits over four hours. Accepts an `Idempotency-Key`; staff assigned to a campus sign out only their own campus's visitors |
 | `GET` | `/gate/duty-assignments/` | A/S | List shifts; supports `active=true|false` |
 | `POST` | `/gate/duty-assignments/` | A/S | Create an approved gate shift |
 | `POST` | `/gate/duty-assignments/<id>/cancel/` | A/S | Cancel a shift |

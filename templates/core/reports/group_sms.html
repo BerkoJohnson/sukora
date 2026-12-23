@@ -40,7 +40,7 @@
                   {% if campaign.created_at < review_deadline %}<span class="block text-xs font-semibold text-rose-700">Review overdue</span>{% endif %}
                 </td>
                 <td class="py-3 pr-4">{{ campaign.created_by.get_full_name|default:campaign.created_by.username }}</td>
-                <td class="py-3 pr-4">{{ campaign.get_scope_display }}{% if campaign.form %}<span class="block text-xs font-semibold text-rose-700">Form {{ campaign.form }}</span>{% endif %}{% if campaign.house %}<span class="block text-xs text-rose-700">{{ campaign.house.name }}</span>{% endif %}</td>
+                <td class="py-3 pr-4">{{ campaign.get_scope_display }}{% if campaign.form %}<span class="block text-xs font-semibold text-rose-700">Form {{ campaign.form }}</span>{% endif %}{% if campaign.house %}<span class="block text-xs text-rose-700">{{ campaign.house.name }}</span>{% endif %}{% if campaign.campus %}<span class="block text-xs text-rose-700">{{ campaign.campus.name }}</span>{% endif %}</td>
                 <td class="max-w-xs py-3 pr-4 whitespace-pre-wrap">{{ campaign.emergency_reason }}</td>
                 <td class="max-w-md py-3 pr-4 whitespace-pre-wrap">{{ campaign.message }}</td>
                 <td class="py-3 pr-4">{{ campaign.recipient_count }}</td>
@@ -81,7 +81,7 @@
             <p class="font-semibold text-slate-900">
               {{ campaign.created_at|date:"Y-m-d H:i" }} — {{ campaign.created_by.get_full_name|default:campaign.created_by.username }}
               to {{ campaign.recipient_count }} guardians
-              <span class="ml-1 font-normal text-slate-600">({{ campaign.get_scope_display }}{% if campaign.form %} · Form {{ campaign.form }}{% endif %}{% if campaign.house %} · {{ campaign.house.name }}{% endif %})</span>
+              <span class="ml-1 font-normal text-slate-600">({{ campaign.get_scope_display }}{% if campaign.form %} · Form {{ campaign.form }}{% endif %}{% if campaign.house %} · {{ campaign.house.name }}{% endif %}{% if campaign.campus %} · {{ campaign.campus.name }}{% endif %})</span>
             </p>
             <p class="mt-1 text-slate-700"><span class="font-semibold">Reason:</span> {{ campaign.emergency_reason }}</p>
             <p class="mt-1 text-slate-700"><span class="font-semibold">Outcome:</span> {{ campaign.get_review_outcome_display }} by {{ campaign.reviewed_by.get_full_name|default:campaign.reviewed_by.username }} on {{ campaign.reviewed_at|date:"Y-m-d H:i" }}</p>
@@ -118,6 +118,13 @@
       <form method="post" data-lock-submit class="mt-4 max-w-2xl space-y-4" data-dirty-form x-data="{ scope: '{{ form.initial_scope }}' }">
         {% csrf_token %}
         {% if form.non_field_errors %}<div class="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700" role="alert">{{ form.non_field_errors }}</div>{% endif %}
+        {% if form.show_campus %}
+        <div>
+          <label for="{{ form.campus.id_for_label }}" class="mb-1.5 block text-sm font-semibold text-slate-800">{{ form.campus.label }}</label>
+          {{ form.campus }}
+          {% for error in form.campus.errors %}<p class="mt-1 text-xs text-rose-700">{{ error }}</p>{% endfor %}
+        </div>
+        {% endif %}
         <div class="grid gap-4 sm:grid-cols-3">
           <div>
             <label for="{{ form.scope.id_for_label }}" class="mb-1.5 block text-sm font-semibold text-slate-800">{{ form.scope.label }}</label>
@@ -164,8 +171,8 @@
 
     <section id="lane-panel-emergency" role="tabpanel" aria-labelledby="lane-tab-emergency" x-show="smsLane === 'emergency'" class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm shadow-slate-100 sm:p-5">
       <p class="text-sm text-slate-600">
-        Break-glass for an incident that cannot wait. Guardians are texted immediately, every senior
-        account is alerted with your reason, and a different senior account must review the decision
+        Break-glass for an incident that cannot wait. Guardians are texted immediately, the senior
+        accounts for the chosen campus are alerted with your reason, and a different senior account must review the decision
         within 24 hours. Numbers on the opt-out register are still left out and the monthly quota
         still applies.
       </p>
@@ -173,6 +180,14 @@
         {% csrf_token %}
         <input type="hidden" name="action" value="emergency_send">
         {% if emergency_form.non_field_errors %}<div class="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700" role="alert">{{ emergency_form.non_field_errors }}</div>{% endif %}
+        {% if emergency_form.show_campus %}
+        <div>
+          <label for="{{ emergency_form.campus.id_for_label }}" class="mb-1.5 block text-sm font-semibold text-slate-800">{{ emergency_form.campus.label }}</label>
+          {{ emergency_form.campus }}
+          <p class="mt-1 text-xs text-slate-500">Choose every campus only when the whole school is affected.</p>
+          {% for error in emergency_form.campus.errors %}<p class="mt-1 text-xs text-rose-700">{{ error }}</p>{% endfor %}
+        </div>
+        {% endif %}
         <div class="grid gap-4 sm:grid-cols-3">
           <div>
             <label for="{{ emergency_form.scope.id_for_label }}" class="mb-1.5 block text-sm font-semibold text-slate-800">{{ emergency_form.scope.label }}</label>
@@ -199,7 +214,7 @@
         <div>
           <label for="{{ emergency_form.reason.id_for_label }}" class="mb-1.5 block text-sm font-semibold text-slate-800">{{ emergency_form.reason.label }}</label>
           {{ emergency_form.reason }}
-          <p class="mt-1 text-xs text-slate-500">Stored with the broadcast and shown to every senior account.</p>
+          <p class="mt-1 text-xs text-slate-500">Stored with the broadcast and shown to the senior accounts that can review it.</p>
           {% for error in emergency_form.reason.errors %}<p class="mt-1 text-xs text-rose-700">{{ error }}</p>{% endfor %}
         </div>
         <div class="flex flex-wrap items-center gap-3 pt-1">
@@ -237,7 +252,7 @@
           {% for campaign in campaigns %}
             <tr data-table-pagination-index="{{ forloop.counter0 }}" x-show="rowIsVisible({{ forloop.counter0 }})" class="align-top">
               <td class="py-3 pr-4 whitespace-nowrap">{{ campaign.created_at|date:"Y-m-d H:i" }}<span class="block text-xs text-slate-500">{{ campaign.created_by.get_full_name|default:campaign.created_by.username }}</span></td>
-              <td class="py-3 pr-4">{{ campaign.get_scope_display }}{% if campaign.form %}<span class="block text-xs font-semibold text-slate-600">Form {{ campaign.form }}</span>{% endif %}{% if campaign.house %}<span class="block text-xs text-slate-500">{{ campaign.house.name }}</span>{% endif %}</td>
+              <td class="py-3 pr-4">{{ campaign.get_scope_display }}{% if campaign.form %}<span class="block text-xs font-semibold text-slate-600">Form {{ campaign.form }}</span>{% endif %}{% if campaign.house %}<span class="block text-xs text-slate-500">{{ campaign.house.name }}</span>{% endif %}{% if campaign.campus %}<span class="block text-xs text-slate-500">{{ campaign.campus.name }}</span>{% endif %}</td>
               <td class="max-w-md py-3 pr-4 whitespace-pre-wrap">{{ campaign.message }}</td>
               <td class="py-3 pr-4">{{ campaign.recipient_count }}</td>
               <td class="py-3 pr-4">{{ campaign.get_status_display }}{% if campaign.decision_note %}<span class="block text-xs text-slate-500">{{ campaign.decision_note }}</span>{% endif %}</td>

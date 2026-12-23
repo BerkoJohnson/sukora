@@ -382,6 +382,23 @@ def filter_queryset_by_student_campus(user, queryset, student_lookup=""):
     )
 
 
+def filter_whatsapp_conversations_by_campus(user, queryset):
+    """Restrict parent conversations to guardians of students on the user's campus.
+
+    A guardian with children on two campuses is visible to both. Numbers that match
+    no guardian are visible only to staff without a campus.
+    """
+    if get_campus_scope(user) is None:
+        return queryset
+    from core.models import Student
+
+    students = filter_queryset_by_student_campus(user, Student.objects.all())
+    return queryset.filter(
+        Q(guardian__in=students.values("guardian"))
+        | Q(guardian__in=students.values("secondary_guardian"))
+    )
+
+
 def can_access_campus(user, campus_id, *, fallback_campus_id=None) -> bool:
     """Return True if ``user`` may access a record assigned to ``campus_id``."""
     scope = get_campus_scope(user)

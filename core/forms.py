@@ -69,7 +69,11 @@ from .models import (
     Examination,
     get_user_profile,
 )
-from .permissions import NON_TEACHING_ROLES, get_hod_eligible_profiles_queryset
+from .permissions import (
+    NON_TEACHING_ROLES,
+    get_campus_scope,
+    get_hod_eligible_profiles_queryset,
+)
 from .widgets import PrivateStudentPhotoInput
 from .services.exeat_times import (
     exeat_allowed_hours,
@@ -3434,7 +3438,15 @@ class GroupSMSForm(forms.Form):
         "form": (GroupSMSCampaign.Scope.FORM, GroupSMSCampaign.Scope.FORM_IN_HOUSE),
     }
     DISABLE_WHEN_UNUSED = "!JSON.parse($el.dataset.useScopes).includes(scope)"
+    EVERY_CAMPUS = "all"
+    # Staff assigned to a campus may widen only an emergency broadcast.
+    CAMPUS_STAFF_MAY_REACH_ALL = False
 
+    campus = forms.ChoiceField(
+        label="Campus",
+        required=False,
+        widget=forms.Select(attrs={"class": _INPUT_CLASS}),
+    )
     scope = forms.ChoiceField(
         label="Recipient group",
         choices=GroupSMSCampaign.Scope.choices,
@@ -3464,9 +3476,28 @@ class GroupSMSForm(forms.Form):
         ),
     )
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, user=None, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields["house"].queryset = House.objects.order_by("display_order", "name")
+        own_campus = get_campus_scope(user) if user is not None else None
+        houses = House.objects.order_by("display_order", "name")
+        every_campus = (self.EVERY_CAMPUS, "Every campus")
+        if own_campus is not None:
+            houses = houses.filter(campus=own_campus)
+            self.campuses = {str(own_campus.pk): own_campus}
+            campus_choices = [(str(own_campus.pk), own_campus.name)]
+            if self.CAMPUS_STAFF_MAY_REACH_ALL:
+                campus_choices.append(every_campus)
+        else:
+            self.campuses = {
+                str(campus.pk): campus
+                for campus in Campus.objects.filter(is_active=True)
+            }
+            campus_choices = [every_campus] + [
+                (pk, campus.name) for pk, campus in self.campuses.items()
+            ]
+        self.fields["campus"].choices = campus_choices
+        self.show_campus = bool(self.campuses)
+        self.fields["house"].queryset = houses
         self.fields["form"].choices = _available_form_choices()
         self.fields["scope"].widget.attrs["x-model"] = "scope"
         scope = self.initial_scope()
@@ -3512,11 +3543,18 @@ class GroupSMSForm(forms.Form):
         if scope in form_scopes:
             cleaned["form"] = form_number
         cleaned["message"] = (cleaned.get("message") or "").strip()
+        # An omitted campus means the first choice: a campus user's own campus.
+        if "campus" in cleaned:
+            choice = cleaned["campus"] or self.fields["campus"].choices[0][0]
+            cleaned["every_campus"] = choice == self.EVERY_CAMPUS
+            cleaned["campus"] = self.campuses.get(choice)
         return cleaned
 
 
 class EmergencySMSForm(GroupSMSForm):
     """The break-glass broadcast: the same group, plus a mandatory reason."""
+
+    CAMPUS_STAFF_MAY_REACH_ALL = True
 
     reason = forms.CharField(
         label="Why this cannot wait for a second approver",

@@ -86,6 +86,7 @@ from core.services.teaching_learning import (
     create_assessment_reminder,
     create_classwork_exercise,
     delete_classwork_exercise,
+    filter_teachers_by_campus,
     get_academic_head_overview,
     get_class_attendance_sheet,
     get_department_teacher_attendance_summary,
@@ -772,13 +773,27 @@ def hod_dashboard_view(request):
         messages.error(request, "Access denied: HOD or Administrator role required.")
         return redirect("core:dashboard")
 
+    campus_scope = get_campus_scope(request.user)
+    scoped_class_groups = filter_queryset_by_campus(
+        request.user, ClassGroup.objects.all()
+    )
     selected_year, active_term = _resolve_active_year_and_term(request)
+    scoped_teachers = filter_teachers_by_campus(
+        UserProfile.objects.all(), campus_scope, selected_year
+    )
 
     if is_admin:
         scoped_departments = list(Department.objects.order_by("name"))
     else:
         scoped_departments = list(
             Department.objects.filter(head=profile).order_by("name")
+        )
+
+    scoped_reminders = AssessmentReminder.objects.all()
+    if campus_scope is not None:
+        scoped_reminders = scoped_reminders.filter(
+            Q(class_group__campus=campus_scope)
+            | Q(class_group__isnull=True, teacher__in=scoped_teachers)
         )
 
     dept_id = (request.GET.get("department") or request.POST.get("department") or "").strip()
@@ -817,6 +832,7 @@ def hod_dashboard_view(request):
             academic_year=selected_year,
             department=active_department,
             target_date=target_date,
+            campus=campus_scope,
         )
         if selected_year and (is_admin or active_department is not None)
         else None
@@ -830,8 +846,8 @@ def hod_dashboard_view(request):
             class_uid = _uuid_or_none(request.POST.get("class_group"))
             teacher_uid = _uuid_or_none(request.POST.get("teacher"))
             subject = Subject.objects.filter(pk=subject_uid).first() if subject_uid else None
-            class_group = ClassGroup.objects.filter(pk=class_uid).first() if class_uid else None
-            teacher = UserProfile.objects.filter(pk=teacher_uid).select_related("user").first() if teacher_uid else None
+            class_group = scoped_class_groups.filter(pk=class_uid).first() if class_uid else None
+            teacher = scoped_teachers.filter(pk=teacher_uid).select_related("user").first() if teacher_uid else None
             if not (subject and class_group and teacher):
                 messages.error(request, "Please select a valid subject, class group, and teacher.")
                 return _redirect_with_year(request, "core:hod_dashboard", selected_year, extra_params=redirect_params)
@@ -865,9 +881,13 @@ def hod_dashboard_view(request):
         elif action == "remove_assignment":
             tc_uid = _uuid_or_none(request.POST.get("classification_id"))
             tc = (
-                TeacherClassification.objects.filter(
-                    pk=tc_uid,
-                    academic_year=selected_year,
+                filter_queryset_by_campus(
+                    request.user,
+                    TeacherClassification.objects.filter(
+                        pk=tc_uid,
+                        academic_year=selected_year,
+                    ),
+                    "class_group__campus_id",
                 )
                 .select_related("subject")
                 .first()
@@ -892,10 +912,24 @@ def hod_dashboard_view(request):
             if not is_admin and target_dept is None:
                 messages.error(request, "No department is currently assigned to your HOD account.")
                 return _redirect_with_year(request, "core:hod_dashboard", selected_year, extra_params=redirect_params)
+            campus_teachers = None
+            if campus_scope is not None:
+                campus_teachers = list(
+                    UserProfile.objects.filter(
+                        teaching_classifications__academic_year=selected_year,
+                        teaching_classifications__class_group__campus=campus_scope,
+                        teaching_classifications__subject__department=target_dept,
+                    ).distinct()
+                )
+                # An empty filter would notify every teacher in the department.
+                if not campus_teachers:
+                    messages.info(request, "No teachers are assigned to classes on your campus yet.")
+                    return _redirect_with_year(request, "core:hod_dashboard", selected_year, extra_params=redirect_params)
             outcome = notify_assigned_teachers_for_year(
                 academic_year=selected_year,
                 department=target_dept,
                 actor=request.user,
+                teacher_filter=campus_teachers,
             )
             messages.success(
                 request,
@@ -907,7 +941,7 @@ def hod_dashboard_view(request):
         elif action == "toggle_assessment_lock":
             cg_uid = _uuid_or_none(request.POST.get("class_group_id"))
             sub_uid = _uuid_or_none(request.POST.get("subject_id"))
-            cg_obj = ClassGroup.objects.filter(pk=cg_uid).first() if cg_uid else None
+            cg_obj = scoped_class_groups.filter(pk=cg_uid).first() if cg_uid else None
             sub_obj = (
                 Subject.objects.select_related("department").filter(pk=sub_uid).first()
                 if sub_uid
@@ -966,7 +1000,7 @@ def hod_dashboard_view(request):
                 )
                 with transaction.atomic():
                     if single_teacher_uid:
-                        t_prof = UserProfile.objects.filter(pk=single_teacher_uid).first()
+                        t_prof = scoped_teachers.filter(pk=single_teacher_uid).first()
                         st_val = (request.POST.get("status") or "").strip()
                         if t_prof and st_val:
                             record_teacher_attendance(
@@ -1021,7 +1055,11 @@ def hod_dashboard_view(request):
             t_uid = _uuid_or_none(request.POST.get("teacher"))
             sub_uid = _uuid_or_none(request.POST.get("subject"))
             cg_uid = _uuid_or_none(request.POST.get("class_group"))
-            t_prof = UserProfile.objects.filter(pk=t_uid).select_related("user").first() if t_uid else None
+            reminder_class = scoped_class_groups.filter(pk=cg_uid).first() if cg_uid else None
+            if cg_uid and reminder_class is None:
+                messages.error(request, "Select a valid class group for the assessment reminder.")
+                return _redirect_with_year(request, "core:hod_dashboard", selected_year, extra_params=redirect_params)
+            t_prof = scoped_teachers.filter(pk=t_uid).select_related("user").first() if t_uid else None
             if not t_prof:
                 messages.error(request, "Select a valid teacher for the assessment reminder.")
                 return _redirect_with_year(request, "core:hod_dashboard", selected_year, extra_params=redirect_params)
@@ -1034,7 +1072,7 @@ def hod_dashboard_view(request):
                     title=request.POST.get("title", ""),
                     due_date=due_date,
                     actor=request.user,
-                    class_group=ClassGroup.objects.filter(pk=cg_uid).first() if cg_uid else None,
+                    class_group=reminder_class,
                     subject=Subject.objects.filter(pk=sub_uid).first() if sub_uid else None,
                     notes=request.POST.get("notes", ""),
                 )
@@ -1049,7 +1087,7 @@ def hod_dashboard_view(request):
         elif action == "toggle_reminder":
             rem_uid = _uuid_or_none(request.POST.get("reminder_id"))
             reminder = (
-                AssessmentReminder.objects.select_related("subject", "teacher")
+                scoped_reminders.select_related("subject", "teacher")
                 .filter(pk=rem_uid)
                 .first()
                 if rem_uid
@@ -1088,9 +1126,13 @@ def hod_dashboard_view(request):
     )
     allocations = (
         list(
-            TeacherClassification.objects.filter(
-                academic_year=selected_year,
-                subject__department_id__in=dept_ids_for_query,
+            filter_queryset_by_campus(
+                request.user,
+                TeacherClassification.objects.filter(
+                    academic_year=selected_year,
+                    subject__department_id__in=dept_ids_for_query,
+                ),
+                "class_group__campus_id",
             )
             .select_related("teacher__user", "subject", "subject__department", "class_group")
             .order_by("class_group__name", "subject__name")
@@ -1100,7 +1142,7 @@ def hod_dashboard_view(request):
     )
     department_reminders = (
         list(
-            AssessmentReminder.objects.filter(academic_year=selected_year)
+            scoped_reminders.filter(academic_year=selected_year)
             .filter(
                 Q(subject__department_id__in=dept_ids_for_query)
                 | Q(teacher__department_id__in=dept_ids_for_query)
@@ -1130,7 +1172,9 @@ def hod_dashboard_view(request):
     for tc in allocations:
         tc.assessment_is_locked = (tc.class_group_id, tc.subject_id) in locked_pairs
 
-    eligible_teachers_qs = get_teaching_eligible_profiles_queryset()
+    eligible_teachers_qs = filter_teachers_by_campus(
+        get_teaching_eligible_profiles_queryset(), campus_scope, selected_year
+    )
     if is_admin:
         department_teachers = eligible_teachers_qs
     elif dept_ids_for_query:
@@ -1154,7 +1198,7 @@ def hod_dashboard_view(request):
             "scoped_departments": scoped_departments,
             "active_department": active_department,
             "subjects": subjects,
-            "class_groups": ClassGroup.objects.order_by("name"),
+            "class_groups": scoped_class_groups.order_by("name"),
             "teachers": eligible_teachers_qs,
             "department_teachers": department_teachers,
             "allocations": allocations,
@@ -1172,7 +1216,7 @@ def hod_dashboard_view(request):
 @tenant_feature_required("academic_features")
 @require_http_methods(["GET", "POST"])
 def academic_head_dashboard_view(request):
-    """Academic Head school-wide oversight: teacher/student attendance, SBA, conduct & Form Masters."""
+    """Academic Head oversight of the school, or of the campus they are assigned to: teacher/student attendance, SBA, conduct & Form Masters."""
     if not is_academic_head_or_admin(request.user):
         messages.error(request, "Access denied: Academic Head or Administrator role required.")
         return redirect("core:dashboard")
@@ -1185,6 +1229,9 @@ def academic_head_dashboard_view(request):
     if not selected_year:
         messages.error(request, "Create an Academic Year first.")
         return redirect("core:timetable_curriculum")
+    scoped_teachers = filter_teachers_by_campus(
+        UserProfile.objects.all(), campus_scope, selected_year
+    )
 
     target_date = _parse_iso_date(
         request.GET.get("attendance_date") or request.POST.get("attendance_date")
@@ -1205,6 +1252,7 @@ def academic_head_dashboard_view(request):
         academic_year=selected_year,
         department=selected_department,
         target_date=target_date,
+        campus=campus_scope,
     )
 
     if request.method == "POST":
@@ -1214,7 +1262,7 @@ def academic_head_dashboard_view(request):
             class_uid = _uuid_or_none(request.POST.get("class_group"))
             teacher_uid = _uuid_or_none(request.POST.get("teacher"))
             class_group = scoped_class_groups.filter(pk=class_uid).first() if class_uid else None
-            teacher = UserProfile.objects.filter(pk=teacher_uid).select_related("user").first() if teacher_uid else None
+            teacher = scoped_teachers.filter(pk=teacher_uid).select_related("user").first() if teacher_uid else None
             if not (class_group and teacher):
                 messages.error(request, "Please select both a valid Class Group and Teacher.")
                 return _redirect_with_year(request, "core:academic_head_dashboard", selected_year, extra_params=redirect_params)
@@ -1317,7 +1365,7 @@ def academic_head_dashboard_view(request):
                 )
                 with transaction.atomic():
                     if single_teacher_uid:
-                        t_prof = UserProfile.objects.filter(pk=single_teacher_uid).first()
+                        t_prof = scoped_teachers.filter(pk=single_teacher_uid).first()
                         st_val = (request.POST.get("status") or "").strip()
                         if t_prof and st_val:
                             record_teacher_attendance(
@@ -1370,7 +1418,7 @@ def academic_head_dashboard_view(request):
 
         elif action == "create_assessment_reminder":
             t_uid = _uuid_or_none(request.POST.get("teacher"))
-            t_prof = UserProfile.objects.filter(pk=t_uid).select_related("user").first() if t_uid else None
+            t_prof = scoped_teachers.filter(pk=t_uid).select_related("user").first() if t_uid else None
             if not t_prof:
                 messages.error(request, "Select a valid teacher for the assessment reminder.")
                 return _redirect_with_year(request, "core:academic_head_dashboard", selected_year, extra_params=redirect_params)
@@ -1398,7 +1446,9 @@ def academic_head_dashboard_view(request):
                 messages.error(request, err.message if hasattr(err, "message") else str(err))
             return _redirect_with_year(request, "core:academic_head_dashboard", selected_year, extra_params=redirect_params)
 
-    overview = get_academic_head_overview(selected_year, target_date=target_date)
+    overview = get_academic_head_overview(
+        selected_year, target_date=target_date, campus=campus_scope
+    )
     class_groups = list(
         scoped_class_groups.select_related("programme", "form_master__user").order_by("name")
     )
@@ -1426,8 +1476,12 @@ def academic_head_dashboard_view(request):
             "selected_year": selected_year,
             "overview": overview,
             "class_rows": class_rows,
-            "teachers": get_teaching_eligible_profiles_queryset(),
-            "form_master_candidates": get_form_master_eligible_profiles_queryset(),
+            "teachers": filter_teachers_by_campus(
+                get_teaching_eligible_profiles_queryset(), campus_scope, selected_year
+            ),
+            "form_master_candidates": filter_teachers_by_campus(
+                get_form_master_eligible_profiles_queryset(), campus_scope, selected_year
+            ),
             "other_years": other_years,
             "teacher_attendance": teacher_attendance,
             "teacher_attendance_statuses": TeacherAttendance.Status.choices,
