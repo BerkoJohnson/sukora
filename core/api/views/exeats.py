@@ -71,7 +71,10 @@ from core.services.guardian_decisions import (
     reissue_guardian_decision_link,
 )
 from core.services.exeat_policy import ensure_required_confirmations, evaluate_exeat_policy
-from core.services.exeat_times import in_allowed_exeat_window
+from core.services.exeat_times import (
+    in_allowed_exeat_window,
+    validate_exeat_not_in_past,
+)
 from core.services.sms import enqueue_exeat_event_sms
 from core.services.gate_movements import reconcile_exeat as reconcile_exeat_service
 
@@ -626,6 +629,7 @@ def _create_exeat(request):
         created_by=request.api_user,
     )
     try:
+        validate_exeat_not_in_past(departure, return_at)
         exeat.full_clean()
         exeat.save()
     except DjangoValidationError:

@@ -190,6 +190,29 @@ class ExeatLifecycleTests(TestCase):
         response = self._post("gate", "/api/v1/exeats/", self._create_payload())
         self.assertEqual(response.status_code, 403)
 
+    def test_create_refuses_past_times_for_every_role(self):
+        now = timezone.now()
+        for username in ("hm", "senior", "admin"):
+            with self.subTest(username=username):
+                response = self._post(
+                    username,
+                    "/api/v1/exeats/",
+                    self._create_payload(
+                        expected_departure=self._iso(now - timedelta(hours=3)),
+                        expected_return=self._iso(now - timedelta(hours=1)),
+                    ),
+                )
+                self.assertEqual(response.status_code, 400, response.content)
+                error = response.json()["error"]
+                self.assertEqual(error["code"], "validation_error")
+                self.assertEqual(
+                    set(error["fields"]), {"expected_departure", "expected_return"}
+                )
+        self.assertFalse(Exeat.objects.filter(student=self.student).exists())
+
+        # Leaving now still works while the request is being filled in.
+        self._create_exeat(expected_departure=self._iso(now - timedelta(minutes=3)))
+
     def test_create_validates_required_fields(self):
         payload = self._create_payload()
         payload.pop("destination")
@@ -580,6 +603,36 @@ class ExeatLifecycleTests(TestCase):
         self.assertEqual(
             data["expected_departure"], exeat.expected_departure.isoformat()
         )
+
+    def test_reschedule_refuses_past_times(self):
+        exeat = self._approved_exeat()
+        now = timezone.now()
+        response = self._post(
+            "admin",
+            f"/api/v1/exeats/{exeat.pk}/reschedule/",
+            {
+                "expected_departure": self._iso(now - timedelta(hours=3)),
+                "expected_return": self._iso(now + timedelta(hours=1)),
+                "reason": "Backdated.",
+            },
+        )
+        self.assertEqual(response.status_code, 409, response.content)
+        error = response.json()["error"]
+        self.assertEqual(error["code"], "invalid_state")
+        self.assertIn("cannot be in the past", error["message"])
+
+    def test_approve_refuses_request_whose_return_time_has_passed(self):
+        data = self._create_exeat()
+        now = timezone.now()
+        Exeat.objects.filter(pk=data["id"]).update(
+            expected_departure=now - timedelta(hours=3),
+            expected_return=now - timedelta(hours=1),
+        )
+        response = self._post("hm", f"/api/v1/exeats/{data['id']}/approve/")
+        self.assertEqual(response.status_code, 409, response.content)
+        error = response.json()["error"]
+        self.assertEqual(error["code"], "approval_conflict")
+        self.assertIn("return time has passed", error["message"])
 
     def test_reschedule_requires_reason(self):
         exeat = self._approved_exeat()

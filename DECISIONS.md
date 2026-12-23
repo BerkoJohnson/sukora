@@ -305,6 +305,31 @@ scheduled time.
 
 ---
 
+## D13 — Exeat passes expire and cannot be backdated
+
+- **Status:** Implemented
+- **Approved by:** Project owner (backdating decided 2026-12-22; expiry and approval rules 2026-12-23)
+- **Date:** 2026-12-23
+- **References:** `core/services/exeat_times.py`, `core/services/exeat_workflow.py`, `core/services/gate_movements.py`
+
+**Old rule:** A pass could be created or rescheduled into the past, and an approved pass
+that was never used could still be used to leave after its return time.
+
+**New rule:**
+
+- Nobody, including senior roles, may create or reschedule a pass into the past. The
+  departure may be at most 5 minutes ago, to allow for a student who is leaving now. The
+  return must be in the future.
+- A request whose return time has passed cannot be approved, including by emergency
+  override. It must be rescheduled, rejected, or cancelled.
+- The gate refuses a departure from the expected return time onward, including for
+  emergency override passes. Returns are accepted however late.
+
+**Reason:** A backdated pass could cover an absence after the event, and an old unused
+pass could still let a student leave.
+
+---
+
 ## Role model
 
 The following role mapping is approved:

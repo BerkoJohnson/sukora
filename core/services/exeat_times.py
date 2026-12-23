@@ -9,6 +9,10 @@ from django.db import DatabaseError
 from django.utils import timezone
 
 
+# Lets staff enter a student who is leaving now while they fill in the request.
+PAST_DEPARTURE_ALLOWANCE = timedelta(minutes=5)
+
+
 def _school_configuration():
     try:
         from core.models import SchoolConfiguration
@@ -102,6 +106,22 @@ def gate_night_window_message():
         f"{start:02d}:00 and before {end:02d}:00 school time. Use the documented "
         "emergency override workflow if the student must leave outside those hours."
     )
+
+
+def validate_exeat_not_in_past(departure, expected_return):
+    """Refuse a new or changed schedule in the past, whoever enters it (D13).
+
+    Called only where a schedule is entered, never when a pass is saved, so
+    existing passes stay usable after their dates have gone by.
+    """
+    now = timezone.now()
+    errors = {}
+    if departure and departure < now - PAST_DEPARTURE_ALLOWANCE:
+        errors["expected_departure"] = "Departure time cannot be in the past."
+    if expected_return and expected_return <= now:
+        errors["expected_return"] = "Return time must be in the future."
+    if errors:
+        raise ValidationError(errors)
 
 
 def validate_exeat_schedule(

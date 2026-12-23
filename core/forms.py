@@ -80,6 +80,7 @@ from .services.exeat_times import (
     exeat_allowed_hours,
     exeat_timezone,
     exeat_window_label,
+    validate_exeat_not_in_past,
     validate_exeat_schedule,
 )
 from .services.occupancy import format_bed_label
@@ -549,6 +550,10 @@ class ExeatRequestForm(forms.ModelForm):
                         self.add_error(field_name, messages)
                 else:
                     raise
+            try:
+                validate_exeat_not_in_past(departure, expected_return)
+            except ValidationError as error:
+                self.add_error(None, error)
 
         # 3. Backend coercion: status MUST end up PENDING regardless of any POST tampering.
         cleaned_data["status"] = Exeat.Status.PENDING
@@ -2048,6 +2053,10 @@ class ExeatRescheduleForm(forms.Form):
                         self.add_error(field_name, messages)
                 else:
                     raise
+            try:
+                validate_exeat_not_in_past(departure, returned)
+            except ValidationError as error:
+                self.add_error(None, error)
         return cleaned
 
 

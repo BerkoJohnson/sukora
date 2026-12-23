@@ -27,6 +27,7 @@ from core.services.guardian_decisions import guardian_rejected
 from core.services.exeat_policy import evaluate_exeat_policy
 from core.services.exeat_times import (
     night_window_message,
+    validate_exeat_not_in_past,
     validate_exeat_schedule,
 )
 from core.services.sms import enqueue_exeat_event_sms
@@ -258,6 +259,7 @@ def reschedule_exeat(exeat, *, new_departure, new_return, reason, actor):
             is_emergency_override=locked.is_emergency_override,
             allow_night_pending=allow_night_pending,
         )
+        validate_exeat_not_in_past(new_departure, new_return)
     except ValidationError as error:
         message = " ".join(error.messages)
         if "night" in message.lower() or "scheduled" in message.lower():
@@ -335,6 +337,14 @@ def reschedule_exeat(exeat, *, new_departure, new_return, reason, actor):
     return change
 
 
+def _assert_return_not_passed(exeat):
+    """Refuse to approve a pass the gate would already treat as expired."""
+    if exeat.expected_return <= timezone.now():
+        raise ValueError(
+            "This request's return time has passed. Reschedule it before approving."
+        )
+
+
 @transaction.atomic
 def approve_exeat(
     exeat,
@@ -356,6 +366,7 @@ def approve_exeat(
         raise ValueError(
             "General emergency passes must use the emergency override workflow."
         )
+    _assert_return_not_passed(locked)
     if guardian_rejected(locked):
         raise ValueError("A guardian rejection blocks ordinary approval.")
 
@@ -449,6 +460,7 @@ def approve_with_override(exeat, *, actor, reason):
             "The emergency override is limited to Medical and general Emergency "
             "passes. Use the normal approval workflow for other leave types."
         )
+    _assert_return_not_passed(locked)
     profile = get_user_profile(actor)
     is_superuser = bool(actor and getattr(actor, "is_superuser", False))
     if not is_superuser and (profile is None or not profile.can_approve_exeat(locked)):

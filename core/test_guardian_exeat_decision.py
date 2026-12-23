@@ -646,10 +646,9 @@ class GuardianDecisionCreateTests(TestCase):
         self.assertIn("verified public HTTPS school domain", messages_text)
 
     def test_web_create_warns_about_past_departure_when_origin_is_valid(self):
-        past_departure = (timezone.now() - timedelta(days=1)).replace(
-            hour=10, minute=0, second=0, microsecond=0
-        )
-        past_return = past_departure.replace(hour=14)
+        # A departure a few minutes ago is still accepted, but its link has expired.
+        past_departure = timezone.localtime() - timedelta(minutes=2)
+        past_return = past_departure + timedelta(hours=4)
         self.client.force_login(self.hm)
         response = self.client.post(
             "/exeats/new/",

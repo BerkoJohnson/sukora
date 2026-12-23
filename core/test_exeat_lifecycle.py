@@ -7,6 +7,7 @@ from django.core.exceptions import ValidationError
 from django.test import SimpleTestCase, TestCase, override_settings
 from django.utils import timezone
 
+from core.forms import ExeatRequestForm, ExeatRescheduleForm
 from core.models import (
     AcademicPeriod,
     Dormitory,
@@ -28,6 +29,12 @@ from core.services.exeat_workflow import (
 )
 from core.services.gate_movements import record_gate_departure, record_gate_return
 from core.testing import create_active_calendar
+
+
+def _future_at(hour, *, days=1):
+    """Return a UTC time on a coming day, since schedules cannot be in the past."""
+    day = timezone.localdate() + timezone.timedelta(days=days)
+    return datetime(day.year, day.month, day.day, hour, tzinfo=ZoneInfo("UTC"))
 
 
 class ExeatLifecycleValidationTests(SimpleTestCase):
@@ -168,8 +175,8 @@ class ExeatLifecyclePersistenceTests(TestCase):
     def test_rescheduling_still_rejects_times_outside_the_allowed_window(self):
         self.exeat.category.allows_restricted_override = False
         self.exeat.category.save(update_fields=["allows_restricted_override", "updated_at"])
-        departure = timezone.make_aware(datetime(2026, 11, 12, 3))
-        returned = timezone.make_aware(datetime(2026, 11, 12, 4))
+        departure = _future_at(3)
+        returned = _future_at(4)
 
         with self.assertRaisesMessage(ValueError, "must be scheduled"):
             reschedule_exeat(
@@ -182,8 +189,8 @@ class ExeatLifecyclePersistenceTests(TestCase):
 
     @override_settings(EXEAT_ALLOWED_START_HOUR=5, EXEAT_ALLOWED_END_HOUR=18)
     def test_rescheduling_pending_restricted_category_allows_night_window(self):
-        departure = timezone.make_aware(datetime(2026, 11, 12, 22))
-        returned = timezone.make_aware(datetime(2026, 11, 12, 23))
+        departure = _future_at(22)
+        returned = _future_at(23)
 
         change = reschedule_exeat(
             self.exeat,
@@ -198,6 +205,100 @@ class ExeatLifecyclePersistenceTests(TestCase):
         self.exeat.refresh_from_db()
         self.assertEqual(self.exeat.expected_departure, departure)
         self.assertEqual(self.exeat.expected_return, returned)
+
+    def test_rescheduling_into_the_past_is_refused(self):
+        now = timezone.now()
+        original = (self.exeat.expected_departure, self.exeat.expected_return)
+        cases = (
+            (timezone.timedelta(minutes=-6), timezone.timedelta(hours=2), "Departure time"),
+            (timezone.timedelta(days=-2), timezone.timedelta(days=-1), "Departure time"),
+            (timezone.timedelta(minutes=-4), timezone.timedelta(minutes=-1), "Return time"),
+        )
+        for departure, returned, message in cases:
+            with self.subTest(departure=departure), self.assertRaisesMessage(
+                ValueError, message
+            ):
+                reschedule_exeat(
+                    self.exeat,
+                    new_departure=now + departure,
+                    new_return=now + returned,
+                    reason="Backdated",
+                    actor=None,
+                )
+        self.exeat.refresh_from_db()
+        self.assertEqual(
+            (self.exeat.expected_departure, self.exeat.expected_return), original
+        )
+        self.assertFalse(self.exeat.schedule_changes.exists())
+
+    def test_rescheduling_to_leave_now_is_allowed(self):
+        departure = timezone.now() - timezone.timedelta(minutes=4)
+
+        change = reschedule_exeat(
+            self.exeat,
+            new_departure=departure,
+            new_return=departure + timezone.timedelta(hours=3),
+            reason="Leaving now",
+            actor=None,
+        )
+
+        self.assertEqual(change.new_departure, departure)
+
+    def test_forms_refuse_past_times_beside_the_field(self):
+        now = timezone.localtime()
+
+        def data(departure, returned):
+            return {
+                "student": str(self.student.pk),
+                "category": str(self.exeat.category_id),
+                "exeat_type": Exeat.ExeatType.MEDICAL,
+                "expected_departure": (now + departure).strftime("%Y-%m-%dT%H:%M"),
+                "expected_return": (now + returned).strftime("%Y-%m-%dT%H:%M"),
+                "destination": "Regional Hospital",
+                "reason": "Medical appointment",
+            }
+
+        past = data(timezone.timedelta(hours=-3), timezone.timedelta(hours=-1))
+        future = data(timezone.timedelta(hours=1), timezone.timedelta(hours=3))
+        for name, build in (
+            ("create", ExeatRequestForm),
+            ("reschedule", lambda values: ExeatRescheduleForm(values, exeat=self.exeat)),
+        ):
+            with self.subTest(form=name):
+                errors = build(past).errors
+                self.assertEqual(
+                    errors["expected_departure"],
+                    ["Departure time cannot be in the past."],
+                )
+                self.assertEqual(
+                    errors["expected_return"], ["Return time must be in the future."]
+                )
+                self.assertEqual(build(future).errors, {})
+
+    def test_request_whose_return_time_has_passed_cannot_be_approved(self):
+        actor = get_user_model().objects.create_superuser(username="late-approver")
+        now = timezone.now()
+        for approve in (
+            lambda: approve_exeat(self.exeat, actor=actor),
+            lambda: approve_with_override(self.exeat, actor=actor, reason="Urgent"),
+        ):
+            Exeat.objects.filter(pk=self.exeat.pk).update(
+                expected_departure=now - timezone.timedelta(hours=3),
+                expected_return=now - timezone.timedelta(hours=1),
+            )
+            with self.assertRaisesMessage(ValueError, "return time has passed"):
+                approve()
+            self.exeat.refresh_from_db()
+            self.assertEqual(self.exeat.status, Exeat.Status.PENDING)
+
+        # Only the departure has passed: the student may still leave late.
+        Exeat.objects.filter(pk=self.exeat.pk).update(
+            expected_return=now + timezone.timedelta(hours=2)
+        )
+        approved, _review = approve_with_override(
+            self.exeat, actor=actor, reason="Urgent"
+        )
+        self.assertEqual(approved.status, Exeat.Status.APPROVED)
 
 
 @override_settings(
@@ -237,11 +338,7 @@ class ExeatWindowRecheckLifecycleTests(TestCase):
         return actor
 
     def _night_datetimes(self):
-        zone = ZoneInfo("UTC")
-        return (
-            datetime(2026, 11, 12, 23, 0, tzinfo=zone),
-            datetime(2026, 11, 13, 1, 0, tzinfo=zone),
-        )
+        return _future_at(23), _future_at(1, days=2)
 
     @override_settings(EXEAT_ALLOWED_START_HOUR=0, EXEAT_ALLOWED_END_HOUR=24)
     def _create_night_pass(self, *, status=Exeat.Status.PENDING, actor=None):

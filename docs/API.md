@@ -953,7 +953,12 @@ are available to Admin, Senior Housemaster, and Medical staff for medical
 passes. Housemasters may initiate emergency requests but cannot authorize a
 general emergency override. `reject` requires
 `approval_remarks` (or `reason`). `reschedule` requires both timestamps and
-records a schedule change. `reconcile` requires `outcome` (`student_out` or
+records a schedule change. No role may create or reschedule a pass into the
+past: departure may be at most 5 minutes ago and return must be in the future.
+Create returns `400 validation_error` and `reschedule` returns
+`409 invalid_state`. A request whose return time has passed cannot be approved:
+`approve` returns `409 approval_conflict`, and `override` and bulk approval
+refuse it too. `reconcile` requires `outcome` (`student_out` or
 `returned`), a reason, and the actual return time when applicable; see the
 endpoint's validation errors for the exact shape. `review` accepts `outcome`
 and `notes` and is limited to administrators and senior housemasters.
