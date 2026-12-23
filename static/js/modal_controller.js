@@ -211,12 +211,9 @@
   }
 
   function captureTrigger(event) {
+    // Do not clear this in a microtask: on a real click those run between
+    // listeners, before the page's own handler has opened its dialog.
     currentClickEvent = event;
-    if (typeof queueMicrotask === "function") {
-      queueMicrotask(() => {
-        if (currentClickEvent === event) currentClickEvent = null;
-      });
-    }
     const target = event.target;
     if (!target || typeof target.closest !== "function") return;
     const trigger = target.closest("button, a, [role='button'], summary, [data-modal-open]");

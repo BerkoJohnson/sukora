@@ -99,7 +99,9 @@ function loadController(dialogs, confirmResult = true, envOptions = {}) {
       },
     },
   };
-  vm.runInNewContext(SOURCE, { document, window, console, Array, Object, Boolean });
+  vm.runInNewContext(SOURCE, {
+    document, window, console, Array, Object, Boolean, queueMicrotask,
+  });
 
   return {
     controller: window.ModalController,
@@ -109,6 +111,17 @@ function loadController(dialogs, confirmResult = true, envOptions = {}) {
     dispatch(type, event = {}) {
       const dispatchedEvent = { ...event, type };
       for (const handler of listeners.get(type) || []) handler(dispatchedEvent);
+    },
+    // A real click runs pending microtasks after every listener; a scripted
+    // click() does not. The page's own handler runs between the controller's
+    // capture and bubble listeners.
+    async realClick(target, pageHandler = () => {}) {
+      const event = { target, type: "click" };
+      const [capture, ...rest] = listeners.get("click");
+      for (const handler of [capture, pageHandler, ...rest]) {
+        handler(event);
+        await Promise.resolve();
+      }
     },
   };
 }
@@ -255,6 +268,26 @@ describe("shared modal controller", () => {
     dispatch("keydown", { key: "Escape", preventDefault() { prevented = true; } });
     assert.equal(prevented, true);
     assert.equal(dialog.open, false);
+  });
+
+  it("keeps a popover open after the real click whose page handler opened it", async () => {
+    const dialog = createDialog("modal-classgroup", { modalCompact: "", compact: "" });
+    const { controller, realClick } = loadController([dialog]);
+    const button = {
+      closest: (selector) => (selector.startsWith("button") ? button : null),
+      getBoundingClientRect: () => ({ top: 40, bottom: 70, left: 100, right: 160, width: 60, height: 30 }),
+    };
+    const elsewhere = { closest: () => null };
+
+    await realClick(button, () => controller.open(dialog.id, { anchor: button }));
+    assert.equal(dialog.showCalls, 1);
+    assert.equal(dialog.open, true);
+
+    await realClick(elsewhere);
+    assert.equal(dialog.open, false);
+
+    await realClick(button, () => controller.open(dialog.id, { anchor: button }));
+    assert.equal(dialog.open, true);
   });
 
   it("respects unsaved changes confirmation when dismissing an anchored popover on outside click", () => {
