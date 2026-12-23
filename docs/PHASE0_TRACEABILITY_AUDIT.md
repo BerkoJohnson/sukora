@@ -235,7 +235,7 @@ academic year and class structure for KG/Primary/JHS without code changes, so
 | ADM-07 | Guardian capture and relationship designation | Partial | Application captures one guardian name/phone; `Student` links primary and secondary `Guardian`; no relationship type. |
 | ADM-08 | Student photo and required documents | Partial | Photo validation/normalisation and document checklist; documents are status records, not stored files. |
 | ADM-09 | Transfer-in and transfer-out | Missing | `Transferred` status exists, but no transfer workflow, destination record, or transfer document. |
-| ADM-10 | Class progression/promotion | Implemented | `StudentProgressionRecord`, `core/services/student_progression.py`, promotion preview/confirm UI/API. |
+| ADM-10 | Class progression/promotion | Implemented | `StudentProgressionRecord`, `core/services/student_progression.py`, promotion preview/confirm UI/API. Covers KG, Primary, JHS, SHS, and SHTS (`D18`). |
 | ADM-11 | Withdrawal, completion, graduation | Partial | Statuses and `completed_on`/completion year exist; no withdrawal request/approval workflow or exit clearance. |
 | ADM-12 | Re-admission | Missing | No re-admission workflow or archived-student reactivation path. |
 | ADM-13 | Status history with effective dates | Partial | Progression records for promotion/phase-out; status changes otherwise rely on `AuditEvent` snapshots, not a dated status-history table. |
@@ -248,7 +248,7 @@ academic year and class structure for KG/Primary/JHS without code changes, so
 |---|---|---|---|
 | SIS-01 | Identity and demographics | Implemented | `Student` identity fields, photo, gender, DOB. |
 | SIS-02 | Admission and enrolment history | Partial | Current admission fields plus progression records; no full effective-dated enrolment history. |
-| SIS-03 | Level, programme, class, stream | Partial | Programme/class exist; level is SHS-only; stream is name-derived. |
+| SIS-03 | Level, programme, class, stream | Partial | Programme/class exist; classes store explicit level, grade, and stream; older SHS classes may still derive them from the name. |
 | SIS-04 | Guardians and emergency contacts | Partial | Primary/secondary guardian FKs and phones; no emergency-contact entity or relationship type. |
 | SIS-05 | Attendance and assessment summaries | Partial | Student record and teaching dashboards expose summaries; not a single authoritative SIS summary with definitions. |
 | SIS-06 | Boarding/house allocation | Implemented | `house`, `dormitory`, `room`, `bed_number`, placement audit. |
@@ -310,7 +310,7 @@ requirement cannot be tested yet. Existing staff role data is permission-gated.
 |---|---|---|---|
 | ACA-01 | Academic year and term | Implemented | `AcademicYear`, `AcademicTerm`. |
 | ACA-02 | Curriculum framework and subject catalogue | Partial | `Department`, `Subject`, `Programme`, `SubjectAllocation`; no curriculum framework/versioning. |
-| ACA-03 | Levels, programmes, departments, classes | Partial | Programmes/departments/classes exist; level model is SHS-only. |
+| ACA-03 | Levels, programmes, departments, classes | Partial | Programmes/departments/classes exist for all five levels; weekly periods and grading are still SHS-only. |
 | ACA-04 | Subject selection and student allocation | Implemented | `SubjectAllocation` and class/subject enrollment paths. |
 | ACA-05 | Teacher assignment and workload checks | Implemented | `SubjectAllocation`, `TeacherClassification`, timetable workload validation. |
 | ACA-06 | Lesson/period structure | Implemented | `TimeTable`, `TimeSlot`, `Period`, breaks, double-period links. |
@@ -370,7 +370,7 @@ correction history is not as strong as roll call.
 | ASM-07 | Class/subject analysis | Partial | Broadsheets and teaching analytics; no configurable analysis pack. |
 | ASM-08 | Report card generation | Implemented | Terminal report card service/templates. |
 | ASM-09 | Termly and cumulative summaries | Partial | Terminal reports and progression; cumulative transcript/report is not a first-class output. |
-| ASM-10 | Promotion/progression rules | Partial | SHS progression service; rules not configurable and fail the current test. |
+| ASM-10 | Promotion/progression rules | Partial | Progression service covers all five levels (`D18`); rules are not configurable. |
 | ASM-11 | Student and guardian access | Missing | No student/guardian login; staff print/share reports manually. |
 | ASM-12 | Official or school-specific export templates | Partial | School report cards and broadsheets; no verified WAEC/GES export format. |
 | ASM-13 | Audit trail for mark changes | Missing | Recalculation overwrites totals; no mark-change audit event. |

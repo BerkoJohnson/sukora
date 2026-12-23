@@ -266,7 +266,7 @@ class AcademicYear(BaseModel):
     students_phased_out_at = models.DateTimeField(
         null=True,
         blank=True,
-        help_text="When automatic SHS 3 completion ran for this academic year.",
+        help_text="When the year-end rollover ran for this academic year.",
     )
 
     class Meta:
@@ -2083,12 +2083,22 @@ class Student(BaseModel):
 
     @property
     def is_terminal_cohort(self):
-        if not self.class_group_id or not self.class_group:
-            return False
-        school_level = self.school_level
-        grade_number = self.class_group.grade_number or self.class_group.form_level
-        bounds = SCHOOL_LEVEL_GRADE_BOUNDS.get(school_level)
-        return bool(bounds and grade_number == bounds[1])
+        """True in the last year this school teaches the student.
+
+        Primary 6 is not terminal in a school that also runs JHS.
+        """
+        from core.services.school_levels import (
+            class_cohort,
+            level_is_certain,
+            next_cohort,
+        )
+
+        cohort = class_cohort(self.class_group)
+        return (
+            cohort is not None
+            and next_cohort(cohort) is None
+            and level_is_certain(self.class_group)
+        )
 
     def __str__(self):
         return f"{self.full_name} ({self.admission_no})"
@@ -2403,7 +2413,7 @@ class StudentProgressionRecord(BaseModel):
 
     class Event(models.TextChoices):
         PROMOTED = "promoted", "Promoted"
-        PHASED_OUT = "phased_out", "Completed SHS 3"
+        PHASED_OUT = "phased_out", "Completed final year"
 
     student = models.ForeignKey(
         Student,

@@ -2095,8 +2095,8 @@ class TimetableAndTeachingViewsTests(TestCase):
 
         # Edit prefill check on curriculum setup page + updating to 2A4
         refreshed_curr = self._assert_clean_html(self.client.get(curr_url))
-        self.assertIn('data-form_level="1"', refreshed_curr)
-        self.assertIn('data-division="3"', refreshed_curr)
+        self.assertIn('data-school_level="SHS" data-grade_number="1"', refreshed_curr)
+        self.assertIn('data-stream="3"', refreshed_curr)
         self.client.post(
             curr_url,
             {

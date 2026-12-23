@@ -222,7 +222,7 @@ class StudentProgressionTests(TestCase):
     def test_promotion_service_rejects_skipping_a_form(self):
         self.create_student("PROMO-002", self.shs1)
 
-        with self.assertRaisesMessage(ValueError, "consecutive SHS classes"):
+        with self.assertRaisesMessage(ValueError, "consecutive classes"):
             promote_student_cohort(self.year, self.shs1, self.shs3, self.admin)
 
     def test_promotion_into_shs3_sets_the_exact_completion_year(self):
@@ -257,6 +257,9 @@ class StudentProgressionTests(TestCase):
     def test_shs3_students_are_completed_after_year_end_only_once(self):
         graduating_student = self.create_student("GRAD-001", self.shs3)
         self.assertEqual(graduating_student.expected_completion_year, self.year)
+        Student.objects.update(
+            created_at=timezone.make_aware(timezone.datetime(2026, 1, 10))
+        )
         continuing_student = self.create_student("GRAD-002", self.shs2)
         approver = HouseMaster.objects.create(
             full_name="Progression Approver",
@@ -351,7 +354,7 @@ class StudentProgressionTests(TestCase):
         )
         self.assertEqual(record_page.status_code, 200)
         self.assertContains(record_page, "Class progression")
-        self.assertContains(record_page, "Completed SHS 3")
+        self.assertContains(record_page, "Completed final year")
 
     def test_completed_students_do_not_consume_room_capacity_or_request_exeats(self):
         room = Dormitory.objects.get(pk=self.dormitory.pk).rooms.create(

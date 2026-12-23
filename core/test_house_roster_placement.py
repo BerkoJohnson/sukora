@@ -471,7 +471,7 @@ class HouseRosterAndPlacementWorkflowTests(TestCase):
         roster_url = reverse("core:house_roster", args=[self.house_four.pk])
 
         # Filter by Form 2 (2S1)
-        res_f2 = self.client.get(roster_url, {"form_level": "2"})
+        res_f2 = self.client.get(roster_url, {"form_level": "SHS2"})
         self.assertEqual(res_f2.status_code, 200)
         self.assertContains(res_f2, self.boarder_2.full_name)
         self.assertNotContains(res_f2, self.boarder_1.full_name)

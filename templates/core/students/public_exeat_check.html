@@ -52,10 +52,12 @@
         An approved exeat is active and departure has been recorded at the school gate.
         The student has not yet been recorded as returned.
       </p>
+    {% elif pass_expired %}
+      <span class="badge unauthorized">Pass expired</span>
+      <p class="empty">The return time for this approved exeat has passed and no return has been recorded. Treat this movement as not authorized and contact the school.</p>
     {% elif approved_exeat_active %}
       <span class="badge unauthorized">Departure not verified</span>
       <p class="empty">An approved exeat is active, but gate departure has not been recorded. The student's presence outside campus is not verified by school records.</p>
-      </p>
     {% else %}
       <span class="badge unauthorized">No active authorization found</span>
       <p class="empty">No active approved exeat is recorded. Treat this movement as not authorized and contact school authorities.</p>

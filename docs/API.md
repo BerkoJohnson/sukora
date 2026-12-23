@@ -1041,9 +1041,12 @@ Register saves accept an `Idempotency-Key` and this body:
 ### Public student-pass status and concern reports
 
 `GET /public/students/<token>/pass/` returns only the pass-status booleans
-`movement_authorized`, `approved_exeat_active`, and `departure_recorded`.
-Movement is authorized only when an approved pass is active and departure is
-recorded by the gate or an audited reconciliation. It does not disclose the
+`movement_authorized`, `approved_exeat_active`, `departure_recorded`, and
+`pass_expired`. Movement is authorized only when an approved pass is active,
+departure is recorded by the gate or an audited reconciliation, and the return
+time has not passed. From the return time until a return is recorded,
+`pass_expired` is true, `movement_authorized` is false, and
+`approved_exeat_active` stays true because the pass is still open. It does not disclose the
 student's name, admission/index number, guardian, destination, or exeat number.
 Unknown or expired tokens return `404`; the endpoint requires the
 `student_id_cards` feature.

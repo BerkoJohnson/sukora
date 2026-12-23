@@ -13,7 +13,7 @@ from celery import shared_task
 from django.conf import settings
 from django.core.files import File
 from django.db import transaction
-from django.db.models import F, Q
+from django.db.models import Exists, F, OuterRef, Q
 from django.urls import reverse
 from django.utils import timezone
 
@@ -894,58 +894,43 @@ def phase_out_shs3_students(tenant_schema: str | None = None) -> int:
 
 
 def _phase_out_shs3_students_for_current_year() -> int:
-    from core.models import AcademicYear, Student, StudentProgressionRecord
+    """Complete final-year students, at any level, once their year has ended.
 
-    today = timezone.localdate()
-    year_id = (
-        AcademicYear.objects.filter(
-            end_date__lte=today,
-            students_phased_out_at__isnull=True,
-        )
-        .values_list("pk", flat=True)
-        .first()
-    )
-    if year_id is None:
-        return 0
+    ``AcademicYear.students_phased_out_at`` is left alone: it records the whole
+    rollover, and setting it here would stop the other classes being promoted.
+    """
+    from core.models import Student, StudentProgressionRecord
+    from core.services.student_progression import complete_student
 
+    completed = 0
     with transaction.atomic():
-        year = AcademicYear.objects.select_for_update().get(pk=year_id)
-        if year.end_date > today or year.students_phased_out_at is not None:
-            return 0
-
-        students = list(
-            Student.objects.select_for_update()
+        students = (
+            Student.objects.select_for_update(of=("self",))
             .filter(
                 status=Student.EnrollmentStatus.ENROLLED,
-                class_group__name__istartswith="3",
-                expected_completion_year=year,
+                expected_completion_year__end_date__lte=timezone.localdate(),
+                # Someone enrolled after the year ended belongs to the next one.
+                created_at__date__lte=F("expected_completion_year__end_date"),
             )
-            .select_related("class_group")
+            # A student put back on the roll after completing that year was
+            # returned on purpose.
+            .exclude(
+                Exists(
+                    StudentProgressionRecord.objects.filter(
+                        student=OuterRef("pk"),
+                        event=StudentProgressionRecord.Event.PHASED_OUT,
+                        academic_year=OuterRef("expected_completion_year"),
+                    )
+                )
+            )
+            .select_related("class_group", "expected_completion_year")
             .order_by("pk")
         )
         for student in students:
-            StudentProgressionRecord.objects.create(
-                student=student,
-                academic_year=year,
-                event=StudentProgressionRecord.Event.PHASED_OUT,
-                from_class_group=student.class_group,
-                effective_on=year.end_date,
-            )
-            student.status = Student.EnrollmentStatus.COMPLETED
-            student.completed_on = year.end_date
-            student.completion_academic_year = year
-            student.save(
-                update_fields=[
-                    "status",
-                    "completed_on",
-                    "completion_academic_year",
-                    "updated_at",
-                ]
-            )
-
-        year.students_phased_out_at = timezone.now()
-        year.save(update_fields=["students_phased_out_at", "updated_at"])
-    return len(students)
+            if student.is_terminal_cohort:
+                complete_student(student, student.expected_completion_year)
+                completed += 1
+    return completed
 
 
 @shared_task

@@ -56,7 +56,7 @@
               <td class="px-3 py-2.5 text-slate-500 dark:text-slate-400">{{ cg.students_count|default:0 }}</td>
               <td class="px-4 py-2.5 text-right">
                 <div class="inline-flex items-center gap-1">
-                  <button type="button" data-edit-curriculum="classgroup" data-id="{{ cg.pk }}" data-form_level="{{ cg.form_level|default:'1' }}" data-programme="{{ cg.programme_id|default:'' }}" data-division="{{ cg.division_number|default:'' }}" aria-label="Edit {{ cg.name }}" title="Edit {{ cg.name }}" class="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:border-brand-300 hover:bg-brand-50 hover:text-brand-700 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800 transition">
+                  <button type="button" data-edit-curriculum="classgroup" data-id="{{ cg.pk }}" data-school_level="{{ cg.school_level|default:'SHS' }}" data-grade_number="{{ cg.grade_number|default:cg.form_level|default:'1' }}" data-programme="{{ cg.programme_id|default:'' }}" data-stream="{{ cg.stream|default:cg.division_number|default:'' }}" data-campus="{{ cg.campus_id|default:'' }}" aria-label="Edit {{ cg.name }}" title="Edit {{ cg.name }}" class="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:border-brand-300 hover:bg-brand-50 hover:text-brand-700 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800 transition">
                     <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
                   </button>
                   <button type="button" data-delete-curriculum="delete_class_group" data-id="{{ cg.pk }}" data-label="Class {{ cg.name }}" aria-label="Delete {{ cg.name }}" title="Delete {{ cg.name }}" class="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50 dark:border-rose-900/60 dark:text-rose-400 dark:hover:bg-rose-950/40 transition">
@@ -342,26 +342,35 @@
       <div class="flex items-center justify-between border-b border-slate-800 px-6 py-4">
         <div>
           <h2 id="modal-classgroup-title" class="text-base font-bold tracking-tight text-white">Add Class Group</h2>
-          <p class="mt-0.5 text-[11px] text-slate-400">Name follows {form}{programme_code}{division} (e.g., 1A3 or 2AS).</p>
+          <p class="mt-0.5 text-[11px] text-slate-400">The name is built from the level, year, programme and stream (e.g., 2AS, SHTS1AT or P4A).</p>
         </div>
         <button type="button" data-modal-close aria-label="Close" class="rounded-lg p-1 text-slate-400 hover:text-white transition"><svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg></button>
       </div>
       <div class="space-y-3 px-6 py-4 text-xs">
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label for="{{ class_group_form.school_level.id_for_label }}" class="mb-1 block font-semibold text-slate-300">School level</label>
+            {{ class_group_form.school_level }}
+          </div>
+          <div>
+            <label for="{{ class_group_form.grade_number.id_for_label }}" class="mb-1 block font-semibold text-slate-300">Year in level</label>
+            {{ class_group_form.grade_number }}
+          </div>
+        </div>
         <div>
           <label for="{{ class_group_form.programme.id_for_label }}" class="mb-1 block font-semibold text-slate-300">Programme</label>
           {{ class_group_form.programme }}
+          <p class="mt-1 text-[11px] text-slate-400">Required for SHS and SHTS. Leave blank for KG, Primary and JHS.</p>
         </div>
-        <div class="grid grid-cols-2 gap-3">
-          <div>
-            <label for="{{ class_group_form.form_level.id_for_label }}" class="mb-1 block font-semibold text-slate-300">Form</label>
-            {{ class_group_form.form_level }}
-          </div>
-          <div>
-            <label for="{{ class_group_form.division.id_for_label }}" class="mb-1 block font-semibold text-slate-300">Division</label>
-            {{ class_group_form.division }}
-          </div>
+        <div>
+          <label for="{{ class_group_form.stream.id_for_label }}" class="mb-1 block font-semibold text-slate-300">Stream</label>
+          {{ class_group_form.stream }}
+          <p class="mt-1 text-[11px] text-slate-400">Letters or numbers (e.g., 3 or A). Leave blank for a single-stream class.</p>
         </div>
-        <p class="text-[11px] text-slate-400">Enter 1–30 for numbered divisions (e.g., 1A3), or leave Division blank for a single-stream class (e.g., 2AS).</p>
+        <div>
+          <label for="{{ class_group_form.campus.id_for_label }}" class="mb-1 block font-semibold text-slate-300">Campus</label>
+          {{ class_group_form.campus }}
+        </div>
         <div class="flex items-center justify-between rounded-xl border border-slate-700/80 bg-[#0f172a]/70 px-3.5 py-2.5">
           <span class="text-[11px] font-semibold text-slate-400">Generated Class Name</span>
           <span id="modal-classgroup-preview" class="font-mono text-sm font-bold text-sky-400">—</span>
@@ -602,7 +611,7 @@
         titleId: "modal-classgroup-title",
         addTitle: "Add Class Group",
         editTitle: "Edit Class Group",
-        fields: ["form_level", "programme", "division"],
+        fields: ["school_level", "grade_number", "programme", "stream", "campus"],
       },
       department: {
         modalId: "modal-department",
@@ -674,11 +683,24 @@
       if (!classDialog || !classPreviewEl) return;
       const form = classDialog.querySelector("form");
       if (!form) return;
-      const formLevel = (form.querySelector("[name='form_level']")?.value || "").trim();
-      const progId = (form.querySelector("[name='programme']")?.value || "").trim();
-      const progCode = (programmeCodes[progId] || "").trim();
-      const division = (form.querySelector("[name='division']")?.value || "").trim();
-      classPreviewEl.textContent = formLevel && progCode ? `${formLevel}${progCode}${division}` : "—";
+      const level = (form.querySelector("[name='school_level']")?.value || "").trim();
+      const grade = (form.querySelector("[name='grade_number']")?.value || "").trim();
+      const programme = form.querySelector("[name='programme']");
+      const usesProgramme = ["SHS", "SHTS"].includes(level);
+      if (programme) programme.required = usesProgramme;
+      const progCode = (programmeCodes[programme?.value || ""] || "").trim();
+      const stream = (form.querySelector("[name='stream']")?.value || "").trim().toUpperCase();
+      const prefix = {
+        KG: `KG${grade}`,
+        PRIMARY: `P${grade}`,
+        JHS: `JHS${grade}`,
+        SHS: `${grade}${progCode}`,
+        SHTS: `SHTS${grade}${progCode}`,
+      }[level];
+      const separator = /^\d/.test(stream) && level !== "SHS" ? "-" : "";
+      classPreviewEl.textContent = prefix && grade && (progCode || !usesProgramme)
+        ? `${prefix}${separator}${stream}`
+        : "—";
     }
     if (classDialog) {
       classDialog.addEventListener("input", updateClassGroupPreview);

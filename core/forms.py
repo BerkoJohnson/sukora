@@ -84,6 +84,7 @@ from .services.exeat_times import (
     validate_exeat_schedule,
 )
 from .services.occupancy import format_bed_label
+from .services.school_levels import secondary_year_q
 from .services.sms import normalize_phone_number
 from .services.sms_optout import guardian_has_active_student_link
 
@@ -1849,18 +1850,18 @@ class BulkRoomAssignmentForm(forms.Form):
                     form3_occupied=Count(
                         "students",
                         filter=active_boarder_filter
-                        & Q(students__class_group__name__istartswith="3"),
+                        & secondary_year_q(3, "students__class_group"),
                     ),
                     form2_occupied=Count(
                         "students",
                         filter=active_boarder_filter
-                        & Q(students__class_group__name__istartswith="2"),
+                        & secondary_year_q(2, "students__class_group"),
                     ),
                     form1_occupied=Count(
                         "students",
                         filter=active_boarder_filter
                         & (
-                            Q(students__class_group__name__istartswith="1")
+                            secondary_year_q(1, "students__class_group")
                             | Q(students__class_group__isnull=True)
                         ),
                     ),
@@ -1915,14 +1916,13 @@ class StudentPromotionForm(forms.Form):
         source = cleaned_data.get("source_class")
         target = cleaned_data.get("target_class")
         if source and target:
-            from core.services.student_progression import class_group_level
+            from core.services.student_progression import (
+                NOT_CONSECUTIVE_MESSAGE,
+                is_next_class,
+            )
 
-            source_level = class_group_level(source)
-            target_level = class_group_level(target)
-            if source_level not in {1, 2} or target_level != source_level + 1:
-                raise ValidationError(
-                    "Choose consecutive SHS classes, such as SHS 1 to SHS 2."
-                )
+            if not is_next_class(source, target):
+                raise ValidationError(NOT_CONSECUTIVE_MESSAGE)
             if target.programme_id and Student.objects.filter(
                 class_group=source,
                 status=Student.EnrollmentStatus.ENROLLED,
@@ -1933,6 +1933,15 @@ class StudentPromotionForm(forms.Form):
                 self.add_error(
                     "target_class",
                     "The target class programme must match every enrolled student in this cohort.",
+                )
+            if target.campus_id and Student.objects.filter(
+                class_group=source,
+                status=Student.EnrollmentStatus.ENROLLED,
+                campus__isnull=False,
+            ).exclude(campus_id=target.campus_id).exists():
+                self.add_error(
+                    "target_class",
+                    "The target class belongs to a different campus from this cohort.",
                 )
         academic_year = cleaned_data.get("academic_year")
         if academic_year and academic_year.end_date < timezone.localdate():
@@ -2708,7 +2717,8 @@ class ClassGroupForm(CampusFieldMixin, forms.ModelForm):
         stream = (cleaned_data.get("stream") or "").strip().upper()
         programme = cleaned_data.get("programme")
         if not school_level and cleaned_data.get("form_level"):
-            school_level = SchoolLevel.SHS
+            # A request naming only the form keeps the level the class has.
+            school_level = self.instance.school_level or SchoolLevel.SHS
             grade_number = int(cleaned_data["form_level"])
             stream = stream or (
                 str(cleaned_data["division"])

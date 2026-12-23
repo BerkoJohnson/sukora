@@ -708,7 +708,8 @@ class Command(BaseCommand):
         )
 
     def _progress_students(self, schema):
-        from core.models import AcademicYear, Student
+        from core.models import AcademicYear
+        from core.services.student_progression import enrolled_headcounts
 
         with self._tenant_context(schema):
             current_year = AcademicYear.objects.filter(is_current=True).first()
@@ -717,13 +718,7 @@ class Command(BaseCommand):
                     "No academic year is currently active. Create or activate one "
                     "before running student progression."
                 )
-            counts = {
-                form: Student.objects.filter(
-                    status=Student.EnrollmentStatus.ENROLLED,
-                    class_group__name__startswith=form,
-                ).count()
-                for form in ("1", "2", "3")
-            }
+            counts = enrolled_headcounts()
             already_completed = current_year.students_phased_out_at is not None
             current_label = current_year.name
 
@@ -731,8 +726,7 @@ class Command(BaseCommand):
         self.stdout.write(
             self.style.HTTP_INFO(
                 f"Student progression for {current_label} "
-                f"(Form 1={counts['1']}, Form 2={counts['2']}, "
-                f"Form 3={counts['3']})"
+                f"({', '.join(f'{label}={n}' for label, n in counts.items()) or 'no students'})"
             )
         )
         if already_completed:

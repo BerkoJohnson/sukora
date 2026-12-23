@@ -62,6 +62,7 @@ class PublicStudentPassApiTests(TestCase):
                 "movement_authorized": False,
                 "approved_exeat_active": False,
                 "departure_recorded": False,
+                "pass_expired": False,
             },
         )
         self.assertNotIn("Private Student Name", response.content.decode())
@@ -90,6 +91,7 @@ class PublicStudentPassApiTests(TestCase):
                 "movement_authorized": False,
                 "approved_exeat_active": True,
                 "departure_recorded": False,
+                "pass_expired": False,
             },
         )
 
@@ -105,8 +107,43 @@ class PublicStudentPassApiTests(TestCase):
                 "movement_authorized": True,
                 "approved_exeat_active": True,
                 "departure_recorded": True,
+                "pass_expired": False,
             },
         )
+
+    def test_overdue_pass_is_expired_but_reports_still_attach_to_it(self):
+        now = timezone.now()
+        exeat = Exeat.objects.create(
+            student=self.student,
+            academic_term=AcademicTerm.objects.get(is_current=True),
+            exeat_type=Exeat.ExeatType.TOWN,
+            reason="Family visit",
+            destination="Accra",
+            expected_departure=now - timedelta(hours=5),
+            expected_return=now - timedelta(hours=1),
+            status=Exeat.Status.APPROVED,
+            approved_by=self.approver,
+        )
+        ExeatMovement.objects.create(
+            exeat=exeat,
+            actual_departure=now - timedelta(hours=4),
+            departure_recorded_by="Gate Officer",
+        )
+
+        response = self.client.get(self.path)
+
+        self.assertEqual(
+            response.json()["data"],
+            {
+                "movement_authorized": False,
+                "approved_exeat_active": True,
+                "departure_recorded": True,
+                "pass_expired": True,
+            },
+        )
+        self.assertNotIn("Private Student Name", response.content.decode())
+        self._post({"details": "Seen in town after the pass ended."})
+        self.assertEqual(MovementConcernReport.objects.get().exeat, exeat)
 
     def test_public_report_uses_existing_form_and_attaches_active_exeat(self):
         now = timezone.now()

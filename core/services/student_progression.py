@@ -1,26 +1,43 @@
 import hashlib
+from collections import defaultdict
 from typing import Any, Optional, Sequence
 
 from django.core.exceptions import ValidationError
 from django.db import transaction
+from django.db.models import Count, Q
 from django.utils import timezone
 
 from core.models import (
+    SCHOOL_LEVEL_ORDER,
+    SECONDARY_SCHOOL_LEVELS,
     AcademicYear,
     ClassGroup,
+    SchoolConfiguration,
     Student,
     StudentProgressionRecord,
 )
+from core.services.school_levels import (
+    Cohort,
+    class_cohort,
+    level_is_certain,
+    next_cohort,
+    promoted_class_name,
+    school_cohorts,
+)
+
+NOT_CONSECUTIVE_MESSAGE = (
+    "Choose consecutive classes, such as SHS 1 to SHS 2 or Primary 4 to Primary 5."
+)
 
 
-def class_group_level(class_group: Optional[ClassGroup]) -> Optional[int]:
-    """Extract integer level (1, 2, or 3) from the leading digit of class name."""
-    if not class_group:
-        return None
-    name = (class_group.name or "").strip()
-    if name and name[0] in {"1", "2", "3"}:
-        return int(name[0])
-    return None
+def is_next_class(source_class: ClassGroup, target_class: ClassGroup) -> bool:
+    """True when ``target_class`` is exactly one year above ``source_class``."""
+    source = class_cohort(source_class)
+    return (
+        source is not None
+        and level_is_certain(source_class)
+        and class_cohort(target_class) == next_cohort(source)
+    )
 
 
 def student_cohort_digest(students: Sequence[Student]) -> str:
@@ -45,10 +62,8 @@ def promote_student_cohort(
             f"{error.messages[0]}"
         ) from error
 
-    source_level = class_group_level(source_class)
-    target_level = class_group_level(target_class)
-    if source_level not in {1, 2} or target_level != source_level + 1:
-        raise ValueError("Choose consecutive SHS classes, such as SHS 1 to SHS 2.")
+    if not is_next_class(source_class, target_class):
+        raise ValueError(NOT_CONSECUTIVE_MESSAGE)
     if academic_year.end_date < timezone.localdate():
         raise ValueError(
             "Students cannot be promoted into an academic year that has ended."
@@ -87,6 +102,14 @@ def promote_student_cohort(
             raise ValueError(
                 "The target class programme does not match every student in this cohort."
             )
+        if target_class.campus_id and any(
+            student.campus_id and student.campus_id != target_class.campus_id
+            for student in students
+        ):
+            raise ValueError(
+                "The target class belongs to a different campus from this cohort."
+            )
+        completes = next_cohort(class_cohort(target_class)) is None
 
         for student in students:
             StudentProgressionRecord.objects.create(
@@ -99,7 +122,7 @@ def promote_student_cohort(
                 actor=actor,
             )
             student.class_group = target_class
-            student.expected_completion_year = year if target_level == 3 else None
+            student.expected_completion_year = year if completes else None
             student.save(
                 update_fields=[
                     "class_group",
@@ -113,25 +136,68 @@ def promote_student_cohort(
 
 def _target_class_for(
     source_class: ClassGroup,
-    next_form: str,
+    source: Cohort,
+    target: Cohort,
     report: dict[str, Any],
 ) -> Optional[ClassGroup]:
-    """Return the class one form above ``source_class``.
+    """Return the class one year above ``source_class``.
 
-    The form prefix is the only thing that changes: ``1AS1`` becomes ``2AS1``
-    and ``2 Green`` becomes ``3 Green``. Existing target classes are reused;
-    a missing target is created under the source class's programme.
+    Only the year changes: ``1AS1`` becomes ``2AS1``, ``P4A`` becomes ``P5A``
+    and ``P6A`` becomes ``JHS1A``. Existing target classes are reused; a
+    missing one is created with the source class's programme, stream and campus.
     """
 
-    source_name = (source_class.name or "").strip()
-    target_name = f"{next_form}{source_name[1:]}"
-    target_class, created = ClassGroup.objects.get_or_create(
-        name=target_name,
-        defaults={"programme": source_class.programme},
-    )
-    if created:
+    not_moved = f"{source_class.name} students were not moved."
+    target_name = promoted_class_name(source_class.name, source, target)
+    if target_name is None:
+        report["errors"].append(
+            f"Class '{source_class.name}' does not start with its year "
+            f"({source.code}), so its next class cannot be named; {not_moved}"
+        )
+        return None
+    if len(target_name) > ClassGroup._meta.get_field("name").max_length:
+        report["errors"].append(
+            f"The next class name '{target_name}' is too long; {not_moved}"
+        )
+        return None
+
+    target_class = ClassGroup.objects.filter(name=target_name).first()
+    if target_class is None:
+        # Classes for a level the school has not enabled stay unlabelled, as
+        # the original class was, rather than claiming a level it cannot use.
+        enabled = target.school_level in SchoolConfiguration.get_solo().enabled_levels
+        target_class = ClassGroup.objects.create(
+            name=target_name,
+            programme=(
+                source_class.programme
+                if target.school_level in SECONDARY_SCHOOL_LEVELS
+                else None
+            ),
+            school_level=target.school_level if enabled else "",
+            grade_number=target.grade if enabled else None,
+            stream=source_class.stream or str(source_class.division_number or ""),
+            campus=source_class.campus,
+        )
         report["classes_created"].append(target_name)
-    elif (
+        return target_class
+
+    if class_cohort(target_class) != target:
+        report["errors"].append(
+            f"Class '{target_name}' already exists but is not set up as "
+            f"{target.label}; {not_moved}"
+        )
+        return None
+    if (
+        source_class.campus_id
+        and target_class.campus_id
+        and source_class.campus_id != target_class.campus_id
+    ):
+        report["errors"].append(
+            f"Class '{target_name}' belongs to a different campus "
+            f"({target_class.campus}); {not_moved}"
+        )
+        return None
+    if (
         source_class.programme_id
         and target_class.programme_id != source_class.programme_id
     ):
@@ -141,8 +207,7 @@ def _target_class_for(
         else:
             report["errors"].append(
                 f"Class '{target_name}' already exists under a different "
-                f"programme ({target_class.programme}); {source_class.name} "
-                "students were not moved."
+                f"programme ({target_class.programme}); {not_moved}"
             )
             return None
     return target_class
@@ -159,13 +224,14 @@ def execute_academic_year_rollover(
     The rules are deliberately deterministic and require no manual class
     selection:
 
-    * Form 3 students are phased out and marked ``COMPLETED``.
-    * Form 2 students move to the matching Form 3 class.
-    * Form 1 students move to the matching Form 2 class.
+    * Each class moves up one year within its level.
+    * KG 2 continues to Primary 1, and Primary 6 to JHS 1, when the school runs
+      the next level.
+    * Everyone else in a final year (JHS 3, SHS 3 and SHTS 3 always) is marked
+      ``COMPLETED``.
 
-    Target classes are resolved by swapping the leading form number while
-    preserving the rest of the class name. A missing target class is created
-    under the same programme as its source class.
+    Students already placed for ``next_year``, by an earlier promotion or as
+    its new admissions, are left where they are.
 
     ``dry_run`` executes the same code path inside a transaction that is
     always rolled back, so validation and class-creation behaviour match a
@@ -180,9 +246,9 @@ def execute_academic_year_rollover(
         )
 
     report: dict[str, Any] = {
-        "phased_out": 0,
-        "promoted_form_2_to_3": 0,
-        "promoted_form_1_to_2": 0,
+        "completed": {},
+        "promoted": {},
+        "already_placed": 0,
         "classes_created": [],
         "errors": [],
         "unmatched_enrolled": 0,
@@ -199,105 +265,80 @@ def execute_academic_year_rollover(
                 "This academic year has already completed its student progression."
             )
 
-        # Step 1: Form 3 students leave the school, retaining their final class
-        # for historical reporting and transcript purposes.
-        form_3_students = list(
-            Student.objects.select_for_update()
-            .select_related("class_group")
-            .filter(
-                status=Student.EnrollmentStatus.ENROLLED,
-                class_group__name__startswith="3",
-            )
+        already_placed = set(
+            StudentProgressionRecord.objects.filter(
+                academic_year=locked_next,
+                event=StudentProgressionRecord.Event.PROMOTED,
+            ).values_list("student_id", flat=True)
+        ) | set(
+            Student.objects.filter(
+                admission_application__academic_year=locked_next
+            ).values_list("pk", flat=True)
+        )
+
+        # Every class is read once, before anyone moves, so a student promoted
+        # below can never be picked up a second time in the same run.
+        classes: dict[Any, ClassGroup] = {}
+        members: dict[Any, list[Student]] = defaultdict(list)
+        for student in (
+            Student.objects.select_for_update(of=("self",))
+            .select_related("class_group__programme", "class_group__campus")
+            .filter(status=Student.EnrollmentStatus.ENROLLED)
             .order_by("pk")
-        )
-        for student in form_3_students:
-            StudentProgressionRecord.objects.get_or_create(
-                student=student,
-                academic_year=locked_current,
-                event=StudentProgressionRecord.Event.PHASED_OUT,
-                defaults={
-                    "from_class_group": student.class_group,
-                    "effective_on": locked_current.end_date,
-                    "actor": actor,
-                },
-            )
-            student.status = Student.EnrollmentStatus.COMPLETED
-            student.completed_on = locked_current.end_date
-            student.completion_academic_year = locked_current
-            student.save(
-                update_fields=[
-                    "status",
-                    "completed_on",
-                    "completion_academic_year",
-                    "updated_at",
-                ]
-            )
-            report["phased_out"] += 1
-
-        # Step 2: Promote Form 2 -> Form 3, then Form 1 -> Form 2. Processing
-        # oldest cohorts first prevents a freshly promoted Form 2 student from
-        # being picked up again in the same pass.
-        for current_form, next_form, count_key in (
-            ("2", "3", "promoted_form_2_to_3"),
-            ("1", "2", "promoted_form_1_to_2"),
         ):
-            cohort = list(
-                Student.objects.select_for_update()
-                .select_related("class_group")
-                .filter(
-                    status=Student.EnrollmentStatus.ENROLLED,
-                    class_group__name__startswith=current_form,
+            if student.pk in already_placed:
+                report["already_placed"] += 1
+            elif student.class_group_id is None:
+                report["unmatched_enrolled"] += 1
+            else:
+                classes[student.class_group_id] = student.class_group
+                members[student.class_group_id].append(student)
+
+        for class_pk, source_class in sorted(
+            classes.items(), key=lambda item: item[1].name
+        ):
+            students = members[class_pk]
+            source = class_cohort(source_class)
+            if source is None or not level_is_certain(source_class):
+                report["unmatched_enrolled"] += len(students)
+                continue
+
+            target = next_cohort(source)
+            if target is None:
+                for student in students:
+                    complete_student(student, locked_current, actor=actor)
+                report["completed"][source.label] = (
+                    report["completed"].get(source.label, 0) + len(students)
                 )
-                .order_by("pk")
+                continue
+
+            target_class = _target_class_for(source_class, source, target, report)
+            if target_class is None:
+                continue
+            completes = next_cohort(target) is None
+            for student in students:
+                StudentProgressionRecord.objects.create(
+                    student=student,
+                    academic_year=locked_next,
+                    event=StudentProgressionRecord.Event.PROMOTED,
+                    from_class_group=source_class,
+                    to_class_group=target_class,
+                    effective_on=locked_next.start_date,
+                    actor=actor,
+                )
+                student.class_group = target_class
+                student.expected_completion_year = locked_next if completes else None
+                student.save(
+                    update_fields=[
+                        "class_group",
+                        "expected_completion_year",
+                        "updated_at",
+                    ]
+                )
+            step = f"{source.label} to {target.label}"
+            report["promoted"][step] = (
+                report["promoted"].get(step, 0) + len(students)
             )
-            classes = {}
-            for student in cohort:
-                if student.class_group_id is not None:
-                    classes.setdefault(student.class_group_id, student.class_group)
-
-            for source_class in classes.values():
-                target_class = _target_class_for(source_class, next_form, report)
-                if target_class is None:
-                    continue
-
-                students_in_class = [
-                    student
-                    for student in cohort
-                    if student.class_group_id == source_class.pk
-                ]
-                for student in students_in_class:
-                    StudentProgressionRecord.objects.get_or_create(
-                        student=student,
-                        academic_year=locked_next,
-                        event=StudentProgressionRecord.Event.PROMOTED,
-                        defaults={
-                            "from_class_group": source_class,
-                            "to_class_group": target_class,
-                            "effective_on": locked_next.start_date,
-                            "actor": actor,
-                        },
-                    )
-                    student.class_group = target_class
-                    student.expected_completion_year = (
-                        locked_next if next_form == "3" else None
-                    )
-                    student.save(
-                        update_fields=[
-                            "class_group",
-                            "expected_completion_year",
-                            "updated_at",
-                        ]
-                    )
-                    report[count_key] += 1
-
-        # Track any enrolled students who were not in Form 1, 2, or 3 classes
-        # so administrators are alerted to unassigned or custom-group students.
-        unmatched_students = (
-            Student.objects.filter(status=Student.EnrollmentStatus.ENROLLED)
-            .exclude(class_group__name__regex=r"^[123]")
-            .count()
-        )
-        report["unmatched_enrolled"] = unmatched_students
 
         if not dry_run:
             locked_current.students_phased_out_at = timezone.now()
@@ -314,3 +355,51 @@ def execute_academic_year_rollover(
             transaction.set_rollback(True)
 
     return report
+
+
+def complete_student(
+    student: Student, academic_year: AcademicYear, actor: Any = None
+) -> None:
+    """Mark a final-year student completed, keeping their last class on record."""
+
+    StudentProgressionRecord.objects.get_or_create(
+        student=student,
+        academic_year=academic_year,
+        event=StudentProgressionRecord.Event.PHASED_OUT,
+        defaults={
+            "from_class_group": student.class_group,
+            "effective_on": academic_year.end_date,
+            "actor": actor,
+        },
+    )
+    student.status = Student.EnrollmentStatus.COMPLETED
+    student.completed_on = academic_year.end_date
+    student.completion_academic_year = academic_year
+    student.save(
+        update_fields=[
+            "status",
+            "completed_on",
+            "completion_academic_year",
+            "updated_at",
+        ]
+    )
+
+
+def enrolled_headcounts() -> dict[str, int]:
+    """Enrolled students per cohort label, youngest first, for rollover reports."""
+
+    counts: dict[Cohort, int] = defaultdict(int)
+    for class_group in ClassGroup.objects.annotate(
+        enrolled_total=Count(
+            "students",
+            filter=Q(students__status=Student.EnrollmentStatus.ENROLLED),
+        )
+    ).filter(enrolled_total__gt=0):
+        cohort = class_cohort(class_group)
+        if cohort is not None and level_is_certain(class_group):
+            counts[cohort] += class_group.enrolled_total
+    return {
+        cohort.label: counts[cohort]
+        for cohort in school_cohorts(SCHOOL_LEVEL_ORDER)
+        if cohort in counts
+    }

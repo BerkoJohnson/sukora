@@ -136,7 +136,7 @@ class ExeatJourneyTests(TestCase):
         session = RollCallSession.objects.exclude(pk__in=known).get()
         return {entry.student_id: entry for entry in session.entries.all()}
 
-    def assert_public_page(self, *, active, departed):
+    def assert_public_page(self, *, active, departed, expired=False):
         """Check the QR page's state and that it gives away nothing personal."""
         response = self.browser().get(
             reverse("core:public_student_exeat", args=[self.student.public_token]),
@@ -145,6 +145,11 @@ class ExeatJourneyTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.context["approved_exeat_active"], active)
         self.assertEqual(response.context["departure_recorded"], departed)
+        self.assertEqual(response.context["pass_expired"], expired)
+        self.assertEqual(
+            response.context["movement_authorized"],
+            active and departed and not expired,
+        )
         for private in (
             STUDENT_NAME,
             self.student.admission_no,
@@ -322,9 +327,7 @@ class ExeatJourneyTests(TestCase):
         self.assertNotIn(("headmaster", INCIDENT_OPENED), self.late_alerts())
         entry = self.take_roll_call()[self.student.pk]
         self.assertEqual(entry.status, RollCallEntry.Status.ON_EXEAT)
-        # Only the recorded state: the page's wording for a late student is not
-        # settled, so this test does not fix it.
-        self.assert_public_page(active=True, departed=True)
+        self.assert_public_page(active=True, departed=True, expired=True)
 
         self.set_time(2, 22)
         enqueue_overdue_exeat_reminders()

@@ -116,7 +116,9 @@ from .models import (
     RollCallNotification,
     RollCallCorrection,
     SickBayVisit,
+    SECONDARY_SCHOOL_LEVELS,
     SchoolConfiguration,
+    SchoolLevel,
     Campus,
     STUDENT_ID_LAYOUT_CHOICES,
     ConfigurationAuditLog,
@@ -231,6 +233,7 @@ from .permissions import (
     is_active_workspace,
     can_submit_classroom_conduct,
 )
+from .services.school_levels import cohort_q, school_cohorts, secondary_year_q
 from .services.student_progression import (
     promote_student_cohort,
     student_cohort_digest,
@@ -1741,24 +1744,24 @@ def house_list_view(request):
             filter=Q(
                 boarders__residency=boarding,
                 boarders__status__in=active_statuses,
-                boarders__class_group__name__istartswith="1",
-            ),
+            )
+            & secondary_year_q(1, "boarders__class_group"),
         ),
         form2_count=Count(
             "boarders",
             filter=Q(
                 boarders__residency=boarding,
                 boarders__status__in=active_statuses,
-                boarders__class_group__name__istartswith="2",
-            ),
+            )
+            & secondary_year_q(2, "boarders__class_group"),
         ),
         form3_count=Count(
             "boarders",
             filter=Q(
                 boarders__residency=boarding,
                 boarders__status__in=active_statuses,
-                boarders__class_group__name__istartswith="3",
-            ),
+            )
+            & secondary_year_q(3, "boarders__class_group"),
         ),
         unassigned_room_boarders=Count(
             "boarders",
@@ -2189,9 +2192,13 @@ def house_student_roster_view(request, house_pk=None):
     else:
         filter_values["gender"] = ""
 
-    if filter_values["form_level"] in ("1", "2", "3"):
+    cohorts = {
+        cohort.code: cohort
+        for cohort in school_cohorts(SchoolConfiguration.get_solo().enabled_levels)
+    }
+    if filter_values["form_level"] in cohorts:
         filtered_base = filtered_base.filter(
-            class_group__name__istartswith=filter_values["form_level"]
+            cohort_q(cohorts[filter_values["form_level"]])
         )
     else:
         filter_values["form_level"] = ""
@@ -2218,20 +2225,25 @@ def house_student_roster_view(request, house_pk=None):
             form3_count=Count(
                 "students",
                 filter=active_room_boarder
-                & Q(students__class_group__name__istartswith="3"),
+                & secondary_year_q(3, "students__class_group"),
             ),
             form2_count=Count(
                 "students",
                 filter=active_room_boarder
-                & Q(students__class_group__name__istartswith="2"),
+                & secondary_year_q(2, "students__class_group"),
             ),
             form1_count=Count(
                 "students",
                 filter=active_room_boarder
                 & (
-                    Q(students__class_group__name__istartswith="1")
+                    secondary_year_q(1, "students__class_group")
                     | Q(students__class_group__isnull=True)
                 ),
+            ),
+            shts_count=Count(
+                "students",
+                filter=active_room_boarder
+                & Q(students__class_group__school_level=SchoolLevel.SHTS),
             ),
         )
         .order_by("dormitory__gender", "dormitory__name", "name")
@@ -2476,11 +2488,9 @@ def house_student_roster_view(request, house_pk=None):
         "filter_values": filter_values,
         "filter_options": filter_options,
         "gender_choices": Student.Gender.choices,
-        "form_level_choices": (
-            ("1", "Form 1 (SHS 1)"),
-            ("2", "Form 2 (SHS 2)"),
-            ("3", "Form 3 (SHS 3)"),
-        ),
+        "form_level_choices": [
+            (code, cohort.label) for code, cohort in cohorts.items()
+        ],
         "active_filters_count": sum(bool(v) for v in filter_values.values()),
         "search_too_short": 0 < len(query) < 2,
         "can_assign_boarders": can_assign_boarders,
@@ -3137,6 +3147,18 @@ def house_auto_placement_view(request, house_pk):
             auto_allocate_beds=auto_allocate_beds,
         )
 
+    enabled_levels = SchoolConfiguration.get_solo().enabled_levels
+    form_year_labels = {
+        str(year): " / ".join(
+            cohort.label
+            for cohort in school_cohorts(
+                SECONDARY_SCHOOL_LEVELS.intersection(enabled_levels)
+                or {SchoolLevel.SHS}
+            )
+            if cohort.grade == year
+        )
+        for year in (1, 2, 3)
+    }
     context = {
         "house": house,
         "dormitories": dormitories,
@@ -3145,6 +3167,7 @@ def house_auto_placement_view(request, house_pk):
         "form3_per_room": form3_per_room,
         "form2_per_room": form2_per_room,
         "form1_per_room": form1_per_room,
+        "form_year_labels": form_year_labels,
         "strict_form_quota": strict_form_quota,
         "bunk_strategy": bunk_strategy,
         "bunk_strategy_choices": Dormitory.BunkPairingStrategy.choices,
@@ -4783,7 +4806,7 @@ def public_student_exeat_view(request, token):
     )
     if student.public_token_expired:
         raise Http404("This student ID link has expired.")
-    active_exeat, departure_recorded = public_student_pass_state(student)
+    pass_state = public_student_pass_state(student)
     report_form = MovementConcernReportForm()
     report_submitted = False
     if request.method == "POST":
@@ -4808,7 +4831,7 @@ def public_student_exeat_view(request, token):
         if report_form.is_valid():
             MovementConcernReport.objects.create(
                 student=student,
-                exeat=active_exeat,
+                exeat=pass_state.exeat,
                 details=report_form.cleaned_data["details"],
             )
             report_submitted = True
@@ -4818,9 +4841,10 @@ def public_student_exeat_view(request, token):
         request,
         "core/students/public_exeat_check.html",
         {
-            "movement_authorized": active_exeat is not None and departure_recorded,
-            "approved_exeat_active": active_exeat is not None,
-            "departure_recorded": departure_recorded,
+            "movement_authorized": pass_state.movement_authorized,
+            "approved_exeat_active": pass_state.exeat is not None,
+            "departure_recorded": pass_state.departure_recorded,
+            "pass_expired": pass_state.pass_expired,
             "school_configuration": SchoolConfiguration.get_solo(),
             "report_form": report_form,
             "report_submitted": report_submitted,

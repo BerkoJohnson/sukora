@@ -12,7 +12,10 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 
 from core.models import AcademicYear, Student
-from core.services.student_progression import execute_academic_year_rollover
+from core.services.student_progression import (
+    enrolled_headcounts,
+    execute_academic_year_rollover,
+)
 from tenancy.management.commands._school_setup import (
     format_validation_error,
     tenant_context,
@@ -79,7 +82,7 @@ def _activate_year(year):
 
 class Command(BaseCommand):
     help = (
-        "Promote Form 1 and Form 2 students, phase out Form 3 students, and "
+        "Promote every class one year, complete final-year students, and "
         "optionally roll the active academic year forward."
     )
 
@@ -193,15 +196,23 @@ class Command(BaseCommand):
                 _activate_year(target_year)
 
         self.stdout.write("")
-        self.stdout.write(
-            f"Form 3 phased out: {report['phased_out']}"
-        )
-        self.stdout.write(
-            f"Form 2 promoted to Form 3: {report['promoted_form_2_to_3']}"
-        )
-        self.stdout.write(
-            f"Form 1 promoted to Form 2: {report['promoted_form_1_to_2']}"
-        )
+        for label, count in report["completed"].items():
+            self.stdout.write(f"{label} completed: {count}")
+        for step, count in report["promoted"].items():
+            self.stdout.write(f"{step} promoted: {count}")
+        if not report["completed"] and not report["promoted"]:
+            self.stdout.write("No students were promoted or completed.")
+        if report["already_placed"]:
+            self.stdout.write(
+                f"Already placed for {target_year.name}: {report['already_placed']}"
+            )
+        if report["unmatched_enrolled"]:
+            self.stdout.write(
+                self.style.WARNING(
+                    f"{report['unmatched_enrolled']} enrolled student(s) were not "
+                    "moved because their class or its level is not set."
+                )
+            )
         if report["classes_created"]:
             self.stdout.write(
                 "Classes created: " + ", ".join(report["classes_created"])
@@ -231,16 +242,11 @@ class Command(BaseCommand):
         enrolled = Student.objects.filter(
             status=Student.EnrollmentStatus.ENROLLED
         )
-        counts = {
-            form: enrolled.filter(
-                class_group__name__startswith=form
-            ).count()
-            for form in ("1", "2", "3")
-        }
         unassigned = enrolled.filter(class_group__isnull=True).count()
+        counts = enrolled_headcounts()
         self.stdout.write(
-            f"Enrolled headcount: Form 1={counts['1']}, Form 2={counts['2']}, "
-            f"Form 3={counts['3']}"
+            "Enrolled headcount: "
+            + (", ".join(f"{label}={n}" for label, n in counts.items()) or "none")
         )
         if unassigned:
             self.stdout.write(

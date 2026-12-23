@@ -55,15 +55,16 @@ def public_student_pass(request, token):
             "This student pass is not available.",
             status=404,
         )
-    active_exeat, departure_recorded = public_student_pass_state(student)
+    pass_state = public_student_pass_state(student)
 
     if request.method == "GET":
         response = success(
             request,
             {
-                "movement_authorized": bool(active_exeat and departure_recorded),
-                "approved_exeat_active": active_exeat is not None,
-                "departure_recorded": departure_recorded,
+                "movement_authorized": pass_state.movement_authorized,
+                "approved_exeat_active": pass_state.exeat is not None,
+                "departure_recorded": pass_state.departure_recorded,
+                "pass_expired": pass_state.pass_expired,
             },
         )
         response["X-Robots-Tag"] = "noindex, nofollow"
@@ -93,7 +94,7 @@ def public_student_pass(request, token):
         )
     report = MovementConcernReport.objects.create(
         student=student,
-        exeat=active_exeat,
+        exeat=pass_state.exeat,
         details=form.cleaned_data["details"],
     )
     response = success(

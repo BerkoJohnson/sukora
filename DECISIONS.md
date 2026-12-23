@@ -414,6 +414,58 @@ other approval, including an emergency override, until staff cancelled or reconc
 
 ---
 
+## D17 — The public QR check stops authorizing an overdue student
+
+- **Status:** Implemented
+- **Approved by:** Project owner (2026-12-23)
+- **Date:** 2026-12-23
+- **References:** `core/services/public_student_pass.py`, `templates/core/students/public_exeat_check.html`
+
+**Old rule:** Once a departure was recorded, the public QR page and API reported
+"Authorized movement" until a return was recorded, however late the student was.
+
+**New rule:**
+
+- From the expected return time, with no extra minutes, the page shows "Pass expired" and
+  asks the reader to contact the school. The API returns `movement_authorized: false` and
+  `pass_expired: true`.
+- This applies whether the departure was recorded at the gate or by reconciliation.
+- The pass stays open until a return is recorded, so concern reports still attach to it.
+- The page still shows no name, destination, reason, or times.
+
+**Reason:** Someone checking an ID in town must not be told that an overdue student is
+authorized to be out.
+
+---
+
+## D18 — Promotion, year-end, and boarding follow the student's real level
+
+- **Status:** Implemented
+- **Approved by:** Project owner (2026-12-23)
+- **Date:** 2026-12-23
+- **References:** `core/services/school_levels.py`, `core/services/student_progression.py`, `core/tasks.py`, `core/services/placement.py`
+
+**Old rule:** Promotion, year-end, and dormitory counts read the first digit of the class
+name, so they worked for SHS only. The nightly completion job marked the whole year as
+finished, and the rollover then refused to run for the other classes.
+
+**New rule:**
+
+- SHS and SHTS share the same rules, but their names, classes, and counts stay separate.
+- Each class moves to the next year of its own level. KG 2 moves to Primary 1 and Primary 6
+  to JHS 1 when the school runs the next level; otherwise those students are completed.
+- JHS 3, SHS 3, and SHTS 3 are always completed. JHS 3 never moves into SHS automatically.
+- The nightly job completes final-year students only. It no longer blocks the rollover.
+- The rollover skips students already promoted into, or admitted for, the new year. It
+  reports, and does not move, a student whose class level is unclear.
+- A class never moves into another campus.
+- SHTS boarders are placed and counted in their own year. KG, Primary, and JHS boarders
+  still use the Form 1 places.
+
+**Reason:** Schools running levels other than SHS could not promote students correctly.
+
+---
+
 ## Role model
 
 The following role mapping is approved:

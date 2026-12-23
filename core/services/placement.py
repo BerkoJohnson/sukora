@@ -16,7 +16,7 @@ from django.utils import timezone
 
 from core.models import (
     DORMITORY_GENDER_BY_STUDENT_GENDER,
-    AcademicTerm,
+    SECONDARY_SCHOOL_LEVELS,
     AuditEvent,
     Dormitory,
     DormitoryCapacityException,
@@ -29,6 +29,7 @@ from core.services.occupancy import (
     active_boarders,
     format_bed_label,
 )
+from core.services.school_levels import class_cohort
 
 
 def _placement_snapshot(student: Student) -> Dict[str, object]:
@@ -82,12 +83,13 @@ def _authorized_dormitory_capacity(dormitory: Dormitory) -> int:
 
 
 def student_form_key(student: Student) -> str:
-    """Return normalized form bucket ('form3', 'form2', or 'form1') for placement."""
-    level = student.level
-    if level == AcademicTerm.LevelChoice.SHS_3:
-        return "form3"
-    if level == AcademicTerm.LevelChoice.SHS_2:
-        return "form2"
+    """Return the form bucket ('form3', 'form2', or 'form1') for placement.
+
+    SHS and SHTS students share a bucket by year. Everyone else uses form 1.
+    """
+    cohort = class_cohort(student.class_group)
+    if cohort is not None and cohort.school_level in SECONDARY_SCHOOL_LEVELS:
+        return f"form{cohort.grade}"
     return "form1"
 
 

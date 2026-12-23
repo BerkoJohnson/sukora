@@ -319,9 +319,10 @@ class AcademicYearRolloverTests(CalendarFixtureMixin, TestCase):
             dry_run=False,
         )
 
-        self.assertEqual(report["phased_out"], 1)
-        self.assertEqual(report["promoted_form_2_to_3"], 1)
-        self.assertEqual(report["promoted_form_1_to_2"], 1)
+        self.assertEqual(report["completed"], {"SHS 3": 1})
+        self.assertEqual(
+            report["promoted"], {"SHS 1 to SHS 2": 1, "SHS 2 to SHS 3": 1}
+        )
         self.assertIn("2AS1", report["classes_created"])
         self.assertIn("3SCIENCE1", report["classes_created"])
 
@@ -368,7 +369,7 @@ class AcademicYearRolloverTests(CalendarFixtureMixin, TestCase):
             dry_run=True,
         )
 
-        self.assertEqual(report["promoted_form_1_to_2"], 1)
+        self.assertEqual(report["promoted"], {"SHS 1 to SHS 2": 1})
         self.assertIn("2DRY1", report["classes_created"])
         student.refresh_from_db()
         self.current_year.refresh_from_db()
