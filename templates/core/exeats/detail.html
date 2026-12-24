@@ -558,7 +558,7 @@
             {% if exeat.guardian_decision and exeat.guardian_decided_at %}
                 {% if exeat.guardian_decision_channel == 'phone_call' %}
                 <div class="text-slate-600 mt-1 text-xs">
-                    Recorded via phone call by <strong>{{ exeat.guardian_decision_recorded_by_name_snapshot|default:"Housemaster" }}</strong> on {{ exeat.guardian_decided_at|date:"d M Y, H:i" }}{% if exeat.guardian_decision_phone %} · {{ exeat.guardian_decision_phone }}{% endif %}
+                    Recorded via phone call by <strong>{{ exeat.guardian_decision_recorded_by_name_snapshot|default:"Housemaster" }}</strong> on {{ exeat.guardian_decided_at|date:"d M Y, H:i" }}{% if show_guardian_phone and exeat.guardian_decision_phone %} · {{ exeat.guardian_decision_phone }}{% endif %}
                 </div>
                 {% if exeat.guardian_decision_notes %}
                 <div class="mt-1 text-[11px] text-slate-600 bg-slate-50 border border-slate-200 rounded-md p-2">
@@ -566,24 +566,24 @@
                 </div>
                 {% endif %}
                 {% else %}
-                <div class="text-slate-500 mt-1 text-xs">Responded online {{ exeat.guardian_decided_at|date:"d M Y, H:i" }}{% if exeat.guardian_decision_phone %} · {{ exeat.guardian_decision_phone }}{% endif %}</div>
+                <div class="text-slate-500 mt-1 text-xs">Responded online {{ exeat.guardian_decided_at|date:"d M Y, H:i" }}{% if show_guardian_phone and exeat.guardian_decision_phone %} · {{ exeat.guardian_decision_phone }}{% endif %}</div>
                 {% endif %}
             {% elif exeat.guardian_decision_token_hash %}
                 {% if latest_requested_sms %}
                     {% if latest_requested_sms.status == 'sent' or latest_requested_sms.status == 'delivered' %}
                     <div class="text-slate-600 dark:text-slate-400 mt-1 text-xs flex items-center gap-1.5">
                         <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0"></span>
-                        <span>Consent link SMS delivered to <strong>{{ latest_requested_sms.phone_number }}</strong>{% if latest_requested_sms.sent_at %} ({{ latest_requested_sms.sent_at|date:"d M, H:i" }}){% endif %}</span>
+                        <span>Consent link SMS delivered to {% if show_guardian_phone %}<strong>{{ latest_requested_sms.phone_number }}</strong>{% else %}the guardian{% endif %}{% if latest_requested_sms.sent_at %} ({{ latest_requested_sms.sent_at|date:"d M, H:i" }}){% endif %}</span>
                     </div>
                     {% elif latest_requested_sms.status == 'queued' or latest_requested_sms.status == 'processing' %}
                     <div class="text-slate-600 dark:text-slate-400 mt-1 text-xs flex items-center gap-1.5">
                         <span class="w-1.5 h-1.5 rounded-full bg-sky-500 shrink-0 animate-pulse"></span>
-                        <span>Consent link SMS queued for dispatch to <strong>{{ latest_requested_sms.phone_number }}</strong></span>
+                        <span>Consent link SMS queued for dispatch to {% if show_guardian_phone %}<strong>{{ latest_requested_sms.phone_number }}</strong>{% else %}the guardian{% endif %}</span>
                     </div>
                     {% elif latest_requested_sms.status == 'failed' %}
                     <div class="text-rose-700 dark:text-rose-300 mt-1 text-xs flex items-center gap-1.5">
                         <span class="w-1.5 h-1.5 rounded-full bg-rose-500 shrink-0"></span>
-                        <span>Primary SMS to {{ latest_requested_sms.phone_number }} failed{% if latest_requested_sms.last_error %}: {{ latest_requested_sms.last_error|truncatechars:50 }}{% endif %}</span>
+                        <span>Primary SMS to {% if show_guardian_phone %}{{ latest_requested_sms.phone_number }}{% else %}the guardian{% endif %} failed{% if show_guardian_phone and latest_requested_sms.last_error %}: {{ latest_requested_sms.last_error|truncatechars:50 }}{% endif %}</span>
                     </div>
                     {% endif %}
                 {% endif %}
@@ -591,30 +591,30 @@
                     {% if latest_requested_whatsapp.status == 'sent' or latest_requested_whatsapp.status == 'delivered' or latest_requested_whatsapp.status == 'read' %}
                     <div class="text-slate-600 dark:text-slate-400 mt-1 text-xs flex items-center gap-1.5">
                         <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0"></span>
-                        <span>Consent link WhatsApp delivered to <strong>{{ latest_requested_whatsapp.phone_number }}</strong>{% if latest_requested_whatsapp.sent_at %} ({{ latest_requested_whatsapp.sent_at|date:"d M, H:i" }}){% endif %}</span>
+                        <span>Consent link WhatsApp delivered to {% if show_guardian_phone %}<strong>{{ latest_requested_whatsapp.phone_number }}</strong>{% else %}the guardian{% endif %}{% if latest_requested_whatsapp.sent_at %} ({{ latest_requested_whatsapp.sent_at|date:"d M, H:i" }}){% endif %}</span>
                     </div>
                     {% elif latest_requested_whatsapp.status == 'queued' or latest_requested_whatsapp.status == 'processing' %}
                     <div class="text-slate-600 dark:text-slate-400 mt-1 text-xs flex items-center gap-1.5">
                         <span class="w-1.5 h-1.5 rounded-full bg-sky-500 shrink-0 animate-pulse"></span>
-                        <span>Consent link WhatsApp queued for dispatch to <strong>{{ latest_requested_whatsapp.phone_number }}</strong></span>
+                        <span>Consent link WhatsApp queued for dispatch to {% if show_guardian_phone %}<strong>{{ latest_requested_whatsapp.phone_number }}</strong>{% else %}the guardian{% endif %}</span>
                     </div>
                     {% elif latest_requested_whatsapp.status == 'failed' %}
                     <div class="text-rose-700 dark:text-rose-300 mt-1 text-xs flex items-center gap-1.5">
                         <span class="w-1.5 h-1.5 rounded-full bg-rose-500 shrink-0"></span>
-                        <span>WhatsApp consent notice to {{ latest_requested_whatsapp.phone_number }} failed{% if latest_requested_whatsapp.last_error %}: {{ latest_requested_whatsapp.last_error|truncatechars:50 }}{% endif %}</span>
+                        <span>WhatsApp consent notice to {% if show_guardian_phone %}{{ latest_requested_whatsapp.phone_number }}{% else %}the guardian{% endif %} failed{% if show_guardian_phone and latest_requested_whatsapp.last_error %}: {{ latest_requested_whatsapp.last_error|truncatechars:50 }}{% endif %}</span>
                     </div>
                     {% endif %}
                 {% endif %}
                 {% if not latest_requested_sms and not latest_requested_whatsapp and exeat.guardian_decision_phone %}
                     <div class="text-slate-500 dark:text-slate-400 mt-1 text-xs">
-                        Consent link generated for {{ exeat.guardian_decision_phone }} (dispatch not confirmed).
+                        Consent link generated for {% if show_guardian_phone %}{{ exeat.guardian_decision_phone }}{% else %}the guardian{% endif %} (dispatch not confirmed).
                     </div>
                 {% endif %}
 
                 {% if fallback_requested_sms %}
                 <div class="text-slate-600 dark:text-slate-400 mt-0.5 text-2xs flex items-center gap-1.5 pl-3">
                     <span class="w-1 h-1 rounded-full bg-amber-500 shrink-0"></span>
-                    <span>Secondary guardian fallback ({{ fallback_requested_sms.phone_number }}): {{ fallback_requested_sms.get_status_display }}</span>
+                    <span>Secondary guardian fallback{% if show_guardian_phone %} ({{ fallback_requested_sms.phone_number }}){% endif %}: {{ fallback_requested_sms.get_status_display }}</span>
                 </div>
                 {% endif %}
             {% endif %}

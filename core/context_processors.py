@@ -81,6 +81,13 @@ def _alert_workspace_keys(alert):
         return ()
 
 
+def _opens_in_current_workspace(request, route_name) -> bool:
+    """Match ActiveWorkspaceMiddleware, so a link is offered only where it opens."""
+    own_keys = {space["key"] for space in get_available_workspaces(request.user)}
+    usable = own_keys.intersection(get_workspaces_for_route(route_name))
+    return not usable or any(is_active_workspace(request, key) for key in usable)
+
+
 def _resolve_header_cache_schema(request=None) -> str:
     """Resolve the active schema name consistently for cache keys and invalidation."""
     tenant = getattr(request, "tenant", None) if request is not None else None
@@ -962,7 +969,9 @@ def _staff_context(request, configuration) -> Dict[str, Any]:
         )
     )
     can_view_student_records = is_super or (
-        has_house_scope and bool(profile and profile.has_role(*STUDENT_RECORD_ROLES))
+        has_house_scope
+        and bool(profile and profile.has_role(*STUDENT_RECORD_ROLES))
+        and _opens_in_current_workspace(request, "student_record")
     ) or bool(
         profile
         and profile.has_role(StaffRole.ACADEMIC_HEAD)
@@ -998,8 +1007,16 @@ def _staff_context(request, configuration) -> Dict[str, Any]:
     )
     can_approve_exeat = movement_entitled and (
         is_super
-        or bool(profile and profile.has_role(StaffRole.MEDICAL))
-        or (has_house_scope and bool(profile and profile.has_role(*EXEAT_APPROVAL_ROLES)))
+        or (
+            (
+                bool(profile and profile.has_role(StaffRole.MEDICAL))
+                or (
+                    has_house_scope
+                    and bool(profile and profile.has_role(*EXEAT_APPROVAL_ROLES))
+                )
+            )
+            and _opens_in_current_workspace(request, "exeat_approvals")
+        )
     )
     can_access_gate = movement_entitled and (is_super or role in GATE_ROLES)
     can_log_gate = movement_entitled and can_log_gate_check(user)

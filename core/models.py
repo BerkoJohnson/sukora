@@ -722,7 +722,11 @@ class Dormitory(BaseModel):
                     ends_at__gte=now,
                 ).values_list("additional_capacity", flat=True)
             )
-            if occupied > self.capacity + exception_places:
+            # A blank capacity is reported by the field itself.
+            if (
+                self.capacity is not None
+                and occupied > self.capacity + exception_places
+            ):
                 raise ValidationError(
                     {
                         "capacity": (
@@ -796,7 +800,7 @@ class DormitoryRoom(BaseModel):
                         )
                     }
                 )
-            if occupied > self.capacity:
+            if self.capacity is not None and occupied > self.capacity:
                 raise ValidationError(
                     {
                         "capacity": (

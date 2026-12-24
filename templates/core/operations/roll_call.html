@@ -23,7 +23,7 @@
     </div>
 
     <div class="flex flex-wrap items-center gap-2">
-      {% if can_manage_roll_call_corrections %}
+      {% if can_view_roll_call_corrections %}
       <a href="{% url 'core:roll_call_corrections' %}"
         class="px-3 py-2 text-xs font-semibold border rounded-lg border-slate-300 text-slate-700 hover:bg-slate-50 dark:border-slate-700/80 dark:bg-slate-800/60 dark:text-slate-200 dark:hover:bg-slate-700/60 transition inline-flex items-center gap-1.5">
         <span>Corrections</span>

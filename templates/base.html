@@ -421,12 +421,12 @@
 
       {% if can_manage_fees and active_workspace == 'admin' or can_manage_fees and active_workspace == 'bursar' %}
       <a href="{% url 'finance:fees_dashboard' %}" title="School Fees" aria-label="School Fees"
-         {% if current_url_name in 'fees_dashboard fees_student_account fees_payment_create fees_receipt fees_request_create' %}aria-current="page"{% endif %}
-         class="group flex items-center gap-3 px-2.5 py-2.5 rounded-lg text-slate-300 hover:bg-slate-800/70 hover:text-white font-medium transition-all relative {% if current_url_name in 'fees_dashboard fees_student_account fees_payment_create fees_receipt fees_request_create' %}bg-slate-800 text-white font-semibold shadow-sm{% endif %}">
-        {% if current_url_name in 'fees_dashboard fees_student_account fees_payment_create fees_receipt fees_request_create' %}
+         {% if current_url_name != 'dashboard' and current_url_name in 'fees_dashboard fees_student_account fees_payment_create fees_receipt fees_request_create' %}aria-current="page"{% endif %}
+         class="group flex items-center gap-3 px-2.5 py-2.5 rounded-lg text-slate-300 hover:bg-slate-800/70 hover:text-white font-medium transition-all relative {% if current_url_name != 'dashboard' and current_url_name in 'fees_dashboard fees_student_account fees_payment_create fees_receipt fees_request_create' %}bg-slate-800 text-white font-semibold shadow-sm{% endif %}">
+        {% if current_url_name != 'dashboard' and current_url_name in 'fees_dashboard fees_student_account fees_payment_create fees_receipt fees_request_create' %}
           <span class="absolute left-0 top-1.5 bottom-1.5 w-1 bg-brand-500 rounded-r"></span>
         {% endif %}
-        <svg class="w-4 h-4 shrink-0 transition-colors {% if current_url_name in 'fees_dashboard fees_student_account fees_payment_create fees_receipt fees_request_create' %}text-sky-400{% else %}text-slate-400 group-hover:text-slate-200{% endif %}" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+        <svg class="w-4 h-4 shrink-0 transition-colors {% if current_url_name != 'dashboard' and current_url_name in 'fees_dashboard fees_student_account fees_payment_create fees_receipt fees_request_create' %}text-sky-400{% else %}text-slate-400 group-hover:text-slate-200{% endif %}" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z"/>
         </svg>
         <span x-show="!sidebarCollapsed" class="truncate">School Fees</span>
@@ -482,12 +482,12 @@
       {% if can_view_exeats and active_workspace == 'boarding' or can_view_exeats and active_workspace == 'domestic_head' or can_view_exeats and active_workspace == 'admin' or can_view_exeats and active_workspace == 'medical' %}
       <a href="{% url 'core:exeat_list' %}" 
          title="Exeats &amp; Movement" aria-label="Exeats &amp; Movement"
-         {% if current_url_name in 'exeat_list exeat_create exeat_detail exeat_approvals exeat_review exeat_bulk_approve exeat_action exeat_reconcile exeat_reschedule exeat_override exeat_review_queue exeat_review_decision student_search' %}aria-current="page"{% endif %}
-         class="group flex items-center gap-3 px-2.5 py-2.5 rounded-lg text-slate-300 hover:bg-slate-800/70 hover:text-white font-medium transition-all relative {% if current_url_name in 'exeat_list exeat_create exeat_detail exeat_approvals exeat_review exeat_bulk_approve exeat_action exeat_reconcile exeat_reschedule exeat_override exeat_review_queue exeat_review_decision student_search' %}bg-slate-800 text-white font-semibold shadow-sm{% endif %}">
-        {% if current_url_name in 'exeat_list exeat_create exeat_detail exeat_approvals exeat_review exeat_bulk_approve exeat_action exeat_reconcile exeat_reschedule exeat_override exeat_review_queue exeat_review_decision student_search' %}
+         {% if current_url_name in 'exeat_list exeat_create exeat_detail exeat_approvals exeat_review exeat_bulk_approve exeat_action exeat_reconcile exeat_reschedule exeat_override student_search' %}aria-current="page"{% endif %}
+         class="group flex items-center gap-3 px-2.5 py-2.5 rounded-lg text-slate-300 hover:bg-slate-800/70 hover:text-white font-medium transition-all relative {% if current_url_name in 'exeat_list exeat_create exeat_detail exeat_approvals exeat_review exeat_bulk_approve exeat_action exeat_reconcile exeat_reschedule exeat_override student_search' %}bg-slate-800 text-white font-semibold shadow-sm{% endif %}">
+        {% if current_url_name in 'exeat_list exeat_create exeat_detail exeat_approvals exeat_review exeat_bulk_approve exeat_action exeat_reconcile exeat_reschedule exeat_override student_search' %}
           <span class="absolute left-0 top-1.5 bottom-1.5 w-1 bg-brand-500 rounded-r"></span>
         {% endif %}
-        <svg class="w-4 h-4 shrink-0 transition-colors {% if current_url_name in 'exeat_list exeat_create exeat_detail exeat_approvals exeat_review exeat_bulk_approve exeat_action exeat_reconcile exeat_reschedule exeat_override exeat_review_queue exeat_review_decision student_search' %}text-sky-400{% else %}text-slate-400 group-hover:text-slate-200{% endif %}" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <svg class="w-4 h-4 shrink-0 transition-colors {% if current_url_name in 'exeat_list exeat_create exeat_detail exeat_approvals exeat_review exeat_bulk_approve exeat_action exeat_reconcile exeat_reschedule exeat_override student_search' %}text-sky-400{% else %}text-slate-400 group-hover:text-slate-200{% endif %}" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 5v2m0 4v2m0 4v2M5 5a2 2 0 00-2 2v3a2 2 0 002 2h14a2 2 0 002-2V7a2 2 0 00-2-2H5z"/>
         </svg>
         <span x-show="!sidebarCollapsed" class="truncate">Exeats & Movement</span>
@@ -496,6 +496,21 @@
 
       {% if can_view_disputes and active_workspace == 'boarding' or can_view_late_returns and active_workspace == 'boarding' or can_view_disputes and active_workspace == 'domestic_head' or can_view_late_returns and active_workspace == 'domestic_head' or can_view_disputes and active_workspace == 'admin' or can_view_late_returns and active_workspace == 'admin' %}
       <div role="group" aria-label="Student concerns" class="ml-3 border-l border-slate-800/80 pl-1">
+        {% if can_view_exeat_reviews and active_workspace != 'boarding' %}
+        <a href="{% url 'core:exeat_review_queue' %}"
+           aria-label="Override Reviews"
+           title="Override Reviews"
+           {% if current_url_name in 'exeat_review_queue exeat_review_decision' %}aria-current="page"{% endif %}
+           class="group relative flex items-center gap-3 rounded-lg px-2.5 py-2.5 font-medium transition-all {% if current_url_name in 'exeat_review_queue exeat_review_decision' %}bg-slate-800 text-white font-semibold shadow-sm{% else %}text-slate-400 hover:bg-slate-800/70 hover:text-slate-200{% endif %}">
+          {% if current_url_name in 'exeat_review_queue exeat_review_decision' %}
+            <span class="absolute left-0 top-1.5 bottom-1.5 w-1 bg-brand-500 rounded-r"></span>
+          {% endif %}
+          <svg class="h-4 w-4 shrink-0 {% if current_url_name in 'exeat_review_queue exeat_review_decision' %}text-sky-400{% else %}text-slate-400 group-hover:text-slate-200{% endif %}" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>
+          </svg>
+          <span x-show="!sidebarCollapsed" class="truncate">Override Reviews</span>
+        </a>
+        {% endif %}
         {% if can_view_disputes %}
         <a href="{% url 'core:dispute_cases' %}"
            aria-label="Disputes"
@@ -541,9 +556,9 @@
 
       {% if can_submit_teacher_incident and active_workspace == 'teaching' or can_submit_teacher_incident and active_workspace == 'boarding' or can_review_teacher_incidents and active_workspace == 'admin' or can_review_teacher_incidents and active_workspace == 'domestic_head' or can_review_teacher_incidents and active_workspace == 'boarding' or can_review_teacher_incidents and active_workspace == 'academic_head' %}
       <a href="{% url 'core:teacher_incident_list' %}" aria-label="Teacher Reports" title="Teacher Reports"
-         {% if current_url_name in 'teacher_incident_list teacher_incident_create teacher_incident_detail' %}aria-current="page"{% endif %}
-         class="group relative flex items-center gap-3 rounded-lg px-2.5 py-2.5 font-medium transition-all {% if current_url_name in 'teacher_incident_list teacher_incident_create teacher_incident_detail' %}bg-slate-800 text-white font-semibold shadow-sm{% else %}text-slate-300 hover:bg-slate-800/70 hover:text-white{% endif %}">
-        {% if current_url_name in 'teacher_incident_list teacher_incident_create teacher_incident_detail' %}<span class="absolute left-0 top-1.5 bottom-1.5 w-1 bg-brand-500 rounded-r"></span>{% endif %}
+         {% if current_url_name|slice:':8' == 'teacher_' and current_url_name in 'teacher_incident_list teacher_incident_create teacher_incident_detail' %}aria-current="page"{% endif %}
+         class="group relative flex items-center gap-3 rounded-lg px-2.5 py-2.5 font-medium transition-all {% if current_url_name|slice:':8' == 'teacher_' and current_url_name in 'teacher_incident_list teacher_incident_create teacher_incident_detail' %}bg-slate-800 text-white font-semibold shadow-sm{% else %}text-slate-300 hover:bg-slate-800/70 hover:text-white{% endif %}">
+        {% if current_url_name|slice:':8' == 'teacher_' and current_url_name in 'teacher_incident_list teacher_incident_create teacher_incident_detail' %}<span class="absolute left-0 top-1.5 bottom-1.5 w-1 bg-brand-500 rounded-r"></span>{% endif %}
         <svg class="h-4 w-4 shrink-0 text-slate-400 group-hover:text-slate-200" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
         <span x-show="!sidebarCollapsed" class="truncate">Teacher Reports</span>
       </a>

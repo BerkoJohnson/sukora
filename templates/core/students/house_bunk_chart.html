@@ -80,6 +80,7 @@
                     {% else %}
                       <span class="inline-flex items-center gap-1.5">
                         <span class="italic text-slate-400">Vacant</span>
+                        {% if can_assign_beds %}
                         <button type="button"
                                 @click="openAssignBedModal('{% url 'core:house_assign_vacant_bed' house.pk rm_entry.room.pk bunk.upper.slot_number %}')"
                                 class="inline-flex items-center p-0.5 text-sky-600 hover:text-sky-700 dark:text-sky-400 dark:hover:text-sky-300 rounded transition"
@@ -88,6 +89,7 @@
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z"/>
                           </svg>
                         </button>
+                        {% endif %}
                       </span>
                     {% endif %}
                   </div>
@@ -99,6 +101,7 @@
                     {% else %}
                       <span class="inline-flex items-center gap-1.5">
                         <span class="italic text-slate-400">Vacant</span>
+                        {% if can_assign_beds %}
                         <button type="button"
                                 @click="openAssignBedModal('{% url 'core:house_assign_vacant_bed' house.pk rm_entry.room.pk bunk.lower.slot_number %}')"
                                 class="inline-flex items-center p-0.5 text-sky-600 hover:text-sky-700 dark:text-sky-400 dark:hover:text-sky-300 rounded transition"
@@ -107,6 +110,7 @@
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z"/>
                           </svg>
                         </button>
+                        {% endif %}
                       </span>
                     {% endif %}
                   </div>

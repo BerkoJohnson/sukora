@@ -5,6 +5,7 @@ from datetime import timedelta
 from unittest.mock import patch
 
 from django.contrib.messages import get_messages
+from django.core.exceptions import ValidationError
 from django.urls import reverse
 from django.utils import timezone
 
@@ -19,9 +20,11 @@ from core.models import (
     DisciplinaryCode,
     Dormitory,
     DormitoryCapacityException,
+    DormitoryRoom,
     Exeat,
     ExeatConfirmation,
     FormMasterAssignment,
+    SMSDelivery,
     StaffRole,
     Student,
     Subject,
@@ -515,3 +518,239 @@ class CapacityExceptionFlowTests(RoleFlowFixture):
         return " ".join(str(m) for m in get_messages(response.wsgi_request)) + " ".join(
             str(m) for m in (response.context or {}).get("messages", [])
         )
+
+
+class GuardianPhonePrivacyTests(RoleFlowFixture):
+    """Teaching staff can request an exeat without seeing the parent's number."""
+
+    PHONE = "233200000222"
+
+    def users(self):
+        return {
+            "teacher": (self.staff("teacher", StaffRole.TEACHER, teaches=True), False),
+            "form master": (self.staff("master", StaffRole.FORM_MASTER), False),
+            "teaching hod": (self.staff("hod", StaffRole.HOD, teaches=True), False),
+            "housemaster": (
+                self.staff("house", StaffRole.HOUSEMASTER, house=self.house),
+                True,
+            ),
+            "admin": (self.staff("admin", StaffRole.ADMIN), True),
+        }
+
+    def assert_phone(self, response, shown):
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(self.PHONE in response.content.decode(), shown)
+
+    def test_exeat_search_and_form(self):
+        for name, (user, shown) in self.users().items():
+            with self.subTest(name):
+                workspace = "teaching" if user.profile.role == StaffRole.HOD else None
+                client = self.signed_in(user, workspace)
+                found = client.get(reverse("core:student_search"), {"q": "Kofi"})
+                self.assertContains(found, "selectStudent(", count=1)
+                self.assertContains(found, "Test Guardian")
+                self.assert_phone(found, shown)
+                form = client.get(
+                    reverse("core:exeat_create"), {"student_id": self.boarder.pk}
+                )
+                self.assertContains(form, "Kofi Boarder")
+                self.assert_phone(form, shown)
+
+    def test_exeat_details(self):
+        teacher = self.staff("teacher", StaffRole.TEACHER, teaches=True)
+        house = self.staff("house", StaffRole.HOUSEMASTER, house=self.house)
+        exeat = self.make_exeat(teacher)
+        detail = reverse("core:exeat_detail", args=[exeat.pk])
+        sms = SMSDelivery.objects.create(
+            exeat=exeat,
+            event_type=SMSDelivery.EventType.REQUESTED,
+            phone_number=f"+{self.PHONE}",
+            message="Consent link",
+            last_error=f"Rejected +{self.PHONE}",
+            dedupe_key="guardian-phone-privacy",
+        )
+        answered = {
+            "guardian_decision": "approved",
+            "guardian_decided_at": timezone.now(),
+            "guardian_decision_phone": f"+{self.PHONE}",
+        }
+        states = [("generated", {"guardian_decision_phone": f"+{self.PHONE}"})]
+        states += [(status, {}) for status in ("queued", "sent", "failed")]
+        states += [
+            ("by phone", {**answered, "guardian_decision_channel": "phone_call"}),
+            ("online", answered),
+        ]
+        blank = dict.fromkeys(answered) | {
+            "guardian_decision": "",
+            "guardian_decision_phone": "",
+            "guardian_decision_channel": "",
+            "guardian_decision_token_hash": "a" * 64,
+        }
+        for state, changes in states:
+            Exeat.objects.filter(pk=exeat.pk).update(**{**blank, **changes})
+            if state in ("queued", "sent", "failed"):
+                SMSDelivery.objects.filter(pk=sms.pk).update(
+                    exeat=exeat, status=state
+                )
+            else:
+                SMSDelivery.objects.filter(pk=sms.pk).update(exeat=None)
+            for user, shown in ((teacher, False), (house, True)):
+                with self.subTest(state=state, user=user.username):
+                    self.assert_phone(self.signed_in(user).get(detail), shown)
+
+
+class BedAssignmentAccessTests(RoleFlowFixture):
+    def test_house_tutor_cannot_assign_a_bed(self):
+        room = DormitoryRoom.objects.create(
+            dormitory=self.dormitory, name="Room 1", capacity=4
+        )
+        assign = reverse(
+            "core:house_assign_vacant_bed", args=[self.house.pk, room.pk, 2]
+        )
+        chart = reverse("core:house_bunk_chart", args=[self.house.pk])
+
+        tutor = self.signed_in(
+            self.staff("tutor", StaffRole.HOUSE_TUTOR, house=self.house)
+        )
+        self.assertNotContains(tutor.get(chart), assign)
+        self.assertEqual(tutor.get(assign).status_code, 302)
+        tutor.post(assign, {"student_id": self.boarder.pk})
+        self.boarder.refresh_from_db()
+        self.assertIsNone(self.boarder.room)
+        self.assertIsNone(self.boarder.bed_number)
+
+        housemaster = self.signed_in(
+            self.staff("house", StaffRole.HOUSEMASTER, house=self.house)
+        )
+        self.assertContains(housemaster.get(chart), assign)
+        housemaster.post(assign, {"student_id": self.boarder.pk})
+        self.boarder.refresh_from_db()
+        self.assertEqual(self.boarder.bed_number, 2)
+
+
+class BlankCapacityTests(RoleFlowFixture):
+    def test_blank_capacity_is_reported_instead_of_crashing(self):
+        room = DormitoryRoom.objects.create(
+            dormitory=self.dormitory, name="Room 1", capacity=4
+        )
+        client = self.signed_in(self.staff("admin", StaffRole.ADMIN))
+        for entity, record in (("room", room), ("dormitory", self.dormitory)):
+            with self.subTest(entity):
+                before = record.capacity
+                response = client.post(
+                    reverse(
+                        "core:configuration_entity_update", args=[entity, record.pk]
+                    ),
+                    {
+                        "house": self.house.pk,
+                        "dormitory": self.dormitory.pk,
+                        "gender": self.dormitory.gender,
+                        "name": record.name,
+                        "capacity": "",
+                    },
+                )
+                self.assertLess(response.status_code, 500)
+                record.refresh_from_db()
+                self.assertEqual(record.capacity, before)
+                with self.assertRaises(ValidationError) as caught:
+                    record.capacity = None
+                    record.full_clean()
+                self.assertIn("capacity", caught.exception.message_dict)
+
+
+class DeadAndMissingLinkTests(RoleFlowFixture):
+    def test_marks_page_goes_back_to_a_page_that_opens(self):
+        teacher = self.staff("teacher", StaffRole.TEACHER, teaches=True)
+        hod = self.staff("hod", StaffRole.HOD)
+        Department.objects.filter(name="Languages").update(head=hod.profile)
+        users = (
+            (teacher, reverse("core:teaching_hub"), "Teaching Hub"),
+            (hod, reverse("core:hod_dashboard"), "Dashboard"),
+            (
+                self.staff("head", StaffRole.ACADEMIC_HEAD),
+                reverse("core:academic_head_dashboard"),
+                "Dashboard",
+            ),
+            (self.staff("admin", StaffRole.ADMIN), reverse("core:dashboard"), "Dashboard"),
+        )
+        subject = teacher.profile.teaching_classifications.get().subject
+        marks = reverse(
+            "core:subject_assessment", args=[self.class_group.pk, subject.pk]
+        )
+        for user, back, label in users:
+            with self.subTest(user.username):
+                client = self.signed_in(user)
+                page = client.get(marks)
+                self.assertRegex(
+                    page.content.decode(),
+                    rf'<a href="{re.escape(back)}"[^>]*>&larr; {label}</a>',
+                )
+                self.assertEqual(client.get(back).status_code, 200)
+
+    def test_housemaster_who_teaches_gets_no_boarding_links_while_teaching(self):
+        user = self.staff(
+            "house", StaffRole.HOUSEMASTER, teaches=True, house=self.house
+        )
+        self.make_exeat(user)
+        links = (
+            f'href="{reverse("core:exeat_approvals")}"',
+            f'href="{reverse("core:student_record", args=[self.boarder.pk])}"',
+        )
+        teaching = self.signed_in(user, "teaching").get(reverse("core:exeat_list"))
+        self.assertContains(teaching, "Kofi Boarder")
+        client = self.signed_in(user, "boarding")
+        boarding = client.get(reverse("core:exeat_list"))
+        for link in links:
+            with self.subTest(link):
+                self.assertNotContains(teaching, link)
+                self.assertContains(boarding, link)
+                self.assertEqual(client.get(link[6:-1]).status_code, 200)
+
+    def test_only_the_open_page_is_highlighted(self):
+        client = self.signed_in(self.staff("admin", StaffRole.ADMIN))
+        pages = {
+            reverse("core:dashboard"): "Dashboard",
+            reverse("finance:fees_dashboard"): "School Fees",
+            reverse("core:incident_create"): "Student Conduct",
+            reverse("core:teacher_incident_list"): "Teacher Reports",
+            reverse("core:exeat_review_queue"): "Override Reviews",
+        }
+        for url, label in pages.items():
+            with self.subTest(label):
+                menu = self.sidebar(client.get(url))
+                current = [
+                    tag for tag in re.findall(r"<a\b[^>]*>", menu) if "aria-current" in tag
+                ]
+                self.assertEqual(len(current), 1, current)
+                self.assertIn(f'aria-label="{label}"', current[0])
+
+    def test_override_reviews_are_offered_to_those_who_can_open_them(self):
+        url = reverse("core:exeat_review_queue")
+        for role, shown in (
+            (StaffRole.ADMIN, True),
+            (StaffRole.DOMESTIC_HEAD, True),
+            (StaffRole.SENIOR_HOUSEMASTER, False),
+        ):
+            with self.subTest(role):
+                client = self.signed_in(self.staff(role.lower(), role))
+                page = client.get(reverse("core:dashboard"), follow=True)
+                self.assertEqual(url in self.sidebar(page), shown)
+                if shown:
+                    self.assertEqual(client.get(url).status_code, 200)
+
+    def test_roll_call_corrections_are_linked(self):
+        url = reverse("core:roll_call_corrections")
+        domestic = self.signed_in(self.staff("domestic", StaffRole.DOMESTIC_HEAD))
+        self.assertContains(
+            domestic.get(reverse("core:dashboard"), follow=True), f'href="{url}"'
+        )
+        housemaster = self.signed_in(
+            self.staff("house", StaffRole.HOUSEMASTER, house=self.house)
+        )
+        sessions = reverse("core:roll_call_sessions")
+        self.assertContains(housemaster.get(sessions), f'href="{url}"')
+        self.assertEqual(housemaster.get(url).status_code, 200)
+        tutor = self.signed_in(
+            self.staff("tutor", StaffRole.HOUSE_TUTOR, house=self.house)
+        )
+        self.assertNotContains(tutor.get(sessions), f'href="{url}"')

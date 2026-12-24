@@ -3399,7 +3399,6 @@ def house_room_bed_allocation_view(request, house_pk, room_pk):
 @role_required(
     *SCHOOL_WIDE_BOARDING_ROLES,
     StaffRole.HOUSEMASTER,
-    StaffRole.HOUSE_TUTOR,
 )
 @require_http_methods(["GET", "POST"])
 def house_assign_vacant_bed_view(request, house_pk, room_pk, slot_number):
@@ -3674,6 +3673,9 @@ def house_bunk_chart_view(request, house_pk):
             "dormitories": dormitories,
             "selected_dorm": selected_dorm,
             "chart_blocks": chart_blocks,
+            "can_assign_beds": has_entitled_role(
+                request.user, *SCHOOL_WIDE_BOARDING_ROLES, StaffRole.HOUSEMASTER
+            ),
             "breadcrumbs": breadcrumbs,
         },
     )
@@ -5741,6 +5743,11 @@ def _safe_next_url(request, fallback_url: str) -> str:
     return fallback_url
 
 
+def _can_see_guardian_phone(user) -> bool:
+    """Teaching staff may request an exeat without seeing the guardian's number."""
+    return has_entitled_role(user, *STUDENT_RECORD_ROLES, StaffRole.MEDICAL)
+
+
 @login_required
 @role_required(
     *EXEAT_ROLES, StaffRole.FORM_MASTER, *GATE_ROLES, StaffRole.ACADEMIC_HEAD
@@ -5864,6 +5871,7 @@ def student_search_view(request):
             "is_visitor_lookup": is_visitor_lookup,
             "is_sick_bay_lookup": is_sick_bay_lookup,
             "is_incident_lookup": is_incident_lookup,
+            "show_guardian_phone": _can_see_guardian_phone(request.user),
         },
     )
 
@@ -6049,6 +6057,7 @@ def exeat_create_view(request):
         "workflow_mode": "request",
         "routing_target": routing_target,
         "user_house_scope": house_scope,
+        "show_guardian_phone": _can_see_guardian_phone(request.user),
         "modal_mode": bool(request.htmx),
     }
     template_name = (
@@ -6167,6 +6176,7 @@ def exeat_detail_view(request, pk):
             "can_approve_exeat": can_approve_exeat,
             "can_manage_guardian_consent": can_manage_guardian_consent,
             "can_update_guardian_decision": can_update_guardian_decision,
+            "show_guardian_phone": _can_see_guardian_phone(request.user),
             "current_time": timezone.now(),
             "exeat_policy": policy,
             "latest_requested_sms": latest_requested_sms,

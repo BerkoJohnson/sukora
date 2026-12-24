@@ -103,7 +103,10 @@
             </div>
         </div>
         <div class="mt-3 border-t border-slate-100 pt-2 text-xs text-slate-600 dark:border-slate-700 dark:text-slate-300">
-            {{ pending_corrections_count }} roll-call corrections &middot; {{ pending_followups_count }} follow-ups
+            <a href="{% url 'core:roll_call_corrections' %}" class="font-semibold text-brand-700 hover:underline dark:text-sky-300">
+                {{ pending_corrections_count }} roll-call correction{{ pending_corrections_count|pluralize }} &rarr;
+            </a>
+            &middot; {{ pending_followups_count }} follow-up{{ pending_followups_count|pluralize }}
         </div>
     </article>
 </section>

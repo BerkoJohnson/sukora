@@ -8,7 +8,7 @@
         classGroup: '{{ selected_student.class_group.name|default:""|escapejs }}',
         gender: '{{ selected_student.gender }}',
         guardian: '{{ selected_student.guardian.full_name|default:""|escapejs }}',
-        phone: '{{ selected_student.guardian.phone_number|default:""|escapejs }}'
+        phone: '{% if show_guardian_phone %}{{ selected_student.guardian.phone_number|default:""|escapejs }}{% endif %}'
     }{% else %}null{% endif %},
     searchQuery: '',
     selectStudent(id, name, admission_no, house, dorm, classGroup, gender, guardian, phone) {
@@ -152,7 +152,7 @@
                                         <span class="text-slate-700 font-medium" x-text="selectedStudent ? selectedStudent.house + ' · ' + selectedStudent.dorm : ''"></span>
                                     </div>
                                     <div class="text-[10px] text-slate-400 mt-0.5" x-show="selectedStudent && selectedStudent.guardian">
-                                        Guardian: <span class="text-slate-600 font-medium" x-text="selectedStudent ? selectedStudent.guardian + ' (' + selectedStudent.phone + ')' : ''"></span>
+                                        Guardian: <span class="text-slate-600 font-medium" x-text="selectedStudent ? selectedStudent.guardian + (selectedStudent.phone ? ' (' + selectedStudent.phone + ')' : '') : ''"></span>
                                     </div>
                                 </div>
                             </div>
