@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+
+{% block title %}Transfers and withdrawals | SUKORA{% endblock %}
+
+{% block content %}
+<div class="space-y-4">
+  <header class="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-xs sm:flex-row sm:items-center sm:justify-between">
+    <div>
+      <h1 class="text-base font-bold text-slate-900">Transfers and withdrawals</h1>
+      <p class="mt-1 text-xs text-slate-500">
+        Students leaving the school or coming back. Start a request from the student's record.
+      </p>
+    </div>
+    <a href="{% url 'core:student_registry' %}" class="inline-flex min-h-10 items-center justify-center rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">Find a student</a>
+  </header>
+
+  <section class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs">
+    <form method="get" class="flex flex-col gap-3 border-b border-slate-200 bg-slate-50/60 px-5 py-4 sm:flex-row sm:items-end">
+      <div class="flex-1">
+        <label for="status-request-search" class="mb-1 block text-xs font-medium text-slate-700">Student name or admission number</label>
+        <input id="status-request-search" type="search" name="q" value="{{ query }}" class="student-form-control">
+      </div>
+      <div>
+        <label for="status-request-show" class="mb-1 block text-xs font-medium text-slate-700">Show</label>
+        <select id="status-request-show" name="show" class="student-form-control">
+          <option value="pending">Waiting only</option>
+          <option value="all" {% if show_all %}selected{% endif %}>All requests</option>
+        </select>
+      </div>
+      <button type="submit" class="inline-flex min-h-10 items-center justify-center rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800">Search</button>
+    </form>
+    <ul class="divide-y divide-slate-100">
+      {% for item in requests_page %}
+      <li class="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
+        <div class="min-w-0 text-sm">
+          <p class="font-semibold text-slate-900">{{ item.student.full_name }}</p>
+          <p class="mt-0.5 text-xs text-slate-600">
+            {{ item.get_kind_display }} · {{ item.effective_on|date:"j M Y" }} · {{ item.student.admission_no }}{% if item.student.class_group %} · {{ item.student.class_group.name }}{% endif %}
+          </p>
+          <p class="mt-0.5 text-xs text-slate-500">Requested by {{ item.requested_by_name }} on {{ item.created_at|date:"j M Y" }}</p>
+        </div>
+        <div class="flex items-center gap-3">
+          <span class="rounded-full px-2.5 py-1 text-xs font-semibold {% if item.status == 'pending' %}bg-amber-50 text-amber-800{% elif item.status == 'completed' %}bg-emerald-50 text-emerald-800{% else %}bg-slate-100 text-slate-700{% endif %}">{{ item.get_status_display }}</span>
+          <a href="{% url 'core:student_status_request_detail' item.pk %}" class="inline-flex min-h-10 items-center justify-center rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50" aria-label="View request for {{ item.student.full_name }}">View</a>
+        </div>
+      </li>
+      {% empty %}
+      <li class="px-5 py-10 text-center text-sm text-slate-500">{% if query %}No requests match your search.{% elif show_all %}No requests have been recorded yet.{% else %}No requests are waiting.{% endif %}</li>
+      {% endfor %}
+    </ul>
+  </section>
+
+  {% if requests_page.has_other_pages %}
+  <nav class="flex items-center justify-between rounded-xl border border-slate-200 bg-white px-5 py-4 text-sm shadow-sm" aria-label="Request pages">
+    {% if requests_page.has_previous %}
+    <a class="font-semibold text-brand-700 hover:text-brand-900" href="?{% if pagination_query %}{{ pagination_query }}&amp;{% endif %}page={{ requests_page.previous_page_number }}">Previous</a>
+    {% else %}<span class="text-slate-400">Previous</span>{% endif %}
+    <span class="text-slate-600">Page {{ requests_page.number }} of {{ requests_page.paginator.num_pages }}</span>
+    {% if requests_page.has_next %}
+    <a class="font-semibold text-brand-700 hover:text-brand-900" href="?{% if pagination_query %}{{ pagination_query }}&amp;{% endif %}page={{ requests_page.next_page_number }}">Next</a>
+    {% else %}<span class="text-slate-400">Next</span>{% endif %}
+  </nav>
+  {% endif %}
+</div>
+{% endblock %}

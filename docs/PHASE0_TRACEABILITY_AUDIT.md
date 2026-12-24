@@ -57,7 +57,7 @@ greenfield prototype. Verified end-to-end strengths:
 |---|---|
 | **School configuration** | `SchoolConfiguration` now stores legal and display identity, enabled levels, ownership, residency mode, language, timezone, currency, and locale; policies, approval hierarchies, notification templates, and document templates remain absent. |
 | **Non-SHS levels** | `AcademicTerm.LevelChoice`, `ReservedPeriod.LevelScope`, and explicit `ClassGroup` level/grade/stream fields support KG, Primary, JHS, SHS, and SHTS. Legacy SHS name parsing remains a fallback. |
-| **Admissions** | Staff-recorded applications, document checklists, decisions, and registration exist. Online enquiries/applications, offers, transfer-in/out, withdrawal, re-admission, duplicate merge, and effective-dated status history are absent or partial. |
+| **Admissions** | Staff-recorded applications, document checklists, decisions, and registration exist. Online enquiries/applications, offers, official transfer documents, duplicate merge, and effective-dated status history are absent or partial. |
 | **Finance** | No fee schedules, student invoices, receipts, allocations, arrears, concessions, cashiering, budgets, suppliers, or financial reports. The `tenancy` billing models are platform-subscription billing, not school fees. |
 | **Payments** | No Ghana payment-provider adapter, callback processing, invoice matching, exception queue, or settlement reconciliation. |
 | **HR** | Staff accounts, roles, invites, teacher attendance, and assignments exist. Employment status, qualifications, leave, payroll, onboarding/offboarding checklists, and staff history are absent. |
@@ -234,11 +234,11 @@ academic year and class structure for KG/Primary/JHS without code changes, so
 | ADM-06 | Enrolment and class/stream allocation | Partial | Registration creates `Student` and can allocate class/room; no stream model; allocation rules are SHS-oriented. |
 | ADM-07 | Guardian capture and relationship designation | Partial | Application captures one guardian name/phone; `Student` links primary and secondary `Guardian`; no relationship type. |
 | ADM-08 | Student photo and required documents | Partial | Photo validation/normalisation and document checklist; documents are status records, not stored files. |
-| ADM-09 | Transfer-in and transfer-out | Missing | `Transferred` status exists, but no transfer workflow, destination record, or transfer document. |
+| ADM-09 | Transfer-in and transfer-out | Partial | `StudentStatusRequest` records the reason, date, destination, and decision; admission applications record the previous school (`D22`). No official transfer document. |
 | ADM-10 | Class progression/promotion | Implemented | `StudentProgressionRecord`, `core/services/student_progression.py`, promotion preview/confirm UI/API. Covers KG, Primary, JHS, SHS, and SHTS (`D18`). |
-| ADM-11 | Withdrawal, completion, graduation | Partial | Statuses and `completed_on`/completion year exist; no withdrawal request/approval workflow or exit clearance. |
-| ADM-12 | Re-admission | Missing | No re-admission workflow or archived-student reactivation path. |
-| ADM-13 | Status history with effective dates | Partial | Progression records for promotion/phase-out; status changes otherwise rely on `AuditEvent` snapshots, not a dated status-history table. |
+| ADM-11 | Withdrawal, completion, graduation | Partial | Withdrawal has a request, exit checks, and an administrator's decision (`D22`). Completion uses the rollover; Graduated is still set in Django Admin. |
+| ADM-12 | Re-admission | Implemented | Transferred and withdrawn students return on the same record with a new class and bed (`core/services/student_status.py`, `D22`). |
+| ADM-13 | Status history with effective dates | Partial | Completed `StudentStatusRequest` rows date each exit and return, and progression records date promotion and completion. Changes made before `D22`, and Graduated or Archived, have no dated entry. |
 | ADM-14 | Bulk import with preview, validation, duplicates, error report | Implemented | `core/services/student_import.py`: CSV/XLSX parse, preview token, duplicate admission/index detection, row-level errors, commit. |
 | ADM-15 | Controlled corrections and audit history | Partial | Admin edits and placement changes are audited; no general correction-request workflow for student identity fields. |
 

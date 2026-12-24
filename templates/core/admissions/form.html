@@ -104,6 +104,19 @@
           {% include "core/partials/form_field.html" with field=form.campus %}
           {% endif %}
           {% include "core/partials/form_field.html" with field=form.academic_year %}
+          {% include "core/partials/form_field.html" with field=form.entry_type %}
+          <div data-transfer-field class="space-y-1.5" {% if form.previous_school.errors %}data-field-errors{% endif %}>
+            <label for="{{ form.previous_school.id_for_label }}" class="block text-sm font-medium text-slate-700">
+              {{ form.previous_school.label }}<span class="text-rose-600" aria-hidden="true"> *</span>
+            </label>
+            {{ form.previous_school }}
+            {% for error in form.previous_school.errors %}
+            <p class="text-xs font-medium text-rose-700" role="alert">{{ error }}</p>
+            {% endfor %}
+          </div>
+          <div data-transfer-field>
+            {% include "core/partials/form_field.html" with field=form.previous_class %}
+          </div>
         </div>
       </section>
 
@@ -126,6 +139,8 @@
             <div><dt class="text-xs text-slate-500 dark:text-slate-400">Programme</dt><dd class="mt-0.5 font-medium text-slate-800 dark:text-slate-100" x-text="summary.programme"></dd></div>
             {% if form.fields.campus.queryset.exists %}<div><dt class="text-xs text-slate-500 dark:text-slate-400">Campus</dt><dd class="mt-0.5 font-medium text-slate-800 dark:text-slate-100" x-text="summary.campus"></dd></div>{% endif %}
             <div><dt class="text-xs text-slate-500 dark:text-slate-400">Academic year</dt><dd class="mt-0.5 font-medium text-slate-800 dark:text-slate-100" x-text="summary.academicYear"></dd></div>
+            <div><dt class="text-xs text-slate-500 dark:text-slate-400">Type of entry</dt><dd class="mt-0.5 font-medium text-slate-800 dark:text-slate-100" x-text="summary.entryType"></dd></div>
+            <div x-show="summary.isTransfer"><dt class="text-xs text-slate-500 dark:text-slate-400">Previous school</dt><dd class="mt-0.5 font-medium text-slate-800 dark:text-slate-100" x-text="summary.previousSchool"></dd></div>
             <div><dt class="text-xs text-slate-500 dark:text-slate-400">Guardian</dt><dd class="mt-0.5 font-medium text-slate-800 dark:text-slate-100" x-text="summary.guardian"></dd></div>
             <div><dt class="text-xs text-slate-500 dark:text-slate-400">Guardian phone</dt><dd class="mt-0.5 font-medium text-slate-800 dark:text-slate-100" x-text="summary.guardianPhone"></dd></div>
           </dl>
@@ -177,6 +192,9 @@
         programme: "Not selected",
         campus: "Not selected",
         academicYear: "Not selected",
+        entryType: "Not selected",
+        isTransfer: false,
+        previousSchool: "Not provided",
         guardian: "Not provided",
         guardianPhone: "Not provided",
       },
@@ -186,6 +204,7 @@
 
         const updateSummary = () => {
           this.syncProgramme(form);
+          this.syncTransfer(form);
           this.refreshSummary(form);
         };
         form.addEventListener("input", updateSummary);
@@ -195,6 +214,7 @@
         });
         form.addEventListener("draft-restore", (event) => {
           this.syncProgramme(form);
+          this.syncTransfer(form);
           const restoredStep = Number(event.detail.state.currentStep);
           const invalidField = form.querySelector("[data-admission-step] :invalid");
           if (invalidField) {
@@ -228,6 +248,15 @@
         if (!needsProgramme) programme.value = "";
         wrapper.hidden = !needsProgramme;
       },
+      // Only an applicant from another school has a previous school.
+      syncTransfer(form) {
+        const isTransfer =
+          form.elements.namedItem("entry_type").value === "transfer";
+        form.elements.namedItem("previous_school").required = isTransfer;
+        form.querySelectorAll("[data-transfer-field]").forEach((wrapper) => {
+          wrapper.hidden = !isTransfer;
+        });
+      },
       refreshSummary(form) {
         const getValue = (name) => {
           const field = form.elements.namedItem(name);
@@ -247,6 +276,9 @@
           programme: getValue("programme"),
           campus: getValue("campus"),
           academicYear: getValue("academic_year"),
+          entryType: getValue("entry_type"),
+          isTransfer: form.elements.namedItem("entry_type").value === "transfer",
+          previousSchool: getValue("previous_school"),
           guardian: getValue("guardian_full_name"),
           guardianPhone: getValue("guardian_phone_number"),
         };

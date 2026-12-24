@@ -356,6 +356,13 @@
         </svg>
         <span x-show="!sidebarCollapsed" class="truncate">Student Registry</span>
       </a>
+      <a href="{% url 'core:student_status_requests' %}"
+         title="Transfers and withdrawals" aria-label="Transfers and withdrawals"
+         {% if current_url_name in 'student_status_requests student_status_request_create student_status_request_detail' %}aria-current="page"{% endif %}
+         class="group relative ml-7 flex items-center gap-3 rounded-lg px-2.5 py-2 text-[11px] font-medium transition-all {% if current_url_name in 'student_status_requests student_status_request_create student_status_request_detail' %}bg-slate-800 text-white font-semibold{% else %}text-slate-400 hover:bg-slate-800/70 hover:text-white{% endif %}">
+        {% if current_url_name in 'student_status_requests student_status_request_create student_status_request_detail' %}<span class="absolute left-0 top-1.5 bottom-1.5 w-1 bg-brand-500 rounded-r"></span>{% endif %}
+        <span class="truncate">Transfers &amp; withdrawals</span>
+      </a>
       {% if can_manage_students %}
       <a href="{% url 'core:admissions' %}"
          title="Admissions" aria-label="Admissions"

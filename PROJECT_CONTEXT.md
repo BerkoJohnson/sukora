@@ -6,7 +6,7 @@ commands. Before exploring a related task, check this file and `git status`; rer
 only where the code changed, an anchor is stale, or the task needs new evidence.
 Do not use this as a second task plan or copy unrelated task details into it.
 
-**Last updated:** 2026-12-23
+**Last updated:** 2026-12-24
 
 ## Option A Commercial & Entitlement Baseline — Decision D10 / P0.3 (2026-12-15)
 - **All Software Modules Included (`DECISIONS.md` `D10`, `tenancy/feature_defaults.py`, `tenancy/migrations/0019_option_a_commercial_catalog.py`):** Core workflows (`academic_features`, `roster_import`) and all six canonical software module groups (`student_identity`, `boarding_management`, `movement_safety`, `student_welfare`, `guardian_communication`, `insights_reporting`, plus legacy aliases) default to `True` at GH₵0 module add-on cost across every tier (`Free`, `Starter`, `Standard`, `Premium`, `Pilot`, `Enterprise`). Individual schools (e.g. pure day schools) may still opt out of unused modules via `revoke_feature_entitlement` or Step 4 onboarding deselection without changing billing rates.
@@ -22,6 +22,14 @@ Do not use this as a second task plan or copy unrelated task details into it.
 - `schoolsystem/settings/base.py`: declare scheduled tasks in `PERIODIC_TASK_SCHEDULE`; `CELERY_BEAT_SCHEDULE` is that mapping only when `BACKGROUND_JOBS_ENABLED` is on. Each key must also exist in `run_periodic_job.PERIODIC_JOBS` (tested) and in the README 10.5 cron list. A blank `PGSSLMODE` is removed from the environment because libpq rejects it.
 - `tenancy/services/administrators.py`: a console-created administrator has no password. A platform owner emails a single-use link from the school's Overview tab; it works only for active schools and accounts without a password, and is audited as `administrator_sign_in_link`.
 - `sukora-main` (remote `sukora`) shares no history with `staging/render-preview` (remote `origin`). README 10.7 has the one-time server move.
+
+## Student Transfers, Withdrawals and Returns — `D22` (2026-12-24)
+- `core/services/student_status.py` is the only place that sets `Transferred` or `Withdrawn` on an existing student, or enrols a leaver again. Completed `StudentStatusRequest` rows are the dated history; `placement` holds names, not links. Pages: `core/student_status_views.py`.
+- A leaver keeps their class and bed fields. `INACTIVE_STATUSES` already excludes them from beds, capacity, and the enrolled count, so do not clear them.
+- `Student.objects` hides every past student. Use `Student.all_objects` for history, and `student.has_left` to hide actions that only work for current students.
+- `Student.clean` requires a house and dormitory only for current boarders.
+- Web only: the mobile API has no transfer, withdrawal, or re-admission endpoints.
+- `AdmissionApplication.entry_type`, `previous_school`, and `previous_class` record a transfer in. Tests: `core.test_student_status`.
 
 ## Platform Feature Catalog
 - The six consolidated feature keys are defined by `tenancy.entitlements.CANONICAL_FEATURE_GROUPS`; `tenancy.services.feature_catalog` supplies their catalog metadata and an owner-triggered, idempotent creator for missing `FeatureGroupDefinition` rows.

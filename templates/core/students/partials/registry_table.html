@@ -53,10 +53,12 @@
         <td class="px-4 py-3">
           <div class="flex justify-end gap-1.5">
             <a href="{% url 'core:student_record' student.pk %}" class="rounded-md border border-sky-200 bg-sky-50 px-2 py-1 text-[10px] font-semibold text-sky-700 hover:bg-sky-100">View</a>
-            {% if student_id_cards_enabled %}
+            {% if student_id_cards_enabled and not student.has_left %}
             <a href="{% url 'core:student_id_card' student.pk %}" class="rounded-md border border-indigo-200 bg-indigo-50 px-2 py-1 text-[10px] font-semibold text-indigo-700 hover:bg-indigo-100">ID Card</a>
             {% endif %}
+            {% if not student.has_left %}
             <a href="{% url 'core:student_edit' student.pk %}" class="rounded-md border border-slate-200 px-2 py-1 text-[10px] font-semibold text-slate-600 hover:bg-slate-50">Edit</a>
+            {% endif %}
           </div>
         </td>
       </tr>

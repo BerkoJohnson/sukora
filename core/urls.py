@@ -1,5 +1,12 @@
 from django.urls import path
-from . import billing_views, support_views, teacher_views, timetable_views, views
+from . import (
+    billing_views,
+    student_status_views,
+    support_views,
+    teacher_views,
+    timetable_views,
+    views,
+)
 from .services.guardian_decisions import DECISION_PATH_PREFIX
 
 app_name = "core"
@@ -203,6 +210,26 @@ urlpatterns = [
     ),
     path("students/new/", views.student_registration_view, name="student_create"),
     path("students/promotion/", views.student_promotion_view, name="student_promotion"),
+    path(
+        "students/status-requests/",
+        student_status_views.student_status_requests_view,
+        name="student_status_requests",
+    ),
+    path(
+        "students/status-requests/<uuid:request_pk>/",
+        student_status_views.student_status_request_detail_view,
+        name="student_status_request_detail",
+    ),
+    path(
+        "students/status-requests/<uuid:request_pk>/decide/",
+        student_status_views.student_status_request_decide_view,
+        name="student_status_request_decide",
+    ),
+    path(
+        "students/<uuid:student_pk>/status-request/",
+        student_status_views.student_status_request_create_view,
+        name="student_status_request_create",
+    ),
     path(
         "students/registration-options/",
         views.student_registration_options_view,

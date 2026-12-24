@@ -1613,6 +1613,11 @@ class Student(BaseModel):
         EnrollmentStatus.WITHDRAWN,
         EnrollmentStatus.ARCHIVED,
     )
+    # Set only by a finalised StudentStatusRequest, and undone by re-admission.
+    LEAVER_STATUSES = (
+        EnrollmentStatus.TRANSFERRED,
+        EnrollmentStatus.WITHDRAWN,
+    )
 
     admission_no = models.CharField(max_length=30, unique=True, db_index=True)
     index_number = models.CharField(max_length=20, unique=True, db_index=True)
@@ -1844,11 +1849,17 @@ class Student(BaseModel):
             raise ValidationError(
                 {"bed_number": "Day students cannot be assigned to a dormitory bed."}
             )
-        if self.residency == self.ResidencyStatus.BOARDING and self.house is None:
+        # A student who has left no longer needs a bed, so a boarder with an
+        # incomplete placement can still be recorded as leaving.
+        needs_housing = (
+            self.residency == self.ResidencyStatus.BOARDING
+            and self.status not in self.INACTIVE_STATUSES
+        )
+        if needs_housing and self.house is None:
             raise ValidationError(
                 {"house": "Boarding students must be assigned to a House."}
             )
-        if self.residency == self.ResidencyStatus.BOARDING and self.dormitory is None:
+        if needs_housing and self.dormitory is None:
             raise ValidationError(
                 {
                     "dormitory": "Boarding students must be assigned to a dormitory block."
@@ -1983,7 +1994,7 @@ class Student(BaseModel):
             previous_placement = None
             if not self._state.adding:
                 previous_placement = (
-                    Student.objects.filter(pk=self.pk)
+                    Student.all_objects.filter(pk=self.pk)
                     .values(*placement_fields)
                     .first()
                 )
@@ -2087,6 +2098,11 @@ class Student(BaseModel):
         return super().delete(*args, **kwargs)
 
     @property
+    def has_left(self):
+        """True for past students, who can no longer be edited or issued a card."""
+        return self.status in self.INACTIVE_STATUSES
+
+    @property
     def bed_label(self):
         """Human-friendly double-bed assignment label, e.g. 'Bed 1 · Upper'."""
         if not self.bed_number:
@@ -2152,6 +2168,10 @@ class AdmissionApplication(BaseModel):
         DECLINED = "declined", "Declined"
         REGISTERED = "registered", "Registered"
 
+    class EntryType(models.TextChoices):
+        NEW = "new", "New student"
+        TRANSFER = "transfer", "Transfer from another school"
+
     applicant_full_name = models.CharField(max_length=200)
     applicant_gender = models.CharField(
         max_length=10,
@@ -2182,6 +2202,13 @@ class AdmissionApplication(BaseModel):
         on_delete=models.PROTECT,
         related_name="admission_applications",
     )
+    entry_type = models.CharField(
+        max_length=10,
+        choices=EntryType.choices,
+        default=EntryType.NEW,
+    )
+    previous_school = models.CharField(max_length=200, blank=True, default="")
+    previous_class = models.CharField(max_length=80, blank=True, default="")
     guardian_full_name = models.CharField(max_length=150)
     guardian_phone_number = models.CharField(
         max_length=17,
@@ -2250,6 +2277,13 @@ class AdmissionApplication(BaseModel):
         if self.school_level in BASIC_SCHOOL_LEVELS and self.programme_id:
             raise ValidationError(
                 {"programme": "Basic school applicants do not use programmes."}
+            )
+        if (
+            self.entry_type == self.EntryType.TRANSFER
+            and not self.previous_school.strip()
+        ):
+            raise ValidationError(
+                {"previous_school": "Enter the school the applicant is coming from."}
             )
         has_registration_details = bool(
             self.student_id or self.registered_by_id or self.registered_at
@@ -2500,6 +2534,109 @@ class StudentProgressionRecord(BaseModel):
 
     def __str__(self):
         return f"{self.student} - {self.get_event_display()} ({self.academic_year})"
+
+
+class StudentStatusRequest(BaseModel):
+    """A student leaving the school or coming back, from request to outcome.
+
+    Completed rows are the dated history of a student's exits and returns. The
+    rules live in ``core.services.student_status``.
+    """
+
+    class Kind(models.TextChoices):
+        TRANSFER_OUT = "transfer_out", "Transfer to another school"
+        WITHDRAWAL = "withdrawal", "Withdrawal"
+        READMISSION = "readmission", "Re-admission"
+
+    class Status(models.TextChoices):
+        PENDING = "pending", "Waiting for an administrator"
+        COMPLETED = "completed", "Completed"
+        REJECTED = "rejected", "Rejected"
+        CANCELLED = "cancelled", "Cancelled"
+
+    class Reason(models.TextChoices):
+        RELOCATION = "relocation", "Family moved"
+        SCHOOL_CHANGE = "school_change", "Change of school or programme"
+        FINANCIAL = "financial", "Financial reasons"
+        PERSONAL = "personal", "Family or personal reasons"
+        SCHOOL_DECISION = "school_decision", "Decision by the school"
+        RETURNING = "returning", "Returning to this school"
+        OTHER = "other", "Other"
+
+    student = models.ForeignKey(
+        Student,
+        on_delete=models.PROTECT,
+        related_name="status_requests",
+    )
+    kind = models.CharField(max_length=15, choices=Kind.choices)
+    status = models.CharField(
+        max_length=10,
+        choices=Status.choices,
+        default=Status.PENDING,
+    )
+    reason = models.CharField(max_length=20, choices=Reason.choices)
+    details = models.TextField(blank=True, default="")
+    effective_on = models.DateField(
+        help_text="Last day at the school, or the first day back.",
+    )
+    destination_school = models.CharField(max_length=200, blank=True, default="")
+    previous_status = models.CharField(
+        max_length=20,
+        choices=Student.EnrollmentStatus.choices,
+        blank=True,
+        default="",
+        help_text="The student's status just before this request was completed.",
+    )
+    placement = models.JSONField(
+        default=dict,
+        blank=True,
+        help_text="Class and housing left on exit, or given on re-admission.",
+    )
+    requested_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="student_status_requests",
+    )
+    requested_by_name = models.CharField(max_length=255, blank=True, default="")
+    decided_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="decided_student_status_requests",
+    )
+    decided_by_name = models.CharField(max_length=255, blank=True, default="")
+    decided_at = models.DateTimeField(null=True, blank=True)
+    decision_note = models.TextField(blank=True, default="")
+    self_decided = models.BooleanField(
+        default=False,
+        help_text="True when the person who made the request also finalised it.",
+    )
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [
+            models.Index(
+                fields=["status", "-created_at"],
+                name="student_status_req_queue_idx",
+            ),
+        ]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["student"],
+                condition=models.Q(status="pending"),
+                name="one_pending_status_request",
+            ),
+        ]
+
+    @property
+    def is_readmission(self):
+        return self.kind == self.Kind.READMISSION
+
+    def __str__(self):
+        return f"{self.student} - {self.get_kind_display()} ({self.get_status_display()})"
 
 
 class ParentConversation(BaseModel):
@@ -5247,6 +5384,7 @@ class AuditEvent(models.Model):
         STAFF_INVITE_REDEEMED = "staff_invite_redeemed", "Staff invite redeemed"
         API_TOKEN_REVOKED = "api_token_revoked", "API token revoked"
         STUDENT_SCAN = "student_scan", "Student record scanned"
+        STUDENT_STATUS = "student_status", "Student transfer, withdrawal or return"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     actor = models.ForeignKey(

@@ -35,6 +35,7 @@ from .models import (
     StaffRole,
     UserProfile,
     Student,
+    StudentStatusRequest,
     Programme,
     House,
     Dormitory,
@@ -877,6 +878,9 @@ class AdmissionApplicationForm(CampusFieldMixin, forms.ModelForm):
             "programme",
             "campus",
             "academic_year",
+            "entry_type",
+            "previous_school",
+            "previous_class",
             "guardian_full_name",
             "guardian_phone_number",
         )
@@ -897,6 +901,13 @@ class AdmissionApplicationForm(CampusFieldMixin, forms.ModelForm):
             "campus": forms.Select(attrs={"class": "student-form-control"}),
             "academic_year": forms.Select(
                 attrs={"class": "student-form-control"}
+            ),
+            "entry_type": forms.Select(attrs={"class": "student-form-control"}),
+            "previous_school": forms.TextInput(
+                attrs={"class": "student-form-control"}
+            ),
+            "previous_class": forms.TextInput(
+                attrs={"class": "student-form-control", "placeholder": "e.g. JHS 2"}
             ),
             "guardian_full_name": forms.TextInput(
                 attrs={"class": "student-form-control", "autocomplete": "name"}
@@ -942,12 +953,27 @@ class AdmissionApplicationForm(CampusFieldMixin, forms.ModelForm):
         )
         self.fields["programme"].required = school_level in SECONDARY_SCHOOL_LEVELS
         self._setup_campus_field()
+        self.fields["entry_type"].required = False
+        self.fields["entry_type"].label = "Type of entry"
         self.fields["academic_year"].queryset = AcademicYear.objects.order_by(
             "-start_date"
         )
 
     def clean_school_level(self):
         return self.cleaned_data.get("school_level") or self.default_school_level
+
+    def clean_entry_type(self):
+        return (
+            self.cleaned_data.get("entry_type") or AdmissionApplication.EntryType.NEW
+        )
+
+    def clean(self):
+        cleaned_data = super().clean()
+        if cleaned_data.get("entry_type") != AdmissionApplication.EntryType.TRANSFER:
+            # The page hides these for a new student; drop anything left in them.
+            cleaned_data["previous_school"] = ""
+            cleaned_data["previous_class"] = ""
+        return cleaned_data
 
     def clean_guardian_phone_number(self):
         from core.services.sms import normalize_phone_number
@@ -958,6 +984,162 @@ class AdmissionApplicationForm(CampusFieldMixin, forms.ModelForm):
         if not phone_number:
             raise ValidationError("Enter a valid phone number.")
         return phone_number
+
+
+class StudentStatusRequestForm(forms.ModelForm):
+    """Ask for a student to be transferred, withdrawn or re-admitted."""
+
+    class Meta:
+        model = StudentStatusRequest
+        fields = (
+            "kind",
+            "reason",
+            "effective_on",
+            "destination_school",
+            "details",
+        )
+        labels = {
+            "kind": "Type of request",
+            "effective_on": "Last day at this school",
+            "destination_school": "New school",
+            "details": "Notes",
+        }
+        help_texts = {
+            "effective_on": "",
+            "destination_school": "Needed for a transfer.",
+            "details": "Optional. Do not include medical details.",
+        }
+        widgets = {
+            "kind": forms.Select(attrs={"class": "student-form-control"}),
+            "reason": forms.Select(attrs={"class": "student-form-control"}),
+            "effective_on": forms.DateInput(
+                attrs={"type": "date", "class": "student-form-control"}
+            ),
+            "destination_school": forms.TextInput(
+                attrs={"class": "student-form-control"}
+            ),
+            "details": forms.Textarea(
+                attrs={"class": "student-form-control min-h-16", "rows": 3}
+            ),
+        }
+
+    def __init__(self, *args, kinds, **kwargs):
+        super().__init__(*args, **kwargs)
+        kind_choices = StudentStatusRequest.Kind
+        reason_choices = StudentStatusRequest.Reason
+        self.fields["kind"].choices = [
+            choice for choice in kind_choices.choices if choice[0] in kinds
+        ]
+        if kind_choices.READMISSION in kinds:
+            reasons = (reason_choices.RETURNING, reason_choices.OTHER)
+            self.initial.setdefault("kind", kind_choices.READMISSION)
+            self.initial.setdefault("reason", reason_choices.RETURNING)
+            self.fields["effective_on"].label = "First day back"
+            del self.fields["destination_school"]
+        else:
+            reasons = [
+                value
+                for value in reason_choices.values
+                if value != reason_choices.RETURNING
+            ]
+        self.fields["reason"].choices = [
+            ("", "Choose a reason"),
+            *(choice for choice in reason_choices.choices if choice[0] in reasons),
+        ]
+
+    def clean(self):
+        cleaned_data = super().clean()
+        if (
+            cleaned_data.get("kind") == StudentStatusRequest.Kind.TRANSFER_OUT
+            and not (cleaned_data.get("destination_school") or "").strip()
+        ):
+            self.add_error(
+                "destination_school", "Enter the school the student is moving to."
+            )
+        return cleaned_data
+
+
+class ReadmissionPlacementForm(forms.Form):
+    """Class and housing for a student who is coming back."""
+
+    class_group = forms.ModelChoiceField(
+        queryset=ClassGroup.objects.none(),
+        label="Class",
+        empty_label="Choose a class",
+        widget=forms.Select(attrs={"class": "student-form-control"}),
+    )
+    residency = forms.ChoiceField(
+        widget=forms.Select(attrs={"class": "student-form-control"}),
+    )
+    dormitory = forms.ModelChoiceField(
+        queryset=Dormitory.objects.none(),
+        required=False,
+        empty_label="Choose a dormitory",
+        help_text="Needed for a boarder. The house follows the dormitory.",
+        widget=forms.Select(attrs={"class": "student-form-control"}),
+    )
+    room = forms.ModelChoiceField(
+        queryset=DormitoryRoom.objects.none(),
+        required=False,
+        empty_label="Choose later",
+        help_text="Only rooms with a free bed are listed.",
+        widget=forms.Select(attrs={"class": "student-form-control"}),
+    )
+    bed_number = forms.IntegerField(
+        required=False,
+        min_value=1,
+        label="Bed number",
+        widget=forms.NumberInput(attrs={"class": "student-form-control", "min": 1}),
+    )
+    note = forms.CharField(
+        required=False,
+        max_length=1000,
+        label="Note",
+        widget=forms.Textarea(attrs={"class": "student-form-control min-h-16", "rows": 2}),
+    )
+
+    def __init__(self, *args, student, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["class_group"].queryset = ClassGroup.objects.select_related(
+            "programme"
+        ).order_by("name")
+        residency = Student.ResidencyStatus
+        day_only = SchoolConfiguration.get_solo().is_day_only
+        self.fields["residency"].choices = (
+            [(residency.DAY.value, residency.DAY.label)]
+            if day_only
+            else residency.choices
+        )
+        self.initial.setdefault(
+            "residency", residency.DAY if day_only else student.residency
+        )
+        gender = DORMITORY_GENDER_BY_STUDENT_GENDER.get(student.gender)
+        dormitories = Dormitory.objects.select_related("house").filter(gender=gender)
+        self.fields["dormitory"].queryset = dormitories.order_by(
+            "house__display_order", "house__name", "name"
+        )
+        self.fields["dormitory"].label_from_instance = lambda dormitory: (
+            f"{dormitory.house.name} / {dormitory.name}"
+        )
+        self.fields["room"].queryset = available_dormitory_rooms().filter(
+            dormitory__gender=gender
+        )
+        self.fields["room"].label_from_instance = lambda room: (
+            f"{room.dormitory.house.name} / {room.dormitory.name} / {room.name}"
+        )
+
+    def clean(self):
+        cleaned_data = super().clean()
+        if cleaned_data.get("residency") != Student.ResidencyStatus.BOARDING:
+            for name in ("dormitory", "room", "bed_number"):
+                cleaned_data[name] = None
+            return cleaned_data
+        room = cleaned_data.get("room")
+        if room and not cleaned_data.get("dormitory"):
+            cleaned_data["dormitory"] = room.dormitory
+        if not cleaned_data.get("dormitory") and "dormitory" not in self.errors:
+            self.add_error("dormitory", "Choose a dormitory for a boarder.")
+        return cleaned_data
 
 
 class AdmissionDecisionForm(forms.Form):

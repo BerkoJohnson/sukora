@@ -123,6 +123,24 @@ The workflow is staff-managed. It does not provide public submissions or
 document uploads. Do not enter sensitive medical or disciplinary details in an
 application.
 
+### 2.10 Transfer, withdraw or re-admit a student
+
+1. Open the student's record and choose **Transfer or withdraw**. For a student who has
+   left, choose **Re-admit**. To find a past student, filter the Student Registry by status.
+2. Enter the reason and the date, then select **Send request**. A transfer also needs the
+   new school. Do not write medical details in the notes.
+3. An administrator opens **Student Registry → Transfers & withdrawals** and views the
+   request. Settle anything listed in red first, such as an open exeat or sick-bay visit.
+4. The administrator selects **Record student as left**. For a returning student, they
+   choose the class and bed, then select **Enrol student**.
+
+Nothing changes until the administrator finalises the request, on or after its date. When a
+student leaves, their bed is freed and their QR card stops working, but their records stay. A
+returning student needs a new ID card.
+
+For an applicant from another school, choose **Transfer from another school** as the type of
+entry on the admission application.
+
 ## 3. Capacity exceptions
 
 Dormitory capacity is blocked by default. Only the Headmaster/ADMIN or Senior

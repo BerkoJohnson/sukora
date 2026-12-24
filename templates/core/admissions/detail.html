@@ -46,6 +46,10 @@
         <div><dt class="text-slate-500">Gender</dt><dd class="mt-0.5 font-medium text-slate-800">{{ application.get_applicant_gender_display }}</dd></div>
         <div><dt class="text-slate-500">Date of birth</dt><dd class="mt-0.5 font-medium text-slate-800">{{ application.date_of_birth|date:"d M Y"|default:"Not provided" }}</dd></div>
         <div><dt class="text-slate-500">Programme / year</dt><dd class="mt-0.5 font-medium text-slate-800">{{ application.programme }} · {{ application.academic_year }}</dd></div>
+        <div><dt class="text-slate-500">Type of entry</dt><dd class="mt-0.5 font-medium text-slate-800">{{ application.get_entry_type_display }}</dd></div>
+        {% if application.entry_type == 'transfer' %}
+        <div><dt class="text-slate-500">Previous school</dt><dd class="mt-0.5 font-medium text-slate-800">{{ application.previous_school }}{% if application.previous_class %} · {{ application.previous_class }}{% endif %}</dd></div>
+        {% endif %}
         <div><dt class="text-slate-500">Guardian</dt><dd class="mt-0.5 font-medium text-slate-800">{{ application.guardian_full_name }}</dd></div>
         <div><dt class="text-slate-500">Guardian phone</dt><dd class="mt-0.5 font-medium text-slate-800">{{ application.guardian_phone_number }}</dd></div>
       </dl>

@@ -76,6 +76,7 @@ from .models import (
     AdmissionApplicationDocument,
     AdmissionDocumentRequirement,
     Student,
+    StudentStatusRequest,
     Exeat,
     ExeatCategory,
     GateDutyAssignment,
@@ -290,6 +291,7 @@ from .services.student_import import (
     validate_student_roster,
 )
 from .services.student_id import make_qr_data_uri
+from .services.student_status import allowed_kinds
 from .services.public_student_pass import public_student_pass_state
 from .services.calendar_guard import active_academic_terms, describe_terms
 from .services.teacher_lookup import lookup_teacher_students, teacher_students
@@ -1959,7 +1961,7 @@ def student_registry_view(request):
     }
     student_manager = (
         Student.all_objects
-        if filter_values["status"] == Student.EnrollmentStatus.COMPLETED
+        if filter_values["status"] in Student.INACTIVE_STATUSES
         else Student.objects
     )
     students = student_manager.select_related(
@@ -4576,9 +4578,17 @@ def student_record_view(request, student_pk):
         "to_class_group",
         "actor",
     ).order_by("-effective_on", "-created_at")
+    status_requests = student.status_requests.all()
 
     context = {
         "student": student,
+        "status_history": status_requests.filter(
+            status=StudentStatusRequest.Status.COMPLETED
+        ).order_by("-effective_on", "-created_at"),
+        "pending_status_request": status_requests.filter(
+            status=StudentStatusRequest.Status.PENDING
+        ).first(),
+        "status_request_kinds": allowed_kinds(student),
         "student_information_completeness_percentage": (
             student_information_completeness_percentage(student)
         ),

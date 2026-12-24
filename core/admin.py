@@ -11,6 +11,7 @@ from tenancy.models import PlatformAuditLog, SMSTransaction, Tenant, TenantSMSWa
 from .models import (
     Student,
     StudentProgressionRecord,
+    StudentStatusRequest,
     Programme,
     House,
     Dormitory,
@@ -268,13 +269,22 @@ class StudentAdmin(admin.ModelAdmin):
 
         def __init__(self, *args, **kwargs):
             super().__init__(*args, **kwargs)
-            if self.instance.status == Student.EnrollmentStatus.COMPLETED:
-                self.fields["status"].disabled = True
+            # These statuses change only through their own recorded workflows.
+            workflow_statuses = (
+                Student.EnrollmentStatus.COMPLETED,
+                *Student.LEAVER_STATUSES,
+            )
+            status_field = self.fields.get("status")
+            if status_field is None:
+                # The page shows the status as read-only text instead.
+                return
+            if self.instance.status in workflow_statuses:
+                status_field.disabled = True
             else:
-                self.fields["status"].choices = [
+                status_field.choices = [
                     choice
-                    for choice in self.fields["status"].choices
-                    if choice[0] != Student.EnrollmentStatus.COMPLETED
+                    for choice in status_field.choices
+                    if choice[0] not in workflow_statuses
                 ]
 
         def clean(self):
@@ -337,11 +347,35 @@ class StudentAdmin(admin.ModelAdmin):
             readonly_fields.append("class_group")
         if (
             obj is not None
-            and obj.status == Student.EnrollmentStatus.COMPLETED
+            and obj.status
+            in (Student.EnrollmentStatus.COMPLETED, *Student.LEAVER_STATUSES)
             and "status" not in readonly_fields
         ):
             readonly_fields.append("status")
         return readonly_fields
+
+
+@admin.register(StudentStatusRequest)
+class StudentStatusRequestAdmin(admin.ModelAdmin):
+    list_display = (
+        "student",
+        "kind",
+        "status",
+        "effective_on",
+        "requested_by_name",
+        "decided_by_name",
+    )
+    list_filter = ("kind", "status")
+    search_fields = ("student__full_name", "student__admission_no")
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
 
 
 @admin.register(StudentProgressionRecord)

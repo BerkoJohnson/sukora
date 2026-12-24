@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+
+{% block title %}{{ status_request.get_kind_display }}: {{ student.full_name }} | SUKORA{% endblock %}
+
+{% block content %}
+<div class="mx-auto max-w-3xl space-y-4">
+  <header class="flex flex-wrap items-start justify-between gap-3">
+    <div>
+      <a href="{% url 'core:student_status_requests' %}" class="inline-flex min-h-10 items-center text-sm font-medium text-brand-700 hover:text-brand-900">All requests</a>
+      <h1 class="mt-1 text-xl font-bold text-slate-900">{{ status_request.get_kind_display }}</h1>
+      <p class="mt-1 text-sm text-slate-600">
+        <a href="{% url 'core:student_record' student.pk %}" class="font-semibold text-brand-700 hover:text-brand-900">{{ student.full_name }}</a>
+        · {{ student.admission_no }}{% if student.class_group %} · {{ student.class_group.name }}{% endif %}
+      </p>
+    </div>
+    <span class="rounded-full px-3 py-1 text-xs font-semibold {% if is_pending %}bg-amber-50 text-amber-800{% elif status_request.status == 'completed' %}bg-emerald-50 text-emerald-800{% else %}bg-slate-100 text-slate-700{% endif %}">{{ status_request.get_status_display }}</span>
+  </header>
+
+  <section class="rounded-xl border border-slate-200 bg-white p-5 text-sm shadow-sm">
+    <dl class="grid gap-4 sm:grid-cols-2">
+      <div><dt class="text-slate-500">{% if status_request.is_readmission %}First day back{% else %}Last day at this school{% endif %}</dt><dd class="mt-0.5 font-medium text-slate-900">{{ status_request.effective_on|date:"j M Y" }}</dd></div>
+      <div><dt class="text-slate-500">Reason</dt><dd class="mt-0.5 font-medium text-slate-900">{{ status_request.get_reason_display }}</dd></div>
+      {% if status_request.destination_school %}<div><dt class="text-slate-500">New school</dt><dd class="mt-0.5 font-medium text-slate-900">{{ status_request.destination_school }}</dd></div>{% endif %}
+      <div><dt class="text-slate-500">Requested by</dt><dd class="mt-0.5 font-medium text-slate-900">{{ status_request.requested_by_name }} · {{ status_request.created_at|date:"j M Y, H:i" }}</dd></div>
+      {% if status_request.details %}<div class="sm:col-span-2"><dt class="text-slate-500">Notes</dt><dd class="mt-0.5 whitespace-pre-line text-slate-800">{{ status_request.details }}</dd></div>{% endif %}
+      {% if not is_pending %}
+      <div><dt class="text-slate-500">{{ status_request.get_status_display }} by</dt><dd class="mt-0.5 font-medium text-slate-900">{{ status_request.decided_by_name }} · {{ status_request.decided_at|date:"j M Y, H:i" }}</dd></div>
+      {% if status_request.self_decided %}<div><dt class="text-slate-500">Approval</dt><dd class="mt-0.5 font-medium text-amber-800">Requested and finalised by the same person</dd></div>{% endif %}
+      {% if status_request.decision_note %}<div class="sm:col-span-2"><dt class="text-slate-500">Decision note</dt><dd class="mt-0.5 whitespace-pre-line text-slate-800">{{ status_request.decision_note }}</dd></div>{% endif %}
+      {% endif %}
+      {% if status_request.placement %}
+      <div class="sm:col-span-2"><dt class="text-slate-500">{% if status_request.is_readmission %}Class and housing given{% else %}Class and housing when they left{% endif %}</dt><dd class="mt-0.5 font-medium text-slate-900">{{ status_request.placement.class_group|default:"No class" }} · {{ status_request.placement.residency }}{% if status_request.placement.house %} · {{ status_request.placement.house }}{% endif %}{% if status_request.placement.dormitory %} / {{ status_request.placement.dormitory }}{% endif %}{% if status_request.placement.room %} / {{ status_request.placement.room }}{% endif %}{% if status_request.placement.bed_number %} / Bed {{ status_request.placement.bed_number }}{% endif %}</dd></div>
+      {% endif %}
+    </dl>
+  </section>
+
+  {% if blockers %}
+  <div class="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">
+    <p class="font-semibold">Settle this before finalising</p>
+    <ul class="mt-1 list-disc space-y-1 pl-5">{% for item in blockers %}<li>{{ item }}</li>{% endfor %}</ul>
+  </div>
+  {% endif %}
+  {% if warnings %}
+  <div class="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+    <p class="font-semibold">Still open</p>
+    <ul class="mt-1 list-disc space-y-1 pl-5">{% for item in warnings %}<li>{{ item }}</li>{% endfor %}</ul>
+  </div>
+  {% endif %}
+
+  {% if can_finalise %}
+  <form method="post" action="{% url 'core:student_status_request_decide' status_request.pk %}" class="space-y-4 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+    {% csrf_token %}
+    <h2 class="text-base font-semibold text-slate-900">Finalise</h2>
+    {% if placement_form %}
+    <p class="text-sm text-slate-600">The student returns on the same record, with a new class and bed.</p>
+    {% include "core/partials/form_fields.html" with form=placement_form %}
+    {% else %}
+    <p class="text-sm text-slate-600">The bed is freed, the student's QR card stops working, and they no longer count as enrolled. Their records stay.</p>
+    <div>
+      <label for="finalise-note" class="mb-1 block text-sm font-medium text-slate-700">Note</label>
+      <textarea id="finalise-note" name="note" rows="2" maxlength="1000" class="student-form-control min-h-16"></textarea>
+    </div>
+    {% endif %}
+    <div class="flex justify-end">
+      <button type="submit" name="action" value="finalise" {% if blockers %}disabled{% endif %} class="inline-flex min-h-11 items-center justify-center rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-50">{% if status_request.is_readmission %}Enrol student{% else %}Record student as left{% endif %}</button>
+    </div>
+  </form>
+
+  <form method="post" action="{% url 'core:student_status_request_decide' status_request.pk %}" class="space-y-4 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+    {% csrf_token %}
+    <h2 class="text-base font-semibold text-slate-900">Reject</h2>
+    <div>
+      <label for="reject-note" class="mb-1 block text-sm font-medium text-slate-700">Reason<span class="text-rose-600" aria-hidden="true"> *</span></label>
+      <textarea id="reject-note" name="note" rows="2" maxlength="1000" required class="student-form-control min-h-16"></textarea>
+    </div>
+    <div class="flex justify-end">
+      <button type="submit" name="action" value="reject" class="inline-flex min-h-11 items-center justify-center rounded-lg border border-rose-300 px-4 py-2 text-sm font-semibold text-rose-700 hover:bg-rose-50">Reject request</button>
+    </div>
+  </form>
+  {% elif is_pending %}
+  <p class="rounded-xl border border-slate-200 bg-white p-4 text-sm text-slate-600">An administrator will finalise or reject this request.</p>
+  {% endif %}
+
+  {% if can_cancel %}
+  <form method="post" action="{% url 'core:student_status_request_decide' status_request.pk %}" class="flex justify-end">
+    {% csrf_token %}
+    <button type="submit" name="action" value="cancel" class="inline-flex min-h-11 items-center justify-center rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">Cancel this request</button>
+  </form>
+  {% endif %}
+</div>
+{% endblock %}

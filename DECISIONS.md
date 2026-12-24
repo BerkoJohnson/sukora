@@ -547,6 +547,38 @@ totals, and pass checks all used whichever one started last.
 
 ---
 
+## D22 — Students leave and return through a recorded request
+
+- **Status:** Implemented
+- **Approved by:** Project owner (2026-12-24)
+- **Date:** 2026-12-24
+- **References:** `core/services/student_status.py`, `core/student_status_views.py`, `core/models.py` (`StudentStatusRequest`), migration `0108`
+
+**Old rule:** An administrator changed a student to Transferred or Withdrawn from a list in
+Django Admin. No date, reason, or second person was recorded.
+
+**New rule:**
+
+- Administrators, assistant heads, and Senior Housemasters can ask for a transfer, a
+  withdrawal, or a re-admission. Only an administrator can finalise or reject it.
+- An administrator may finalise their own request, because some schools have only one. The
+  request then shows that the same person did both.
+- A request cannot be finalised before its date.
+- A student cannot leave while an exeat is pending or still active, or while they are in the
+  sick bay. Open late returns, disputes, and absence reviews are shown but do not stop it.
+- Leaving frees the bed, stops the printed QR card, and ends the student's place in the
+  enrolled count. Their class, housing, and records are kept.
+- A returning student keeps the same record and gets a new class, bed, and QR card. Bed,
+  capacity, and enrolment limits apply as for a new student.
+- Django Admin can no longer set or undo Transferred or Withdrawn. Roster import can still
+  add students who had already left. Graduated and Archived are unchanged.
+- Guardians are not messaged automatically, and no official transfer letter is produced.
+
+**Reason:** Leaving affects beds, safety records, and billing, so it needs a date, a reason,
+and a named decision.
+
+---
+
 ## Role model
 
 The following role mapping is approved:
