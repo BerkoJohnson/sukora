@@ -6,6 +6,7 @@ from decimal import Decimal
 from django.conf import settings
 from django.contrib.auth import authenticate
 from django.db import transaction
+from django.db.models import F
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 
@@ -676,11 +677,12 @@ def billing_rates(request):
     packages = SubscriptionPackageConfig.objects.filter(
         plan_tier__in=[
             PlanTier.STARTER,
+            PlanTier.GROWTH,
             PlanTier.STANDARD,
             PlanTier.PREMIUM,
             PlanTier.ENTERPRISE,
         ]
-    )
+    ).order_by(F("base_student_capacity").asc(nulls_last=True), "id")
     tenants = Tenant.objects.select_related("subscription").order_by("name")
     return success(
         request,

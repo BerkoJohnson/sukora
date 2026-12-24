@@ -3,7 +3,7 @@ from decimal import Decimal
 from django.contrib import messages
 from django.core.paginator import Paginator
 from django.db import transaction
-from django.db.models import Count, Q, Sum
+from django.db.models import Count, F, Q, Sum
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -568,11 +568,12 @@ def _render_rate_cards(
                 for package in SubscriptionPackageConfig.objects.filter(
                     plan_tier__in=[
                         PlanTier.STARTER,
+                        PlanTier.GROWTH,
                         PlanTier.STANDARD,
                         PlanTier.PREMIUM,
                         PlanTier.ENTERPRISE,
                     ]
-                )
+                ).order_by(F("base_student_capacity").asc(nulls_last=True), "id")
             ],
             "plan_history": plan_history,
             "published_prices": PUBLISHED_PACKAGE_PRICES,

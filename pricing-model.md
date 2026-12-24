@@ -4,11 +4,12 @@
 
 The latest billable catalog is implemented in `tenancy/services/subscriptions.py`, seeded in `tenancy/migrations/0014_seed_commercial_catalog.py`, and mirrored by the public-pricing configuration in `website/pricing.py`.
 
-The three standard packages support termly, monthly, and annual billing.
+The four standard packages support termly, monthly, and annual billing.
 
 | Package | Termly | Monthly | Annual | Student capacity | Staff capacity |
 |---|---:|---:|---:|---:|---:|
 | Starter | GH₵900 | GH₵350 | GH₵2,565 | 500 | 40 |
+| Growth | GH₵1,800 | GH₵700 | GH₵5,130 | 1,000 | No cap |
 | Standard | GH₵2,500 | GH₵950 | GH₵7,125 | 1,500 | 100 |
 | Premium | GH₵4,500 | GH₵1,700 | GH₵12,825 | 2,500 | 200 |
 | Enterprise | Custom agreement | Custom agreement | Custom agreement | No cap | Negotiated |
@@ -18,6 +19,7 @@ Enterprise is not a fixed list-price package. Its base fee, billing cycle, stude
 ## 2. Package Entitlements
 
 - **Starter:** core administration, student/staff management, timetables, teaching and learning, assessments/examinations, ordinary attendance, basic reports, and roster import. Student Identity and other feature groups are optional.
+- **Growth:** every software module, with no staff cap (`DECISIONS.md` D32).
 - **Standard:** all Starter core features plus Student Identity.
 - **Premium:** all core features plus Student Identity, Boarding Management, Movement and Safety, Student Welfare, Guardian Communication, and Insights and Reporting.
 - **Enterprise:** custom feature entitlements and negotiated capacity/support arrangements.
@@ -82,7 +84,7 @@ Generated invoices and PDF delivery are operational items that should be issued 
 
 ## 9. Public Pricing State
 
-The public website configuration has the latest Starter, Standard, and Premium figures ready, but they are not rendered until `PRICING_PUBLIC_ENABLED=true` is set in deployment.
+The public website configuration has the latest Starter, Growth, Standard, and Premium figures ready, but they are not rendered until `PRICING_PUBLIC_ENABLED=true` is set in deployment.
 
 Until enabled, the page shows “Contact us for pricing” and collects a demonstration enquiry. Enterprise and individual pilot terms remain confidential or negotiated.
 

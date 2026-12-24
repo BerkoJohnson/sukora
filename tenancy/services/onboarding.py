@@ -384,7 +384,7 @@ def preview_onboarding_quote(step_data: dict) -> dict:
             }
         )
 
-    if data.get("priority_support_enabled") and plan_tier in {PlanTier.STARTER, PlanTier.STANDARD}:
+    if data.get("priority_support_enabled") and plan_tier in {PlanTier.STARTER, PlanTier.GROWTH, PlanTier.STANDARD}:
         lines.append(
             {
                 "label": "Priority Support SLA",

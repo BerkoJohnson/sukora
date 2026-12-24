@@ -16,7 +16,8 @@ Why these figures
 -----------------
 Under Decision D10 (Option A), all SUKORA software modules are included in every
 student-count subscription band (`Starter` GH₵900 termly for up to 500 enrolled
-students, `Standard` GH₵2,500 termly for up to 1,500 enrolled students, and
+students, `Growth` GH₵1,800 termly for up to 1,000 enrolled students,
+`Standard` GH₵2,500 termly for up to 1,500 enrolled students, and
 `Premium` GH₵4,500 termly for up to 2,500 enrolled students, with uncapped
 active staff accounts on paid tiers). Monthly and annual figures are fixed
 alternatives. Enterprise is negotiated and is not published as a list price.
@@ -65,6 +66,23 @@ APPROVED_PRICE_LIST: tuple[dict, ...] = (
             "Student Welfare",
             "Guardian Communication",
             "Insights and Reporting",
+        ),
+        "excludes": (
+            "Prepaid SMS and pay-as-you-go WhatsApp consumption",
+        ),
+    },
+    {
+        "name": "Growth",
+        "tier_note": "Full school platform for up to 1,000 enrolled students.",
+        "base_fee": "GH₵1,800 per term",
+        "monthly_fee": "GH₵700 per month",
+        "annual_fee": "GH₵5,130 per year",
+        "per_student": "1,000 enrolled student capacity",
+        "limits": "Up to 1,000 enrolled students, no staff account cap",
+        "includes": (
+            "All core academic and administrative workflows",
+            "All six operational, welfare, boarding, and reporting module groups",
+            "Uncapped active staff accounts",
         ),
         "excludes": (
             "Prepaid SMS and pay-as-you-go WhatsApp consumption",
@@ -124,11 +142,11 @@ APPROVED_PRICE_LIST: tuple[dict, ...] = (
 # Shown beneath the price list once published, to explain the calculation, what
 # is included, and what is billed separately.
 BILLING_EXPLANATION = (
-    "Starter, Standard, and Premium are available monthly, termly, or annually and "
+    "Starter, Growth, Standard, and Premium are available monthly, termly, or annually and "
     "include all SUKORA software modules with no per-module software fees or staff "
     "account caps. Core hosting, database infrastructure, routine maintenance, and "
     "ordinary platform operation are included. Extra student capacity blocks, optional "
-    "Priority Support on Starter or Standard, SMS/WhatsApp message consumption, and "
+    "Priority Support on Starter, Growth, or Standard, SMS/WhatsApp message consumption, and "
     "agreed onboarding services are billed separately when used. "
     "Prices exclude applicable statutory taxes unless stated otherwise on your invoice."
 )
@@ -146,16 +164,16 @@ CONTACT_FOR_PRICING_HEADLINE = "Contact us for pricing"
 CONTACT_FOR_PRICING_BODY = (
     "Pricing details are not yet published on this page. Contact our team with "
     "your enrolled student capacity and billing cycle preference for an exact "
-    "Starter, Standard, Premium, or Enterprise quote."
+    "Starter, Growth, Standard, Premium, or Enterprise quote."
 )
 
 # Facts that hold regardless of whether figures are published. Each is verified
 # in the codebase; none of them discloses internal costs or margins.
 COMMERCIAL_STRUCTURE = (
     {
-        "title": "Four clear enrolled-student packages",
+        "title": "Five clear enrolled-student packages",
         "body": (
-            "Starter, Standard, Premium, and negotiated Enterprise tiers scale by "
+            "Starter, Growth, Standard, Premium, and negotiated Enterprise tiers scale by "
             "enrolled student capacity and are available monthly, termly, or annually "
             "with an agreed annual discount."
         ),
@@ -187,7 +205,7 @@ COMMERCIAL_STRUCTURE = (
         "title": "Extra student capacity blocks & SLA options",
         "body": (
             "Add extra student capacity blocks as enrolment grows, or opt into "
-            "Priority Support SLA on Starter or Standard."
+            "Priority Support SLA on Starter, Growth, or Standard."
         ),
     },
     {
@@ -214,7 +232,7 @@ COMMERCIAL_STRUCTURE = (
 )
 
 BILLING_QUESTIONS = (
-    "Will your school start on Starter, Standard, Premium, or a custom Enterprise contract based on enrolled student count?",
+    "Will your school start on Starter, Growth, Standard, Premium, or a custom Enterprise contract based on enrolled student count?",
     "Do you prefer monthly, per-term, or annual upfront billing?",
     "Which included workflows (such as Boarding Management or Movement & Safety) will your school actively operate?",
     "Do you need additional student capacity blocks above your package threshold?",

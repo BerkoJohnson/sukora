@@ -108,6 +108,7 @@ class PlanTier(models.TextChoices):
 
     FREE = "free", "Free / Trial"
     STARTER = "starter", "Starter (Essential)"
+    GROWTH = "growth", "Growth"
     STANDARD = "standard", "Standard (Recommended)"
     PREMIUM = "premium", "Premium (Advanced)"
     PILOT = "pilot", "Pilot (Atebubu SHS)"
@@ -276,7 +277,7 @@ class TenantSubscription(models.Model):
     )
     priority_support_enabled = models.BooleanField(
         default=False,
-        help_text="Whether recurring Priority Support (GH₵300/term on Starter/Standard; included on Premium) is active.",
+        help_text="Whether recurring Priority Support (GH₵300/term on Starter/Growth/Standard; included on Premium) is active.",
     )
     custom_annual_discount_pct = models.DecimalField(
         max_digits=5,

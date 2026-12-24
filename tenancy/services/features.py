@@ -27,7 +27,7 @@ CANONICAL_FEATURES = {
 
 BOOLEAN_FEATURES = {
     **CANONICAL_FEATURES,
-    "priority_support": "Priority business-hours SLA support (GH₵300/term Starter/Standard; Included Premium)",
+    "priority_support": "Priority business-hours SLA support (GH₵300/term Starter/Growth/Standard; Included Premium)",
     "roll_call": "Roll call (legacy alias -> Boarding Management)",
     "exeat_gate": "Exeat & gate logs (legacy alias -> Movement & Safety)",
     "student_id_cards": "Student ID cards (legacy alias -> Student Identity)",

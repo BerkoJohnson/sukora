@@ -159,6 +159,14 @@ class PlatformBillingTests(TestCase):
         self.assertContains(response, 'action="/billing/fx-rate/"')
         self.assertContains(response, 'action="/billing/whatsapp-config/"')
 
+    def test_rate_cards_list_growth_between_starter_and_standard(self):
+        response = self.client.get("/billing/rates/", HTTP_HOST="platform.example.test")
+
+        self.assertEqual(
+            [form.instance.plan_tier for form in response.context["package_forms"]],
+            ["starter", "growth", "standard", "premium", "enterprise"],
+        )
+
     def test_rate_cards_page_cannot_change_a_schools_plan(self):
         for plan_tier in (PlanTier.STARTER, "not-a-plan"):
             response = self.client.post(

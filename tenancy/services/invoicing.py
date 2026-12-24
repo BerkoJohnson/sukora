@@ -309,12 +309,12 @@ def calculate_three_pillar_charges(
                 }
             )
 
-        # 4. Priority Support (GH₵300/term on Starter/Standard; Included on Premium)
+        # 4. Priority Support (GH₵300/term on Starter/Growth/Standard; Included on Premium)
         support_active = bool(
             subscription.priority_support_enabled
             or (subscription.features or {}).get("priority_support")
         )
-        if support_active and subscription.plan_tier in {PlanTier.STARTER, PlanTier.STANDARD}:
+        if support_active and subscription.plan_tier in {PlanTier.STARTER, PlanTier.GROWTH, PlanTier.STANDARD}:
             if is_monthly:
                 raise ValueError(
                     "Recurring priority support is billed termly or annually."

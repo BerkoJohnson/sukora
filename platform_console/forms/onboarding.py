@@ -165,7 +165,7 @@ class OnboardingPlanForm(StyledOnboardingForm):
     priority_support_enabled = forms.BooleanField(
         required=False,
         label="Priority support",
-        help_text="GHS 300 a term on Starter and Standard. Included in Premium.",
+        help_text="GHS 300 a term on Starter, Growth and Standard. Included in Premium.",
     )
 
     def clean(self):
@@ -184,7 +184,7 @@ class OnboardingPlanForm(StyledOnboardingForm):
                     "extra_student_blocks",
                     "Extra student blocks are for schools that pay by term or year.",
                 )
-            if support and tier in {PlanTier.STARTER, PlanTier.STANDARD}:
+            if support and tier in {PlanTier.STARTER, PlanTier.GROWTH, PlanTier.STANDARD}:
                 self.add_error(
                     "priority_support_enabled",
                     "Priority support is for schools that pay by term or year.",

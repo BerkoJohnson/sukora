@@ -1395,7 +1395,7 @@ Lists schools with status, plan, student counts and primary domain.
 | Option | Meaning |
 | :--- | :--- |
 | `--all` / `--active` / `--inactive` | Filter by status (default `--all`). |
-| `--plan {free,starter,standard,premium,pilot,enterprise}` | Filter by plan tier. |
+| `--plan {free,starter,growth,standard,premium,pilot,enterprise}` | Filter by plan tier. |
 | `--json` | Raw JSON output. |
 | `--operator NAME` | Identifier recorded in the audit log (default `cli`). |
 
@@ -1521,7 +1521,7 @@ currency. **Changes the database.**
 | :--- | :--- |
 | `--schema NAME` | Required. |
 | `--show` | Current contract terms (default action). |
-| `--set-plan {free,starter,standard,premium,pilot,enterprise}` | Set plan tier. |
+| `--set-plan {free,starter,growth,standard,premium,pilot,enterprise}` | Set plan tier. |
 | `--set-base-fee`, `--set-rate-per-student` | Termly base fee / monthly per-student rate. |
 | `--set-infra-cost`, `--set-infra-margin` | Cloud cost basis / markup %. |
 | `--include-hosting` / `--exclude-hosting` | Itemise or omit hosting on invoices. |
@@ -1536,8 +1536,9 @@ currency. **Changes the database.**
 .\.venv\Scripts\python.exe .\manage.py tenant_subscription --schema=amanten_shs --set-sms-package=500 --set-sms-margin=15.0
 ```
 
-Standard tiers referenced in the code: Free/Trial (GH₵0), Starter (GH₵500/term, GH₵0.50/student/mo),
-Standard (GH₵1,000/term, GH₵0.65/student/mo), Premium (GH₵2,000/term, GH₵0.80/student/mo),
+Standard tiers referenced in the code: Free/Trial (GH₵0), Starter (GH₵900/term, 500 students),
+Growth (GH₵1,800/term, 1,000 students), Standard (GH₵2,500/term, 1,500 students),
+Premium (GH₵4,500/term, 2,500 students),
 Pilot (flat GH₵2,500/term), Enterprise (custom). Confirm current pricing with the vendor.
 
 #### 8. `tenant_restore` — verified restore into a new schema
