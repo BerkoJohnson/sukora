@@ -307,7 +307,9 @@ def class_attendance(request, class_group_id):
         )
 
     if not is_form_master:
-        raise Forbidden("Only the assigned Form Master may mark this class register.")
+        raise Forbidden(
+            f"Only the assigned {cg.form_master_label} may mark this class register."
+        )
     payload = parse_json(request)
     target_date = _date(payload.get("date"))
     _, term = _resolve_active_year_and_term(request, class_group=cg)

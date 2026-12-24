@@ -1372,7 +1372,7 @@ def print_classroom_timetable_view(request, class_pk):
             "timetable": timetable,
             "entity_title": class_group.name,
             "entity_subtitle": (
-                f"Form Master: {class_group.form_master.user.get_full_name() or class_group.form_master.user.username}"
+                f"{class_group.form_master_label}: {class_group.form_master.user.get_full_name() or class_group.form_master.user.username}"
                 if class_group.form_master_id
                 else (class_group.programme.name if class_group.programme_id else "")
             ),

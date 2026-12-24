@@ -95,6 +95,10 @@ class FeePriceForm(forms.ModelForm):
             ("", "Day and boarding"),
             *Student.ResidencyStatus.choices,
         ]
+        if not SchoolConfiguration.for_levels().has_secondary_levels:
+            # Basic schools bill everyone alike; an older price keeps its choice.
+            self.fields["residency"].widget = forms.HiddenInput()
+            self.fields["residency"].disabled = True
 
     def clean(self):
         cleaned = super().clean()

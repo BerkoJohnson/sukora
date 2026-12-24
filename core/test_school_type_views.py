@@ -29,15 +29,19 @@ from core.forms import (
     StudentRegistrationForm,
 )
 from core.models import (
+    AcademicTerm,
     AcademicYear,
     ClassGroup,
     Department,
     DisciplinaryCode,
+    DisciplinaryRecord,
     Exeat,
     FormMasterAssignment,
     Guardian,
     Programme,
     SchoolConfiguration,
+    SickBayVisit,
+    StaffNotification,
     StaffRole,
     Student,
     Subject,
@@ -45,8 +49,11 @@ from core.models import (
     WhatsAppHelpTopic,
 )
 from core.permissions import works_with_secondary_students
+from core.services.daily_digest import generate_daily_boarding_digest
 from core.services.student_import import import_student_roster
+from core.services.teaching_learning import assign_or_reassign_form_master
 from finance import urls as finance_urls
+from finance.forms import FeePriceForm
 
 BASIC = ("KG", "PRIMARY")
 JHS = ("JHS",)
@@ -74,13 +81,9 @@ SECONDARY_WORDS = re.compile(
 )
 
 
-# Shared by every page, so it is left out of the scans. See NOT_YET below.
-SEARCH_BOX = "Search student, admission no, house, dormitory..."
-
-
 def visible_text(response):
     """The words a person sees or hears, without scripts and styling."""
-    page = response.content.decode().replace(SEARCH_BOX, "")
+    page = response.content.decode()
     page = re.sub(r"(?s)<!--.*?-->|<(script|style|svg)\b.*?</\1>", " ", page)
     spoken = re.findall(r'(?:placeholder|title|aria-label|alt)="([^"]*)"', page)
     text = re.sub(r"(?s)<[^>]+>", " ", page)
@@ -267,11 +270,6 @@ class BasicPageTests(PageSweep):
         ("teaching_hub", StaffRole.TEACHER),
         ("teacher_student_lookup", StaffRole.TEACHER),
     )
-    # Shared pages whose files the D24 change did not touch yet.
-    NOT_YET = {
-        "sick_bay_visits", "fees_price_create", "print_classroom_timetable",
-        "global_search", "reports", "reports_print",
-    }
 
     maxDiff = None
 
@@ -284,7 +282,7 @@ class BasicPageTests(PageSweep):
                 self.assertNotEqual(response.status_code, 200, f"{name} as {role}")
             if response.status_code == 200:
                 opened.add((name, role))
-            if not is_page(response) or name in self.NOT_YET:
+            if not is_page(response):
                 continue
             text = visible_text(response)
             for found in SECONDARY_WORDS.finditer(text):
@@ -297,6 +295,119 @@ class BasicPageTests(PageSweep):
 
 class JhsPageTests(BasicPageTests):
     levels = JHS
+
+
+class SharedPageTests(PageSweep):
+    """Pages every school uses, with the records that fill them in."""
+
+    levels = JHS
+    roles = BASIC_ROLES
+
+    def setUp(self):
+        super().setUp()
+        self.populate()
+        self.student = self.students["JHS"]
+        self.admin = self.client_for(self.staff[StaffRole.ADMIN])
+
+    def assertBasic(self, response):
+        self.assertEqual(response.status_code, 200)
+        text = visible_text(response)
+        self.assertNotRegex(text, SECONDARY_WORDS)
+        self.assertNotIn("Unassigned", text)
+        return text
+
+    def test_reports_group_students_by_class(self):
+        SickBayVisit.objects.create(student=self.student)
+        for offense in ("Late to class", "Noise in class"):
+            DisciplinaryRecord.objects.create(
+                student=self.student,
+                offense=offense,
+                severity=DisciplinaryRecord.Severity.MINOR,
+                action_taken="Warned",
+                academic_term=AcademicTerm.objects.get(is_current=True),
+            )
+        for report in (
+            "discipline", "welfare_infirmary", "data_completeness",
+            "intervention_effectiveness",
+        ):
+            for page in ("reports", "reports_print"):
+                with self.subTest(report=report, page=page):
+                    response = self.admin.get(
+                        reverse(f"core:{page}"), {"report": report}
+                    )
+                    text = self.assertBasic(response)
+                    self.assertIn(self.first_class.name, text)
+                    result = response.context["report"]
+                    for table in (result, *result["sections"]):
+                        for row in table["rows"]:
+                            self.assertEqual(len(row), len(table["headers"]))
+        self.assertEqual(
+            self.admin.get(
+                reverse("core:reports"), {"report": "staff_activity"}
+            ).status_code,
+            403,
+        )
+
+    def test_search_offers_nothing_a_basic_school_lacks(self):
+        words = ("Kofi", "dash", "house", "roll", "gate", "exeat", "report", "zzzz")
+        for role in (StaffRole.ADMIN, StaffRole.ACADEMIC_HEAD, StaffRole.TEACHER):
+            client = self.client_for(self.staff[role])
+            for word in words:
+                with self.subTest(role=role, word=word):
+                    response = client.get(reverse("core:global_search"), {"q": word})
+                    page = visible_text(response).replace(f'"{word}"', "")
+                    page = page.replace(f'" {word} "', "")
+                    self.assertNotRegex(page, SECONDARY_WORDS)
+                    self.assertNotIn("Unassigned", page)
+        self.assertContains(
+            self.admin.get(reverse("core:global_search"), {"q": "Kofi"}),
+            self.first_class.name,
+        )
+
+    def test_a_pupil_can_be_checked_in_to_the_sick_bay(self):
+        nurse = self.client_for(self.staff[StaffRole.MEDICAL])
+        found = nurse.get(
+            reverse("core:student_search"), {"q": "Kofi", "mode": "sick_bay"}
+        )
+        self.assertContains(found, "selectStudent(")
+        self.assertBasic(found)
+        page = reverse("core:sick_bay_visits")
+        self.assertRedirects(nurse.post(page, {"student": self.student.pk}), page)
+        self.assertIn(self.first_class.name, self.assertBasic(nurse.get(page)))
+        # Checking the same pupil in again redraws the form with the pupil chosen.
+        self.assertBasic(nurse.post(page, {"student": self.student.pk}))
+
+    def test_fee_pages_leave_out_day_and_boarding(self):
+        self.assertTrue(FeePriceForm().fields["residency"].widget.is_hidden)
+        response = self.admin.get(
+            reverse(
+                "finance:fees_student_account", kwargs={"student_pk": self.student.pk}
+            )
+        )
+        self.assertNotRegex(self.assertBasic(response), r"\bDay\b")
+
+    def test_the_class_teacher_is_named_on_the_timetable_and_notice(self):
+        teacher = self.staff[StaffRole.FORM_MASTER]
+        assign_or_reassign_form_master(
+            self.year, self.first_class, teacher.profile, self.staff[StaffRole.ADMIN]
+        )
+        self.first_class.form_master = teacher.profile
+        self.first_class.save()
+        response = self.admin.get(
+            reverse(
+                "core:print_classroom_timetable",
+                kwargs={"class_pk": self.first_class.pk},
+            )
+        )
+        self.assertIn("Class Teacher:", self.assertBasic(response))
+        notice = StaffNotification.objects.get(user=teacher)
+        self.assertIn("Class Teacher", notice.title)
+        self.assertNotRegex(f"{notice.title} {notice.message}", SECONDARY_WORDS)
+
+    def test_there_is_no_boarding_digest(self):
+        self.assertEqual(generate_daily_boarding_digest(), 0)
+        self.set_levels(*SHS)
+        self.assertGreater(generate_daily_boarding_digest(), 0)
 
 
 class SecondaryPageTests(PageSweep):
@@ -332,6 +443,12 @@ class CombinedPageTests(PageSweep):
                 self.assertNotRegex(
                     visible_text(response), r"(?i)exeat|dormitor", f"{name} as {role}"
                 )
+        teacher = self.client_for(self.staff[StaffRole.TEACHER])
+        for word in ("Kofi", "zzzz"):
+            response = teacher.get(reverse("core:global_search"), {"q": word})
+            self.assertNotRegex(
+                visible_text(response), r"(?i)exeat|dormitor|pass check"
+            )
         for name in SECONDARY_PAGES:
             self.assertIn((name, StaffRole.ADMIN), opened)
             for role in class_staff:
@@ -566,10 +683,16 @@ class SetupRuleTests(SchoolTypeFixture):
         self.assertEqual(department.name, "Language Arts")
         self.assertEqual(list(department.programmes.all()), [self.programme])
 
-    def test_group_messages_go_to_a_class_year(self):
-        self.assertEqual(
-            [value for value, _ in GroupSMSForm().fields["scope"].choices], ["form"]
-        )
+    def test_group_messages_go_to_a_class_year_or_everyone(self):
+        def groups():
+            return [value for value, _ in GroupSMSForm().fields["scope"].choices]
+
+        self.assertEqual(groups(), ["form", "all_students"])
+        self.set_levels(*COMBINED)
+        self.assertIn("all_boarders", groups())
+        self.assertIn("all_students", groups())
+        self.set_levels(*SHS)
+        self.assertNotIn("all_students", groups())
 
     def test_a_level_change_is_seen_at_once(self):
         with self.captureOnCommitCallbacks(execute=True):
@@ -607,6 +730,13 @@ class MobileApiTests(SchoolTypeFixture):
         self.assertEqual(
             self.client.get("/api/v1/exeats/", **headers).status_code, 200
         )
+
+    def test_reports_open_on_one_the_school_uses(self):
+        headers = self.headers("head")
+        for path in ("reports/", "reports/export/"):
+            with self.subTest(path=path):
+                response = self.client.get(f"/api/v1/{path}", **headers)
+                self.assertEqual(response.status_code, 200, response.content)
 
     def test_a_programme_cannot_be_added(self):
         response = self.client.post(

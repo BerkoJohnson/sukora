@@ -25,6 +25,11 @@ SUKORA shows only what fits your school's levels (`D24`).
 - **Schools with both:** administrators see everything. Only SHS and SHTS students can have a
   programme, house or exeat. A teacher sees exeats only after being given an SHS or SHTS class.
 
+Any student, day or boarding, can be checked in to the **Sick Bay**. In a basic school, reports
+group students by class. When sending a message to parents, schools with KG, Primary or JHS can
+choose **All students** or one class year. Parents see the exeat and housemaster options on
+WhatsApp only if they have an SHS or SHTS child.
+
 To add a student in a basic school, enter their details, choose the class, and add the parent or
 guardian. The levels are set in **System Configuration → System Settings**. Settle all open exeats
 before removing SHS or SHTS.

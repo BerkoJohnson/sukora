@@ -46,7 +46,9 @@ Do not use this as a second task plan or copy unrelated task details into it.
 - Templates must use `school_has_secondary`, `school_has_departments`, `staff_sees_secondary`, and `form_master_label` from the context processor. HTMX partial requests get a blank `SchoolConfiguration`, which looks like an SHS.
 - A form that hides an SHS-only field must keep the saved value (see `DepartmentForm`), so old records survive.
 - Roles come from `staff_role_choices()` and labels from `staff_role_label()`. An older housemaster or gate account in a basic school gets a "This role is not used here" page.
-- Not covered yet: `templates/core/operations/sick_bay.html` and its boarders-only student search, `templates/components/global_search.html` and `search_results.html`, `core/services/reports.py` columns, `core/timetable_views.py` print heading, `core/services/teaching_learning.py` notices, the WhatsApp inbox, `finance/forms.py` day-or-boarding choice, and `core/api/views/reports.py`, whose default report is housing. Seeded conduct categories and WhatsApp help topics mention house staff and exeats; schools can edit them.
+- `ClassGroup.uses_secondary_records` and `ClassGroup.form_master_label` answer for one class, `SchoolConfiguration` for the school. In `core/services/reports.py`, `_groups_by_class()` swaps house and dormitory columns for the class, and a basic school's welfare report is `_sick_bay_visits_report`. Combined schools keep the house columns.
+- WhatsApp: only parents with an SHS or SHTS child get the exeat and housemaster options; menu numbers shift to match. `GroupSMSCampaign.Scope.ALL_STUDENTS` is offered only to schools with basic levels.
+- Left as it is on purpose: house and exeat fields in mobile API responses, "Day" on ID cards, and seeded conduct categories and WhatsApp help topics that mention house staff or exeats, which schools can edit.
 - Tests: `core.test_school_type_views` opens every page as each role and scans the words on it. Run it on a fresh database: `--keepdb` can lose the seeded categories. An SHS student taking a subject from another programme is a later stage.
 
 ## Platform Feature Catalog
@@ -329,7 +331,7 @@ Do not use this as a second task plan or copy unrelated task details into it.
   restricted page; roll-call entries expose only the Infirmary status and its source.
 - Sick Bay student check-in uses a dark-navy modal dialog (`#sick-bay-checkin-dialog`) with
   HTMX autocomplete (`/exeats/search-students/?mode=sick_bay`) and an Alpine.js snapshot
-  selection card. Medical and Admin staff query boarding students school-wide for sick bay
+  selection card. Medical and Admin staff find any active student, day or boarding, for sick bay
   admissions without house-level restriction.
 - `core.services.roll_call.create_roll_call_session` premarks active, unreturned gate
   departures as On Exeat and open sick-bay visits as Infirmary. Approved-but-unused

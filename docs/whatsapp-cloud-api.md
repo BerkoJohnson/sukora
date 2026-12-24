@@ -81,7 +81,8 @@ This integration supports:
   that window.
   - Verified parent numbers (matched to an active student's primary or
     secondary guardian) can look up **Child Campus & Exeat Status** (`1`) and
-    **House & Housemaster Contact** (`2`). Unrecognized numbers never receive
+    **House & Housemaster Contact** (`2`) if they have an SHS or SHTS child.
+    Other parents see only the help questions. Unrecognized numbers never receive
     student-specific records.
   - All callers can browse school-configured **Pre-Defined Help Questions**
     (`WhatsAppHelpTopic`, managed in **Configuration → System → Pre-Defined

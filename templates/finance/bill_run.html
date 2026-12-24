@@ -22,7 +22,7 @@
       <li class="flex flex-wrap items-start justify-between gap-3 px-5 py-4 text-sm">
         <div class="min-w-0">
           <p class="font-semibold text-slate-900">{{ row.student.full_name }}</p>
-          <p class="mt-0.5 text-xs text-slate-600">{{ row.student.admission_no }} · {{ row.student.get_residency_display }}</p>
+          <p class="mt-0.5 text-xs text-slate-600">{{ row.student.admission_no }}{% if class_group.uses_secondary_records %} · {{ row.student.get_residency_display }}{% endif %}</p>
           <p class="mt-1 text-xs text-slate-600">{% for price in row.prices %}{{ price.item.name }} GH₵{{ price.amount|floatformat:"2g" }}{% if not forloop.last %}, {% endif %}{% empty %}{% if row.already_billed %}Already billed{% else %}No price is set for this student{% endif %}{% endfor %}</p>
         </div>
         <span class="font-semibold text-slate-900">{% if row.prices %}GH₵{{ row.total|floatformat:"2g" }}{% endif %}</span>

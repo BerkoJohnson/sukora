@@ -2,6 +2,7 @@ import json
 
 from django.core.cache import cache
 from django.test import TestCase, override_settings
+from django.utils import timezone
 
 from core.api.tests.factories import (
     auth,
@@ -12,11 +13,14 @@ from core.api.tests.factories import (
     token_from,
 )
 from core.models import (
+    AcademicTerm,
+    Campus,
     ConfigurationAuditLog,
     Dormitory,
     House,
     StaffRole,
 )
+from finance.models import CashClosing, FeeItem, FeePrice
 
 
 @override_settings(TENANCY_ENABLED=False)
@@ -114,6 +118,30 @@ class ConfigurationEntityApiTests(TestCase):
             "configuration_entity_in_use",
         )
         self.assertTrue(House.objects.filter(pk=house.pk).exists())
+
+    def test_a_term_or_campus_with_fee_records_cannot_be_deleted(self):
+        term = AcademicTerm.objects.filter(is_current=True).first()
+        AcademicTerm.objects.update(is_current=False)
+        FeePrice.objects.create(
+            term=term, item=FeeItem.objects.create(name="Tuition"), amount=100
+        )
+        campus = Campus.objects.create(name="North Campus", code="NC")
+        CashClosing.objects.create(
+            day=timezone.localdate(),
+            campus=campus,
+            expected=0,
+            counted=0,
+            closed_by=self.admin,
+            closed_by_name="Admin",
+        )
+        for entity, record in (("term", term), ("campus", campus)):
+            with self.subTest(entity=entity):
+                response = self._request(
+                    "delete",
+                    f"/api/v1/configuration/entities/{entity}/{record.pk}/delete/",
+                )
+                self.assertEqual(response.status_code, 409, response.content)
+                self.assertTrue(type(record).objects.filter(pk=record.pk).exists())
 
     def test_model_form_validation_and_unknown_fields_are_reported(self):
         invalid = self._request(

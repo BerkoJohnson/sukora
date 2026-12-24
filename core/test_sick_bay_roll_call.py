@@ -23,6 +23,7 @@ from core.models import (
     RollCallSession,
     SickBayVisit,
     StaffRole,
+    Student,
 )
 from core.services.roll_call import (
     complete_roll_call_session,
@@ -269,6 +270,25 @@ class SickBayRollCallTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, self.student.full_name)
         self.assertContains(response, self.student.admission_no)
+
+    def test_a_day_student_can_be_checked_in(self):
+        day_student = create_student(
+            "SICK-DAY",
+            full_name="Esi Day",
+            residency=Student.ResidencyStatus.DAY,
+        )
+        self.client.force_login(self.medical)
+        found = self.client.get(
+            reverse("core:student_search"), {"q": "Esi", "mode": "sick_bay"}
+        )
+        self.assertContains(found, "selectStudent(")
+        self.assertNotContains(found, "Ineligible")
+
+        page = reverse("core:sick_bay_visits")
+        self.assertRedirects(
+            self.client.post(page, {"student": str(day_student.pk)}), page
+        )
+        self.assertTrue(SickBayVisit.objects.filter(student=day_student).exists())
 
     def test_sick_bay_student_search_rejects_unauthorized_staff(self):
         self.client.force_login(self.housemaster)

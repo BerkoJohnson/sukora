@@ -261,7 +261,7 @@ INSIGHTS_ONLY_REPORT_TYPES = frozenset(
 )
 
 
-# These reports are only about houses, roll call or exeats (D24).
+# These reports are only about houses, roll call, exeats or house and gate staff (D24).
 SECONDARY_ONLY_REPORT_TYPES = frozenset(
     {
         "housing",
@@ -278,6 +278,7 @@ SECONDARY_ONLY_REPORT_TYPES = frozenset(
         "conduct_normalized",
         "boarding_kpi",
         "demographics",
+        "staff_activity",
     }
 )
 

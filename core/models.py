@@ -1538,6 +1538,19 @@ class ClassGroup(BaseModel):
             return f"SHS{lvl}"
         return ""
 
+    @property
+    def uses_secondary_records(self):
+        """Whether programmes, houses, residency and exeats apply to this class."""
+        return (
+            self.school_level not in BASIC_SCHOOL_LEVELS
+            and SchoolConfiguration.for_levels().has_secondary_levels
+        )
+
+    @property
+    def form_master_label(self):
+        """What this class calls the teacher in charge of it."""
+        return "Form Master" if self.uses_secondary_records else "Class Teacher"
+
     def __str__(self):
         return self.name
 
@@ -4350,6 +4363,7 @@ class GroupSMSCampaign(BaseModel):
         HOUSE = "house", "Boarders in one house"
         FORM = "form", "All students in one class year"
         FORM_IN_HOUSE = "form_house", "One class year in one house"
+        ALL_STUDENTS = "all_students", "All students"
 
     class Status(models.TextChoices):
         PENDING = "pending", "Pending approval"

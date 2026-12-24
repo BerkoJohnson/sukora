@@ -17,6 +17,7 @@ from core.models import (
     ClassGroup,
     ClassYear,
     GroupSMSCampaign,
+    SchoolConfiguration,
     SMSConfiguration,
     SMSDelivery,
     StaffNotification,
@@ -177,7 +178,11 @@ def _describe_scope(scope, form, house):
     year = ClassYear.parse(form)
     year_name = year.label if year else "One class year"
     house_name = getattr(house, "name", None)
+    if scope == GroupSMSCampaign.Scope.ALL_STUDENTS:
+        return "All students"
     if scope == GroupSMSCampaign.Scope.FORM:
+        if not SchoolConfiguration.for_levels().has_secondary_levels:
+            return year_name
         return f"{year_name} (all houses)"
     if scope == GroupSMSCampaign.Scope.FORM_IN_HOUSE:
         return f"{year_name}, {house_name or 'one house'}"
@@ -209,7 +214,7 @@ def get_group_sms_recipients_with_holdbacks(
         # A class year is a teaching group, so it reaches day guardians as well
         # as boarding ones.
         students = students.filter(cohort_q(Cohort(*ClassYear(form).cohort)))
-    else:
+    elif scope != GroupSMSCampaign.Scope.ALL_STUDENTS:
         students = students.filter(residency=Student.ResidencyStatus.BOARDING)
     if scope in (GroupSMSCampaign.Scope.HOUSE, GroupSMSCampaign.Scope.FORM_IN_HOUSE):
         if not house:

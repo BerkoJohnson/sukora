@@ -49,7 +49,11 @@ def public_student_pass(request, token):
         )
 
     student = Student.objects.filter(public_token=token).first()
-    if student is None or student.public_token_expired:
+    if (
+        student is None
+        or student.public_token_expired
+        or not student.uses_secondary_records
+    ):
         raise APIError(
             "not_found",
             "This student pass is not available.",

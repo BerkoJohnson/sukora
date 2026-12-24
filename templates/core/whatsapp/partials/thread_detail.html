@@ -20,7 +20,7 @@
         <div class="mt-2 flex flex-wrap gap-1.5">
           {% for student in linked_students %}
             <span class="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-medium text-slate-700 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-200">
-              {{ student.full_name }}{% if student.house %} · {{ student.house.name }}{% endif %}{% if student.class_group %} ({{ student.class_group.name }}){% endif %}
+              {{ student.full_name }}{% if student.house and student.uses_secondary_records %} · {{ student.house.name }}{% endif %}{% if student.class_group %} ({{ student.class_group.name }}){% endif %}
             </span>
           {% endfor %}
         </div>

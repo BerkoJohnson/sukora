@@ -42,9 +42,11 @@ def generate_daily_boarding_digest() -> int:
 
     Returns the number of staff notifications created.
     """
-    from tenancy.entitlements import feature_enabled
+    from tenancy.entitlements import feature_enabled, feature_fits_school_level
 
     if not feature_enabled("insights_reporting"):
+        return 0
+    if not feature_fits_school_level("boarding_management"):
         return 0
     today = timezone.localdate() if hasattr(timezone, "localdate") else date.today()
     now = timezone.now()

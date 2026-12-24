@@ -9,7 +9,7 @@
       <a href="{% url 'finance:fees_dashboard' %}" class="inline-flex min-h-10 items-center text-sm font-medium text-brand-700 hover:text-brand-900 print:hidden">School fees</a>
       <p class="hidden text-sm font-semibold text-slate-900 print:block">{{ school_configuration.name }}</p>
       <h1 class="mt-1 text-xl font-bold text-slate-900">{{ student.full_name }}</h1>
-      <p class="mt-1 text-sm text-slate-600">{{ student.admission_no }}{% if student.class_group %} · {{ student.class_group.name }}{% endif %} · {{ student.get_residency_display }}{% if student.has_left %} · {{ student.get_status_display }}{% endif %}</p>
+      <p class="mt-1 text-sm text-slate-600">{{ student.admission_no }}{% if student.class_group %} · {{ student.class_group.name }}{% endif %}{% if student.uses_secondary_records %} · {{ student.get_residency_display }}{% endif %}{% if student.has_left %} · {{ student.get_status_display }}{% endif %}</p>
       <p class="hidden text-sm text-slate-600 print:block">Statement on {{ today|date:"j M Y" }}</p>
     </div>
     <div class="flex flex-wrap gap-2 print:hidden">

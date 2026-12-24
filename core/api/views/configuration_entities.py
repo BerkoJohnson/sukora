@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from django.db import transaction
+from django.db.models.deletion import ProtectedError
 from django.forms.models import model_to_dict
 
 from core.api.base import (
@@ -337,6 +338,9 @@ def _delete_blockers(entity, instance):
             (instance.admission_applications, "admission application(s)"),
             (instance.staff_profiles, "staff profile(s)"),
             (instance.sms_campaigns, "guardian SMS campaign(s)"),
+            (instance.fee_payments, "fee payment(s)"),
+            (instance.fee_refunds, "fee refund(s)"),
+            (instance.cash_closings, "daily cash closing(s)"),
         ):
             count = relation.count()
             if count:
@@ -380,9 +384,14 @@ def _delete_blockers(entity, instance):
         if instance.is_current:
             blockers.append("the active academic year")
     elif entity == "term":
-        period_count = instance.academic_periods.count()
-        if period_count:
-            blockers.append(f"{period_count} calendar period(s)")
+        for relation, label in (
+            (instance.academic_periods, "calendar period(s)"),
+            (instance.fee_prices, "fee price(s)"),
+            (instance.fee_bills, "fee bill(s)"),
+        ):
+            count = relation.count()
+            if count:
+                blockers.append(f"{count} {label}")
         if instance.is_current:
             blockers.append("the active term")
     elif entity == "exeat_category":
@@ -390,6 +399,15 @@ def _delete_blockers(entity, instance):
         if exeat_count:
             blockers.append(f"{exeat_count} exeat record(s)")
     return blockers
+
+
+def _still_in_use(blockers):
+    return APIError(
+        "configuration_entity_in_use",
+        "This configuration record is still in use.",
+        status=409,
+        fields={"blockers": blockers},
+    )
 
 
 @api_endpoint(["DELETE"], roles=(StaffRole.ADMIN,))
@@ -400,22 +418,20 @@ def delete_configuration_entity(request, entity, entity_id):
         raise NotFound()
     blockers = _delete_blockers(entity, instance)
     if blockers:
-        raise APIError(
-            "configuration_entity_in_use",
-            "This configuration record is still in use.",
-            status=409,
-            fields={"blockers": blockers},
-        )
+        raise _still_in_use(blockers)
     label = str(instance)
     entity_id = str(instance.pk)
-    with transaction.atomic():
-        instance.delete()
-        ConfigurationAuditLog.objects.create(
-            actor=request.api_user,
-            event=ConfigurationAuditLog.Event.CONFIGURATION_ENTITY_CHANGED,
-            description=(
-                f"{entity.replace('classgroup', 'class group').title()} removed: {label}."
-            ),
-            details={"entity": entity, "entity_id": entity_id, "action": "remove"},
-        )
+    try:
+        with transaction.atomic():
+            instance.delete()
+            ConfigurationAuditLog.objects.create(
+                actor=request.api_user,
+                event=ConfigurationAuditLog.Event.CONFIGURATION_ENTITY_CHANGED,
+                description=(
+                    f"{entity.replace('classgroup', 'class group').title()} removed: {label}."
+                ),
+                details={"entity": entity, "entity_id": entity_id, "action": "remove"},
+            )
+    except ProtectedError as error:
+        raise _still_in_use(["other school records"]) from error
     return success(request, {"id": entity_id, "deleted": True})

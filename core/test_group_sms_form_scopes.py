@@ -38,6 +38,7 @@ from core.services.group_sms import (
     count_unreachable_for_form,
     create_group_sms_campaign,
     decide_group_sms_campaign,
+    describe_recipient_group,
     get_group_sms_recipients,
     get_group_sms_recipients_with_holdbacks,
     send_emergency_sms_campaign,
@@ -200,6 +201,21 @@ class FormScopeResolverTests(_FormRosterFixture):
         )
 
         self.assertEqual(set(recipients), {DAY_FORM3_LIONS, BOARDER_FORM3_LIONS})
+
+    def test_all_students_reaches_every_guardian(self):
+        recipients = get_group_sms_recipients(GroupSMSCampaign.Scope.ALL_STUDENTS)
+
+        self.assertEqual(
+            set(recipients),
+            {
+                DAY_FORM3_LIONS, BOARDER_FORM3_LIONS, BOARDER_FORM3_EAGLES,
+                DAY_FORM1_LIONS, BOARDER_WITHOUT_CLASS,
+            },
+        )
+        self.assertEqual(
+            describe_recipient_group(GroupSMSCampaign.Scope.ALL_STUDENTS),
+            "All students",
+        )
 
     def test_the_boarder_groups_keep_excluding_day_students(self):
         all_boarders = get_group_sms_recipients(GroupSMSCampaign.Scope.ALL_BOARDERS)

@@ -123,6 +123,7 @@ from .models import (
     RollCallNotification,
     RollCallCorrection,
     SickBayVisit,
+    BASIC_SCHOOL_LEVELS,
     SECONDARY_ONLY_ROLES,
     SECONDARY_SCHOOL_LEVELS,
     SchoolConfiguration,
@@ -5732,7 +5733,7 @@ def student_search_view(request):
     never creates or authorizes an exeat. Authorized gate/admin staff may also
     pass ``?mode=visitor`` to link a campus visitor to any active student.
     Authorized medical/admin staff may pass ``?mode=sick_bay`` to check in any
-    boarding student into the sick bay.
+    active student into the sick bay.
     """
     mode = request.GET.get("mode")
     if mode == "sick_bay":
@@ -5799,7 +5800,7 @@ def student_search_view(request):
         elif is_sick_bay_lookup:
             students = filter_queryset_by_campus(
                 request.user,
-                students_qs.filter(residency=Student.ResidencyStatus.BOARDING),
+                students_qs,
                 "campus_id",
                 fallback_campus_lookups=("house__campus_id",),
             )[:8]
@@ -6714,6 +6715,7 @@ def global_search_view(request):
         Rendered partial 'components/search_results.html'
     """
     query = request.GET.get("q", "").strip()
+    school_uses_boarding = feature_fits_school_level("boarding_management")
     profile = get_user_profile(request.user)
     role = profile.role if profile else None
     in_classroom_workspace = (
@@ -6825,6 +6827,16 @@ def global_search_view(request):
             include_passes=feature_enabled("exeat_gate"),
             limit=5,
         )
+        basic_ids = set(
+            Student.objects.filter(
+                pk__in=[row["id"] for row in teacher_results],
+                class_group__school_level__in=BASIC_SCHOOL_LEVELS,
+            ).values_list("pk", flat=True)
+        )
+        for row in teacher_results:
+            row["uses_secondary_records"] = (
+                school_uses_boarding and row["id"] not in basic_ids
+            )
         student_results = Student.objects.none()
     else:
         student_results = Student.objects.none()
@@ -6900,7 +6912,11 @@ def global_search_view(request):
     system_quick_actions = [
         {
             "title": "Executive Dashboard",
-            "description": "Return to the main high school management metrics and active passes",
+            "description": (
+                "Return to the main high school management metrics and active passes"
+                if school_uses_boarding
+                else "Return to the main school dashboard"
+            ),
             "url": reverse("core:dashboard"),
             "badge": "System",
             "badge_color": "bg-slate-100 text-slate-700 border-slate-200",
@@ -6938,7 +6954,7 @@ def global_search_view(request):
             }
         )
 
-    if is_super or role in GATE_ROLES:
+    if school_uses_boarding and (is_super or role in GATE_ROLES):
         system_quick_actions.append(
             {
                 "title": "Gate Dashboard",
@@ -6996,7 +7012,7 @@ def global_search_view(request):
             }
         )
 
-    if (
+    if school_uses_boarding and (
         is_super
         or role in SCHOOL_WIDE_BOARDING_ROLES
         or (house_scope is not None and role in ROLL_CALL_ROLES)
@@ -7051,7 +7067,7 @@ def global_search_view(request):
             }
         )
 
-    if is_boarding_leader_search:
+    if school_uses_boarding and is_boarding_leader_search:
         system_quick_actions.append(
             {
                 "title": "Houses & Dormitories Overview",
@@ -7076,7 +7092,11 @@ def global_search_view(request):
         system_quick_actions.append(
             {
                 "title": "Reports & Stats Dashboard",
-                "description": "Aggregated operational metrics and boarding analytics",
+                "description": (
+                    "Aggregated operational metrics and boarding analytics"
+                    if school_uses_boarding
+                    else "School reports and figures"
+                ),
                 "url": reverse("core:reports"),
                 "badge": "Reports",
                 "badge_color": "bg-sky-50 text-sky-700 border-sky-200",
@@ -7139,6 +7159,7 @@ def global_search_view(request):
     context = {
         "query": query,
         "is_short": False,
+        "shows_pass_check": works_with_secondary_students(request.user),
         "is_admin_search": is_admin_search,
         "can_search_create_exeat": can_search_create_exeat,
         "can_search_manage_conduct": can_search_manage_conduct,

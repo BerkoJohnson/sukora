@@ -13,7 +13,8 @@
             <div class="overflow-hidden">
                 <div class="font-semibold text-slate-900 dark:text-white text-xs truncate flex items-center gap-1.5">
                     <span>{{ s.full_name }}</span>
-                    {% if s.residency == 'Boarding' %}
+                    {% if not s.uses_secondary_records %}
+                    {% elif s.residency == 'Boarding' %}
                         <span class="inline-flex px-1.5 py-0.2 rounded text-[9px] font-bold bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/80">Boarder</span>
                     {% else %}
                         <span class="inline-flex px-1.5 py-0.2 rounded text-[9px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-700">Day Student</span>
@@ -24,14 +25,18 @@
                         <span>ID: {{ s.admission_no }}</span>
                         <span class="mx-1">•</span>
                         <span>{{ s.class_group.name|default:"No Class" }}</span>
+                        {% if s.uses_secondary_records %}
                         <span class="mx-1">•</span>
                         <span>{{ s.programme.name|default:"No Programme" }}</span>
+                        {% endif %}
                     </div>
+                    {% if s.uses_secondary_records %}
                     <div class="truncate">
                         <span>{{ s.house.name|default:"No House" }}</span>
                         <span class="mx-1">•</span>
                         <span>{{ s.dormitory.name|default:"No Dorm" }}</span>
                     </div>
+                    {% endif %}
                     {% if is_gate_lookup %}
                         {% with house_master=s.house.housemasters.first %}
                             {% if house_master %}
@@ -56,9 +61,9 @@
             </button>
             {% elif is_gate_lookup %}
             <span class="inline-flex items-center px-2 py-1 rounded-full bg-slate-100 text-slate-600 text-[10px] font-semibold border border-slate-200">View-only</span>
-            {% elif s.residency == 'Boarding' %}
+            {% elif is_sick_bay_lookup or s.residency == 'Boarding' %}
             <button type="button"
-                    @click="selectStudent('{{ s.id }}', '{{ s.full_name|escapejs }}', '{{ s.admission_no|escapejs }}', '{% if s.house %}{{ s.house.name|escapejs }}{% endif %}', '{% if s.dormitory %}{{ s.dormitory.name|escapejs }}{% endif %}', '{% if s.class_group %}{{ s.class_group.name|escapejs }}{% endif %}', '{{ s.gender }}', '{% if s.guardian %}{{ s.guardian.full_name|escapejs }}{% endif %}', '{% if s.guardian %}{{ s.guardian.phone_number|escapejs }}{% endif %}')"
+                    @click="selectStudent('{{ s.id }}', '{{ s.full_name|escapejs }}', '{{ s.admission_no|escapejs }}', '{% if s.house and s.uses_secondary_records %}{{ s.house.name|escapejs }}{% endif %}', '{% if s.dormitory and s.uses_secondary_records %}{{ s.dormitory.name|escapejs }}{% endif %}', '{% if s.class_group %}{{ s.class_group.name|escapejs }}{% endif %}', '{{ s.gender }}', '{% if s.guardian %}{{ s.guardian.full_name|escapejs }}{% endif %}', '{% if s.guardian %}{{ s.guardian.phone_number|escapejs }}{% endif %}', '{% if not s.uses_secondary_records %}{% elif s.residency == 'Boarding' %}Boarder{% else %}Day student{% endif %}')"
                     class="px-2.5 py-1 bg-brand-600 hover:bg-brand-700 dark:bg-sky-600 dark:hover:bg-sky-500 text-white rounded text-2xs font-semibold transition shadow-xs">
                 Select
             </button>

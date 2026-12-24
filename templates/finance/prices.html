@@ -26,11 +26,11 @@
       <li class="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
         <div class="min-w-0">
           <p class="text-sm font-semibold text-slate-900">{{ price.item.name }}</p>
-          <p class="mt-0.5 text-xs text-slate-600">{{ price.level_label }} · {{ price.residency_label }}</p>
+          <p class="mt-0.5 text-xs text-slate-600">{{ price.level_label }}{% if school_has_secondary or price.residency %} · {{ price.residency_label }}{% endif %}</p>
         </div>
         <div class="flex items-center gap-3">
           <span class="text-sm font-semibold text-slate-900">GH₵{{ price.amount|floatformat:"2g" }}</span>
-          {% if can_edit %}<a href="{% url 'finance:fees_price_edit' price.pk %}" class="inline-flex min-h-10 items-center justify-center rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50" aria-label="Change price for {{ price }}">Change</a>{% endif %}
+          {% if can_edit %}<a href="{% url 'finance:fees_price_edit' price.pk %}" class="inline-flex min-h-10 items-center justify-center rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50" aria-label="Change price for {% if school_has_secondary %}{{ price }}{% else %}{{ price.item.name }} · {{ price.level_label }}{% endif %}">Change</a>{% endif %}
         </div>
       </li>
       {% empty %}

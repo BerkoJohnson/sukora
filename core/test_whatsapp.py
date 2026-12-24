@@ -20,6 +20,7 @@ from core.models import (
     HouseMaster,
     ExeatReconciliation,
     Programme,
+    SchoolConfiguration,
     SMSConfiguration,
     StaffRole,
     Student,
@@ -770,6 +771,44 @@ class WhatsAppTwoWayHelpAndInboxTests(TestCase):
         self.assertIn(self.exeat.exeat_number, status_msg.body)
         self.assertIn("Mr. Boateng", hm_msg.body)
         self.assertIn("0249998888", hm_msg.body)
+
+    @patch("core.services.whatsapp.requests.post")
+    def test_basic_school_parents_get_no_exeat_or_house_options(self, post):
+        post.return_value = Mock(ok=True, status_code=200)
+        post.return_value.json.side_effect = [
+            {"messages": [{"id": f"wamid.out.b{number}"}]} for number in range(4)
+        ]
+
+        def menu(wamid):
+            with self.captureOnCommitCallbacks(execute=True):
+                self._signed_webhook_post(
+                    self._text_payload(wamid, "233241112222", "Menu")
+                )
+            sent = post.call_args.kwargs["json"]["interactive"]
+            return [row["id"] for row in sent["action"]["sections"][0]["rows"]]
+
+        school = SchoolConfiguration.get_solo()
+        school.enabled_levels = ["JHS", "SHS"]
+        school.save()
+        self.assertIn("status", menu("wamid.in.b1"))
+
+        ClassGroup.objects.filter(pk=self.student.class_group_id).update(
+            school_level="JHS", grade_number=1
+        )
+        options = menu("wamid.in.b2")
+        self.assertNotIn("status", options)
+        self.assertNotIn("housemaster", options)
+        self.assertIn("staff", options)
+
+        # A tap on an older menu goes to school staff instead of an exeat answer.
+        with self.captureOnCommitCallbacks(execute=True):
+            self._signed_webhook_post(
+                self._interactive_payload("wamid.in.b3", "233241112222", "status", "x")
+            )
+        self.assertFalse(
+            WhatsAppMessage.objects.filter(body__contains="Exeat Status*").exists()
+        )
+        self.assertTrue(WhatsAppConversation.objects.get().needs_staff_reply)
 
     def test_reconciled_student_out_is_reported_as_out(self):
         ExeatReconciliation.objects.create(

@@ -2427,9 +2427,7 @@ class SickBayVisitForm(forms.ModelForm):
         self.fields["student"].queryset = (
             Student.objects.exclude(
                 status__in=Student.INACTIVE_STATUSES
-            )
-            .filter(residency=Student.ResidencyStatus.BOARDING)
-            .order_by("full_name")
+            ).order_by("full_name")
         )
         self.fields["notes"].required = False
 
@@ -3800,12 +3798,17 @@ class GroupSMSForm(forms.Form):
         self.show_campus = bool(self.campuses)
         self.fields["house"].queryset = houses
         self.fields["form"].choices = _available_form_choices()
-        if not SchoolConfiguration.get_solo().has_secondary_levels:
-            self.fields["scope"].choices = [
-                choice
-                for choice in GroupSMSCampaign.Scope.choices
-                if choice[0] == GroupSMSCampaign.Scope.FORM
-            ]
+        scopes = GroupSMSCampaign.Scope
+        configuration = SchoolConfiguration.get_solo()
+        if not configuration.has_secondary_levels:
+            offered = (scopes.FORM, scopes.ALL_STUDENTS)
+        elif configuration.has_basic_levels:
+            offered = scopes
+        else:
+            offered = [group for group in scopes if group != scopes.ALL_STUDENTS]
+        self.fields["scope"].choices = [
+            (group.value, group.label) for group in offered
+        ]
         self.fields["scope"].widget.attrs["x-model"] = "scope"
         scope = self.initial_scope()
         for name, group_scopes in self.SCOPE_FIELDS.items():
@@ -3840,7 +3843,10 @@ class GroupSMSForm(forms.Form):
             self.add_error("form", "Choose a class year for this recipient group.")
         # Only the fields the chosen group can use survive, so a selection left
         # over from the previous group cannot silently narrow who is messaged.
-        if scope == GroupSMSCampaign.Scope.ALL_BOARDERS:
+        if scope in (
+            GroupSMSCampaign.Scope.ALL_BOARDERS,
+            GroupSMSCampaign.Scope.ALL_STUDENTS,
+        ):
             cleaned["house"] = None
             cleaned["form"] = ""
         elif scope == GroupSMSCampaign.Scope.HOUSE:

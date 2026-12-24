@@ -22,6 +22,7 @@ from core.permissions import (
     REPORT_ROLES,
     allowed_report_student_scopes,
     can_access_report_type,
+    default_report_type,
     get_campus_scope,
     get_house_scope,
 )
@@ -49,7 +50,7 @@ def _require_report_access(user, report_type):
 def _report_filters(request):
     values = request.GET.copy()
     if not values.get("report"):
-        values["report"] = "housing"
+        values["report"] = default_report_type()
     form = ReportFilterForm(values, user=request.api_user)
     if not form.is_valid():
         fields = {
@@ -68,7 +69,7 @@ def _report_filters(request):
 def reports(request):
     from core.services.reports import get_detailed_report
 
-    _require_report_access(request.api_user, request.GET.get("report") or "housing")
+    _require_report_access(request.api_user, request.GET.get("report") or default_report_type())
     filters, house, report = _build_report(request, get_detailed_report)
     return _paginated_report_response(request, report)
 
@@ -276,7 +277,7 @@ def _build_report(request, get_detailed_report):
     campus = get_campus_scope(request.api_user)
     campus_id = campus.pk if campus else None
     term = filters.get("term")
-    report_type = filters.get("report") or "housing"
+    report_type = filters.get("report") or default_report_type()
     default_scope = (
         "all" if "all" in allowed_report_student_scopes(request.api_user) else "boarding"
     )
@@ -317,7 +318,7 @@ def export_report(request):
     from core.services.report_export import export_report_response
     from core.services.reports import get_detailed_report
 
-    _require_report_access(request.api_user, request.GET.get("report") or "housing")
+    _require_report_access(request.api_user, request.GET.get("report") or default_report_type())
     filters, house, report = _build_report(request, get_detailed_report)
     campus = get_campus_scope(request.api_user)
     term = filters.get("term")
@@ -327,7 +328,7 @@ def export_report(request):
             file_format=request.GET.get("format", "csv"),
             actor=request.api_user,
             filters={
-                "report": filters.get("report") or "housing",
+                "report": filters.get("report") or default_report_type(),
                 "scope": house.name if house else "School-wide",
                 "campus": campus.name if campus else "All campuses",
                 "academic_term": str(term) if term else "All terms",
@@ -354,7 +355,7 @@ def print_report(request):
     from core.services.report_export import export_report_response
     from core.services.reports import get_detailed_report
 
-    report_type = request.GET.get("report") or "housing"
+    report_type = request.GET.get("report") or default_report_type()
     _require_report_access(request.api_user, report_type)
     filters, house, report = _build_report(request, get_detailed_report)
     report["record_count"] = sum(
@@ -381,7 +382,7 @@ def print_report(request):
             file_format="pdf",
             actor=request.api_user,
             filters={
-                "report": filters.get("report") or "housing",
+                "report": filters.get("report") or default_report_type(),
                 "scope": house.name if house else "School-wide",
                 "academic_term": str(term) if term else "All terms",
                 "date_from": filters.get("date_from"),

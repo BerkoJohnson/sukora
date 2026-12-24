@@ -353,7 +353,7 @@ def _group_campaign_students(campaign: GroupSMSCampaign):
         if year is None:
             return students.none()
         students = students.filter(cohort_q(Cohort(*year.cohort)))
-    else:
+    elif campaign.scope != GroupSMSCampaign.Scope.ALL_STUDENTS:
         students = students.filter(residency=Student.ResidencyStatus.BOARDING)
     if campaign.campus_id:
         students = students.filter(
@@ -768,11 +768,13 @@ def match_guardian_and_active_students(
     return by_id[matched_ids[0]], active_students
 
 
-def _visible_help_topics(is_verified: bool) -> list[WhatsAppHelpTopic]:
+def _visible_help_topics(
+    is_verified: bool, *, shows_pass_options: bool
+) -> list[WhatsAppHelpTopic]:
     qs = WhatsAppHelpTopic.objects.filter(is_active=True)
     if not is_verified:
         qs = qs.filter(requires_verified_guardian=False)
-    reserved_rows = 3 if is_verified else 1
+    reserved_rows = 3 if shows_pass_options else 1
     max_topics = max(0, _MAX_INTERACTIVE_LIST_ROWS - reserved_rows)
     return list(qs.order_by("display_order", "title")[:max_topics])
 
@@ -781,16 +783,21 @@ def _build_menu_message(
     *,
     school_name: str,
     welcome_message: str,
-    is_verified: bool,
+    shows_pass_options: bool,
+    explains_registration: bool,
     topics: list[WhatsAppHelpTopic],
     header_note: str = "",
 ) -> tuple[str, dict]:
-    """Build both a readable numbered text fallback and a Meta interactive list."""
+    """Build both a readable numbered text fallback and a Meta interactive list.
+
+    ``shows_pass_options`` adds the exeat and housemaster lookups, which only
+    parents with an SHS or SHTS child use.
+    """
     rows = []
     menu_lines = []
     option_number = 1
 
-    if is_verified:
+    if shows_pass_options:
         rows.append(
             {
                 "id": "status",
@@ -836,7 +843,7 @@ def _build_menu_message(
     parts = [greeting]
     if header_note:
         parts.append(header_note)
-    if not is_verified:
+    if explains_registration:
         parts.append(
             "Note: Live student lookups are available only from a parent/guardian number registered with the school."
         )
@@ -847,7 +854,7 @@ def _build_menu_message(
     body_text = greeting
     if header_note:
         body_text = f"{greeting}\n{header_note}"
-    if not is_verified:
+    if explains_registration:
         body_text += "\n(Register your number with the school for live student lookups.)"
     interactive_payload = {
         "type": "list",
@@ -1066,7 +1073,20 @@ def _route_inbound_message(
     welcome_message = wa_config.welcome_message if wa_config else ""
 
     is_verified = bool(students)
-    topics = _visible_help_topics(is_verified)
+    # Basic pupils have no exeats or houses to look up (D24).
+    pass_students = [
+        student for student in students if student.uses_secondary_records
+    ]
+    menu_options = {
+        "school_name": school_name,
+        "welcome_message": welcome_message,
+        "shows_pass_options": bool(pass_students),
+        "explains_registration": not is_verified
+        and school_config.has_secondary_levels,
+    }
+    topics = _visible_help_topics(
+        is_verified, shows_pass_options=menu_options["shows_pass_options"]
+    )
     normalized_cmd = (selected_key or raw_text or "").strip().lower()
 
     if normalized_cmd in _OPT_OUT_COMMANDS:
@@ -1106,10 +1126,7 @@ def _route_inbound_message(
 
     if normalized_cmd in _GREETING_OR_MENU_COMMANDS:
         body, interactive_payload = _build_menu_message(
-            school_name=school_name,
-            welcome_message=welcome_message,
-            is_verified=is_verified,
-            topics=topics,
+            **menu_options, topics=topics
         )
         return WhatsAppMessage.MessageType.INTERACTIVE, body, interactive_payload, False
 
@@ -1140,7 +1157,7 @@ def _route_inbound_message(
     # Map numeric shortcuts dynamically so verified vs unverified lists align cleanly
     numeric_map: dict[str, str] = {}
     next_index = 1
-    if is_verified:
+    if pass_students:
         numeric_map[str(next_index)] = "status"
         next_index += 1
         numeric_map[str(next_index)] = "housemaster"
@@ -1150,33 +1167,24 @@ def _route_inbound_message(
         next_index += 1
 
     resolved_action = numeric_map.get(normalized_cmd, normalized_cmd)
-    if resolved_action == "status":
+    if resolved_action in ("status", "housemaster") and (
+        pass_students or menu_options["explains_registration"]
+    ):
         if not is_verified:
             body, interactive_payload = _build_menu_message(
-                school_name=school_name,
-                welcome_message=welcome_message,
-                is_verified=False,
+                **menu_options,
                 topics=topics,
                 header_note=(
                     "We could not match this phone number to an enrolled student's guardian record."
                 ),
             )
             return WhatsAppMessage.MessageType.INTERACTIVE, body, interactive_payload, False
-        return WhatsAppMessage.MessageType.TEXT, _build_student_status_reply(students), {}, False
-
-    if resolved_action == "housemaster":
-        if not is_verified:
-            body, interactive_payload = _build_menu_message(
-                school_name=school_name,
-                welcome_message=welcome_message,
-                is_verified=False,
-                topics=topics,
-                header_note=(
-                    "We could not match this phone number to an enrolled student's guardian record."
-                ),
-            )
-            return WhatsAppMessage.MessageType.INTERACTIVE, body, interactive_payload, False
-        return WhatsAppMessage.MessageType.TEXT, _build_housemaster_contact_reply(students), {}, False
+        build_reply = (
+            _build_student_status_reply
+            if resolved_action == "status"
+            else _build_housemaster_contact_reply
+        )
+        return WhatsAppMessage.MessageType.TEXT, build_reply(pass_students), {}, False
 
     if resolved_action.startswith("topic:"):
         topic = topic_by_id.get(resolved_action.split(":", 1)[1].strip())
@@ -1191,9 +1199,7 @@ def _route_inbound_message(
     # Free-form parent question: flag for staff inbox so nothing falls through the cracks
     if is_first_inbound:
         body, interactive_payload = _build_menu_message(
-            school_name=school_name,
-            welcome_message=welcome_message,
-            is_verified=is_verified,
+            **menu_options,
             topics=topics,
             header_note="Your message has been logged for school staff. You can also pick a quick topic below:",
         )

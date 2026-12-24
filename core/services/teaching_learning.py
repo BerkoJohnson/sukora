@@ -164,7 +164,9 @@ def _require_academic_head_or_admin(
     if actor.is_superuser or (profile and profile.can_oversee_teaching_learning):
         return profile
     raise PermissionDenied(
-        "Only the Academic Head or System Administrator may manage yearly Form Master assignments and school-wide teaching oversight."
+        "Only the Academic Head or System Administrator may manage yearly "
+        f"{SchoolConfiguration.for_levels().form_master_label} assignments and "
+        "school-wide teaching oversight."
     )
 
 
@@ -189,7 +191,8 @@ def assign_or_reassign_form_master(
         teacher.role == StaffRole.FORM_MASTER or teacher.is_teaching_staff
     ):
         raise ValidationError(
-            "Only a Form Master or Classroom Teacher can be assigned to oversee a class group."
+            f"Only a {class_group.form_master_label} or Classroom Teacher can be "
+            "assigned to oversee a class group."
         )
 
     now = timezone.now()
@@ -208,12 +211,13 @@ def assign_or_reassign_form_master(
     )
 
     if notify and teacher.user_id:
+        label = class_group.form_master_label
         StaffNotification.objects.create(
             user=teacher.user,
             kind=StaffNotification.Kind.FORM_MASTER_ASSIGNMENT,
-            title=f"Form Master Assignment: {class_group.name} ({academic_year.name})",
+            title=f"{label} Assignment: {class_group.name} ({academic_year.name})",
             message=(
-                f"You have been assigned as Form Master for {class_group.name} "
+                f"You have been assigned as {label} for {class_group.name} "
                 f"for the {academic_year.name} academic year to oversee the affairs of the class."
             ),
             url="/academics/form-master/",
@@ -744,7 +748,8 @@ def get_form_master_class_overview(
 
         if not (actor.is_superuser or is_assigned_fm):
             raise PermissionDenied(
-                "Only the assigned Form Master for this class group may access the Form Master workspace."
+                f"Only the assigned {class_group.form_master_label} for this class "
+                f"group may access the {class_group.form_master_label} workspace."
             )
 
     students = list(
@@ -2163,7 +2168,8 @@ def record_daily_class_attendance(
         )
         if not (actor.is_superuser or is_assigned_fm):
             raise PermissionDenied(
-                "Only the assigned Form Master for this class group may mark daily class attendance."
+                f"Only the assigned {class_group.form_master_label} for this class "
+                "group may mark daily class attendance."
             )
 
     valid_statuses = {choice[0] for choice in ClassAttendanceRecord.Status.choices}

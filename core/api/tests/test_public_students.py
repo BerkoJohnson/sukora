@@ -20,6 +20,7 @@ from core.models import (
     ExeatMovement,
     HouseMaster,
     MovementConcernReport,
+    SchoolConfiguration,
     StaffRole,
 )
 
@@ -200,6 +201,15 @@ class PublicStudentPassApiTests(TestCase):
 
         self.assertEqual(response.status_code, 403)
         self.assertEqual(response.json()["error"]["code"], "feature_unavailable")
+
+    def test_a_basic_pupil_has_no_public_pass(self):
+        school = SchoolConfiguration.get_solo()
+        school.enabled_levels = ["PRIMARY"]
+        school.save()
+
+        self.assertEqual(self.client.get(self.path).status_code, 404)
+        self.assertEqual(self._post({"details": "Seen outside."}).status_code, 404)
+        self.assertFalse(MovementConcernReport.objects.exists())
 
     def test_expired_or_unknown_public_tokens_are_not_found(self):
         self.student.public_token_expires_at = timezone.now() - timedelta(seconds=1)

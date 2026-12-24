@@ -8,7 +8,7 @@
     <div>
       <h1 class="text-base font-bold text-slate-900 dark:text-white">Sick Bay Register</h1>
       <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">
-        Check students in when they arrive and check them out when they leave. Open visits are used during roll call.
+        Check students in when they arrive and check them out when they leave.{% if school_has_secondary %} Open visits are used during roll call.{% endif %}
       </p>
     </div>
     <div class="flex items-center gap-2">
@@ -41,13 +41,14 @@
              id: '{{ selected_student.id }}',
              name: '{{ selected_student.full_name|escapejs }}',
              admission_no: '{{ selected_student.admission_no|escapejs }}',
-             house: '{{ selected_student.house.name|default:''|escapejs }}',
-             dorm: '{{ selected_student.dormitory.name|default:''|escapejs }}',
-             classGroup: '{{ selected_student.class_group.name|default:''|escapejs }}'
+             house: '{% if selected_student.uses_secondary_records %}{{ selected_student.house.name|default:''|escapejs }}{% endif %}',
+             dorm: '{% if selected_student.uses_secondary_records %}{{ selected_student.dormitory.name|default:''|escapejs }}{% endif %}',
+             classGroup: '{{ selected_student.class_group.name|default:''|escapejs }}',
+             residency: '{% if not selected_student.uses_secondary_records %}{% elif selected_student.residency == 'Boarding' %}Boarder{% else %}Day student{% endif %}'
            }{% else %}null{% endif %},
            searchQuery: '',
-           selectStudent(id, name, admission_no, house, dorm, classGroup, gender, guardian, phone) {
-             this.selectedStudent = { id, name, admission_no, house, dorm, classGroup };
+           selectStudent(id, name, admission_no, house, dorm, classGroup, gender, guardian, phone, residency) {
+             this.selectedStudent = { id, name, admission_no, house, dorm, classGroup, residency };
              this.searchQuery = '';
              const resultsEl = document.getElementById('sickbay-student-search-results');
              if (resultsEl) resultsEl.innerHTML = '';
@@ -116,7 +117,7 @@
               <div class="overflow-hidden">
                 <div class="flex items-center gap-2">
                   <span class="font-bold text-white text-xs truncate" x-text="selectedStudent ? selectedStudent.name : ''"></span>
-                  <span class="inline-flex px-1.5 py-0.2 rounded text-[9px] font-bold bg-emerald-950/50 text-emerald-300 border border-emerald-800/80">Boarder</span>
+                  <span x-show="selectedStudent && selectedStudent.residency" x-text="selectedStudent ? selectedStudent.residency : ''" class="inline-flex px-1.5 py-0.2 rounded text-[9px] font-bold bg-emerald-950/50 text-emerald-300 border border-emerald-800/80"></span>
                 </div>
                 <div class="text-[11px] text-slate-400 flex flex-wrap items-center gap-2 mt-0.5">
                   <span class="font-mono" x-text="'ID: ' + (selectedStudent ? selectedStudent.admission_no : '')"></span>
@@ -179,7 +180,7 @@
     <div class="flex items-center justify-between border-b border-slate-200 px-4 py-3 dark:border-slate-800">
       <div>
         <h2 class="text-sm font-bold text-slate-900 dark:text-white">Currently in Sick Bay</h2>
-        <p class="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">Open visits are automatically marked Infirmary during roll call.</p>
+        {% if school_has_secondary %}<p class="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">Open visits are automatically marked Infirmary during roll call.</p>{% endif %}
       </div>
       <span class="rounded-full bg-sky-50 px-2 py-1 text-[10px] font-semibold text-sky-700 dark:bg-sky-950/50 dark:text-sky-300">{{ open_visits|length }} open</span>
     </div>
@@ -189,7 +190,7 @@
           <div class="min-w-0">
             <p class="text-xs font-semibold text-slate-900 dark:text-white">{{ visit.student.full_name }}</p>
             <p class="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
-              {{ visit.student.admission_no }} · {{ visit.student.house.name|default:"No house" }} · Checked in {{ visit.checked_in_at|date:"M d, Y H:i" }}
+              {{ visit.student.admission_no }} · {% if visit.student.uses_secondary_records %}{{ visit.student.house.name|default:"No house" }}{% else %}{{ visit.student.class_group.name|default:"No class" }}{% endif %} · Checked in {{ visit.checked_in_at|date:"M d, Y H:i" }}
             </p>
             {% if visit.notes %}<p class="mt-1 text-[11px] text-slate-500 dark:text-slate-400">{{ visit.notes }}</p>{% endif %}
           </div>

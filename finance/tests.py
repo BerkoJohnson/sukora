@@ -631,6 +631,25 @@ class AccessTests(FinanceTestCase):
         )
         self.assertContains(self.client.post(url, values), "already has a price")
 
+    def test_a_basic_school_keeps_an_older_boarding_price(self):
+        price = self.price("Feeding", "20.00", residency=BOARDING)
+        school = SchoolConfiguration.get_solo()
+        school.enabled_levels = ["JHS"]
+        school.save()
+        self.client.force_login(self.admin)
+        response = self.client.post(
+            reverse("finance:fees_price_edit", args=[price.pk]),
+            {
+                "term": self.term.pk,
+                "fee_name": "Feeding",
+                "level": price.level,
+                "amount": "25.00",
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        price.refresh_from_db()
+        self.assertEqual((price.amount, price.residency), (Decimal("25.00"), BOARDING))
+
     def test_the_bursar_cannot_approve(self):
         fee_request = self.request(Kind.REVERSAL, payment=self.payment)
         url = reverse("finance:fees_request_decide", args=[fee_request.pk])

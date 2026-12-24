@@ -25,6 +25,7 @@ from core.models import (
     SMSDelivery,
     MovementConcernReport,
     ConfigurationAuditLog,
+    SchoolConfiguration,
 )
 
 _DORMITORY_GENDER_LABELS = {"M": "Boys Dormitory", "F": "Girls Dormitory"}
@@ -86,6 +87,25 @@ def _plural(count, singular, plural=None):
     if count == 1:
         return f"{count} {singular}"
     return f"{count} {plural or singular + 's'}"
+
+
+def _groups_by_class():
+    """Schools with only basic levels have classes instead of houses (D24)."""
+    return not SchoolConfiguration.for_levels().has_secondary_levels
+
+
+def _place(row, by_class, prefix="student__"):
+    """Where a student belongs: the class, or the house and dormitory."""
+    if by_class:
+        return (row[f"{prefix}class_group__name"] or "No class",)
+    return (
+        row[f"{prefix}house__name"] or "Unassigned",
+        row[f"{prefix}dormitory__name"] or "Unassigned",
+    )
+
+
+def _place_headers(by_class):
+    return ("Class",) if by_class else ("House", "Dormitory")
 
 
 def _apply_campus_filter(queryset, campus_id, primary_lookup, *, fallback_lookups=()):
@@ -1341,12 +1361,14 @@ def get_detailed_report(
         incidents = incidents.filter(created_at__date__lte=date_to)
     if term_id:
         incidents = incidents.filter(academic_term_id=term_id)
+    by_class = _groups_by_class()
     active_incidents = incidents.filter(corrected_at__isnull=True)
     incident_rows = incidents.values(
         "created_at",
         "student__full_name",
         "student__house__name",
         "student__dormitory__name",
+        "student__class_group__name",
         "offense",
         "severity",
         "action_taken",
@@ -1371,6 +1393,7 @@ def get_detailed_report(
             "student__full_name",
             "student__house__name",
             "student__dormitory__name",
+            "student__class_group__name",
         )
         .annotate(incident_count=Count("id"))
         .filter(incident_count__gte=2)
@@ -1379,8 +1402,7 @@ def get_detailed_report(
     repeat_student_rows = [
         (
             student["student__full_name"],
-            student["student__house__name"] or "Unassigned",
-            student["student__dormitory__name"] or "Unassigned",
+            *_place(student, by_class),
             student["incident_count"],
         )
         for student in repeat_students
@@ -1424,8 +1446,7 @@ def get_detailed_report(
         (
             incident["created_at"],
             incident["student__full_name"],
-            incident["student__house__name"] or "Unassigned",
-            incident["student__dormitory__name"] or "Unassigned",
+            *_place(incident, by_class),
             incident["offense"],
             _SEVERITY_LABELS.get(incident["severity"], incident["severity"]),
             incident["action_taken"],
@@ -1447,12 +1468,15 @@ def get_detailed_report(
             "infraction register tracking offense categories, severity tiers (Minor, "
             "Major, Critical), sanctions applied, and repeat-offender caseloads."
         ),
-        "ges_audience": "GES Disciplinary Committee, Guidance & Counselling & Senior Housemaster",
+        "ges_audience": (
+            "GES Disciplinary Committee and Guidance & Counselling"
+            if by_class
+            else "GES Disciplinary Committee, Guidance & Counselling & Senior Housemaster"
+        ),
         "headers": (
             "Logged",
             "Student",
-            "House",
-            "Dormitory",
+            *_place_headers(by_class),
             "Incident",
             "Severity",
             "Action Taken",
@@ -1496,7 +1520,7 @@ def get_detailed_report(
             },
             {
                 "title": "Students with multiple recorded incidents",
-                "headers": ("Student", "House", "Dormitory", "Recorded incidents"),
+                "headers": ("Student", *_place_headers(by_class), "Recorded incidents"),
                 "rows": repeat_student_rows,
             },
             {
@@ -3374,7 +3398,11 @@ def get_sms_usage_summary(house_id=None, date_from=None, date_to=None, term_id=N
             "consumption, automated guardian notification delivery rates, and "
             "carrier/provider failure diagnostics."
         ),
-        "ges_audience": "School Administrator, ICT Officer & Senior Housemaster",
+        "ges_audience": (
+            "School Administrator & ICT Officer"
+            if _groups_by_class()
+            else "School Administrator, ICT Officer & Senior Housemaster"
+        ),
         "layout": "sms_usage",
         "point_in_time": False,
         "gauge": {"used": used, "limit": limit, "percent": percent},
@@ -3691,6 +3719,74 @@ def _staff_activity_report(house_id=None, date_from=None, date_to=None, term_id=
     }
 
 
+def _sick_bay_visits_report(visits):
+    """The welfare report of a basic school, which has only sick bay visits."""
+    student_rows = (
+        visits.exclude(student__status=Student.EnrollmentStatus.COMPLETED)
+        .values("student_id", "student__full_name", "student__class_group__name")
+        .annotate(visit_count=Count("id"), last_visit=Max("checked_in_at"))
+        .order_by("-visit_count", "student__full_name")
+    )
+    rows = []
+    classes = {}
+    for student in student_rows:
+        class_name = student["student__class_group__name"] or "No class"
+        count = student["visit_count"]
+        rows.append(
+            (
+                student["student__full_name"],
+                class_name,
+                count,
+                timezone.localtime(student["last_visit"]).date(),
+            )
+        )
+        totals = classes.setdefault(class_name, [0, 0, 0])
+        totals[0] += 1
+        totals[1] += count
+        totals[2] += count >= 2
+    total_visits = sum(row[2] for row in rows)
+    repeat_count = sum(1 for row in rows if row[2] >= 2)
+    return {
+        "title": "Welfare & Sick Bay Visits",
+        "ges_purpose": (
+            "Register of students seen in the school sick bay, showing who has "
+            "visited more than once."
+        ),
+        "ges_audience": "Headteacher & School Nurse",
+        "headers": ("Student", "Class", "Sick-bay visits", "Last visit"),
+        "rows": rows,
+        "verdict": {
+            "headline": (
+                f"{len(rows)} student(s) seen in the sick bay — {repeat_count} more than once"
+                if rows
+                else "No sick-bay visits in this period"
+            ),
+            "notes": [f"{total_visits} sick-bay visit(s)"],
+        },
+        "summary": (
+            ("Students seen", len(rows)),
+            ("Sick-bay visits", total_visits),
+            ("Students with 2+ visits", repeat_count),
+        ),
+        "sections": (
+            {
+                "title": "Sick-bay visits by class",
+                "headers": (
+                    "Class",
+                    "Students seen",
+                    "Sick-Bay Visits",
+                    "Students with 2+ visits",
+                ),
+                "rows": [(name, *totals) for name, totals in sorted(classes.items())],
+            },
+        ),
+        "highlights": (
+            "Visit notes are kept out of this report.",
+        ),
+        "point_in_time": False,
+    }
+
+
 def _welfare_infirmary_report(
     house_id=None, date_from=None, date_to=None, term_id=None, student_scope="all", campus_id=None
 ):
@@ -3737,6 +3833,8 @@ def _welfare_infirmary_report(
                 checked_in_at__date__gte=term_obj.start_date,
                 checked_in_at__date__lte=term_obj.end_date,
             )
+    if _groups_by_class():
+        return _sick_bay_visits_report(sick_bay)
 
     infirmary_rows = infirmary.values("student_id").annotate(
         count=Count("id"),
@@ -3887,9 +3985,10 @@ def _data_completeness_report(house_id=None, student_scope="all", campus_id=None
     """List student register records with missing guardian, identity, or placement data."""
     students = (
         Student.objects.exclude(status=Student.EnrollmentStatus.COMPLETED)
-        .select_related("house", "dormitory")
+        .select_related("house", "dormitory", "class_group")
         .order_by("full_name")
     )
+    by_class = _groups_by_class()
     students = _filter_student_scope(students, student_scope, lookup="residency")
     if house_id is not None:
         students = students.filter(house_id=house_id)
@@ -3904,7 +4003,10 @@ def _data_completeness_report(house_id=None, student_scope="all", campus_id=None
     total = 0
     for student in students:
         total += 1
-        h_name = student.house.name if student.house else "Unassigned"
+        if by_class:
+            h_name = student.class_group.name if student.class_group else "No class"
+        else:
+            h_name = student.house.name if student.house else "Unassigned"
         h_bucket = house_hygiene.setdefault(
             h_name,
             {"total": 0, "complete": 0, "no_guardian": 0, "no_photo": 0, "no_dob": 0},
@@ -3923,7 +4025,7 @@ def _data_completeness_report(house_id=None, student_scope="all", campus_id=None
             gaps.append("No photo")
             counters["photo"] += 1
             h_bucket["no_photo"] += 1
-        if student.residency == Student.ResidencyStatus.BOARDING:
+        if not by_class and student.residency == Student.ResidencyStatus.BOARDING:
             if not student.dormitory_id:
                 gaps.append("No dormitory")
                 counters["dorm"] += 1
@@ -3936,7 +4038,7 @@ def _data_completeness_report(house_id=None, student_scope="all", campus_id=None
                     student.full_name,
                     student.admission_no,
                     h_name,
-                    student.get_residency_display(),
+                    *(() if by_class else (student.get_residency_display(),)),
                     len(gaps),
                     ", ".join(gaps),
                 )
@@ -3945,7 +4047,7 @@ def _data_completeness_report(house_id=None, student_scope="all", campus_id=None
             complete += 1
             h_bucket["complete"] += 1
 
-    rows.sort(key=lambda row: (-row[4], row[0].casefold()))
+    rows.sort(key=lambda row: (-row[-2], row[0].casefold()))
     completion_rate = round(complete * 100 / total, 1) if total else 0
     house_hygiene_rows = [
         (
@@ -3962,16 +4064,22 @@ def _data_completeness_report(house_id=None, student_scope="all", campus_id=None
     return {
         "title": "Data Completeness / Register Hygiene",
         "ges_purpose": (
-            "GES student registry, CSSPS/WAEC bio-data, and parent communication "
+            "Student records with missing guardian contacts, dates of birth, or "
+            "passport photographs."
+            if by_class
+            else "GES student registry, CSSPS/WAEC bio-data, and parent communication "
             "readiness audit identifying missing guardian contacts, dates of birth, "
             "passport photographs, and boarding placement records."
         ),
-        "ges_audience": "School Administrator, Academic/EMIS Officer & Senior Housemaster",
+        "ges_audience": (
+            "School Administrator & Academic/EMIS Officer"
+            if by_class
+            else "School Administrator, Academic/EMIS Officer & Senior Housemaster"
+        ),
         "headers": (
             "Student",
             "Admission No",
-            "House",
-            "Residency",
+            *(("Class",) if by_class else ("House", "Residency")),
             "Missing fields",
             "Missing",
         ),
@@ -3995,7 +4103,7 @@ def _data_completeness_report(house_id=None, student_scope="all", campus_id=None
             ("Completion", f"{completion_rate}%"),
             ("No guardian", counters["guardian"]),
             ("No photo", counters["photo"]),
-            ("No dormitory", counters["dorm"]),
+            *(() if by_class else (("No dormitory", counters["dorm"]),)),
         ),
         "sections": (
             {
@@ -4005,14 +4113,20 @@ def _data_completeness_report(house_id=None, student_scope="all", campus_id=None
                     ("No guardian contact", counters["guardian"]),
                     ("No date of birth", counters["dob"]),
                     ("No photo", counters["photo"]),
-                    ("Boarders without dormitory", counters["dorm"]),
-                    ("Boarders without room", counters["room"]),
+                    *(
+                        ()
+                        if by_class
+                        else (
+                            ("Boarders without dormitory", counters["dorm"]),
+                            ("Boarders without room", counters["room"]),
+                        )
+                    ),
                 ),
             },
             {
-                "title": "Registry completeness by house",
+                "title": f"Registry completeness by {'class' if by_class else 'house'}",
                 "headers": (
-                    "House",
+                    "Class" if by_class else "House",
                     "Active Students",
                     "Fully Complete",
                     "With Gaps",
@@ -4024,7 +4138,13 @@ def _data_completeness_report(house_id=None, student_scope="all", campus_id=None
             },
         ),
         "highlights": (
-            "Day students are not expected to have a dormitory or room, so those fields are not counted against them.",
+            *(
+                ()
+                if by_class
+                else (
+                    "Day students are not expected to have a dormitory or room, so those fields are not counted against them.",
+                )
+            ),
             "Missing guardian contacts block SMS notifications; missing photos block ID card printing.",
         ),
         "point_in_time": True,
@@ -4350,11 +4470,14 @@ def _intervention_effectiveness_report(
     if term_id:
         records = records.filter(academic_term_id=term_id)
 
+    by_class = _groups_by_class()
+    group_field = "student__class_group__name" if by_class else "student__house__name"
+    group_label = "Class" if by_class else "House"
     student_records = {}
     for record in records.values(
         "student_id",
         "student__full_name",
-        "student__house__name",
+        group_field,
         "created_at",
         "corrected_at",
     ).order_by("student_id", "created_at"):
@@ -4362,7 +4485,8 @@ def _intervention_effectiveness_report(
             record["student_id"],
             {
                 "name": record["student__full_name"],
-                "house": record["student__house__name"] or "Unassigned",
+                "house": record[group_field]
+                or ("No class" if by_class else "Unassigned"),
                 "total": 0,
                 "corrected": 0,
                 "active": 0,
@@ -4445,7 +4569,7 @@ def _intervention_effectiveness_report(
     )
     headers = (
         "Student",
-        "House",
+        group_label,
         "Records",
         "Corrected",
         "Active",
@@ -4459,7 +4583,11 @@ def _intervention_effectiveness_report(
             "measuring disciplinary record correction turnaround and post-intervention "
             "student recidivism."
         ),
-        "ges_audience": "Guidance & Counselling Coordinator, Disciplinary Committee & Housemasters",
+        "ges_audience": (
+            "Guidance & Counselling Coordinator & Disciplinary Committee"
+            if by_class
+            else "Guidance & Counselling Coordinator, Disciplinary Committee & Housemasters"
+        ),
         "headers": headers,
         "rows": rows,
         "verdict": {
@@ -4483,9 +4611,9 @@ def _intervention_effectiveness_report(
         ),
         "sections": (
             {
-                "title": "Rehabilitation & recidivism summary by house",
+                "title": f"Rehabilitation & recidivism summary by {group_label.lower()}",
                 "headers": (
-                    "House",
+                    group_label,
                     "Students with Records",
                     "Total Records",
                     "Corrected Records",

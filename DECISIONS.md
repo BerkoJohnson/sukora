@@ -616,8 +616,8 @@ allowed any reduction or refund.
 
 ## D24 — Each school sees only what fits its level
 
-- **Status:** Implemented, with the shared pages listed below still to follow
-- **Approved by:** Project owner (2026-12-24)
+- **Status:** Implemented
+- **Approved by:** Project owner (2026-12-24; shared pages and sick bay the same day)
 - **Date:** 2026-12-24
 - **References:** `tenancy/entitlements.py`, `core/models.py` (`SchoolConfiguration.has_secondary_levels`), `core/permissions.py` (`works_with_secondary_students`), `core/test_school_type_views.py`
 
@@ -644,11 +644,23 @@ school saw exeats, houses, roll call, and programmes.
 - STEM schools use the SHS level and add their own programmes. There are no fixed subject lists.
 - Old records are hidden, never deleted. A school cannot remove its SHS and SHTS levels while an
   exeat is pending or active.
-- SHS-only schools are unchanged.
+- SHS-only schools are unchanged, apart from the sick bay.
 
-**Still to follow:** the sick bay page and its student search, the shared search box, the house and
-dormitory columns in reports, the day-or-boarding choice on fee prices, the printed class
-timetable, and some message wording.
+**Shared pages (added 2026-12-24):**
+
+| | Old rule | New rule |
+| --- | --- | --- |
+| Sick bay check-in | Boarders only | Any active student, in every school |
+| Reports in a basic school | House and dormitory columns | Class column; no staff activity report |
+| Fee prices in a basic school | Day or boarding choice | No choice; an older price keeps its own |
+| Messages to parents | One class year in a basic school | Schools with basic levels can also choose all students |
+| Parents' WhatsApp menu | Exeat status and housemaster for every parent | Only for parents with an SHS or SHTS child |
+| Morning boarding digest | Every school with Insights | Schools with an SHS or SHTS level |
+| Public exeat check in the mobile API | Every student | SHS and SHTS students, as on the website |
+
+Reports in combined schools still use house and dormitory. The mobile API still returns the house and
+exeat fields, empty for basic students, so that the app keeps working. The word "Day" stays on
+student ID cards. Schools edit their own starting conduct categories and WhatsApp help topics.
 
 **Reason:** Staff of basic schools were shown features that do not apply to them.
 
