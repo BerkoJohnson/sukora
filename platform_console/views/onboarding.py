@@ -33,6 +33,7 @@ from platform_console.forms.onboarding import (
     structure_sections,
 )
 from tenancy.models import OnboardingSession, OnboardingStatus, PlatformJobStatus
+from tenancy.services.enquiries import enquiry_setup, link_enquiry_to_setup
 from tenancy.services.jobs import (
     PROVISIONING_STEP,
     can_queue_provisioning,
@@ -52,6 +53,7 @@ from tenancy.services.school_setup import (
     describe_school_setup,
     summarize_tenant_roster,
 )
+from website.models import DemoRequest
 
 
 _ROSTER_ROW_ERROR = re.compile(
@@ -149,6 +151,17 @@ def onboarding_wizard(request, session_id=None):
             return HttpResponseForbidden("Platform owner access required.")
         # Saved with the first step, so opening the page leaves no empty draft.
         session = OnboardingSession(operator=request.user.get_username())
+        lead_id = request.GET.get("lead") or ""
+        if lead_id.isdecimal():
+            session.lead = get_object_or_404(DemoRequest, pk=lead_id)
+            existing = enquiry_setup(session.lead)
+            if existing is not None:
+                messages.info(
+                    request, "A school setup was already started for this enquiry."
+                )
+                return redirect(
+                    "platform_console:onboarding_wizard", session_id=existing.pk
+                )
     if session.status == OnboardingStatus.COMPLETED:
         messages.info(request, "This school setup is already complete.")
         return redirect("platform_console:onboarding_pipeline")
@@ -164,6 +177,9 @@ def onboarding_wizard(request, session_id=None):
         level for level in profile.levels if level in SECONDARY_SCHOOL_LEVELS
     ]
     initial = dict(session.step_data) if step <= 4 or step == 7 else {}
+    if session.pk is None and session.lead is not None:
+        # The enquiry form allows longer names than a school may have.
+        initial["school_name"] = session.lead.school_name[:150]
     if step == 1 and _school_is_created(session):
         initial.update(
             enabled_levels=profile.levels, residency_mode=profile.residency_mode
@@ -377,9 +393,14 @@ def onboarding_wizard(request, session_id=None):
                 _show_form_errors(request, step_form)
         elif step_form and step_form.is_valid():
             values = dict(step_form.cleaned_data)
+            starts_from_enquiry = session.pk is None and session.lead is not None
             if session.pk is None:
                 session.save()
             if _save_step(request, session, step, values):
+                if starts_from_enquiry:
+                    link_enquiry_to_setup(
+                        session, operator=request.user.get_username()
+                    )
                 return redirect(
                     "platform_console:onboarding_wizard",
                     session_id=session.pk,

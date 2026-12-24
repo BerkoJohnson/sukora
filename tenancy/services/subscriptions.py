@@ -1,5 +1,9 @@
-from datetime import date
+from collections.abc import Iterable
+from datetime import date, timedelta
 from decimal import Decimal
+
+from django.db import transaction
+from django.utils import timezone
 
 from tenancy.feature_defaults import PLAN_DEFAULTS
 from tenancy.models import (
@@ -169,6 +173,22 @@ def get_or_create_subscription(tenant: Tenant) -> TenantSubscription:
 
 PLAN_LIMIT_KEYS = ("max_students", "max_staff", "max_dormitories", "max_sms_monthly")
 CUSTOM_CAPACITY_FIELDS = ("custom_student_capacity", "custom_staff_capacity")
+CLEARABLE_FIELDS = (
+    *CUSTOM_CAPACITY_FIELDS,
+    "custom_base_price",
+    "subscription_start",
+    "subscription_end",
+    "next_renewal_date",
+)
+EDITABLE_FIELDS = (
+    "plan_tier",
+    "billing_cycle",
+    "extra_student_blocks",
+    "priority_support_enabled",
+    "enterprise_contract_ref",
+    "currency",
+    *CLEARABLE_FIELDS,
+)
 
 
 def _use_new_plan_limits(subscription: TenantSubscription, changes: dict) -> None:
@@ -212,7 +232,10 @@ def update_subscription(
     custom_student_capacity: int | None = None,
     custom_staff_capacity: int | None = None,
     enterprise_contract_ref: str | None = None,
+    clear_fields: Iterable[str] = (),
 ) -> TenantSubscription:
+    """Change the given values. ``None`` leaves a value alone; name a field in
+    ``clear_fields`` to empty it."""
     subscription = get_or_create_subscription(tenant)
     changes = {}
 
@@ -331,6 +354,13 @@ def update_subscription(
     if enterprise_contract_ref is not None:
         subscription.enterprise_contract_ref = enterprise_contract_ref.strip()
         changes["enterprise_contract_ref"] = subscription.enterprise_contract_ref
+    for field in clear_fields:
+        if field not in CLEARABLE_FIELDS:
+            raise ValueError(f"{field} cannot be cleared.")
+        old_value = getattr(subscription, field)
+        if old_value is not None:
+            setattr(subscription, field, None)
+            changes[field] = {"old": str(old_value), "new": None}
 
     if getattr(subscription, "billing_cycle", BillingCycle.TERMLY) == BillingCycle.MONTHLY:
         if (getattr(subscription, "extra_student_blocks", 0) or 0) > 0:
@@ -420,5 +450,146 @@ def update_subscription(
             detail=f"Subscription updated for '{tenant.schema_name}'.",
             operator=operator,
             metadata={"changes": changes},
+        )
+    return subscription
+
+
+def _lock_subscription(tenant: Tenant) -> TenantSubscription:
+    """Lock the school's subscription and use the locked copy from here on."""
+    subscription = TenantSubscription.objects.select_for_update().get(
+        pk=get_or_create_subscription(tenant).pk
+    )
+    tenant.subscription = subscription
+    return subscription
+
+
+def _check_dates(subscription: TenantSubscription) -> None:
+    start, end = subscription.subscription_start, subscription.subscription_end
+    if start and end and start > end:
+        raise ValueError("The end date must be on or after the start date.")
+
+
+def _grace_end_while_suspended(end_date: date | None) -> date | None:
+    """Leave no grace period, so the hourly check keeps the school suspended
+    after its end date passes."""
+    if end_date is None:
+        return None
+    return max(end_date, timezone.localdate() - timedelta(days=1))
+
+
+def edit_subscription(
+    tenant: Tenant, *, operator: str, values: dict, apply_plan_defaults: bool = False
+) -> bool:
+    """Save the console's subscription form. Returns whether anything changed.
+
+    Only values that differ are passed on: naming the plan again would reset its
+    rates, and ``None`` here means the operator emptied the box.
+    """
+    with transaction.atomic():
+        subscription = _lock_subscription(tenant)
+        changed = {
+            field: values[field]
+            for field in EDITABLE_FIELDS
+            if field in values and values[field] != getattr(subscription, field)
+        }
+        if not changed:
+            return False
+        update_subscription(
+            tenant,
+            operator=operator,
+            apply_plan_defaults=apply_plan_defaults and "plan_tier" in changed,
+            clear_fields=[field for field, value in changed.items() if value is None],
+            **{field: value for field, value in changed.items() if value is not None},
+        )
+        _check_dates(subscription)
+        if "subscription_end" in changed:
+            # The old grace period belonged to the old end date.
+            subscription.grace_ends_at = (
+                _grace_end_while_suspended(subscription.subscription_end)
+                if subscription.lifecycle_status == "suspended"
+                else None
+            )
+            subscription.save(update_fields=["grace_ends_at", "updated_at"])
+            if subscription.lifecycle_status in {"active", "grace"}:
+                # Show the right status now instead of after the hourly check.
+                from tenancy.services.lifecycle import subscription_lifecycle
+
+                subscription_lifecycle(tenant)
+    return True
+
+
+STATE_CHANGES = {
+    "suspend": "suspended",
+    "cancel": "cancelled",
+    "restart": "active",
+}
+
+
+def allowed_state_changes(subscription: TenantSubscription | None) -> tuple[str, ...]:
+    if subscription is None:
+        return ()
+    status = subscription.lifecycle_status
+    allowed = []
+    if status in {"trial", "pending_activation", "active", "grace", "read_only"}:
+        allowed.append("suspend")
+    if status != "cancelled":
+        allowed.append("cancel")
+    if status != "active":
+        allowed.append("restart")
+    return tuple(allowed)
+
+
+def change_subscription_state(
+    tenant: Tenant,
+    change: str,
+    *,
+    operator: str,
+    reason: str = "",
+    end_date: date | None = None,
+) -> TenantSubscription:
+    """Suspend, cancel or restart a school's subscription."""
+    reason = reason.strip()
+    with transaction.atomic():
+        subscription = _lock_subscription(tenant)
+        if change not in allowed_state_changes(subscription):
+            raise ValueError(
+                "This is not possible while the subscription is "
+                f"'{subscription.get_lifecycle_status_display()}'."
+            )
+        old_status = subscription.lifecycle_status
+        if change == "restart":
+            new_end = end_date or subscription.subscription_end
+            if new_end is None or new_end < timezone.localdate():
+                raise ValueError(
+                    "Enter an end date that has not passed to restart this subscription."
+                )
+            if new_end != subscription.subscription_end:
+                subscription.subscription_end = new_end
+                subscription.next_renewal_date = new_end + timedelta(days=1)
+            _check_dates(subscription)
+            subscription.grace_ends_at = None
+        else:
+            if not reason:
+                raise ValueError("Enter a reason. It is kept in the activity history.")
+            if change == "suspend":
+                subscription.grace_ends_at = _grace_end_while_suspended(
+                    subscription.subscription_end
+                )
+        subscription.lifecycle_status = STATE_CHANGES[change]
+        subscription.save()
+        record_platform_event(
+            action=f"subscription_{change}",
+            tenant_schema=tenant.schema_name,
+            detail=(
+                f"Subscription changed to '{subscription.get_lifecycle_status_display()}'."
+                + (f" Reason: {reason}" if reason else "")
+            ),
+            operator=operator,
+            metadata={
+                "old": old_status,
+                "new": subscription.lifecycle_status,
+                "reason": reason,
+                "subscription_end": str(subscription.subscription_end or ""),
+            },
         )
     return subscription

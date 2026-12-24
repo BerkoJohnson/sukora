@@ -5,8 +5,14 @@
 {% block extra_head %}
   <script nonce="{{ request.csp_nonce }}">
     document.addEventListener("click", function (event) {
-      const trigger = event.target.closest("[data-primary-domain-id]");
+      const trigger = event.target.closest("[data-primary-domain-id], [data-remove-domain-id]");
       if (!trigger) return;
+      if (trigger.dataset.removeDomainId) {
+        document.getElementById("remove-domain-id").value = trigger.dataset.removeDomainId;
+        document.getElementById("remove-domain-name").textContent = trigger.dataset.domainName;
+        document.getElementById("remove-domain-confirmation").value = "";
+        return;
+      }
       const input = document.getElementById("set-primary-domain-id");
       if (input) input.value = trigger.dataset.primaryDomainId;
     });
@@ -27,9 +33,11 @@
         {% else %}
           <span class="rounded-full bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-600 dark:bg-slate-700 dark:text-slate-300">Inactive</span>
         {% endif %}
-        <button type="button" data-modal-open="toggle-status-dialog" class="min-h-10 rounded-lg border border-slate-300 px-3 text-xs font-semibold text-slate-700 hover:border-violet-400 hover:text-violet-700 dark:border-slate-600 dark:text-slate-200">
-          {% if tenant.is_active %}Deactivate{% else %}Activate{% endif %}
-        </button>
+        {% if platform_is_owner %}
+          <button type="button" data-modal-open="toggle-status-dialog" class="min-h-10 rounded-lg border border-slate-300 px-3 text-xs font-semibold text-slate-700 hover:border-violet-400 hover:text-violet-700 dark:border-slate-600 dark:text-slate-200">
+            {% if tenant.is_active %}Deactivate{% else %}Activate{% endif %}
+          </button>
+        {% endif %}
       </div>
     </div>
   </section>
@@ -64,8 +72,11 @@
     {% include "platform_console/tenants/partials/audit_tab.html" %}
   {% endif %}
 
-  {% include "platform_console/tenants/modals/add_domain.html" %}
-  {% include "platform_console/tenants/modals/set_primary.html" %}
-  {% include "platform_console/tenants/modals/toggle_status.html" %}
-  {% include "platform_console/tenants/modals/edit_limits.html" %}
+  {% if platform_is_owner %}
+    {% include "platform_console/tenants/modals/add_domain.html" %}
+    {% include "platform_console/tenants/modals/set_primary.html" %}
+    {% include "platform_console/tenants/modals/remove_domain.html" %}
+    {% include "platform_console/tenants/modals/toggle_status.html" %}
+    {% include "platform_console/tenants/modals/edit_limits.html" %}
+  {% endif %}
 {% endblock %}

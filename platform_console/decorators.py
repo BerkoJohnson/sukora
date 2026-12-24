@@ -52,6 +52,16 @@ def _is_platform_support(user):
     )
 
 
+def _is_platform_billing(user):
+    return bool(
+        user.is_authenticated
+        and (
+            user.is_superuser
+            or user.groups.filter(name__in={"platform_owner", "platform_billing"}).exists()
+        )
+    )
+
+
 def platform_required(view_func):
     @wraps(view_func)
     def wrapped(request, *args, **kwargs):
@@ -92,12 +102,42 @@ def platform_support_write_required(view_func):
     return platform_required(support_write)
 
 
+def platform_billing_write_required(view_func):
+    """Routine billing work: invoices, payments and SMS top-ups."""
+
+    @wraps(view_func)
+    def billing_write(request, *args, **kwargs):
+        if request.method not in {"GET", "HEAD", "OPTIONS"} and not _is_platform_billing(
+            request.user
+        ):
+            return HttpResponseForbidden("Platform billing access required.")
+        return view_func(request, *args, **kwargs)
+
+    return platform_required(billing_write)
+
+
+def platform_owner_required(view_func):
+    """Pages that only an owner may open or change."""
+
+    @wraps(view_func)
+    def owner_only(request, *args, **kwargs):
+        if not _is_platform_owner(request.user):
+            return HttpResponseForbidden("Platform owner access required.")
+        return view_func(request, *args, **kwargs)
+
+    return platform_required(owner_only)
+
+
 def is_platform_operator(user):
     return _is_platform_operator(user)
 
 
 def is_platform_owner(user):
     return _is_platform_owner(user)
+
+
+def is_platform_billing(user):
+    return _is_platform_billing(user)
 
 
 def is_platform_support(user):

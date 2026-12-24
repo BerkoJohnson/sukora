@@ -11,8 +11,9 @@
     </div>
     <div class="flex flex-wrap items-center gap-2 sm:justify-end">
       <div class="rounded-lg border px-3 py-2 text-xs font-semibold {% if taxable_enabled %}border-amber-300 bg-amber-50 text-amber-800{% else %}border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300{% endif %}">
-        TAXABLE = {% if taxable_enabled %}True{% else %}False (Tax disabled){% endif %}
+        <a href="{% url 'platform_console:billing_tax' %}" class="hover:underline">{% if taxable_enabled %}Tax is on{% else %}Tax is off{% endif %}</a>
       </div>
+      {% if platform_is_owner %}
       <button type="button" data-modal-open="sms-pricing-dialog" class="min-h-10 rounded-lg bg-violet-600 px-3 text-xs font-semibold text-white hover:bg-violet-500">Edit SMS pricing</button>
       <button type="button" data-modal-open="whatsapp-rates-dialog" class="min-h-10 rounded-lg bg-violet-600 px-3 text-xs font-semibold text-white hover:bg-violet-500">Edit WhatsApp rates</button>
       <form method="post" action="{% url 'platform_console:billing_reconcile_whatsapp_pending' %}">
@@ -21,6 +22,7 @@
           Reconcile Pending Charges ({{ wa_pending_count|default:0 }})
         </button>
       </form>
+      {% endif %}
     </div>
   </section>
 
@@ -41,27 +43,27 @@
                   <form id="package-form-{{ pkg.pk }}" method="post" action="{% url 'platform_console:billing_rate_cards' %}" aria-label="Update {{ pkg.name }} package">
                     {% csrf_token %}
                     <input type="hidden" name="package_tier" value="{{ pkg.plan_tier }}">
-                    <button type="submit" class="mt-1 min-h-9 rounded-lg bg-violet-600 px-2 text-[11px] font-semibold text-white">Save package</button>
+                    {% if platform_is_owner %}<button type="submit" class="mt-1 min-h-9 rounded-lg bg-violet-600 px-2 text-[11px] font-semibold text-white">Save package</button>{% endif %}
                   </form>
                 </td>
                 <td class="min-w-36 py-2 pr-3">
                   <label for="package-students-{{ pkg.pk }}" class="sr-only">{{ pkg.name }} student capacity</label>
-                  <input id="package-students-{{ pkg.pk }}" form="package-form-{{ pkg.pk }}" type="number" min="0" step="1" name="base_student_capacity" value="{{ pkg.base_student_capacity|default_if_none:'' }}" class="min-h-10 w-24 rounded-lg border border-slate-300 bg-white px-2 text-xs text-slate-900 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100">
+                  <input id="package-students-{{ pkg.pk }}" form="package-form-{{ pkg.pk }}"{% if not platform_is_owner %} disabled{% endif %} type="number" min="0" step="1" name="base_student_capacity" value="{{ pkg.base_student_capacity|default_if_none:'' }}" class="min-h-10 w-24 rounded-lg border border-slate-300 bg-white px-2 text-xs text-slate-900 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100">
                   <span aria-hidden="true"> / </span>
                   <label for="package-staff-{{ pkg.pk }}" class="sr-only">{{ pkg.name }} staff capacity</label>
-                  <input id="package-staff-{{ pkg.pk }}" form="package-form-{{ pkg.pk }}" type="number" min="0" step="1" name="base_staff_capacity" value="{{ pkg.base_staff_capacity|default_if_none:'' }}" class="min-h-10 w-20 rounded-lg border border-slate-300 bg-white px-2 text-xs text-slate-900 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100">
+                  <input id="package-staff-{{ pkg.pk }}" form="package-form-{{ pkg.pk }}"{% if not platform_is_owner %} disabled{% endif %} type="number" min="0" step="1" name="base_staff_capacity" value="{{ pkg.base_staff_capacity|default_if_none:'' }}" class="min-h-10 w-20 rounded-lg border border-slate-300 bg-white px-2 text-xs text-slate-900 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100">
                 </td>
                 <td class="min-w-24 py-2 pr-3">
                   <label for="package-monthly-{{ pkg.pk }}" class="sr-only">{{ pkg.name }} monthly price in GHS</label>
-                  <input id="package-monthly-{{ pkg.pk }}" form="package-form-{{ pkg.pk }}" type="number" min="0" step="0.01" name="monthly_price" value="{{ pkg.monthly_price|default_if_none:'' }}" class="min-h-10 w-24 rounded-lg border border-slate-300 bg-white px-2 text-xs text-slate-900 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100">
+                  <input id="package-monthly-{{ pkg.pk }}" form="package-form-{{ pkg.pk }}"{% if not platform_is_owner %} disabled{% endif %} type="number" min="0" step="0.01" name="monthly_price" value="{{ pkg.monthly_price|default_if_none:'' }}" class="min-h-10 w-24 rounded-lg border border-slate-300 bg-white px-2 text-xs text-slate-900 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100">
                 </td>
                 <td class="min-w-24 py-2 pr-3">
                   <label for="package-termly-{{ pkg.pk }}" class="sr-only">{{ pkg.name }} termly price in GHS</label>
-                  <input id="package-termly-{{ pkg.pk }}" form="package-form-{{ pkg.pk }}" type="number" min="0" step="0.01" name="termly_price" value="{{ pkg.termly_price|default_if_none:'' }}" class="min-h-10 w-24 rounded-lg border border-slate-300 bg-white px-2 text-xs text-slate-900 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100">
+                  <input id="package-termly-{{ pkg.pk }}" form="package-form-{{ pkg.pk }}"{% if not platform_is_owner %} disabled{% endif %} type="number" min="0" step="0.01" name="termly_price" value="{{ pkg.termly_price|default_if_none:'' }}" class="min-h-10 w-24 rounded-lg border border-slate-300 bg-white px-2 text-xs text-slate-900 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100">
                 </td>
                 <td class="min-w-24 py-2 pr-3">
                   <label for="package-annual-{{ pkg.pk }}" class="sr-only">{{ pkg.name }} annual price in GHS</label>
-                  <input id="package-annual-{{ pkg.pk }}" form="package-form-{{ pkg.pk }}" type="number" min="0" step="0.01" name="annual_price" value="{{ pkg.annual_price|default_if_none:'' }}" class="min-h-10 w-24 rounded-lg border border-slate-300 bg-white px-2 text-xs text-slate-900 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100">
+                  <input id="package-annual-{{ pkg.pk }}" form="package-form-{{ pkg.pk }}"{% if not platform_is_owner %} disabled{% endif %} type="number" min="0" step="0.01" name="annual_price" value="{{ pkg.annual_price|default_if_none:'' }}" class="min-h-10 w-24 rounded-lg border border-slate-300 bg-white px-2 text-xs text-slate-900 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100">
                 </td>
                 <td class="py-2"></td>
               </tr>
@@ -144,7 +146,7 @@
                     <input type="hidden" name="tenant" value="{{ tenant.pk }}">
                     <label for="plan-{{ tenant.pk }}" class="sr-only">Plan for {{ tenant.name }}</label>
                     {% with current_plan=tenant.subscription.plan_tier|default:"free" %}
-                      <select id="plan-{{ tenant.pk }}" name="plan_tier" @change="$el.form.requestSubmit()" class="min-h-10 w-full rounded-lg border border-slate-300 bg-white px-2 text-xs text-slate-700 shadow-sm focus:border-violet-500 focus:outline-none focus:ring-2 focus:ring-violet-500/20 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-200">
+                      <select id="plan-{{ tenant.pk }}" name="plan_tier"{% if not platform_is_owner %} disabled{% endif %} @change="$el.form.requestSubmit()" class="min-h-10 w-full rounded-lg border border-slate-300 bg-white px-2 text-xs text-slate-700 shadow-sm focus:border-violet-500 focus:outline-none focus:ring-2 focus:ring-violet-500/20 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-200">
                         {% for value, label in plan_choices %}
                           <option value="{{ value }}" {% if current_plan == value %}selected{% endif %}>{{ label }}</option>
                         {% endfor %}

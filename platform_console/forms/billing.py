@@ -8,6 +8,7 @@ from tenancy.models import (
     PlanTier,
     ProfessionalServiceItem,
     SubscriptionPackageConfig,
+    TaxComponent,
     TenantCapacityException,
     TenantPayment,
     WhatsAppPlatformConfig,
@@ -51,6 +52,142 @@ class SubscriptionForm(StyledBillingForm):
     currency = forms.CharField(max_length=3, required=False)
 
 
+def _date_input():
+    # Date boxes only accept this format, whatever the page language.
+    return forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d")
+
+
+class SubscriptionEditForm(StyledBillingForm):
+    """One school's whole agreement. An emptied box clears the saved value."""
+
+    plan_tier = forms.ChoiceField(choices=PlanTier.choices, label="Plan")
+    billing_cycle = forms.ChoiceField(choices=BillingCycle.choices)
+    subscription_start = forms.DateField(
+        required=False, label="Start date", widget=_date_input()
+    )
+    subscription_end = forms.DateField(
+        required=False,
+        label="End date",
+        widget=_date_input(),
+        help_text="The school has 14 more days after this date.",
+    )
+    next_renewal_date = forms.DateField(
+        required=False, label="Next renewal date", widget=_date_input()
+    )
+    extra_student_blocks = forms.IntegerField(
+        min_value=0,
+        max_value=1000,
+        label="Extra student blocks",
+        help_text="Each block adds 100 students. Termly or yearly billing only.",
+    )
+    currency = forms.RegexField(
+        r"^[A-Za-z]{3}$",
+        max_length=3,
+        error_messages={"invalid": "Enter a 3-letter currency code, such as GHS."},
+    )
+    enterprise_contract_ref = forms.CharField(
+        max_length=100, required=False, label="Contract reference"
+    )
+    custom_base_price = forms.DecimalField(
+        min_value=0,
+        max_digits=12,
+        decimal_places=2,
+        required=False,
+        label="Agreed price",
+        help_text="Used for Enterprise invoices. Other plans use the rate card.",
+    )
+    custom_student_capacity = forms.IntegerField(
+        min_value=0,
+        max_value=1_000_000,
+        required=False,
+        label="Agreed student limit",
+        help_text="Leave empty to use the plan's limit.",
+    )
+    custom_staff_capacity = forms.IntegerField(
+        min_value=0,
+        max_value=1_000_000,
+        required=False,
+        label="Agreed staff limit",
+        help_text="Leave empty to use the plan's limit.",
+    )
+    priority_support_enabled = forms.BooleanField(
+        required=False,
+        label="Priority support",
+        help_text="Always included with Premium.",
+    )
+    apply_plan_defaults = forms.BooleanField(
+        required=False,
+        label="Reset optional features to the new plan's",
+        help_text="Only matters when the plan changes.",
+    )
+
+    def clean_currency(self):
+        return self.cleaned_data["currency"].upper()
+
+    def clean(self):
+        cleaned_data = super().clean()
+        start = cleaned_data.get("subscription_start")
+        end = cleaned_data.get("subscription_end")
+        if start and end and start > end:
+            self.add_error(
+                "subscription_end", "The end date must be on or after the start date."
+            )
+        return cleaned_data
+
+
+class SubscriptionStateForm(StyledBillingForm):
+    reason = forms.CharField(max_length=300, required=False)
+    end_date = forms.DateField(required=False, widget=_date_input())
+
+
+class TaxSettingsForm(StyledBillingForm):
+    is_taxable = forms.BooleanField(required=False, label="Charge tax on new invoices")
+    notes = forms.CharField(
+        max_length=1000,
+        required=False,
+        help_text="For example, the tax office letter these rates come from.",
+    )
+    example_amount = forms.DecimalField(
+        min_value=Decimal("0.01"),
+        max_digits=12,
+        decimal_places=2,
+        initial=Decimal("1000.00"),
+        label="Example amount",
+    )
+
+
+class TaxComponentForm(forms.ModelForm):
+    rate_percent = forms.DecimalField(
+        min_value=0, max_value=100, max_digits=6, decimal_places=3, label="Rate (%)"
+    )
+
+    class Meta:
+        model = TaxComponent
+        fields = ("name", "rate_percent", "calculation_mode", "is_active")
+        labels = {"calculation_mode": "Worked out on", "is_active": "In use"}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["calculation_mode"].choices = [
+            (TaxComponent.CalculationMode.EXCLUSIVE_SUBTOTAL, "The price"),
+            (
+                TaxComponent.CalculationMode.CASCADING_VAT_BASE,
+                "The price plus the taxes above",
+            ),
+        ]
+        for name, field in self.fields.items():
+            field.widget.attrs["class"] = (
+                "h-4 w-4 rounded border-slate-300 text-violet-600"
+                if name == "is_active"
+                else TEXT_CONTROL_CLASS
+            )
+
+
+TaxComponentFormSet = forms.modelformset_factory(
+    TaxComponent, form=TaxComponentForm, extra=0
+)
+
+
 class InvoiceGenerateForm(StyledBillingForm):
     billing_start = forms.DateField(
         widget=forms.DateInput(attrs={"type": "date"}),
@@ -88,6 +225,11 @@ class InvoicePaymentForm(StyledBillingForm):
     )
     is_refund = forms.BooleanField(required=False, label="Record as refund")
     notes = forms.CharField(max_length=300, required=False)
+
+    def __init__(self, *args, can_refund=True, **kwargs):
+        super().__init__(*args, **kwargs)
+        if not can_refund:
+            del self.fields["is_refund"]
 
 
 class SMSWalletTopUpForm(StyledBillingForm):

@@ -16,6 +16,8 @@ def platform_navigation(request):
         "platform_overdue_invoice_count": 0,
         "platform_open_ticket_count": 0,
         "platform_can_manage_support": False,
+        "platform_can_manage_billing": False,
+        "platform_is_owner": False,
     }
     user = getattr(request, "user", None)
     if not user or not user.is_authenticated:
@@ -30,6 +32,7 @@ def platform_navigation(request):
     if not is_operator:
         return context
 
+    is_owner = user.is_superuser or "platform_owner" in operator_roles
     route_name = getattr(
         getattr(request, "resolver_match", None), "url_name", None
     )
@@ -46,7 +49,20 @@ def platform_navigation(request):
                     "label": "Schools",
                     "icon": "schools",
                     "url": "platform_console:tenant_list",
-                    "active": route_name in {"tenant_list", "tenant_detail"},
+                    "active": route_name in {
+                        "tenant_list",
+                        "tenant_detail",
+                        "tenant_edit_subscription",
+                    },
+                },
+                {
+                    "label": "Enquiries",
+                    "icon": "enquiries",
+                    "url": "platform_console:enquiry_list",
+                    "active": route_name in {
+                        "enquiry_list",
+                        "enquiry_detail",
+                    },
                 },
                 {
                     "label": "Onboarding",
@@ -66,7 +82,9 @@ def platform_navigation(request):
                     "url": "platform_console:billing",
                     "active": route_name in {
                         "billing",
+                        "billing_payments",
                         "billing_rate_cards",
+                        "billing_tax",
                         "billing_generate",
                         "billing_invoice_detail",
                         "billing_issue",
@@ -97,7 +115,39 @@ def platform_navigation(request):
                         "feature_catalog_sync",
                     },
                 },
-            ],
+                {
+                    "label": "Activity",
+                    "icon": "activity",
+                    "url": "platform_console:activity",
+                    "active": route_name in {
+                        "activity",
+                    },
+                },
+                {
+                    "label": "Jobs",
+                    "icon": "jobs",
+                    "url": "platform_console:job_list",
+                    "active": route_name in {
+                        "job_list",
+                    },
+                },
+            ]
+            + (
+                [
+                    {
+                        "label": "Operators",
+                        "icon": "operators",
+                        "url": "platform_console:operator_list",
+                        "active": route_name in {
+                            "operator_list",
+                            "operator_new",
+                            "operator_detail",
+                        },
+                    }
+                ]
+                if is_owner
+                else []
+            ),
             "platform_overdue_invoice_count": TenantInvoice.objects.filter(
                 status=InvoiceStatus.OVERDUE
             ).count(),
@@ -111,6 +161,10 @@ def platform_navigation(request):
                 user.is_superuser
                 or bool(operator_roles & {"platform_owner", "platform_support"})
             ),
+            "platform_can_manage_billing": (
+                is_owner or "platform_billing" in operator_roles
+            ),
+            "platform_is_owner": is_owner,
         }
     )
 

@@ -22,6 +22,7 @@ from core.api.base import (
     error,
 )
 from platform_console.decorators import (
+    is_platform_billing,
     is_platform_operator,
     is_platform_owner,
     is_platform_support,
@@ -103,6 +104,11 @@ def platform_api(methods=("GET",), *, permission="operator", auth=True):
                     if permission == "owner" and not is_platform_owner(user):
                         raise Forbidden(
                             "Platform owner access is required.",
+                            code="role_forbidden",
+                        )
+                    if permission == "billing" and not is_platform_billing(user):
+                        raise Forbidden(
+                            "Platform billing access is required.",
                             code="role_forbidden",
                         )
                     if permission == "support" and not is_platform_support(user):

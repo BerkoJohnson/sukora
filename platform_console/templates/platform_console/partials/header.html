@@ -74,6 +74,10 @@
             <option value="system">System</option>
           </select>
         </div>
+        <a href="{% url 'platform_console:password_change' %}" class="mt-2 flex min-h-10 items-center gap-2 rounded-lg border-t border-slate-100 px-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-700">
+          <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M7 11V8a5 5 0 0110 0v3M5 11h14v10H5zM12 15v2"/></svg>
+          Change password
+        </a>
         <form method="post" action="{% url 'platform_console:logout' %}" class="mt-2 border-t border-slate-100 pt-2 dark:border-slate-700">
           {% csrf_token %}
           <button type="submit" class="flex min-h-10 w-full items-center gap-2 rounded-lg px-2 text-xs font-semibold text-rose-700 hover:bg-rose-50 dark:text-rose-300 dark:hover:bg-rose-950/40">

@@ -1,0 +1,52 @@
+{% extends "platform_console/base.html" %}
+
+{% block title %}{{ account.get_username }} · Operators · Platform Console{% endblock %}
+
+{% block content %}
+  <section class="mb-4 flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-700 dark:bg-slate-800 sm:flex-row sm:items-end sm:justify-between">
+    <div class="min-w-0">
+      <a href="{% url 'platform_console:operator_list' %}" class="text-xs font-semibold text-violet-700 dark:text-violet-300">← Operators</a>
+      <h1 class="mt-2 break-words text-2xl font-bold text-slate-950 dark:text-white">{% firstof account.get_full_name account.get_username %}</h1>
+      <p class="mt-1 text-sm text-slate-600 dark:text-slate-300">{{ account.get_username }} · {{ account_role }}{% if not account.is_active %} · Switched off{% endif %}</p>
+    </div>
+  </section>
+
+  <div class="grid gap-4 lg:grid-cols-3">
+    <div class="space-y-4 lg:col-span-2">
+      <section class="rounded-xl border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-800 p-5" aria-labelledby="operator-details-heading">
+        <h2 id="operator-details-heading" class="mb-4 text-sm font-bold text-slate-900 dark:text-white">Details</h2>
+        {% if account.is_superuser %}
+          <p class="text-sm text-slate-600 dark:text-slate-300">This account has full server access. Its role and email can only be changed on the server.</p>
+        {% else %}
+          {% if form.non_field_errors %}<p role="alert" class="mb-4 rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-200">{{ form.non_field_errors|join:" " }}</p>{% endif %}
+          <form method="post">
+            {% csrf_token %}
+            <div class="grid gap-4 sm:grid-cols-2">{% for field in form %}{% include "platform_console/operators/field.html" %}{% endfor %}</div>
+            {% if is_self %}<p class="mt-3 text-xs text-slate-500 dark:text-slate-400">You cannot change your own role.</p>{% endif %}
+            <div class="mt-5 flex justify-end"><button type="submit" class="min-h-11 rounded-lg bg-violet-600 px-4 text-sm font-semibold text-white hover:bg-violet-500">Save changes</button></div>
+          </form>
+        {% endif %}
+      </section>
+      <section class="rounded-xl border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-800 p-5" aria-labelledby="operator-access-heading">
+        <h2 id="operator-access-heading" class="text-sm font-bold text-slate-900 dark:text-white">Sign-in</h2>
+        <p class="mt-2 text-sm text-slate-600 dark:text-slate-300">{% if not account.is_active %}Switched off. This person cannot sign in or use the API.{% elif has_password %}Last signed in {{ account.last_login|date:"M j, Y H:i"|default:"never" }}.{% else %}Waiting for them to choose a password.{% endif %}</p>
+        <div class="mt-4 flex flex-wrap gap-2">
+          {% if is_self %}
+            <a href="{% url 'platform_console:password_change' %}" class="inline-flex min-h-11 items-center justify-center rounded-lg border border-slate-300 px-4 text-sm font-semibold text-slate-700 hover:border-violet-400 hover:text-violet-700 dark:border-slate-600 dark:text-slate-200">Change your password</a>
+          {% else %}
+            {% if account.is_active and account.email %}
+              <form method="post" action="{% url 'platform_console:operator_password_link' account.pk %}">{% csrf_token %}<button type="submit" class="min-h-11 rounded-lg border border-slate-300 px-4 text-sm font-semibold text-slate-700 hover:border-violet-400 hover:text-violet-700 dark:border-slate-600 dark:text-slate-200">Email a password link</button></form>
+            {% endif %}
+            {% if account.is_active %}
+              <form method="post" action="{% url 'platform_console:operator_status' account.pk %}" data-confirm-message="Switch off {{ account.get_username }}? They are signed out at once and their API access ends.">{% csrf_token %}<input type="hidden" name="is_active" value="false"><button type="submit" class="min-h-11 rounded-lg border border-rose-300 px-4 text-sm font-semibold text-rose-700 hover:bg-rose-50 dark:border-rose-700 dark:text-rose-300 dark:hover:bg-rose-950/40">Switch off</button></form>
+            {% else %}
+              <form method="post" action="{% url 'platform_console:operator_status' account.pk %}">{% csrf_token %}<input type="hidden" name="is_active" value="true"><button type="submit" class="min-h-11 rounded-lg bg-violet-600 px-4 text-sm font-semibold text-white hover:bg-violet-500">Switch on</button></form>
+            {% endif %}
+          {% endif %}
+        </div>
+        {% if account.is_active and not account.email %}<p class="mt-3 text-xs text-amber-700 dark:text-amber-300">Add an email address to send a password link.</p>{% endif %}
+      </section>
+    </div>
+    {% include "platform_console/operators/roles.html" %}
+  </div>
+{% endblock %}

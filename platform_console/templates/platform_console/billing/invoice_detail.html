@@ -23,13 +23,13 @@
       </div>
       <div class="flex flex-wrap gap-2 print:hidden">
         <button type="button" data-print-page class="min-h-10 rounded-lg border border-slate-300 px-3 text-xs font-semibold text-slate-700 dark:border-slate-600 dark:text-slate-200">Print</button>
-        {% if invoice.status == "draft" %}
+        {% if invoice.status == "draft" and platform_can_manage_billing %}
           <form method="post" action="{% url 'platform_console:billing_issue' invoice.invoice_number %}">{% csrf_token %}<button type="submit" class="min-h-10 rounded-lg bg-violet-600 px-3 text-xs font-semibold text-white">Issue</button></form>
         {% endif %}
-        {% if invoice.status != "cancelled" or invoice.amount_paid > 0 %}
+        {% if can_record_payment %}
           <button type="button" data-modal-open="mark-paid-dialog" class="min-h-10 rounded-lg border border-emerald-300 px-3 text-xs font-semibold text-emerald-700 dark:border-emerald-700 dark:text-emerald-300">{% if invoice.status == "cancelled" %}Record refund{% elif invoice.status == "paid" %}Record adjustment / refund{% else %}Record payment / Mark paid{% endif %}</button>
         {% endif %}
-        {% if invoice.status != "paid" and invoice.status != "cancelled" and invoice.amount_paid == 0 %}
+        {% if platform_is_owner and invoice.status != "paid" and invoice.status != "cancelled" and invoice.amount_paid == 0 %}
           <form method="post" action="{% url 'platform_console:billing_cancel' invoice.invoice_number %}" data-confirm-message="Cancel this invoice?">{% csrf_token %}<button type="submit" class="min-h-10 rounded-lg border border-rose-300 px-3 text-xs font-semibold text-rose-700 dark:border-rose-700 dark:text-rose-300">Cancel</button></form>
         {% endif %}
       </div>
@@ -86,12 +86,14 @@
     </section>
   {% endif %}
 
+  {% if can_record_payment %}
   <dialog id="mark-paid-dialog" class="w-[calc(100%-2rem)] max-w-md rounded-2xl border border-slate-700 bg-[#131b2e] p-6 text-slate-100 shadow-2xl backdrop:bg-slate-950/70">
     <form method="post" action="{% url 'platform_console:billing_mark_paid' invoice.invoice_number %}">
       {% csrf_token %}
-      <h2 class="text-base font-bold text-white">Record payment / refund</h2>
+      <h2 class="text-base font-bold text-white">{% if platform_is_owner %}Record payment / refund{% else %}Record payment{% endif %}</h2>
       {% for field in payment_form %}<label class="mt-4 block text-xs font-semibold text-slate-300">{{ field.label }}{{ field }}</label>{% endfor %}
       <div class="mt-5 flex justify-end gap-2"><button type="button" data-modal-close class="min-h-11 rounded-lg border border-slate-700 px-4 text-sm">Cancel</button><button type="submit" class="min-h-11 rounded-lg bg-emerald-600 px-4 text-sm font-semibold text-white">Save record</button></div>
     </form>
   </dialog>
+  {% endif %}
 {% endblock %}

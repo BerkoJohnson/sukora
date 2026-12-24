@@ -1,0 +1,16 @@
+<li class="flex flex-col gap-3 px-4 py-4 sm:flex-row sm:items-start sm:justify-between">
+  <div class="min-w-0">
+    <p class="text-sm font-semibold text-slate-800 dark:text-slate-100">{{ job.label }}{% if show_school %} · {% if job.school_name %}<a href="{% url 'platform_console:tenant_detail' job.tenant_schema %}" class="text-violet-700 dark:text-violet-300">{{ job.school_name }}</a>{% else %}{{ job.tenant_schema|default:"Platform" }}{% endif %}{% endif %}</p>
+    <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">Asked for by {{ job.operator }} on {{ job.created_at|date:"M j, Y H:i" }}{% if job.finished_at %} · Finished {{ job.finished_at|date:"M j, H:i" }}{% elif job.started_at %} · Started {{ job.started_at|date:"M j, H:i" }}{% endif %}</p>
+    {% if job.is_stalled %}<p class="mt-2 text-sm text-amber-700 dark:text-amber-300">This job stopped before it finished.</p>
+    {% elif job.log and job.status != "succeeded" %}<p class="mt-2 max-w-3xl whitespace-pre-line break-words text-sm {% if job.status == 'failed' %}text-rose-700 dark:text-rose-300{% else %}text-slate-600 dark:text-slate-300{% endif %}">{{ job.log|truncatechars:1000 }}</p>
+    {% elif job.waits_too_long %}<p class="mt-2 text-sm text-amber-700 dark:text-amber-300">Waiting for {{ job.created_at|timesince }}. Jobs normally start within a minute.</p>{% endif %}
+  </div>
+  <div class="flex shrink-0 flex-wrap items-center gap-2">
+    <span class="rounded-full px-2 py-1 text-[11px] font-semibold {% if job.status == 'succeeded' %}bg-emerald-50 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300{% elif job.status == 'failed' or job.is_stalled %}bg-rose-50 text-rose-700 dark:bg-rose-900/40 dark:text-rose-300{% else %}bg-slate-100 text-slate-600 dark:bg-slate-700 dark:text-slate-300{% endif %}">{% if job.is_stalled %}Stopped{% else %}{{ job.get_status_display }}{% endif %}</span>
+    {% if platform_is_owner %}
+      {% if job.can_cancel %}<form method="post" action="{% url 'platform_console:job_cancel' job.pk %}">{% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}"><button type="submit" class="min-h-11 rounded-lg border border-slate-300 px-4 text-sm font-semibold text-slate-700 hover:border-violet-400 hover:text-violet-700 dark:border-slate-600 dark:text-slate-200">Cancel</button></form>{% endif %}
+      {% if job.can_retry %}<form method="post" action="{% url 'platform_console:job_retry' job.pk %}">{% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}"><button type="submit" class="min-h-11 rounded-lg border border-slate-300 px-4 text-sm font-semibold text-slate-700 hover:border-violet-400 hover:text-violet-700 dark:border-slate-600 dark:text-slate-200">Run again</button></form>{% endif %}
+    {% endif %}
+  </div>
+</li>

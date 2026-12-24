@@ -79,7 +79,7 @@ Do not use this as a second task plan or copy unrelated task details into it.
 
 ## Platform Console Audit, Stage 1 — `D28` (2026-12-24)
 
-- Stage 1 fixed console bugs only. Stage 2, onboarding by school level, is `D29`. Still open: missing pages (demo enquiries, operator accounts, full subscription editing, activity history, jobs, payments, tax, backups, domain removal), and the UI pass, including buttons shown to roles that cannot use them.
+- Stage 1 fixed console bugs only. Stage 2, onboarding by school level, is `D29`. Stage 3, the missing pages, is `D30`. Still open: Stage 4, the UI pass, including the Features tab and catalog, which still show buttons to roles that cannot use them.
 - `queue_onboarding_provision` in `tenancy/services/jobs.py` is the only way to queue a school's setup; the console and the platform API both use it. A failed job still marks its session `CANCELLED`, which the board shows as "Setup failed".
 - `record_payment` returns the payment with `activation_error`: why an inactive school stayed inactive, or an empty string.
 - `SELECTABLE_FEATURES` is what the console shows. `BOOLEAN_FEATURES` also accepts the old names, for the CLI and API.
@@ -108,6 +108,18 @@ Do not use this as a second task plan or copy unrelated task details into it.
 - Header alerts are cached per user, then given `switch_workspace` per request when their page belongs to another of the person's workspaces. A new alert category needs its workspaces in `_alert_workspace_keys`.
 - An Academic Head who teaches can have `can_create_exeat` and `can_view_exeats` while in the Academic Head workspace, where exeat pages do not open. Check the role or workspace before linking to them.
 - Still open (Stage 2, needs decisions): the Counsellor's dashboard is empty and the role opens no student pages; staff cannot withdraw their own pending exeat request.
+
+## Platform Console Pages — `D30` (2026-12-24)
+
+- Decorators: `platform_billing_write_required` for routine billing, `platform_owner_required` for owner-only pages. The API uses `permission="billing"`. Refunds are checked again inside the payment views, because they share an address with payments.
+- Templates use `platform_is_owner`, `platform_can_manage_billing` and `platform_can_manage_support` to hide buttons. The decorators do the real check.
+- `edit_subscription` is what the console form saves with. It passes on only the values that changed, because naming the plan again resets its rates. In `update_subscription`, `None` means unchanged; use `clear_fields` to empty a value.
+- `subscription_lifecycle` starts a grace period when a suspended school's end date passes. `change_subscription_state` prevents that by setting `grace_ends_at` when it suspends (`_grace_end_while_suspended`), and `edit_subscription` does the same when the end date changes. Suspend a school through it, not by writing `lifecycle_status`.
+- `process_platform_jobs` handles `onboarding.provision` and `tenant.backup`. A backup counts as interrupted after two hours, a setup after 15 minutes. The Backups tab lists files on the web server only, so it stays empty when jobs run on another machine.
+- `tenancy/services/operators.py` treats a superuser as an owner, but the console cannot change one.
+- "Forgot password" emails leave on a separate thread, so the reply takes equally long for unknown accounts.
+- The activity history names the enquiry and school, never contact details, and says an email address changed without showing it.
+- `csv_download` in `platform_console/views/activity.py` is for every console download. It stops spreadsheet formulas.
 
 ## Platform Feature Catalog
 - The six consolidated feature keys are defined by `tenancy.entitlements.CANONICAL_FEATURE_GROUPS`; `tenancy.services.feature_catalog` supplies their catalog metadata and an owner-triggered, idempotent creator for missing `FeatureGroupDefinition` rows.
@@ -1709,8 +1721,9 @@ core.test_htmx_event_contract` → `Ran 77 tests — OK`. `manage.py check` clea
 - `run_periodic_job platform-invoices-overdue` marks issued invoices overdue
   once their due date is before the run date. Cancelled and paid invoices are
   excluded. Web actions remain public-schema-only and audited.
-- **Verified 2026-12-03:** Platform owner is the only role allowed to write in
-  the console; billing/support roles retain read access. Invoice generation
+- **Verified 2026-12-03 (billing role changed by `D30`):** Billing staff may
+  create and issue invoices, record payments and add SMS top-ups; other billing
+  writes are for owners. Invoice generation
   validates date order and serializes same-tenant creation in both web and CLI
   paths; issue/cancel re-read and lock the invoice before changing its state.
   Focused coverage lives in the platform console billing, tenant, and onboarding

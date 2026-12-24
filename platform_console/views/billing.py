@@ -1,13 +1,19 @@
 from decimal import Decimal
 
 from django.contrib import messages
+from django.core.paginator import Paginator
 from django.db import transaction
+from django.db.models import Q, Sum
+from django.http import HttpResponseForbidden
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from platform_console.decorators import (
+    is_platform_billing,
+    is_platform_owner,
+    platform_billing_write_required,
     platform_owner_write_required,
     platform_required,
 )
@@ -21,8 +27,11 @@ from platform_console.forms.billing import (
     SMSWalletTopUpForm,
     SubscriptionForm,
     SubscriptionPackageConfigForm,
+    TaxComponentFormSet,
+    TaxSettingsForm,
     WhatsAppPlatformConfigForm,
 )
+from platform_console.views.activity import csv_download, date_filter, filter_query
 from tenancy.models import (
     FXRateRecord,
     InvoiceStatus,
@@ -32,9 +41,11 @@ from tenancy.models import (
     SMSPlatformPricing,
     SubscriptionPackageConfig,
     TaxComponent,
+    TaxConfiguration,
     Tenant,
     TenantCapacityException,
     TenantInvoice,
+    TenantPayment,
     WhatsAppPlatformConfig,
     WhatsAppUsageCharge,
 )
@@ -55,7 +66,14 @@ from tenancy.services.subscriptions import (
     PUBLISHED_PACKAGE_PRICES,
     update_subscription,
 )
-from tenancy.services.tax import tax_is_enabled
+from tenancy.services.tax import (
+    calculate_tax_breakdown,
+    save_tax_settings,
+    server_allows_tax,
+    tax_is_enabled,
+)
+
+PAYMENTS_PAGE_SIZE = 50
 
 
 @platform_required
@@ -81,6 +99,180 @@ def billing_invoices(request):
 
 
 @platform_required
+def billing_payments(request):
+    """Payments and refunds across all schools."""
+    payments = TenantPayment.objects.select_related("tenant", "invoice")
+    selected = {
+        name: request.GET.get(name, "").strip()[:200]
+        for name in ("school", "method", "kind", "q")
+    }
+    if selected["school"]:
+        payments = payments.filter(tenant__schema_name=selected["school"])
+    if selected["method"]:
+        payments = payments.filter(method=selected["method"])
+    if selected["kind"] in {"payment", "refund"}:
+        payments = payments.filter(is_refund=selected["kind"] == "refund")
+    if selected["q"]:
+        payments = payments.filter(
+            Q(reference__icontains=selected["q"])
+            | Q(invoice__invoice_number__icontains=selected["q"])
+        )
+    start, end = date_filter(request, "from"), date_filter(request, "to")
+    if start:
+        payments = payments.filter(recorded_at__date__gte=start)
+    if end:
+        payments = payments.filter(recorded_at__date__lte=end)
+
+    if request.GET.get("format") == "csv":
+        return csv_download(
+            f"payments-{timezone.localdate():%Y-%m-%d}.csv",
+            [
+                "Date and time",
+                "School",
+                "Invoice",
+                "Type",
+                "Method",
+                "Reference",
+                "Status",
+                "Currency",
+                "Amount",
+                "Recorded by",
+                "Notes",
+            ],
+            (
+                [
+                    timezone.localtime(payment.recorded_at).strftime(
+                        "%Y-%m-%d %H:%M:%S"
+                    ),
+                    payment.tenant.name,
+                    payment.invoice.invoice_number if payment.invoice else "",
+                    "Refund" if payment.is_refund else "Payment",
+                    payment.get_method_display(),
+                    payment.reference,
+                    payment.get_status_display(),
+                    payment.currency,
+                    -payment.amount if payment.is_refund else payment.amount,
+                    payment.recorded_by,
+                    payment.notes,
+                ]
+                for payment in payments.iterator()
+            ),
+        )
+
+    # The same statuses that count towards an invoice's paid amount.
+    counted = Q(
+        status__in=(TenantPayment.Status.VERIFIED, TenantPayment.Status.REFUNDED)
+    )
+    zero = Decimal("0.00")
+    totals = []
+    for row in (
+        payments.order_by()
+        .values("currency")
+        .annotate(
+            received=Sum("amount", filter=counted & Q(is_refund=False)),
+            refunded=Sum("amount", filter=counted & Q(is_refund=True)),
+        )
+        .order_by("currency")
+    ):
+        received, refunded = row["received"] or zero, row["refunded"] or zero
+        totals.append(
+            {
+                "currency": row["currency"],
+                "received": received,
+                "refunded": refunded,
+                "net": received - refunded,
+            }
+        )
+    return render(
+        request,
+        "platform_console/billing/payments.html",
+        {
+            "page": Paginator(payments, PAYMENTS_PAGE_SIZE).get_page(
+                request.GET.get("page")
+            ),
+            "totals": totals,
+            "selected": selected,
+            "start": start,
+            "end": end,
+            "is_filtered": bool(any(selected.values()) or start or end),
+            "filter_query": filter_query(request),
+            "schools": Tenant.objects.order_by("name").values_list(
+                "schema_name", "name"
+            ),
+            "method_choices": TenantPayment.Method.choices,
+            "platform_page_heading": "Payments",
+            "show_console_shell": True,
+        },
+    )
+
+
+@platform_owner_write_required
+def billing_tax(request):
+    """Tax switch and rates, with an example invoice before saving."""
+    configuration = TaxConfiguration.get_current()
+    components = TaxComponent.objects.order_by("display_order", "code")
+    if request.method == "POST":
+        form = TaxSettingsForm(request.POST)
+        formset = TaxComponentFormSet(request.POST, queryset=components)
+    else:
+        form = TaxSettingsForm(
+            initial={
+                "is_taxable": configuration.is_taxable,
+                "notes": configuration.notes,
+                "example_amount": Decimal("1000.00"),
+            }
+        )
+        formset = TaxComponentFormSet(queryset=components)
+
+    example = None
+    if request.method != "POST":
+        example = _tax_example(list(components), Decimal("1000.00"))
+    elif form.is_valid() and formset.is_valid():
+        # Only the existing rates: a hand-written request cannot add new ones.
+        edited = [item.instance for item in formset.initial_forms]
+        if request.POST.get("action") == "save":
+            changed = save_tax_settings(
+                is_taxable=form.cleaned_data["is_taxable"],
+                notes=form.cleaned_data["notes"],
+                components=edited,
+                operator=request.user.get_username(),
+            )
+            messages.success(
+                request, "Tax settings saved." if changed else "Nothing was changed."
+            )
+            return redirect("platform_console:billing_tax")
+        example = _tax_example(edited, form.cleaned_data["example_amount"])
+    return render(
+        request,
+        "platform_console/billing/tax.html",
+        {
+            "configuration": configuration,
+            "form": form,
+            "formset": formset,
+            "example": example,
+            "is_preview": request.method == "POST" and example is not None,
+            "server_allows_tax": server_allows_tax(),
+            "tax_enabled": tax_is_enabled(),
+            "platform_page_heading": "Tax",
+            "show_console_shell": True,
+        },
+    )
+
+
+def _tax_example(components, amount):
+    result = calculate_tax_breakdown(
+        [{"line_total": amount, "category": "base", "is_taxable": True}],
+        preview_components=components,
+    )
+    return {
+        "amount": amount,
+        "lines": result["breakdown"],
+        "tax": result["tax_amount"],
+        "total": amount + result["tax_amount"],
+    }
+
+
+@platform_required
 def billing_invoice_detail(request, invoice_number):
     invoice = get_object_or_404(
         TenantInvoice.objects.select_related("tenant").prefetch_related(
@@ -88,9 +280,18 @@ def billing_invoice_detail(request, invoice_number):
         ),
         invoice_number=invoice_number,
     )
+    is_owner = is_platform_owner(request.user)
+    # A paid invoice can only be refunded, and refunds stay with owners.
+    can_record_payment = (
+        is_owner and (invoice.status != InvoiceStatus.CANCELLED or invoice.amount_paid > 0)
+    ) or (
+        is_platform_billing(request.user)
+        and invoice.status not in {InvoiceStatus.CANCELLED, InvoiceStatus.PAID}
+    )
     context = {
         "invoice": invoice,
-        "payment_form": InvoicePaymentForm(),
+        "can_record_payment": can_record_payment,
+        "payment_form": InvoicePaymentForm(can_refund=is_owner),
         "platform_page_heading": "Invoice",
         "show_console_shell": True,
     }
@@ -102,7 +303,7 @@ def billing_invoice_detail(request, invoice_number):
 
 
 @require_POST
-@platform_owner_write_required
+@platform_billing_write_required
 def billing_generate(request):
     form = InvoiceGenerateForm(request.POST)
     tenant_id = request.POST.get("tenant") or ""
@@ -134,7 +335,7 @@ def billing_generate(request):
 
 
 @require_POST
-@platform_owner_write_required
+@platform_billing_write_required
 def billing_issue(request, invoice_number):
     invoice = get_object_or_404(TenantInvoice, invoice_number=invoice_number)
     try:
@@ -149,7 +350,7 @@ def billing_issue(request, invoice_number):
 
 
 @require_POST
-@platform_owner_write_required
+@platform_billing_write_required
 def billing_mark_paid(request, invoice_number):
     invoice = get_object_or_404(TenantInvoice, invoice_number=invoice_number)
     form = InvoicePaymentForm(request.POST)
@@ -161,6 +362,9 @@ def billing_mark_paid(request, invoice_number):
             "platform_console:billing_invoice_detail",
             invoice_number=invoice_number,
         )
+    is_refund = bool(form.cleaned_data.get("is_refund"))
+    if is_refund and not is_platform_owner(request.user):
+        return HttpResponseForbidden("Only a platform owner can record a refund.")
     try:
         amount = form.cleaned_data.get("amount") or invoice.balance_due
         payment = record_payment(
@@ -169,14 +373,14 @@ def billing_mark_paid(request, invoice_number):
             reference=form.cleaned_data["payment_ref"],
             method=form.cleaned_data.get("method") or "manual",
             recorded_by=request.user.get_username(),
-            is_refund=bool(form.cleaned_data.get("is_refund")),
+            is_refund=is_refund,
             notes=form.cleaned_data.get("notes") or "",
         )
         invoice.refresh_from_db()
         messages.success(
             request,
             (
-                f"Recorded {'refund' if form.cleaned_data.get('is_refund') else 'payment'} "
+                f"Recorded {'refund' if is_refund else 'payment'} "
                 f"against {invoice.invoice_number}; {invoice.balance_due} remains."
             ),
         )
@@ -411,7 +615,7 @@ def billing_record_fx_rate(request):
 
 
 @require_POST
-@platform_owner_write_required
+@platform_billing_write_required
 def tenant_sms_topup(request, schema_name):
     tenant = get_object_or_404(Tenant, schema_name=schema_name)
     form = SMSWalletTopUpForm(request.POST)

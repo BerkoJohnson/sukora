@@ -1,5 +1,5 @@
 <section class="overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-800" aria-label="School audit log">
-  <div class="border-b border-slate-200 px-4 py-4 dark:border-slate-700"><h2 class="text-sm font-bold text-slate-900 dark:text-white">Audit history</h2></div>
+  <div class="border-b border-slate-200 px-4 py-4 dark:border-slate-700"><div class="flex items-center justify-between gap-3"><h2 class="text-sm font-bold text-slate-900 dark:text-white">Latest activity</h2><a href="{% url 'platform_console:activity' %}?school={{ tenant.schema_name }}" class="text-xs font-semibold text-violet-700 dark:text-violet-300">See all</a></div></div>
   {% if audit_events %}
     <ul class="divide-y divide-slate-100 dark:divide-slate-700">
       {% for event in audit_events %}

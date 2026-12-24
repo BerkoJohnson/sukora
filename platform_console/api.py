@@ -12,7 +12,11 @@ from django.utils import timezone
 from core.api.base import APIError, Forbidden, error, parse_json, success
 from core.throttling import RateLimitUnavailable, client_ip, is_rate_limited
 from platform_console.api_auth import platform_api, public_api
-from platform_console.decorators import is_platform_operator, is_platform_support
+from platform_console.decorators import (
+    is_platform_operator,
+    is_platform_owner,
+    is_platform_support,
+)
 from platform_console.forms.billing import (
     CapacityExceptionForm,
     FXRateForm,
@@ -934,7 +938,7 @@ def billing_whatsapp_reconcile(request):
     return success(request, {"reconciled": count})
 
 
-@platform_api(("POST",), permission="owner")
+@platform_api(("POST",), permission="billing")
 def billing_invoice_generate(request):
     payload = _payload(request)
     form = InvoiceGenerateForm(payload)
@@ -951,7 +955,7 @@ def billing_invoice_generate(request):
     return success(request, _invoice_data(invoice), status=201)
 
 
-@platform_api(("POST",), permission="owner")
+@platform_api(("POST",), permission="billing")
 def billing_invoice_issue(request, invoice_number):
     invoice = get_object_or_404(TenantInvoice, invoice_number=invoice_number)
     issue_invoice(invoice, operator=request.platform_api_user.get_username())
@@ -959,19 +963,24 @@ def billing_invoice_issue(request, invoice_number):
     return success(request, _invoice_data(invoice))
 
 
-@platform_api(("POST",), permission="owner")
+@platform_api(("POST",), permission="billing")
 def billing_invoice_paid(request, invoice_number):
     invoice = get_object_or_404(TenantInvoice, invoice_number=invoice_number)
     form = InvoicePaymentForm(_payload(request))
     if not form.is_valid():
         return _form_error(request, form)
+    is_refund = bool(form.cleaned_data.get("is_refund"))
+    if is_refund and not is_platform_owner(request.platform_api_user):
+        raise Forbidden(
+            "Only a platform owner can record a refund.", code="role_forbidden"
+        )
     payment = record_payment(
         invoice,
         amount=form.cleaned_data.get("amount") or invoice.balance_due,
         reference=form.cleaned_data["payment_ref"],
         method=form.cleaned_data.get("method") or TenantPayment.Method.MANUAL,
         recorded_by=request.platform_api_user.get_username(),
-        is_refund=bool(form.cleaned_data.get("is_refund")),
+        is_refund=is_refund,
         notes=form.cleaned_data.get("notes") or "",
     )
     invoice.refresh_from_db()
@@ -989,7 +998,7 @@ def billing_invoice_cancel(request, invoice_number):
     return success(request, _invoice_data(invoice))
 
 
-@platform_api(("POST",), permission="owner")
+@platform_api(("POST",), permission="billing")
 def tenant_sms_topup(request, schema_name):
     tenant = get_object_or_404(Tenant, schema_name=schema_name)
     form = SMSWalletTopUpForm(_payload(request))

@@ -837,6 +837,42 @@ classes or import its students, and every school got one calendar of three terms
 
 ---
 
+## D30 — The console covers all platform work
+
+- **Status:** Implemented
+- **Approved by:** Project owner (2026-12-24)
+- **Date:** 2026-12-24
+- **References:** `tenancy/services/` (`operators.py`, `enquiries.py`, `subscriptions.py`, `jobs.py`, `backups.py`, `domains.py`, `tax.py`), `platform_console/tests/test_console_pages.py`
+
+**Old rule:** Only a platform owner could change anything about billing. Operators, demo enquiries,
+backups, tax and most subscription details needed the command line, or could not be changed at all.
+
+**New rule:**
+
+| Who | May change |
+| --- | --- |
+| Owner | Everything. Only owners see the Operators page. |
+| Billing | Create and issue invoices, record payments, add SMS top-ups. Not refunds, cancellations, plans, prices or tax. |
+| Support | Support records and demo enquiries |
+| Everyone | Their own password. Every role can view the other pages. |
+
+The platform API follows the same billing rule.
+
+| | Rule |
+| --- | --- |
+| Operators | Switched off, never deleted. Switching off signs them out and ends their API access. Nobody can switch off or demote themselves, and the last owner who can sign in stays. |
+| Passwords | Chosen by the operator from an emailed link that works once and expires. "Forgot password" never shows whether an account exists. |
+| Suspending or cancelling | Needs a reason. The school becomes read-only and optional features are switched off. A suspension lasts until an owner restarts the school or an invoice is fully paid, even after the end date passes. |
+| Restarting | Needs an end date that has not passed |
+| Domains | The main domain, and the last working domain of an active school, cannot be removed |
+| Backups | One at a time for each school, with the same options as the automatic backup |
+| Tax | Charged only when both the console switch and the server's `TAXABLE` setting are on. Invoices already created keep their tax. |
+
+**Reason:** The platform admin must be able to run the platform without the command line, and billing
+staff must be able to do their daily work without owner access.
+
+---
+
 ## Role model
 
 The following role mapping is approved:
