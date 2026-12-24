@@ -1,4 +1,4 @@
-from datetime import date, datetime, timedelta
+from datetime import timedelta
 from urllib.parse import urlsplit
 
 from django.contrib import messages
@@ -7,6 +7,7 @@ from django.db.models import Q
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from platform_console.decorators import (
@@ -39,6 +40,7 @@ from tenancy.services.administrators import (
 from tenancy.services.backups import list_tenant_backups
 from tenancy.services.domains import add_tenant_domain, set_primary_domain
 from tenancy.services.features import (
+    SELECTABLE_FEATURES,
     get_feature_entitlements,
     update_feature_entitlements,
 )
@@ -67,6 +69,8 @@ def tenant_list_view(request):
         "active_count": result["active_tenants"],
         "inactive_count": result["inactive_tenants"],
         "total_count": result["total_tenants"],
+        "registered_count": Tenant.objects.count(),
+        "is_filtered": bool(status != "all" or plan or query),
         "selected_status": status,
         "selected_plan": plan or "",
         "search_query": query,
@@ -88,7 +92,7 @@ def tenant_detail_view(request, schema_name):
     domains = Domain.objects.filter(tenant=tenant).order_by("-is_primary", "domain")
     entitlements = get_feature_entitlements(tenant)
 
-    end_date = date.today()
+    end_date = timezone.localdate()
     start_date = end_date - timedelta(days=30)
     usage = collect_tenant_usage(
         tenant,
@@ -111,7 +115,7 @@ def tenant_detail_view(request, schema_name):
         "active_tab": tab,
         "awaiting_administrators": (
             list_administrators_awaiting_sign_in(tenant)
-            if tab == "overview"
+            if tab == "overview" and not usage.get("error")
             else []
         ),
         "can_send_sign_in_link": is_platform_owner(request.user),
@@ -122,7 +126,7 @@ def tenant_detail_view(request, schema_name):
         ),
         "sms_wallet": TenantSMSWallet.objects.filter(tenant=tenant).first(),
         "capacity_exceptions": TenantCapacityException.objects.filter(
-            tenant=tenant, revoked_at__isnull=True
+            tenant=tenant, revoked_at__isnull=True, ends_at__gte=end_date
         )[:10],
         "professional_services": ProfessionalServiceItem.objects.filter(
             tenant=tenant
@@ -254,7 +258,7 @@ def tenant_edit_features(request, schema_name):
     selected = set(form.cleaned_data["boolean_features"])
     boolean_values = {
         key: key in selected
-        for key in entitlements["boolean_features"]
+        for key in SELECTABLE_FEATURES
     }
     limit_values = {
         key: form.cleaned_data.get(key)

@@ -1,4 +1,5 @@
-from django.conf import settings
+from datetime import timedelta
+
 from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.utils import timezone
@@ -10,6 +11,10 @@ from tenancy.models import (
     PlatformJobStatus,
 )
 from tenancy.services.onboarding import provision_onboarding_session
+
+PROVISIONING_STEP = 5
+# A provisioning run that stops reporting for this long was interrupted.
+STALLED_JOB_AFTER = timedelta(minutes=15)
 
 
 def create_platform_job(
@@ -25,6 +30,53 @@ def create_platform_job(
         payload=payload,
         operator=operator,
     )
+
+
+def job_is_stalled(job: PlatformJob | None) -> bool:
+    return (
+        job is not None
+        and job.status == PlatformJobStatus.RUNNING
+        and job.updated_at < timezone.now() - STALLED_JOB_AFTER
+    )
+
+
+def can_queue_provisioning(session: OnboardingSession) -> bool:
+    """A school may be set up once; only a failed or interrupted run may repeat."""
+    if session.completed_step >= PROVISIONING_STEP:
+        return False
+    job = session.job
+    return (
+        job is None
+        or job_is_stalled(job)
+        or job.status in {PlatformJobStatus.FAILED, PlatformJobStatus.CANCELLED}
+    )
+
+
+def queue_onboarding_provision(
+    session: OnboardingSession, *, operator: str
+) -> OnboardingSession:
+    """Queue the school's setup, refusing a second run of the same setup."""
+    with transaction.atomic():
+        session = OnboardingSession.objects.select_for_update().get(pk=session.pk)
+        if not can_queue_provisioning(session):
+            raise ValueError("This school's setup has already been queued.")
+        if job_is_stalled(session.job):
+            session.job.status = PlatformJobStatus.FAILED
+            session.job.finished_at = timezone.now()
+            session.job.log = "Stopped before it finished. A new run replaced it."
+            session.job.save(
+                update_fields=["status", "finished_at", "log", "updated_at"]
+            )
+        session.job = create_platform_job(
+            kind="onboarding.provision",
+            payload={"onboarding_session_id": session.pk},
+            tenant_schema=session.step_data["schema_name"],
+            operator=operator,
+        )
+        session.status = OnboardingStatus.PROVISIONING
+        session.current_step = PROVISIONING_STEP
+        session.save(update_fields=["job", "status", "current_step", "updated_at"])
+    return session
 
 
 def process_platform_jobs(limit: int = 10) -> int:

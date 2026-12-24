@@ -69,8 +69,8 @@ class PlatformOnboardingWizardTests(TestCase):
             HTTP_HOST="platform.example.test",
         )
         self.assertEqual(wizard.status_code, 200)
-        session = OnboardingSession.objects.latest("id")
-        self.assertEqual(session.current_step, 1)
+        self.assertContains(wizard, "Step 1 of 10")
+        self.assertFalse(OnboardingSession.objects.exists())
 
     def test_pipeline_shows_completed_steps_and_the_next_step(self):
         OnboardingSession.objects.create(
@@ -140,7 +140,7 @@ class PlatformOnboardingWizardTests(TestCase):
         session.refresh_from_db()
         self.assertEqual(session.step_data, {})
 
-    @patch("platform_console.views.onboarding.create_platform_job")
+    @patch("tenancy.services.jobs.create_platform_job")
     def test_provisioning_cannot_be_queued_before_step_four(
         self,
         create_job,

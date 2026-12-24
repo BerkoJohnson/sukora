@@ -37,6 +37,13 @@ BOOLEAN_FEATURES = {
     "academic_features": "Timetables, teaching workspace, and assessments (Core)",
 }
 
+# Old names for a feature group are still accepted, but never shown as a separate choice.
+SELECTABLE_FEATURES = {
+    key: label
+    for key, label in BOOLEAN_FEATURES.items()
+    if key not in CANONICAL_FEATURE_ALIASES
+}
+
 LIMIT_FEATURES = {
     "max_students": "Maximum active/enrolled students (base capacity)",
     "max_staff": "Maximum active staff login accounts",
@@ -269,6 +276,28 @@ def get_feature_entitlements(
     }
 
 
+def _merge_feature_aliases(
+    values: dict[str, bool], current: dict[str, bool]
+) -> dict[str, bool]:
+    """Turn old feature names into their group, so each group gets one answer.
+
+    When both names are sent, the group's own name decides. An old name may switch
+    on a group that is off, but it never undoes switching that group off.
+    """
+    merged = {
+        key: enabled
+        for key, enabled in values.items()
+        if key not in CANONICAL_FEATURE_ALIASES
+    }
+    for key, enabled in values.items():
+        group_key = CANONICAL_FEATURE_ALIASES.get(key)
+        if group_key is None:
+            continue
+        if group_key not in merged or (enabled and not current.get(group_key, False)):
+            merged[group_key] = enabled
+    return merged
+
+
 def update_feature_entitlements(
     tenant: Tenant,
     *,
@@ -323,12 +352,16 @@ def update_feature_entitlements(
             return subscription
 
         updated_features = dict(original_features)
+        plan_defaults = PLAN_DEFAULTS.get(subscription.plan_tier, PLAN_DEFAULTS["free"])
         for key, enabled in (boolean_values or {}).items():
             if not isinstance(enabled, bool):
                 raise ValidationError(f"Feature '{key}' must be enabled or disabled.")
-            old_value = updated_features.get(key, False)
+        for key, enabled in _merge_feature_aliases(
+            boolean_values or {}, {**plan_defaults, **updated_features}
+        ).items():
+            old_value = updated_features.get(key, plan_defaults.get(key, False))
             updated_features[key] = enabled
-            canonical = CANONICAL_FEATURE_ALIASES.get(key, key)
+            canonical = key
             if canonical in CANONICAL_FEATURE_GROUPS:
                 # Preserve PAID_ADDON / ENTERPRISE / existing grant metadata when staying enabled unless window supplied.
                 existing_ent = TenantFeatureEntitlement.objects.filter(
@@ -365,7 +398,9 @@ def update_feature_entitlements(
                         grant_reason="Platform console feature entitlement update",
                     )
                 updated_features[canonical] = effective_enabled
-                updated_features[key] = effective_enabled
+                for legacy_key, mapped in CANONICAL_FEATURE_ALIASES.items():
+                    if mapped == canonical:
+                        updated_features[legacy_key] = effective_enabled
             if old_value != enabled:
                 record_platform_event(
                     action="feature_toggle",
@@ -380,7 +415,7 @@ def update_feature_entitlements(
                 raise ValidationError(
                     f"Limit '{key}' must be a non-negative integer or unlimited."
                 )
-            old_value = updated_features.get(key)
+            old_value = updated_features.get(key, plan_defaults.get(key))
             updated_features[key] = value
             if old_value != value:
                 record_platform_event(

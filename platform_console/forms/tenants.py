@@ -2,7 +2,11 @@ from django import forms
 
 from tenancy.feature_defaults import PLAN_DEFAULTS
 from tenancy.models import normalize_domain
-from tenancy.services.features import BOOLEAN_FEATURES, LIMIT_FEATURES
+from tenancy.services.features import (
+    BOOLEAN_FEATURES,
+    LIMIT_FEATURES,
+    SELECTABLE_FEATURES,
+)
 
 
 class TenantDomainForm(forms.Form):
@@ -24,7 +28,7 @@ class TenantStatusForm(forms.Form):
 
 class TenantFeatureForm(forms.Form):
     boolean_features = forms.MultipleChoiceField(
-        choices=[(key, label) for key, label in BOOLEAN_FEATURES.items()],
+        choices=list(SELECTABLE_FEATURES.items()),
         required=False,
         widget=forms.CheckboxSelectMultiple,
     )
@@ -60,8 +64,17 @@ class TenantFeatureForm(forms.Form):
             )
         return cleaned
 
-    def __init__(self, *args, plan_tier="free", entitlements=None, **kwargs):
+    def __init__(
+        self,
+        *args,
+        plan_tier="free",
+        entitlements=None,
+        accept_old_names=False,
+        **kwargs,
+    ):
         super().__init__(*args, **kwargs)
+        if accept_old_names:
+            self.fields["boolean_features"].choices = list(BOOLEAN_FEATURES.items())
         entitlements = entitlements or {}
         boolean_values = entitlements.get("boolean_features", {})
         limit_values = entitlements.get("limit_features", {})

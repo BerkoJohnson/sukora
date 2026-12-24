@@ -167,6 +167,24 @@ def get_or_create_subscription(tenant: Tenant) -> TenantSubscription:
     return subscription
 
 
+PLAN_LIMIT_KEYS = ("max_students", "max_staff", "max_dormitories", "max_sms_monthly")
+CUSTOM_CAPACITY_FIELDS = ("custom_student_capacity", "custom_staff_capacity")
+
+
+def _use_new_plan_limits(subscription: TenantSubscription, changes: dict) -> None:
+    """Drop limits saved for the old plan, so the new plan's limits apply."""
+    features = dict(subscription.features or {})
+    replaced = {key: features.pop(key) for key in PLAN_LIMIT_KEYS if key in features}
+    if replaced:
+        subscription.features = features
+        changes["limits_replaced"] = replaced
+    for field in CUSTOM_CAPACITY_FIELDS:
+        old_value = getattr(subscription, field, None)
+        if old_value is not None:
+            setattr(subscription, field, None)
+            changes[field] = {"old": old_value, "new": None}
+
+
 def update_subscription(
     tenant: Tenant,
     *,
@@ -208,11 +226,17 @@ def update_subscription(
                 setattr(subscription, field, value)
         if plan_tier == PlanTier.PREMIUM:
             subscription.priority_support_enabled = True
+            subscription.features = {
+                **(subscription.features or {}),
+                "priority_support": True,
+            }
         elif old_plan == PlanTier.PREMIUM and priority_support_enabled is None:
             subscription.priority_support_enabled = False
             features = dict(subscription.features or {})
             features["priority_support"] = False
             subscription.features = features
+        if plan_tier != old_plan:
+            _use_new_plan_limits(subscription, changes)
         if apply_plan_defaults:
             plan_key = plan_tier if plan_tier in PLAN_DEFAULTS else "free"
             subscription.features = dict(PLAN_DEFAULTS[plan_key])

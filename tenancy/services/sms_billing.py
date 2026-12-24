@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from decimal import Decimal, ROUND_HALF_UP
+from uuid import uuid4
 
 from django.db import transaction
 
@@ -73,6 +74,7 @@ def top_up(
         credit_amount = _q2(Decimal(segments) * unit_price)
 
     tx_key = idempotency_key or None
+    reference = (reference or "").strip()
 
     with transaction.atomic():
         if tx_key and SMSTransaction.objects.filter(idempotency_key=tx_key).exists():
@@ -81,6 +83,18 @@ def top_up(
         wallet, _ = TenantSMSWallet.objects.select_for_update().get_or_create(
             tenant=tenant
         )
+        if (
+            not tx_key
+            and reference
+            and SMSTransaction.objects.filter(
+                tenant=tenant,
+                tx_type=SMSTransaction.TransactionType.TOPUP,
+                provider_reference__iexact=reference,
+            ).exists()
+        ):
+            raise ValueError(
+                f"Top-up reference '{reference}' has already been credited to this school."
+            )
         amt_before = wallet.balance_amount
         wallet.balance_amount = _q2(amt_before + credit_amount)
         if amount is not None and unit_price > 0:
@@ -90,7 +104,7 @@ def top_up(
         wallet.save(update_fields=["balance_segments", "balance_amount", "updated_at"])
 
         if not tx_key:
-            tx_key = f"topup:{tenant.pk}:{reference}:{wallet.updated_at.timestamp()}"
+            tx_key = f"topup:{tenant.pk}:{uuid4().hex}"
 
         SMSTransaction.objects.create(
             tenant=tenant,

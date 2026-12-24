@@ -193,7 +193,7 @@ def support_access_tokens(request):
         else:
             messages.error(request, "Unknown support access action.")
 
-    tenants = Tenant.objects.all().order_by("name")
+    tenants = Tenant.objects.select_related("subscription").order_by("name")
     token_statuses = [
         {
             "tenant": tenant,

@@ -687,6 +687,12 @@ def cancel_invoice(
         )
         if invoice.status == InvoiceStatus.PAID:
             raise ValueError("Cannot cancel an invoice that has already been paid.")
+        amount_paid = invoice.amount_paid
+        if amount_paid > 0:
+            raise ValueError(
+                f"{invoice.currency} {amount_paid:,.2f} has been paid on this invoice. "
+                "Record a refund before cancelling it."
+            )
         invoice.status = InvoiceStatus.CANCELLED
         invoice.save(update_fields=["status", "updated_at"])
         # Release any unbilled WhatsApp/Service links back to pending/approved

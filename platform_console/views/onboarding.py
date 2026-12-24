@@ -1,6 +1,5 @@
 import hashlib
 import re
-from datetime import timedelta
 
 from django.contrib import messages
 from django.core.exceptions import ValidationError
@@ -8,7 +7,6 @@ from django.core.management import CommandError
 from django.db import transaction
 from django.http import HttpResponseForbidden
 from django.shortcuts import get_object_or_404, redirect, render
-from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from platform_console.decorators import (
@@ -30,7 +28,12 @@ from platform_console.forms.onboarding import (
     build_onboarding_structure_formsets,
 )
 from tenancy.models import OnboardingSession, OnboardingStatus, PlatformJobStatus
-from tenancy.services.jobs import create_platform_job
+from tenancy.services.jobs import (
+    PROVISIONING_STEP,
+    can_queue_provisioning,
+    job_is_stalled,
+    queue_onboarding_provision,
+)
 from tenancy.services.onboarding import (
     apply_onboarding_step,
     process_onboarding_roster,
@@ -43,8 +46,6 @@ _ROSTER_ROW_ERROR = re.compile(
     r"^(?P<sheet>.+?), row \d+: (?P<message>.+)$"
 )
 _ROSTER_ERROR_PREVIEW_LIMIT = 5
-# A provisioning run that stops reporting for this long was interrupted.
-_STALLED_JOB_AFTER = timedelta(minutes=15)
 
 
 def _job_progress_context(session):
@@ -54,22 +55,13 @@ def _job_progress_context(session):
         PlatformJobStatus.QUEUED,
         PlatformJobStatus.RUNNING,
     }
-    stalled = (
-        job is not None
-        and job.status == PlatformJobStatus.RUNNING
-        and job.updated_at < timezone.now() - _STALLED_JOB_AFTER
-    )
+    stalled = job_is_stalled(job)
     return {
         "session": session,
         "job": job,
         "job_in_progress": in_progress and not stalled,
         "job_stalled": stalled,
-        "can_queue_job": (
-            job is None
-            or stalled
-            or job.status
-            in {PlatformJobStatus.FAILED, PlatformJobStatus.CANCELLED}
-        ),
+        "can_queue_job": can_queue_provisioning(session),
     }
 
 
@@ -100,6 +92,10 @@ def onboarding_pipeline(request):
     sessions = OnboardingSession.objects.all()[:100]
     context = {
         "sessions": sessions,
+        # A failed setup job marks its session cancelled.
+        "has_failed_setups": any(
+            session.status == OnboardingStatus.CANCELLED for session in sessions
+        ),
         "platform_page_heading": "Onboarding",
         "show_console_shell": True,
     }
@@ -117,9 +113,8 @@ def onboarding_wizard(request, session_id=None):
     else:
         if not is_platform_owner(request.user):
             return HttpResponseForbidden("Platform owner access required.")
-        session = OnboardingSession.objects.create(
-            operator=request.user.get_username(),
-        )
+        # Saved with the first step, so opening the page leaves no empty draft.
+        session = OnboardingSession(operator=request.user.get_username())
     if session.status == OnboardingStatus.COMPLETED:
         messages.info(request, "This school setup is already complete.")
         return redirect("platform_console:onboarding_pipeline")
@@ -163,6 +158,8 @@ def onboarding_wizard(request, session_id=None):
                 request,
                 "Complete the current step before moving ahead.",
             )
+            if session.pk is None:
+                return redirect("platform_console:onboarding_new")
             return redirect(
                 "platform_console:onboarding_wizard",
                 session_id=session.pk,
@@ -338,6 +335,8 @@ def onboarding_wizard(request, session_id=None):
                 _show_form_errors(request, step_form)
         elif step_form and step_form.is_valid():
             values = dict(step_form.cleaned_data)
+            if session.pk is None:
+                session.save()
             if _save_step(request, session, step, values):
                 return redirect(
                     "platform_console:onboarding_wizard",
@@ -702,17 +701,14 @@ def onboarding_start_provision(request, session_id):
         )
         return redirect("platform_console:onboarding_wizard", session_id=session.pk)
 
-    job = create_platform_job(
-        kind="onboarding.provision",
-        payload={"onboarding_session_id": session.pk},
-        tenant_schema=session.step_data["schema_name"],
-        operator=request.user.get_username(),
-    )
-    session.job = job
-    session.status = OnboardingStatus.PROVISIONING
-    session.current_step = 5
-    session.save(update_fields=["job", "status", "current_step", "updated_at"])
-    messages.success(request, "Provisioning job queued.")
+    if session.completed_step >= PROVISIONING_STEP:
+        messages.info(request, "This school has already been set up.")
+        return redirect("platform_console:onboarding_wizard", session_id=session.pk)
+    try:
+        queue_onboarding_provision(session, operator=request.user.get_username())
+        messages.success(request, "Provisioning job queued.")
+    except ValueError as error:
+        messages.info(request, str(error))
     return redirect("platform_console:onboarding_wizard", session_id=session.pk)
 
 

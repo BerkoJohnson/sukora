@@ -7,12 +7,15 @@
     <div>
       <p class="text-[11px] font-semibold uppercase tracking-[0.18em] text-violet-700 dark:text-violet-300">School setup</p>
       <h1 class="mt-2 text-2xl font-bold text-slate-950 dark:text-white">Onboarding pipeline</h1>
-      <p class="mt-1 text-sm text-slate-600 dark:text-slate-300">Drafts, provisioning, and completed school setups.</p>
+      <p class="mt-1 text-sm text-slate-600 dark:text-slate-300">Drafts, provisioning, failed, and completed school setups.</p>
     </div>
     <a href="{% url 'platform_console:onboarding_new' %}" class="min-h-11 rounded-lg bg-violet-600 px-4 py-3 text-sm font-semibold text-white hover:bg-violet-500">New school</a>
   </section>
 
-  <section class="grid gap-4 md:grid-cols-2 xl:grid-cols-5" aria-label="Onboarding sessions">
+  <section class="grid gap-4 md:grid-cols-2 {% if has_failed_setups %}xl:grid-cols-3{% else %}xl:grid-cols-5{% endif %}" aria-label="Onboarding sessions">
+    {% if has_failed_setups %}
+      {% include "platform_console/onboarding/partials/pipeline_column.html" with status="cancelled" status_label="Setup failed – open to try again" %}
+    {% endif %}
     {% include "platform_console/onboarding/partials/pipeline_column.html" with status="draft" status_label="Draft" %}
     {% include "platform_console/onboarding/partials/pipeline_column.html" with status="ready" status_label="Ready to provision" %}
     {% include "platform_console/onboarding/partials/pipeline_column.html" with status="provisioning" status_label="Provisioning" %}

@@ -777,6 +777,34 @@ family or a court has ruled out.
 
 ---
 
+## D28 — Console billing and setup rules
+
+- **Status:** Implemented
+- **Approved by:** Project owner (2026-12-24)
+- **Date:** 2026-12-24
+- **References:** `tenancy/services/` (`payments.py`, `invoicing.py`, `subscriptions.py`, `features.py`, `sms_billing.py`, `jobs.py`), `platform_console/tests/test_console_audit.py`
+
+**Old rule:** Settling an invoice switched an inactive school on without any checks. A part-paid
+invoice could be cancelled, which trapped the money on it. A plan change kept the old plan's limits.
+
+**New rule:**
+
+| | Rule |
+| --- | --- |
+| Paying an invoice | Renews the subscription. An inactive school switches on only if it passes the readiness checks. If not, it stays inactive and the operator sees why. |
+| Cancelling an invoice | Not allowed while money is on it. Refund first, then cancel. |
+| Invoices cancelled earlier with money on them | Can still be refunded, but take no new payments |
+| Changing plan | The new plan's student and staff limits apply. Limits saved for the old plan are removed and kept in the audit record. |
+| Changing only the billing cycle | Keeps the school's own limits |
+| SMS top-up reference | Counts once per school |
+| Switching a feature off | Final. Old feature names can no longer switch it back on. |
+| School setup | Can be queued once. Only a failed or interrupted setup can be repeated. |
+
+**Reason:** The platform admin must be able to trust what the console says about money, limits and
+school status.
+
+---
+
 ## Role model
 
 The following role mapping is approved:

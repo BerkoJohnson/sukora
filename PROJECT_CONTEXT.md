@@ -77,6 +77,17 @@ Do not use this as a second task plan or copy unrelated task details into it.
 - `GateVisitorLog.save()` refuses a blocked visitor unless `office_approved` is set, which also covers the mobile app.
 - Tests: `core.test_student_contacts`.
 
+## Platform Console Audit, Stage 1 — `D28` (2026-12-24)
+
+- Stage 1 fixed console bugs only. Still open: onboarding by school level (the wizard never asks, so basic schools start as SHS), missing pages (demo enquiries, operator accounts, full subscription editing, activity history, jobs, payments, tax, backups, domain removal), and the UI pass, including buttons shown to roles that cannot use them.
+- `queue_onboarding_provision` in `tenancy/services/jobs.py` is the only way to queue a school's setup; the console and the platform API both use it. A failed job still marks its session `CANCELLED`, which the board shows as "Setup failed".
+- `record_payment` returns the payment with `activation_error`: why an inactive school stayed inactive, or an empty string.
+- `SELECTABLE_FEATURES` is what the console shows. `BOOLEAN_FEATURES` also accepts the old names, for the CLI and API.
+- `collect_tenant_usage` returns `error` for a school whose database is not fully set up. Only `students` and `staff` limits are filled in then.
+- `add_support_ticket_message` stores `author` only for messages written in the public schema. School user ids are not platform user ids.
+- A new console page must be added to `_LANDING_PAGES` in `platform_console/views/auth.py`, or signing in will open the overview instead of it.
+- Regression tests: `platform_console/tests/test_console_audit.py` (tenancy settings).
+
 ## Platform Feature Catalog
 - The six consolidated feature keys are defined by `tenancy.entitlements.CANONICAL_FEATURE_GROUPS`; `tenancy.services.feature_catalog` supplies their catalog metadata and an owner-triggered, idempotent creator for missing `FeatureGroupDefinition` rows.
 - The Platform Console exposes this catalog at `/features/`; syncing creates only missing canonical definitions and records `feature_catalog_sync` in `PlatformAuditLog`. It does not change tenant entitlements or billing.

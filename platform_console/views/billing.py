@@ -33,6 +33,7 @@ from tenancy.models import (
     SubscriptionPackageConfig,
     TaxComponent,
     Tenant,
+    TenantCapacityException,
     TenantInvoice,
     WhatsAppPlatformConfig,
     WhatsAppUsageCharge,
@@ -104,7 +105,10 @@ def billing_invoice_detail(request, invoice_number):
 @platform_owner_write_required
 def billing_generate(request):
     form = InvoiceGenerateForm(request.POST)
-    tenant_id = request.POST.get("tenant")
+    tenant_id = request.POST.get("tenant") or ""
+    if not tenant_id.isdigit():
+        messages.error(request, "Choose a school to invoice.")
+        return redirect("platform_console:billing")
     tenant = get_object_or_404(Tenant, pk=tenant_id)
     if not form.is_valid():
         for errors in form.errors.values():
@@ -159,7 +163,7 @@ def billing_mark_paid(request, invoice_number):
         )
     try:
         amount = form.cleaned_data.get("amount") or invoice.balance_due
-        record_payment(
+        payment = record_payment(
             invoice,
             amount=amount,
             reference=form.cleaned_data["payment_ref"],
@@ -176,6 +180,11 @@ def billing_mark_paid(request, invoice_number):
                 f"against {invoice.invoice_number}; {invoice.balance_due} remains."
             ),
         )
+        if payment.activation_error:
+            messages.warning(
+                request,
+                f"{invoice.tenant.name} is still inactive. {payment.activation_error}",
+            )
     except ValueError as error:
         messages.error(request, str(error))
     return redirect(
@@ -565,6 +574,8 @@ def tenant_revoke_capacity_exception(request, schema_name, exception_id):
             operator=request.user.get_username(),
         )
         messages.success(request, "Capacity exception revoked.")
+    except TenantCapacityException.DoesNotExist:
+        messages.error(request, "This capacity exception no longer exists.")
     except ValueError as error:
         messages.error(request, str(error))
     return redirect(

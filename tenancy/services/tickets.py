@@ -2,6 +2,7 @@ from typing import Any
 
 from django.db import transaction
 from django.utils import timezone
+from django_pgschemas.schema import get_current_schema
 
 from tenancy.models import (
     HelpArticle,
@@ -59,8 +60,13 @@ def update_support_ticket(
         ticket.status = status
         if status == SupportTicket.Status.RESOLVED:
             ticket.resolved_at = now
+            ticket.closed_at = None
         elif status == SupportTicket.Status.CLOSED:
             ticket.closed_at = now
+        else:
+            # Reopened: the old dates no longer describe this ticket.
+            ticket.resolved_at = None
+            ticket.closed_at = None
     if ticket.priority != priority:
         changed["priority"] = {"old": ticket.priority, "new": priority}
         ticket.priority = priority
@@ -96,15 +102,20 @@ def add_support_ticket_message(
     )
     if not resolved_username:
         raise ValueError("A support ticket message requires an author.")
+    # School accounts live in the school's own schema, so their ids must not be
+    # stored as platform accounts. The username still records who wrote it.
+    from_platform = (
+        author is not None and get_current_schema().schema_name == "public"
+    )
     with transaction.atomic():
         message = SupportTicketMessage.objects.create(
             ticket=ticket,
-            author=author,
+            author=author if from_platform else None,
             author_username=resolved_username,
             body=body.strip(),
             is_internal=is_internal,
         )
-        if ticket.first_response_at is None and not is_internal:
+        if from_platform and ticket.first_response_at is None and not is_internal:
             ticket.first_response_at = timezone.now()
             ticket.save(update_fields=["first_response_at", "updated_at"])
         record_platform_event(

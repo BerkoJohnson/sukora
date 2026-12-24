@@ -126,7 +126,7 @@ class PlatformTenantManagementTests(TestCase):
         response = self.client.post(
             "/schools/north_senior_high/features/",
             {
-                "boolean_features": ["roll_call", "academic_features"],
+                "boolean_features": ["boarding_management", "academic_features"],
                 "max_students": "1750",
                 "max_staff": "50",
                 "max_dormitories": "45",

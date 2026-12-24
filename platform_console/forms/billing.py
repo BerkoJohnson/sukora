@@ -179,6 +179,19 @@ class ProfessionalServiceForm(StyledBillingForm):
     unit_price = forms.DecimalField(min_value=Decimal("0.00"))
     quote_reference = forms.CharField(max_length=100, required=False)
 
+    def clean(self):
+        cleaned_data = super().clean()
+        # The model holds the price rules, such as the data migration minimum.
+        try:
+            ProfessionalServiceItem(
+                service_type=cleaned_data.get("service_type") or "",
+                quantity=cleaned_data.get("quantity"),
+                unit_price=cleaned_data.get("unit_price"),
+            ).clean()
+        except forms.ValidationError as error:
+            self.add_error(None, error)
+        return cleaned_data
+
 
 class WhatsAppPlatformConfigForm(forms.ModelForm):
     class Meta:

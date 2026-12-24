@@ -1,6 +1,6 @@
+from collections import defaultdict
 from decimal import Decimal
 
-from django.db.models import Sum
 from django.shortcuts import render
 
 from platform_console.decorators import platform_required
@@ -43,13 +43,13 @@ def dashboard_view(request):
     open_invoices = TenantInvoice.objects.filter(
         status__in=(InvoiceStatus.ISSUED, InvoiceStatus.OVERDUE)
     )
-    outstanding_amount_total = (
-        open_invoices.aggregate(total=Sum("total_amount"))["total"]
-        or Decimal("0.00")
-    )
-    outstanding_amount_by_currency = open_invoices.values(
-        "currency"
-    ).annotate(total=Sum("total_amount")).order_by("currency")
+    balances = defaultdict(lambda: Decimal("0.00"))
+    for invoice in open_invoices.prefetch_related("payments"):
+        balances[invoice.currency] += invoice.balance_due
+    outstanding_amount_by_currency = [
+        {"currency": currency, "total": total}
+        for currency, total in sorted(balances.items())
+    ]
     context = {
         "active_tenant_count": Tenant.objects.filter(is_active=True).count(),
         "inactive_tenant_count": Tenant.objects.filter(is_active=False).count(),
@@ -67,7 +67,7 @@ def dashboard_view(request):
             plan_tier=PlanTier.FREE
         ).count(),
         "open_invoice_count": open_invoices.count(),
-        "outstanding_amount_total": outstanding_amount_total,
+        "outstanding_amount_total": sum(balances.values(), Decimal("0.00")),
         "outstanding_amount_by_currency": outstanding_amount_by_currency,
         "pending_demo_request_count": DemoRequest.objects.filter(
             status=DemoRequestStatus.NEW

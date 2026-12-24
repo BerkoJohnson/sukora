@@ -42,7 +42,6 @@ from tenancy.models import (
     FXRateRecord,
     HelpArticle,
     InvoiceStatus,
-    OnboardingStatus,
     OnboardingSession,
     PlanTier,
     PlatformAPIToken,
@@ -68,7 +67,7 @@ from tenancy.services.features import (
     update_feature_entitlements,
 )
 from tenancy.services.invoicing import cancel_invoice, generate_invoice, issue_invoice
-from tenancy.services.jobs import create_platform_job
+from tenancy.services.jobs import queue_onboarding_provision
 from tenancy.services.payments import record_payment
 from tenancy.services.sms_billing import top_up as sms_top_up
 from tenancy.services.status import set_tenant_status
@@ -530,6 +529,7 @@ def tenant_features(request, schema_name):
         payload,
         plan_tier=entitlements["plan_tier"],
         entitlements=entitlements,
+        accept_old_names=True,
     )
     if not form.is_valid():
         return _form_error(request, form)
@@ -600,18 +600,13 @@ def onboarding_start(request, session_id):
             "onboarding_incomplete",
             "Missing required setup fields: " + ", ".join(missing),
         )
-    if session.job_id and session.status == OnboardingStatus.PROVISIONING:
-        raise APIError("conflict", "Provisioning has already been queued.", status=409)
-    job = create_platform_job(
-        kind="onboarding.provision",
-        payload={"onboarding_session_id": session.pk},
-        tenant_schema=session.step_data["schema_name"],
-        operator=request.platform_api_user.get_username(),
-    )
-    session.job = job
-    session.status = OnboardingStatus.PROVISIONING
-    session.current_step = 5
-    session.save(update_fields=["job", "status", "current_step", "updated_at"])
+    try:
+        session = queue_onboarding_provision(
+            session, operator=request.platform_api_user.get_username()
+        )
+    except ValueError as exc:
+        raise APIError("conflict", str(exc), status=409) from exc
+    job = session.job
     return success(request, {"session_id": session.pk, "job_id": job.pk, "status": job.status}, status=202)
 
 
@@ -971,7 +966,7 @@ def billing_invoice_paid(request, invoice_number):
     form = InvoicePaymentForm(_payload(request))
     if not form.is_valid():
         return _form_error(request, form)
-    record_payment(
+    payment = record_payment(
         invoice,
         amount=form.cleaned_data.get("amount") or invoice.balance_due,
         reference=form.cleaned_data["payment_ref"],
@@ -981,7 +976,10 @@ def billing_invoice_paid(request, invoice_number):
         notes=form.cleaned_data.get("notes") or "",
     )
     invoice.refresh_from_db()
-    return success(request, _invoice_data(invoice))
+    return success(
+        request,
+        {**_invoice_data(invoice), "activation_error": payment.activation_error},
+    )
 
 
 @platform_api(("POST",), permission="owner")

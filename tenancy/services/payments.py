@@ -3,18 +3,24 @@ from __future__ import annotations
 from datetime import timedelta
 from decimal import Decimal
 
+from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.utils import timezone
 
 from tenancy.models import InvoiceStatus, TenantInvoice, TenantPayment
 from tenancy.services.audit import record_platform_event
+from tenancy.services.status import set_tenant_status
 
 
-def _activate_subscription_for_invoice(invoice: TenantInvoice, *, operator: str) -> None:
-    """Activate or extend subscription dates atomically when an invoice settles."""
+def _activate_subscription_for_invoice(invoice: TenantInvoice, *, operator: str) -> str:
+    """Renew the subscription when an invoice settles.
+
+    An inactive school is switched on only when it passes the readiness checks.
+    Returns the reason it stayed inactive, or an empty string.
+    """
     subscription = getattr(invoice.tenant, "subscription", None)
     if subscription is None:
-        return
+        return ""
 
     updated_fields: list[str] = []
     if (
@@ -41,21 +47,34 @@ def _activate_subscription_for_invoice(invoice: TenantInvoice, *, operator: str)
         updated_fields.append("updated_at")
         subscription.save(update_fields=list(dict.fromkeys(updated_fields)))
 
-    was_inactive = not invoice.tenant.is_active
-    if was_inactive:
-        invoice.tenant.is_active = True
-        invoice.tenant.save(update_fields=["is_active"])
-    if updated_fields or was_inactive:
+    activation_error = ""
+    if not invoice.tenant.is_active:
+        try:
+            invoice.tenant = set_tenant_status(
+                invoice.tenant, is_active=True, operator=operator
+            )
+        except ValidationError as error:
+            activation_error = " ".join(error.messages)
+    if updated_fields or activation_error:
         record_platform_event(
             action="subscription_activate",
             tenant_schema=invoice.tenant.schema_name,
-            detail=f"Activated/renewed subscription via settled invoice {invoice.invoice_number}.",
+            detail=(
+                f"Renewed subscription via settled invoice {invoice.invoice_number}."
+                + (
+                    f" The school stays inactive: {activation_error}"
+                    if activation_error
+                    else ""
+                )
+            ),
             operator=operator,
             metadata={
                 "invoice": invoice.invoice_number,
                 "subscription_end": str(subscription.subscription_end),
+                "activation_error": activation_error,
             },
         )
+    return activation_error
 
 
 def record_payment(
@@ -76,14 +95,15 @@ def record_payment(
     if amt <= 0:
         raise ValueError("Payment amount must be positive.")
 
+    activation_error = ""
     with transaction.atomic():
         locked_invoice = (
             TenantInvoice.objects.select_for_update()
             .select_related("tenant")
             .get(pk=invoice.pk)
         )
-        if locked_invoice.status == InvoiceStatus.CANCELLED:
-            raise ValueError("Cannot record payments or refunds against a cancelled invoice.")
+        if locked_invoice.status == InvoiceStatus.CANCELLED and not is_refund:
+            raise ValueError("Cannot record a payment against a cancelled invoice.")
         if TenantPayment.objects.filter(method=method, reference=ref_clean).exists():
             raise ValueError(
                 f"Payment reference '{ref_clean}' has already been recorded for method '{method}'."
@@ -125,7 +145,11 @@ def record_payment(
 
         # Refresh relations to compute accurate net paid balance
         net_paid = locked_invoice.amount_paid
-        if net_paid >= locked_invoice.total_amount and locked_invoice.total_amount > 0:
+        if (
+            not is_refund
+            and net_paid >= locked_invoice.total_amount
+            and locked_invoice.total_amount > 0
+        ):
             locked_invoice.status = InvoiceStatus.PAID
             locked_invoice.paid_at = timezone.now()
             locked_invoice.payment_reference = ref_clean
@@ -144,7 +168,9 @@ def record_payment(
                         idempotency_key=f"invoice-sms-topup:{locked_invoice.pk}:{line.pk}",
                     )
             if auto_activate:
-                _activate_subscription_for_invoice(locked_invoice, operator=recorded_by)
+                activation_error = _activate_subscription_for_invoice(
+                    locked_invoice, operator=recorded_by
+                )
         elif not is_refund and net_paid > 0 and locked_invoice.status == InvoiceStatus.DRAFT:
             locked_invoice.status = InvoiceStatus.ISSUED
             locked_invoice.save(update_fields=["status", "updated_at"])
@@ -175,4 +201,5 @@ def record_payment(
             "balance_due": str(locked_invoice.balance_due),
         },
     )
+    payment.activation_error = activation_error
     return payment

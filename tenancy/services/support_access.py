@@ -146,7 +146,8 @@ def revoke_support_token(
 
 
 def support_token_status(tenant: Tenant) -> dict:
-    subscription = _get_subscription(tenant)
+    # Reading the status must not create a subscription for the school.
+    subscription = getattr(tenant, "subscription", None)
     recent_logs = list(
         PlatformAuditLog.objects.filter(
             tenant_schema=tenant.schema_name,
@@ -155,9 +156,9 @@ def support_token_status(tenant: Tenant) -> dict:
     )
     return {
         "tenant": tenant.schema_name,
-        "is_token_active": subscription.is_support_token_valid,
-        "expires_at": subscription.support_token_expires_at,
-        "granted_by": subscription.support_token_granted_by,
+        "is_token_active": bool(subscription and subscription.is_support_token_valid),
+        "expires_at": subscription.support_token_expires_at if subscription else None,
+        "granted_by": subscription.support_token_granted_by if subscription else "",
         "audit_logs": recent_logs,
     }
 
