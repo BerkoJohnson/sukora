@@ -43,14 +43,13 @@ class TeacherReportWebTests(TestCase):
                                        code=code or self.major, description="Observed during afternoon class.")
 
     def test_teacher_dashboard_links_to_lookup_and_own_reports(self):
-        response = self.client.get(reverse("core:dashboard"))
-        self.assertEqual(response.status_code, 200)
+        response = self.client.get(reverse("core:dashboard"), follow=True)
+        self.assertRedirects(response, reverse("core:teaching_hub"))
         self.assertContains(response, 'href="/teacher/students/"')
         self.assertContains(response, 'href="/teacher/incidents/"')
         self.assertNotContains(response, 'href="/conduct/"')
         self.assertNotContains(response, "Student records, new exeat requests, and conduct entry are not enabled")
         self.assertEqual(response.context["user_role_display"], "Teacher")
-        self.assertContains(response, "Teacher Dashboard | SUKORA")
 
     def test_create_page_supports_student_preselection(self):
         response = self.client.get("/teacher/incidents/new/", {"student_id": self.student.pk})
@@ -70,10 +69,8 @@ class TeacherReportWebTests(TestCase):
         self.submit()
         self.submit(code=self.minor)
         self.submit(actor=self.other_teacher)
-        response = self.client.get(reverse("core:dashboard"))
-        self.assertEqual(response.context["teacher_report_count"], 2)
-        self.assertEqual(response.context["teacher_pending_report_count"], 1)
-        self.assertEqual(response.context["teacher_recorded_report_count"], 1)
+        response = self.client.get(reverse("core:dashboard"), follow=True)
+        self.assertEqual(response.context["my_incident_count"], 2)
         self.assertTrue(response.context["can_submit_teacher_incident"])
         self.assertFalse(response.context["can_review_teacher_incidents"])
         self.assertFalse(response.context["can_view_conduct"])

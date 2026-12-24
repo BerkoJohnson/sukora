@@ -754,3 +754,112 @@ class DeadAndMissingLinkTests(RoleFlowFixture):
             self.staff("tutor", StaffRole.HOUSE_TUTOR, house=self.house)
         )
         self.assertNotContains(tutor.get(sessions), f'href="{url}"')
+
+
+class HomeAndMenuTests(RoleFlowFixture):
+    GROUPS = ("students", "academics", "boarding", "welfare", "fees", "settings")
+
+    def home(self, user, workspace=None):
+        return self.signed_in(user, workspace).get(reverse("core:dashboard"), follow=True)
+
+    def links(self, response):
+        return re.findall(r'<a href="([^"]+)"', self.sidebar(response))
+
+    def test_every_role_has_one_highlighted_dashboard(self):
+        homes = {
+            StaffRole.ADMIN: "core:dashboard",
+            StaffRole.ACADEMIC_HEAD: "core:academic_head_dashboard",
+            StaffRole.DOMESTIC_HEAD: "core:domestic_head_dashboard",
+            StaffRole.SENIOR_HOUSEMASTER: "core:dashboard",
+            StaffRole.HOUSEMASTER: "core:dashboard",
+            StaffRole.HOUSE_TUTOR: "core:dashboard",
+            StaffRole.FORM_MASTER: "core:form_master_dashboard",
+            StaffRole.TEACHER: "core:teaching_hub",
+            StaffRole.MEDICAL: "core:sick_bay_visits",
+            StaffRole.COUNSELLOR: "core:dashboard",
+            StaffRole.BURSAR: "finance:fees_dashboard",
+            StaffRole.GATE_OFFICER: "core:gate_dashboard",
+        }
+        for role, name in homes.items():
+            with self.subTest(role):
+                house_role = role in (StaffRole.HOUSEMASTER, StaffRole.HOUSE_TUTOR)
+                page = self.home(
+                    self.staff(role.lower(), role, house=self.house if house_role else None)
+                )
+                self.assertEqual(page.status_code, 200)
+                self.assertEqual(page.request["PATH_INFO"], reverse(name))
+                self.assertEqual(self.links(page).count(reverse(name)), 1)
+                current = [
+                    tag
+                    for tag in re.findall(r"<a\b[^>]*>", self.sidebar(page))
+                    if "aria-current" in tag
+                ]
+                self.assertEqual(len(current), 1, current)
+                self.assertIn('aria-label="Dashboard"', current[0])
+
+    def test_only_the_admin_menu_is_grouped(self):
+        menu = self.sidebar(self.home(self.staff("admin", StaffRole.ADMIN)))
+        for key in self.GROUPS:
+            with self.subTest(key):
+                self.assertEqual(menu.count(f'id="nav-group-{key}"'), 1)
+        self.assertEqual(menu.count("<div"), menu.count("</div>"))
+        for role in (StaffRole.DOMESTIC_HEAD, StaffRole.BURSAR, StaffRole.TEACHER):
+            with self.subTest(role):
+                menu = self.sidebar(self.home(self.staff(role.lower(), role)))
+                self.assertNotIn("nav-group-", menu)
+                self.assertEqual(menu.count("<div"), menu.count("</div>"))
+
+    def test_every_menu_link_opens(self):
+        for role in StaffRole.values:
+            house_role = role in (StaffRole.HOUSEMASTER, StaffRole.HOUSE_TUTOR)
+            user = self.staff(role.lower(), role, house=self.house if house_role else None)
+            client = self.signed_in(user)
+            page = client.get(reverse("core:dashboard"), follow=True)
+            # The support desk only exists on the hosted service.
+            support = reverse("core:tenant_support")
+            for link in set(self.links(page)) - {support}:
+                with self.subTest(role=role, link=link):
+                    self.assertEqual(client.get(link).status_code, 200)
+
+    def test_added_links(self):
+        reports = reverse("core:teacher_incident_list")
+        teaching_hod = self.staff("hod", StaffRole.HOD, teaches=True)
+        self.assertIn(reports, self.links(self.home(teaching_hod, "hod")))
+        # The page lists only their own reports, so it is empty without teaching.
+        plain_hod = self.staff("plain", StaffRole.HOD)
+        self.assertNotIn(reports, self.links(self.home(plain_hod)))
+        form_master = self.staff("master", StaffRole.FORM_MASTER)
+        self.assertIn(
+            reverse("core:teacher_student_lookup"), self.links(self.home(form_master))
+        )
+
+    def test_housemaster_page_is_named_after_the_house(self):
+        user = self.staff("house", StaffRole.HOUSEMASTER, house=self.house)
+        page = self.home(user)
+        self.assertContains(page, "Alpha</h1>")
+        self.assertNotContains(page, "Campus dashboard")
+
+    def test_unassigned_staff_have_no_search_bar(self):
+        search = reverse("core:global_search")
+        self.assertNotContains(self.home(self.staff("new", StaffRole.UNASSIGNED)), search)
+        self.assertContains(self.home(self.staff("admin", StaffRole.ADMIN)), search)
+
+    def test_teacher_is_told_when_academic_features_are_off(self):
+        client = self.signed_in(self.staff("teacher", StaffRole.TEACHER, teaches=True))
+        with patch(
+            "tenancy.entitlements._subscription_enables",
+            side_effect=lambda key, **kwargs: key != "academic_features",
+        ):
+            page = client.get(reverse("core:dashboard"), follow=True)
+            self.assertTemplateUsed(page, "core/access_pending.html")
+
+
+class BasicSchoolMenuTests(RoleFlowFixture):
+    levels = ("PRIMARY", "JHS")
+
+    def test_there_is_no_boarding_group(self):
+        client = self.signed_in(self.staff("admin", StaffRole.ADMIN))
+        menu = self.sidebar(client.get(reverse("core:dashboard")))
+        self.assertNotIn("nav-group-boarding", menu)
+        self.assertIn("nav-group-students", menu)
+        self.assertEqual(menu.count("<div"), menu.count("</div>"))

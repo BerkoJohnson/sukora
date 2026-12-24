@@ -1250,20 +1250,6 @@ def get_available_workspaces(user):
     has_form_master = profile.is_form_master if academic_enabled else False
     has_teaching = profile.is_teaching_staff if academic_enabled else False
 
-    teaching_spec = (
-        ("Teacher Workspace", "core:dashboard")
-        if (
-            profile.role == StaffRole.TEACHER
-            and not (
-                has_domestic_head
-                or has_boarding
-                or has_acad_head
-                or has_hod
-                or has_form_master
-            )
-        )
-        else ("Subject Teacher", "core:teaching_hub")
-    )
     hat_specs = {}
     if has_domestic_head:
         hat_specs["domestic_head"] = (
@@ -1293,7 +1279,7 @@ def get_available_workspaces(user):
             "core:form_master_dashboard",
         )
     if has_teaching:
-        hat_specs["teaching"] = teaching_spec
+        hat_specs["teaching"] = ("Subject Teacher", "core:teaching_hub")
 
     primary_key_map = {
         StaffRole.DOMESTIC_HEAD: "domestic_head",

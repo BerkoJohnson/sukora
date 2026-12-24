@@ -291,6 +291,9 @@ Do not use this as a second task plan or copy unrelated task details into it.
 
 ## Role Dashboard Navigation
 - Academic Head, HOD, and Teacher dashboards group their existing content into role-specific tab panels. `static/js/dashboard_tabs.js` enhances the templates' anchor navigation into accessible tabs with arrow-key, Home, and End navigation; without JavaScript, the links still navigate to visible panel content.
+- **Waiting for you (`D33`, 2026-12-24):** `core/services/waiting_work.py` builds the list at the top of each home page; `templates/components/waiting_work.html` shows it. To add a kind of work, add a query and an entry there, and link to a page that lists the same rows. `core/test_waiting_work.py` compares every count with the page it opens. `count_each` reads all the counts in one query; `core/test_performance_optimizations.py` limits the Admin dashboard to 30 queries.
+- A list appears only on the home page of the person's active workspace, so an administrator opening another role's page does not see their own list there.
+- A teacher's home is `core:teaching_hub`; `staff_dashboard.html` no longer has a teacher section. `templates/base.html` has one Dashboard link for every role and groups only the Admin menu (`nav-group-*`).
 - Dashboard actions and filters remain unchanged except for the HOD role boundary documented below. The Academic Head read-only HOD-work summary uses the shared client-side paginator.
 - **Verification:** The focused Academic Head/HOD and Teacher dashboard workflows passed (2 tests), `manage.py check` passed, `npm run test:js` passed 49/49, and Tailwind built successfully to a temporary CSS output.
 

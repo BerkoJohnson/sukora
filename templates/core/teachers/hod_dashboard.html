@@ -57,6 +57,8 @@
     </div>
   </header>
 
+  {% include "components/waiting_work.html" %}
+
   {% if not scoped_departments %}
   <div class="rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-900 dark:border-amber-800/60 dark:bg-amber-950/40 dark:text-amber-200">
     <strong>No Department Assigned:</strong> Your account holds the Head of Department role, but no academic department is currently assigned to you. Ask an Administrator or Academic Head to link you as Head of Department in Curriculum Setup.

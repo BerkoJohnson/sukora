@@ -935,6 +935,45 @@ pilot agreement stay as they are. Public prices stay hidden until `PRICING_PUBLI
 
 ---
 
+## D33 — "Waiting for you", one home page per role, and a grouped Admin menu
+
+- **Status:** Implemented
+- **Approved by:** Project owner (2026-12-24)
+- **Date:** 2026-12-24
+- **References:** `core/services/waiting_work.py`, `templates/components/waiting_work.html`, `templates/base.html`, `core/test_waiting_work.py`
+
+**Old rule:** Dashboards showed totals, and some counts could not be clicked. A teacher had two
+dashboards. The administrator's menu was one long list of about 28 links.
+
+**New rule:** A home page starts with the work waiting for that person. Each count opens the list it
+counted, with the same campus and house limits. Counts of zero are left out.
+
+| Role | What it counts |
+| --- | --- |
+| Administrator | Exeats, override reviews, transfers, admissions, fee requests, marks, teacher reports, late returns, disputes, roll-call corrections, WhatsApp messages |
+| Assistant Head (Domestic) | Exeats, override reviews, late returns, disputes, corrections, transfers, teacher reports, WhatsApp messages, students without a bed |
+| Senior Housemaster | Exeats, corrections, late returns, disputes, teacher reports, transfers, students without a bed |
+| Housemaster | Exeats, late returns, disputes, teacher reports and students without a bed, for their own house |
+| House Tutor | Roll calls still in progress |
+| Assistant Head (Academics) | Marks, transfers, teacher reports |
+| Head of Department | Marks |
+| Form Master | Exeats to sign off |
+| Teacher | Exeats to sign off, overdue assessment reminders |
+| Medical | Medical exeats, students in the sick bay |
+
+Counsellor, Bursar and Gate pages already showed their waiting work and keep their own layout.
+
+- "Admissions to finish" includes accepted applicants who are not registered yet.
+- Roll-call corrections include those waiting for a second approval.
+- Every role has one menu link called "Dashboard". A teacher's home is the teaching page.
+- Only the Admin menu is grouped. The group of the open page starts open.
+- A Head of Department is offered Teacher Reports only if they also teach, because that page lists
+  only their own reports.
+
+**Reason:** Staff should see what needs them first, and reach it in one click.
+
+---
+
 ## Role model
 
 The following role mapping is approved:

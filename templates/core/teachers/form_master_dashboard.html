@@ -39,6 +39,8 @@
     </div>
   </header>
 
+  {% include "components/waiting_work.html" %}
+
   {% if managed_classes|length > 1 %}
   <form method="get" class="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-end">
     <input type="hidden" name="attendance_date" value="{{ attendance_date_iso }}">

@@ -23,8 +23,12 @@
   </header>
 
   <section class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs" aria-labelledby="applications-heading">
-    <div class="border-b border-slate-200 bg-slate-50/60 px-5 py-4">
+    <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-slate-50/60 px-5 py-4">
       <h2 id="applications-heading" class="text-base font-semibold text-slate-900">Applications and registration progress</h2>
+      <nav aria-label="Show applications" class="flex gap-2 text-xs font-semibold">
+        <a href="{% url 'core:admissions' %}" {% if not show_waiting %}aria-current="true"{% endif %} class="inline-flex min-h-10 items-center rounded-lg border px-3 py-2 {% if show_waiting %}border-slate-300 text-slate-700 hover:bg-slate-50{% else %}border-slate-900 bg-slate-900 text-white{% endif %}">All</a>
+        <a href="?show=waiting" {% if show_waiting %}aria-current="true"{% endif %} class="inline-flex min-h-10 items-center rounded-lg border px-3 py-2 {% if show_waiting %}border-slate-900 bg-slate-900 text-white{% else %}border-slate-300 text-slate-700 hover:bg-slate-50{% endif %}">Waiting</a>
+      </nav>
     </div>
     <div class="divide-y divide-slate-100">
       {% for application in applications %}
@@ -57,7 +61,7 @@
         </div>
       </article>
       {% empty %}
-      <p class="px-5 py-10 text-center text-sm text-slate-500">No applications have been recorded yet.</p>
+      <p class="px-5 py-10 text-center text-sm text-slate-500">{% if show_waiting %}No applications are waiting.{% else %}No applications have been recorded yet.{% endif %}</p>
       {% endfor %}
     </div>
   </section>
@@ -65,13 +69,13 @@
   {% if applications.has_other_pages %}
   <nav class="flex items-center justify-between rounded-xl border border-slate-200 bg-white px-5 py-4 text-sm shadow-sm" aria-label="Admission application pages">
     {% if applications.has_previous %}
-    <a class="font-semibold text-brand-700 hover:text-brand-900" href="?page={{ applications.previous_page_number }}">Previous</a>
+    <a class="font-semibold text-brand-700 hover:text-brand-900" href="?{% if show_waiting %}show=waiting&amp;{% endif %}page={{ applications.previous_page_number }}">Previous</a>
     {% else %}
     <span class="text-slate-400">Previous</span>
     {% endif %}
     <span class="text-slate-600">Page {{ applications.number }} of {{ applications.paginator.num_pages }}</span>
     {% if applications.has_next %}
-    <a class="font-semibold text-brand-700 hover:text-brand-900" href="?page={{ applications.next_page_number }}">Next</a>
+    <a class="font-semibold text-brand-700 hover:text-brand-900" href="?{% if show_waiting %}show=waiting&amp;{% endif %}page={{ applications.next_page_number }}">Next</a>
     {% else %}
     <span class="text-slate-400">Next</span>
     {% endif %}

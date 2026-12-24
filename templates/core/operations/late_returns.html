@@ -1,14 +1,14 @@
 {% extends "base.html" %}
 
-{% block title %}Automatic Alerts | SUKORA{% endblock %}
+{% block title %}Late Returns | SUKORA{% endblock %}
 
 {% block content %}
 <div class="space-y-4">
   <header class="flex flex-col gap-3 p-4 bg-white border shadow-xs rounded-xl border-slate-200 sm:flex-row sm:items-center sm:justify-between dark:border-slate-700/80 dark:bg-[#131b2e]">
     <div>
-      <h1 class="text-base font-bold text-slate-900 dark:text-white">Automatic Alerts</h1>
+      <h1 class="text-base font-bold text-slate-900 dark:text-white">Late Returns</h1>
       <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">
-        The system opens these alerts when a student is late back or an approved pass has no clear gate return. Staff must investigate and record the result.
+        SUKORA adds a record here when a student is late back or an approved pass has no clear gate return. Staff must investigate and record the result.
       </p>
     </div>
     <div class="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50/60 dark:border-slate-800 dark:bg-[#0f172a]/60 p-1 text-xs font-semibold">
@@ -28,7 +28,7 @@
 
   <section x-data="tablePagination({{ incidents|length }}, 15)" class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs dark:border-slate-700/80 dark:bg-[#131b2e]">
     <div class="flex items-center justify-between border-b border-slate-200 bg-slate-50/60 dark:border-slate-800 dark:bg-[#0f172a]/50 px-4 py-3">
-      <h2 class="text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">{% if status_filter == 'open' %}Alerts Needing Action{% else %}All Automatic Alerts{% endif %}</h2>
+      <h2 class="text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">{% if status_filter == 'open' %}Late Returns Needing Action{% else %}All Late Returns{% endif %}</h2>
       <span class="text-xs text-slate-500 dark:text-slate-400">{{ incidents|length }} total</span>
     </div>
     <div class="divide-y divide-slate-100 dark:divide-slate-800" id="late-return-list">

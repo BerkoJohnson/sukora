@@ -123,16 +123,15 @@ class StaffDashboardTests(TestCase):
         )
         self.client.force_login(self.teacher)
 
-        response = self.client.get(reverse("core:dashboard"))
+        response = self.client.get(reverse("core:dashboard"), follow=True)
 
-        self.assertEqual(response.status_code, 200)
-        self.assertTemplateUsed(response, "core/staff_dashboard.html")
+        self.assertRedirects(response, reverse("core:teaching_hub"))
+        self.assertTemplateUsed(response, "core/teachers/teaching_hub.html")
         self.assertTrue(response.context["can_view_exeats"])
         self.assertFalse(response.context["can_view_student_records"])
         self.assertTrue(response.context["can_create_exeat"])
-        self.assertEqual(response.context["teacher_exeat_count"], 1)
         self.assertEqual(
-            [exeat.pk for exeat in response.context["teacher_exeats"]],
+            [exeat.pk for exeat in response.context["my_exeat_requests"]],
             [own_exeat.pk],
         )
         self.assertContains(response, reverse("core:exeat_list"))

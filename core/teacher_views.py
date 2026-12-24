@@ -143,6 +143,7 @@ from core.services.timetable import (
     notify_assigned_teachers_for_year,
     submit_teacher_slot_preferences,
 )
+from core.services.waiting_work import waiting_work
 from tenancy.entitlements import feature_enabled, tenant_feature_required
 
 
@@ -742,6 +743,7 @@ def teaching_hub_view(request):
             "report_period_choices": REPORT_PERIOD_CHOICES,
             "can_submit_conduct": can_submit_conduct,
             "my_incident_count": my_incident_count,
+            "waiting_work": waiting_work(request, "teaching"),
             **_requester_exeats_context(request.user),
             "today_iso": timezone.localdate().isoformat(),
             "is_preference_window_open": (
@@ -1206,13 +1208,15 @@ def hod_dashboard_view(request):
     else:
         department_teachers = eligible_teachers_qs.none()
 
+    marks_to_approve = waiting_for_approval(
+        request.user, selected_year, scoped_class_groups
+    )
     return render(
         request,
         "core/teachers/hod_dashboard.html",
         {
-            "marks_to_approve": waiting_for_approval(
-                request.user, selected_year, scoped_class_groups
-            ),
+            "marks_to_approve": marks_to_approve,
+            "waiting_work": waiting_work(request, "hod", marks=marks_to_approve),
             "selected_year": selected_year,
             "timetable": timetable,
             "days_to_generation": days_to_generation,
@@ -1443,13 +1447,15 @@ def academic_head_dashboard_view(request):
         AcademicYear.objects.exclude(pk=selected_year.pk).order_by("-start_date")
     )
 
+    marks_to_approve = waiting_for_approval(
+        request.user, selected_year, scoped_class_groups
+    )
     return render(
         request,
         "core/teachers/academic_head_dashboard.html",
         {
-            "marks_to_approve": waiting_for_approval(
-                request.user, selected_year, scoped_class_groups
-            ),
+            "marks_to_approve": marks_to_approve,
+            "waiting_work": waiting_work(request, "academic_head", marks=marks_to_approve),
             "selected_year": selected_year,
             "overview": overview,
             "class_rows": class_rows,
@@ -1559,6 +1565,7 @@ def _handle_form_master_workspace(
                 "disciplinary_codes": [],
                 "class_matrix": None,
                 "can_report_conduct": can_submit_classroom_conduct(request.user),
+                "waiting_work": waiting_work(request, "form_master"),
                 **_requester_exeats_context(request.user),
             },
         )
@@ -1728,6 +1735,8 @@ def _handle_form_master_workspace(
                 row["nobody_may_collect"] for row in class_collection_rows
             ),
             "can_report_conduct": can_submit_classroom_conduct(request.user),
+            # Called by the template, so only the home page runs the query.
+            "waiting_work": lambda: waiting_work(request, "form_master"),
             **_requester_exeats_context(request.user),
         },
     )

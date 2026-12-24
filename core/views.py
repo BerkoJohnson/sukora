@@ -386,6 +386,13 @@ from .services.placement import (
     record_placement_audit,
 )
 from .services.report_export import _safe_csv_value
+from .services.waiting_work import (
+    ADMISSIONS_WAITING,
+    DISPUTES_WAITING,
+    count_each,
+    missing_bed_q,
+    waiting_work,
+)
 from .tasks import generate_student_id_export
 from .throttling import RateLimitUnavailable, client_ip, is_rate_limited
 
@@ -590,9 +597,7 @@ def dashboard_view(request):
             return redirect("core:hod_dashboard")
         if effective_ws == "form_master" and academic_features_enabled:
             return redirect("core:form_master_dashboard")
-        if effective_ws == "teaching" and academic_features_enabled and (
-            len(valid_ws) > 1 or not profile or profile.role != StaffRole.TEACHER
-        ):
+        if effective_ws == "teaching" and academic_features_enabled:
             return redirect("core:teaching_hub")
         if effective_ws == "domestic_head":
             return redirect("core:domestic_head_dashboard")
@@ -675,54 +680,6 @@ def dashboard_view(request):
                 **counsellor_dashboard(request.user),
             },
         )
-    if (
-        academic_features_enabled
-        and profile
-        and profile.role == StaffRole.TEACHER
-        and not request.user.is_superuser
-        and effective_ws != "boarding"
-    ):
-        from .models import FormMasterAssignment, TeacherClassification
-        from .services.teacher_conduct import teacher_incidents_for_user
-
-        teacher_exeats = filter_exeats_for_user(
-            request.user,
-            Exeat.objects.select_related("student").order_by("-created_at"),
-        )
-        teacher_reports = teacher_incidents_for_user(request.user)
-        current_year = AcademicYear.objects.filter(is_current=True).first()
-        teaching_assignments_count = (
-            TeacherClassification.objects.filter(
-                teacher=profile, academic_year=current_year
-            ).count()
-            if current_year
-            else TeacherClassification.objects.filter(teacher=profile).count()
-        )
-        managed_classes_count = (
-            FormMasterAssignment.objects.filter(
-                teacher=profile, academic_year=current_year, is_active=True
-            ).count()
-            if current_year
-            else FormMasterAssignment.objects.filter(
-                teacher=profile, is_active=True
-            ).count()
-        )
-        return render(
-            request,
-            "core/staff_dashboard.html",
-            {
-                "teacher_exeats": teacher_exeats[:5],
-                "teacher_exeat_count": teacher_exeats.count(),
-                "exeat_feature_enabled": feature_enabled("exeat_gate")
-                and works_with_secondary_students(request.user),
-                "teacher_reports": teacher_reports.select_related("student").order_by("-created_at")[:5],
-                "teacher_report_count": teacher_reports.count(),
-                "teacher_pending_report_count": teacher_reports.filter(status="pending").count(),
-                "teacher_recorded_report_count": teacher_reports.filter(status="recorded").count(),
-                "teaching_assignments_count": teaching_assignments_count,
-                "managed_classes_count": managed_classes_count,
-            },
-        )
     housemaster = getattr(request.user, "housemaster", None)
     has_dashboard_scope = bool(
         request.user.is_superuser
@@ -763,6 +720,7 @@ def dashboard_view(request):
             {
                 "exeat_feature_enabled": feature_enabled("exeat_gate"),
                 "roll_call_feature_enabled": feature_enabled("roll_call"),
+                "waiting_work": waiting_work(request),
             },
         )
     return _finish_dashboard_context(request, get_house_scope(request.user), profile)
@@ -1041,6 +999,7 @@ def _finish_dashboard_context(request, house_scope, profile):
     if request.htmx and request.GET.get("table_only"):
         return render(request, "core/partials/dashboard_table.html", context)
 
+    context["waiting_work"] = waiting_work(request)
     is_executive_admin = bool(
         request.user.is_superuser or (profile and profile.role == StaffRole.ADMIN)
     )
@@ -1059,30 +1018,34 @@ def _finish_dashboard_context(request, house_scope, profile):
                 "sms_enabled": sms_enabled,
                 "recent_sms_failures": recent_sms_failures,
                 "academic_features_enabled": feature_enabled("academic_features"),
-                "total_programmes_count": Programme.objects.count(),
-                "total_classes_count": ClassGroup.objects.count(),
-                "teaching_staff_count": UserProfile.objects.filter(
-                    Q(
-                        role__in=(
-                            StaffRole.ACADEMIC_HEAD,
-                            StaffRole.HOD,
-                            StaffRole.FORM_MASTER,
-                            StaffRole.TEACHER,
-                        )
-                    )
-                    | Q(is_teacher=True),
-                    user__is_active=True,
-                ).count(),
-                "gate_movements_today_count": ExeatMovement.objects.filter(
-                    Q(actual_departure__date=local_today)
-                    | Q(actual_return__date=local_today)
-                ).count(),
-                "open_sick_bay_count": SickBayVisit.objects.filter(
-                    checked_out_at__isnull=True
-                ).count(),
-                "active_staff_count": UserProfile.objects.filter(user__is_active=True)
-                .exclude(role=StaffRole.UNASSIGNED)
-                .count(),
+                **count_each(
+                    {
+                        "total_programmes_count": Programme.objects.all(),
+                        "total_classes_count": ClassGroup.objects.all(),
+                        "teaching_staff_count": UserProfile.objects.filter(
+                            Q(
+                                role__in=(
+                                    StaffRole.ACADEMIC_HEAD,
+                                    StaffRole.HOD,
+                                    StaffRole.FORM_MASTER,
+                                    StaffRole.TEACHER,
+                                )
+                            )
+                            | Q(is_teacher=True),
+                            user__is_active=True,
+                        ),
+                        "gate_movements_today_count": ExeatMovement.objects.filter(
+                            Q(actual_departure__date=local_today)
+                            | Q(actual_return__date=local_today)
+                        ),
+                        "open_sick_bay_count": SickBayVisit.objects.filter(
+                            checked_out_at__isnull=True
+                        ),
+                        "active_staff_count": UserProfile.objects.filter(
+                            user__is_active=True
+                        ).exclude(role=StaffRole.UNASSIGNED),
+                    }
+                ),
             }
         )
         return render(request, "core/index.html", context)
@@ -1103,36 +1066,10 @@ def _finish_dashboard_context(request, house_scope, profile):
                 "today_roll_calls_open": today_sessions_qs.filter(
                     status=RollCallSession.Status.IN_PROGRESS
                 ).count(),
-                "pending_corrections_count": filter_queryset_by_campus(
-                    request.user, RollCallCorrection.objects.all(), "entry__session__house__campus_id"
-                ).filter(
-                    status=RollCallCorrection.Status.PENDING
-                ).count(),
                 "pending_followups_count": filter_queryset_by_campus(
                     request.user, RollCallAbsenceFollowUp.objects.all(), "entry__session__house__campus_id"
                 ).filter(
                     status=RollCallAbsenceFollowUp.Status.PENDING
-                ).count(),
-                "open_late_return_count": filter_queryset_by_student_campus(
-                    request.user, LateReturnIncident.objects.all(), "student"
-                ).filter(
-                    status__in=(
-                        LateReturnIncident.Status.OPEN,
-                        LateReturnIncident.Status.INVESTIGATING,
-                    )
-                ).count(),
-                "open_dispute_count": filter_queryset_by_student_campus(
-                    request.user, DisputeCase.objects.all(), "student"
-                ).filter(
-                    status__in=(
-                        DisputeCase.Status.OPEN,
-                        DisputeCase.Status.UNDER_REVIEW,
-                    )
-                ).count(),
-                "pending_teacher_reports_count": filter_queryset_by_student_campus(
-                    request.user, TeacherIncidentReport.objects.all(), "student"
-                ).filter(
-                    status=TeacherIncidentReport.Status.PENDING
                 ).count(),
             }
         )
@@ -1251,31 +1188,11 @@ def domestic_head_dashboard_view(request):
                 checked_out_at__isnull=True,
                 student__residency=Student.ResidencyStatus.BOARDING,
             ).count(),
-            "pending_corrections_count": filter_queryset_by_campus(
-                request.user, RollCallCorrection.objects.all(), "entry__session__house__campus_id"
-            ).filter(
-                status=RollCallCorrection.Status.PENDING
-            ).count(),
+            "waiting_work": waiting_work(request, "domestic_head"),
             "pending_followups_count": filter_queryset_by_campus(
                 request.user, RollCallAbsenceFollowUp.objects.all(), "entry__session__house__campus_id"
             ).filter(
                 status=RollCallAbsenceFollowUp.Status.PENDING
-            ).count(),
-            "open_late_return_count": filter_queryset_by_student_campus(
-                request.user, LateReturnIncident.objects.all(), "student"
-            ).filter(
-                status__in=(
-                    LateReturnIncident.Status.OPEN,
-                    LateReturnIncident.Status.INVESTIGATING,
-                )
-            ).count(),
-            "open_dispute_count": filter_queryset_by_student_campus(
-                request.user, DisputeCase.objects.all(), "student"
-            ).filter(
-                status__in=(
-                    DisputeCase.Status.OPEN,
-                    DisputeCase.Status.UNDER_REVIEW,
-                )
             ).count(),
         }
     )
@@ -2073,6 +1990,12 @@ def student_registry_view(request):
             status__in=ACTIVE_ENROLLMENT_STATUSES,
             room__isnull=True,
         )
+    elif filter_values["placement"] == "unplaced":
+        students = students.filter(
+            missing_bed_q(),
+            residency=Student.ResidencyStatus.BOARDING,
+            status__in=ACTIVE_ENROLLMENT_STATUSES,
+        )
     else:
         filter_values["placement"] = ""
 
@@ -2157,6 +2080,7 @@ def student_registry_view(request):
         "placement_choices": (
             ("missing_dormitory", "Missing house or dormitory"),
             ("missing_room", "Missing room"),
+            ("unplaced", "Without a bed"),
         ),
         "search_too_short": 0 < len(query) < 2,
         "active_filters_count": sum(bool(value) for value in filter_values.values()),
@@ -3699,6 +3623,9 @@ def admission_applications_view(request):
         .order_by("-created_at"),
         "campus_id",
     )
+    show_waiting = request.GET.get("show") == "waiting"
+    if show_waiting:
+        applications = applications.filter(status__in=ADMISSIONS_WAITING)
     page = Paginator(applications, 50).get_page(request.GET.get("page"))
     for application in page.object_list:
         required_documents = [
@@ -3713,7 +3640,7 @@ def admission_applications_view(request):
     return render(
         request,
         "core/admissions/list.html",
-        {"applications": page},
+        {"applications": page, "show_waiting": show_waiting},
     )
 
 
@@ -7547,6 +7474,7 @@ def sick_bay_visits_view(request):
             "checked_in_at"
         ),
         "recent_visits": visits.filter(checked_out_at__isnull=False)[:50],
+        "waiting_work": waiting_work(request, "medical"),
     }
     return render(request, "core/operations/sick_bay.html", context)
 
@@ -12804,7 +12732,9 @@ def _render_dispute_cases(request, *, form=None, open_modal=False):
     resolved_count = disputes.filter(status=DisputeCase.Status.RESOLVED).count()
 
     status_filter = request.GET.get("status", "").strip()
-    if status_filter:
+    if status_filter == "waiting":
+        disputes = disputes.filter(status__in=DISPUTES_WAITING)
+    elif status_filter:
         disputes = disputes.filter(status=status_filter)
     return render(
         request,

@@ -29,6 +29,8 @@
     </div>
   </header>
 
+  {% include "components/waiting_work.html" %}
+
   <!-- Check In Modal Dialog -->
   <dialog id="sick-bay-checkin-dialog"
           aria-labelledby="sick-bay-checkin-title"
@@ -179,7 +181,7 @@
   <section x-data="tablePagination({{ open_visits|length }}, 15)" class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs dark:border-slate-700/80 dark:bg-[#131b2e]">
     <div class="flex items-center justify-between border-b border-slate-200 px-4 py-3 dark:border-slate-800">
       <div>
-        <h2 class="text-sm font-bold text-slate-900 dark:text-white">Currently in Sick Bay</h2>
+        <h2 id="open-visits" class="text-sm font-bold text-slate-900 dark:text-white">Currently in Sick Bay</h2>
         {% if school_has_secondary %}<p class="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">Open visits are automatically marked Infirmary during roll call.</p>{% endif %}
       </div>
       <span class="rounded-full bg-sky-50 px-2 py-1 text-[10px] font-semibold text-sky-700 dark:bg-sky-950/50 dark:text-sky-300">{{ open_visits|length }} open</span>
