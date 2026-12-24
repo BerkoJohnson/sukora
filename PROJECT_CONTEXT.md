@@ -107,7 +107,13 @@ Do not use this as a second task plan or copy unrelated task details into it.
 - `exeat_requester_roles` lets an HOD or Academic Head who teaches request exeats as a teacher does. Do not widen `get_house_scope` for this: records and boarding pages use it too.
 - Header alerts are cached per user, then given `switch_workspace` per request when their page belongs to another of the person's workspaces. A new alert category needs its workspaces in `_alert_workspace_keys`.
 - An Academic Head who teaches can have `can_create_exeat` and `can_view_exeats` while in the Academic Head workspace, where exeat pages do not open. Check the role or workspace before linking to them.
-- Still open (Stage 2, needs decisions): the Counsellor's dashboard is empty and the role opens no student pages; staff cannot withdraw their own pending exeat request.
+
+## Withdrawing Exeats and Guidance Cases — `D31` (2026-12-24)
+
+- `withdraw_exeat` in `core/services/exeat_workflow.py` is for the requester; `cancel_exeat` is for approvers. The web page uses its own `exeat_withdraw` address. The mobile API has no withdraw yet.
+- `core/services/guidance.py` holds every guidance rule: who may refer whom (`referable_students`), who may read (`is_counsellor`, `cases_for_counsellor`), and what a referrer is shown (`describe_referrals`).
+- `role_required` lets superusers through, so each case view also calls `_require_counsellor`. Do not register the guidance models in Django admin, and never put a reason or note in a notification, the audit log or an export.
+- A student has at most one unfinished case (`one_active_guidance_case`). A later referral joins it and stays "Waiting for the Counsellor" to the person who sent it until the Counsellor marks it read.
 
 ## Platform Console Pages — `D30` (2026-12-24)
 

@@ -182,6 +182,25 @@ def cancel_exeat(exeat, *, actor):
     except ValidationError as error:
         raise ValueError(error.messages[0]) from error
 
+    return _void_exeat(locked, actor=actor, verb="Cancelled")
+
+
+@transaction.atomic
+def withdraw_exeat(exeat, *, actor):
+    """Let the person who asked for a pass take the request back (D31)."""
+    locked = Exeat.objects.select_for_update(of=("self",)).get(pk=exeat.pk)
+    if locked.created_by_id != actor.pk:
+        raise ValueError("Only the person who made this request can withdraw it.")
+    if locked.status != Exeat.Status.PENDING:
+        raise ValueError(
+            "This request has already been decided, so it can no longer be withdrawn."
+        )
+    # No term check, as for a rejection: a request left over from a closed term
+    # would otherwise stay in the queue.
+    return _void_exeat(locked, actor=actor, verb="Withdrew")
+
+
+def _void_exeat(locked, *, actor, verb):
     previous_status = locked.status
     locked.status = Exeat.Status.CANCELLED
     locked.decision_actor_name_snapshot = (
@@ -193,7 +212,7 @@ def cancel_exeat(exeat, *, actor):
         action=AuditEvent.Action.EXEAT_CANCELLED,
         target_type="Exeat",
         target_id=locked.pk,
-        summary=f"Cancelled {locked.exeat_number}",
+        summary=f"{verb} {locked.exeat_number}",
         before={"status": previous_status},
         after={"status": Exeat.Status.CANCELLED},
     )

@@ -2839,6 +2839,138 @@ class StudentStatusRequest(BaseModel):
         return f"{self.student} - {self.get_kind_display()} ({self.get_status_display()})"
 
 
+class GuidanceCase(BaseModel):
+    """A student the Counsellor is asked to help, from referral to closing (D31).
+
+    Only Counsellors on the student's campus may read a case. The rules live in
+    ``core.services.guidance``. These models are deliberately not in Django admin.
+    """
+
+    class Status(models.TextChoices):
+        NEW = "new", "Waiting for the Counsellor"
+        OPEN = "open", "Open"
+        CLOSED = "closed", "Closed"
+
+    student = models.ForeignKey(
+        Student,
+        on_delete=models.PROTECT,
+        related_name="guidance_cases",
+    )
+    status = models.CharField(
+        max_length=10, choices=Status.choices, default=Status.NEW
+    )
+    follow_up_on = models.DateField(null=True, blank=True)
+    opened_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="opened_guidance_cases",
+    )
+    opened_by_name = models.CharField(max_length=255, blank=True, default="")
+    opened_at = models.DateTimeField(null=True, blank=True)
+    closed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [
+            models.Index(
+                fields=["status", "follow_up_on"], name="guidance_case_queue_idx"
+            ),
+        ]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["student"],
+                condition=~models.Q(status="closed"),
+                name="one_active_guidance_case",
+            ),
+        ]
+
+    def __str__(self):
+        return f"Guidance case ({self.get_status_display()})"
+
+
+class GuidanceReferral(BaseModel):
+    """One member of staff asking the Counsellor to see a student."""
+
+    class Topic(models.TextChoices):
+        LEARNING = "learning", "Learning or grades"
+        BEHAVIOUR = "behaviour", "Behaviour"
+        ATTENDANCE = "attendance", "Attendance"
+        FAMILY = "family", "Family or home"
+        FRIENDS = "friends", "Friends or bullying"
+        WELLBEING = "wellbeing", "Feelings or wellbeing"
+        SAFETY = "safety", "Safety"
+        FUTURE = "future", "Career or next school"
+        OTHER = "other", "Something else"
+
+    case = models.ForeignKey(
+        GuidanceCase,
+        on_delete=models.PROTECT,
+        related_name="referrals",
+    )
+    topic = models.CharField(max_length=20, choices=Topic.choices)
+    details = models.TextField()
+    referred_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="guidance_referrals",
+    )
+    referred_by_name = models.CharField(max_length=255, blank=True, default="")
+    received_at = models.DateTimeField(
+        null=True, blank=True, help_text="When a Counsellor confirmed reading it."
+    )
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return "Guidance referral"
+
+
+class GuidanceNote(BaseModel):
+    """A Counsellor's dated entry on a case. Entries are never changed (D31)."""
+
+    class Kind(models.TextChoices):
+        NOTE = "note", "Private note"
+        OUTCOME = "outcome", "Outcome shared with referrers"
+        CLOSED = "closed", "Case closed"
+        REOPENED = "reopened", "Case reopened"
+
+    case = models.ForeignKey(
+        GuidanceCase,
+        on_delete=models.PROTECT,
+        related_name="notes",
+    )
+    kind = models.CharField(max_length=10, choices=Kind.choices, default=Kind.NOTE)
+    text = models.TextField(blank=True, default="")
+    follow_up_on = models.DateField(null=True, blank=True)
+    author = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="guidance_notes",
+    )
+    author_name = models.CharField(max_length=255, blank=True, default="")
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def save(self, *args, **kwargs):
+        if not self._state.adding:
+            raise ValidationError("Guidance notes cannot be changed. Add a new note.")
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValidationError("Guidance notes cannot be deleted.")
+
+    def __str__(self):
+        return "Guidance note"
+
+
 class ParentConversation(BaseModel):
     """Auditable record of a school-to-family or family-to-school conversation."""
 
@@ -5706,6 +5838,7 @@ class AuditEvent(models.Model):
         API_TOKEN_REVOKED = "api_token_revoked", "API token revoked"
         STUDENT_SCAN = "student_scan", "Student record scanned"
         STUDENT_STATUS = "student_status", "Student transfer, withdrawal or return"
+        GUIDANCE = "guidance", "Guidance case"
         FINANCE = "finance", "School fees"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)

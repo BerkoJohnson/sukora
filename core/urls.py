@@ -1,6 +1,7 @@
 from django.urls import path
 from . import (
     billing_views,
+    guidance_views,
     student_contact_views,
     student_status_views,
     support_views,
@@ -89,6 +90,11 @@ urlpatterns = [
         "exeats/<uuid:pk>/action/<str:action>/",
         views.exeat_action_view,
         name="exeat_action",
+    ),
+    path(
+        "exeats/<uuid:pk>/withdraw/",
+        views.exeat_withdraw_view,
+        name="exeat_withdraw",
     ),
     path(
         "exeats/<uuid:pk>/guardian-decision/",
@@ -225,6 +231,37 @@ urlpatterns = [
         "students/status-requests/<uuid:request_pk>/decide/",
         student_status_views.student_status_request_decide_view,
         name="student_status_request_decide",
+    ),
+    path("guidance/", guidance_views.guidance_cases_view, name="guidance_cases"),
+    path(
+        "guidance/cases/<uuid:case_pk>/",
+        guidance_views.guidance_case_detail_view,
+        name="guidance_case_detail",
+    ),
+    path(
+        "guidance/cases/<uuid:case_pk>/<str:action>/",
+        guidance_views.guidance_case_action_view,
+        name="guidance_case_action",
+    ),
+    path(
+        "guidance/students/<uuid:student_pk>/open/",
+        guidance_views.guidance_case_open_view,
+        name="guidance_case_open",
+    ),
+    path(
+        "guidance/refer/",
+        guidance_views.guidance_refer_search_view,
+        name="guidance_refer_search",
+    ),
+    path(
+        "guidance/refer/<uuid:student_pk>/",
+        guidance_views.guidance_refer_view,
+        name="guidance_refer",
+    ),
+    path(
+        "guidance/referrals/",
+        guidance_views.guidance_referrals_view,
+        name="guidance_referrals",
     ),
     path(
         "students/<uuid:student_pk>/status-request/",

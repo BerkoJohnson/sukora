@@ -352,34 +352,59 @@
     <p class="text-xs font-semibold uppercase tracking-wide text-brand-700 dark:text-sky-300">Guidance &amp; Counselling Workspace</p>
     <h1 class="mt-2 text-2xl font-bold text-slate-900 dark:text-white">School Counsellor Dashboard</h1>
     <p class="mt-2 text-sm text-slate-600 dark:text-slate-300">
-      Welcome, {{ request.user.get_full_name|default:request.user.username }}. Support student welfare, follow up on referred conduct cases, and oversee any assigned {{ form_master_label }} classes.
+      Welcome, {{ request.user.get_full_name|default:request.user.username }}. These are the students waiting for you.
     </p>
   </header>
 
-  <section aria-label="Counsellor actions" class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-    {% if academic_features_enabled and managed_classes_count > 0 %}
-    <form method="post" action="{% url 'core:switch_workspace' %}" class="m-0 flex">
-      {% csrf_token %}
-      <input type="hidden" name="workspace" value="form_master">
-      <button type="submit" class="w-full rounded-xl border border-slate-200 bg-white p-5 text-left shadow-sm transition hover:border-brand-300 hover:shadow-md dark:border-slate-700 dark:bg-slate-800 dark:hover:border-sky-500">
-        <h2 class="font-semibold text-slate-900 dark:text-white">{{ form_master_label }} Classes ({{ managed_classes_count }})</h2>
-        <p class="mt-2 text-sm text-slate-600 dark:text-slate-300">Open daily class attendance registers and student welfare oversight.</p>
-      </button>
-    </form>
-    {% endif %}
-    {% if can_lookup_teacher_students %}
-    <a href="{% url 'core:teacher_student_lookup' %}" class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm transition hover:border-brand-300 hover:shadow-md dark:border-slate-700 dark:bg-slate-800 dark:hover:border-sky-500">
-      <h2 class="font-semibold text-slate-900 dark:text-white">Find Student</h2>
-      <p class="mt-2 text-sm text-slate-600 dark:text-slate-300">Look up active students and {% if school_has_secondary %}house{% else %}parent{% endif %} contact details.</p>
+  {% if guidance_counts %}
+  <section aria-label="Guidance cases" class="grid grid-cols-3 gap-3 sm:gap-4">
+    <a href="{% url 'core:guidance_cases' %}" class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm transition hover:border-brand-300 dark:border-slate-700 dark:bg-slate-800">
+      <p class="text-2xl font-bold text-slate-900 dark:text-white">{{ guidance_counts.new }}</p>
+      <p class="mt-1 text-xs text-slate-600 dark:text-slate-300">New referrals</p>
     </a>
-    {% endif %}
-    {% if can_submit_teacher_incident %}
-    <a href="{% url 'core:teacher_incident_list' %}" class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm transition hover:border-brand-300 hover:shadow-md dark:border-slate-700 dark:bg-slate-800 dark:hover:border-sky-500">
-      <h2 class="font-semibold text-slate-900 dark:text-white">Conduct Reports</h2>
-      <p class="mt-2 text-sm text-slate-600 dark:text-slate-300">Review or submit classroom/counselling conduct notes.</p>
+    <a href="{% url 'core:guidance_cases' %}?show=open" class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm transition hover:border-brand-300 dark:border-slate-700 dark:bg-slate-800">
+      <p class="text-2xl font-bold text-slate-900 dark:text-white">{{ guidance_counts.open }}</p>
+      <p class="mt-1 text-xs text-slate-600 dark:text-slate-300">Open cases</p>
     </a>
-    {% endif %}
+    <a href="{% url 'core:guidance_cases' %}?show=due" class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm transition hover:border-brand-300 dark:border-slate-700 dark:bg-slate-800">
+      <p class="text-2xl font-bold text-slate-900 dark:text-white">{{ guidance_counts.due }}</p>
+      <p class="mt-1 text-xs text-slate-600 dark:text-slate-300">Follow-ups due</p>
+    </a>
   </section>
+
+  <div class="grid items-start gap-4 lg:grid-cols-2">
+    <section class="rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-800">
+      <h2 class="border-b border-slate-100 px-5 py-3 text-sm font-bold text-slate-900 dark:border-slate-700 dark:text-white">New referrals</h2>
+      <ul class="divide-y divide-slate-100 dark:divide-slate-700">
+        {% for case in guidance_new_cases %}
+        <li><a href="{% url 'core:guidance_case_detail' case.pk %}" class="flex min-h-11 items-center justify-between gap-3 px-5 py-3 text-sm hover:bg-slate-50 dark:hover:bg-slate-700">
+          <span class="min-w-0 font-semibold text-slate-900 dark:text-white">{{ case.student.full_name }}</span>
+          <span class="shrink-0 text-xs text-slate-500 dark:text-slate-400">{{ case.student.class_group.name|default:"No class" }}</span>
+        </a></li>
+        {% empty %}
+        <li class="px-5 py-8 text-center text-sm text-slate-500 dark:text-slate-400">No new referrals.</li>
+        {% endfor %}
+      </ul>
+    </section>
+    <section class="rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-800">
+      <h2 class="border-b border-slate-100 px-5 py-3 text-sm font-bold text-slate-900 dark:border-slate-700 dark:text-white">Follow-ups due</h2>
+      <ul class="divide-y divide-slate-100 dark:divide-slate-700">
+        {% for case in guidance_due_cases %}
+        <li><a href="{% url 'core:guidance_case_detail' case.pk %}" class="flex min-h-11 items-center justify-between gap-3 px-5 py-3 text-sm hover:bg-slate-50 dark:hover:bg-slate-700">
+          <span class="min-w-0 font-semibold text-slate-900 dark:text-white">{{ case.student.full_name }}</span>
+          <span class="shrink-0 text-xs text-slate-500 dark:text-slate-400">{{ case.follow_up_on|date:"j M Y" }}</span>
+        </a></li>
+        {% empty %}
+        <li class="px-5 py-8 text-center text-sm text-slate-500 dark:text-slate-400">No follow-ups are due.</li>
+        {% endfor %}
+      </ul>
+    </section>
+  </div>
+
+  <a href="{% url 'core:guidance_refer_search' %}" class="inline-flex min-h-11 items-center justify-center rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700">Open a case</a>
+  {% else %}
+  <p class="rounded-xl border border-slate-200 bg-white p-5 text-sm text-slate-600 shadow-sm dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">Guidance cases are not switched on for your school. Please ask an administrator.</p>
+  {% endif %}
   {% else %}
   <header class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-700 dark:bg-slate-800">
     <p class="text-xs font-semibold uppercase tracking-wide text-brand-700 dark:text-sky-300">House workspace</p>

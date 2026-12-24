@@ -21,6 +21,9 @@
       {% if can_access_student_registry and status_request_kinds and not pending_status_request %}
       <a href="{% url 'core:student_status_request_create' student.pk %}" class="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">{% if student.has_left %}Re-admit{% else %}Transfer or withdraw{% endif %}</a>
       {% endif %}
+      {% if welfare_entitled and not student.has_left %}
+      <a href="{% url 'core:guidance_refer' student.pk %}" class="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">Refer to Counsellor</a>
+      {% endif %}
       {% if can_manage_students and student_id_cards_enabled and not student.has_left %}
       <a href="{% url 'core:student_id_card' student.pk %}" class="rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 dark:border-indigo-800/60 dark:bg-indigo-950/40 dark:text-indigo-300">Print ID Card</a>
       {% endif %}

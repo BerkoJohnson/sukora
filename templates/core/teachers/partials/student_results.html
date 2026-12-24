@@ -154,6 +154,9 @@
         </a>
       </div>
       {% endif %}
+      {% if welfare_entitled and not select_student %}
+      <a href="{% url 'core:guidance_refer' student.id %}" class="inline-flex min-h-7 w-full items-center justify-center rounded-md border border-slate-300 px-2.5 py-1 text-[11px] font-semibold text-slate-700 transition hover:bg-slate-50 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-700">Refer to Counsellor</a>
+      {% endif %}
     </div>
 
   </article>

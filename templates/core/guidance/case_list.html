@@ -1,0 +1,95 @@
+{% extends "base.html" %}
+
+{% block title %}{% if is_referral_list %}My referrals{% else %}Guidance cases{% endif %} | SUKORA{% endblock %}
+
+{% block content %}
+<div class="space-y-4">
+  <header class="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-xs sm:flex-row sm:items-center sm:justify-between">
+    <div>
+      <h1 class="text-base font-bold text-slate-900">{% if is_referral_list %}My referrals{% else %}Guidance cases{% endif %}</h1>
+      <p class="mt-1 text-xs text-slate-500">
+        {% if is_referral_list %}Students you referred to the Counsellor.
+        {% elif reads_cases %}Students referred to you, and cases you opened.
+        {% else %}You can see that a case exists and its status. Only the Counsellor can read it.{% endif %}
+      </p>
+    </div>
+    <div class="flex flex-wrap gap-2">
+      {% if not is_referral_list and not reads_cases %}
+      <a href="{% url 'core:guidance_referrals' %}" class="inline-flex min-h-11 items-center justify-center rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">My referrals</a>
+      {% endif %}
+      <a href="{% url 'core:guidance_refer_search' %}" class="inline-flex min-h-11 items-center justify-center rounded-lg bg-brand-600 px-3 py-2 text-xs font-semibold text-white hover:bg-brand-700">{% if reads_cases %}Open a case{% else %}Refer a student{% endif %}</a>
+    </div>
+  </header>
+
+  <section class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs">
+    {% if not is_referral_list %}
+    <form method="get" class="flex flex-col gap-3 border-b border-slate-200 bg-slate-50/60 px-5 py-4 sm:flex-row sm:items-end">
+      <div class="flex-1">
+        <label for="guidance-search" class="mb-1 block text-xs font-medium text-slate-700">Student name or admission number</label>
+        <input id="guidance-search" type="search" name="q" value="{{ query }}" class="student-form-control">
+      </div>
+      <div>
+        <label for="guidance-show" class="mb-1 block text-xs font-medium text-slate-700">Show</label>
+        <select id="guidance-show" name="show" class="student-form-control">
+          {% for value, label in show_choices %}<option value="{{ value }}"{% if value == show %} selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select>
+      </div>
+      <button type="submit" class="inline-flex min-h-10 items-center justify-center rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800">Search</button>
+    </form>
+    {% endif %}
+    <ul class="divide-y divide-slate-100">
+      {% for item in cases_page %}
+      {% if is_referral_list %}
+      <li class="space-y-2 px-5 py-4 text-sm">
+        <div class="flex flex-wrap items-start justify-between gap-3">
+          <div class="min-w-0">
+            <p class="font-semibold text-slate-900">{{ item.case.student.full_name }}</p>
+            <p class="mt-0.5 text-xs text-slate-600">{{ item.case.student.class_group.name|default:"No class" }} · {{ item.get_topic_display }} · {{ item.created_at|date:"j M Y" }}</p>
+          </div>
+          <span class="rounded-full px-2.5 py-1 text-xs font-semibold {% if item.shown_status == 'new' %}bg-amber-50 text-amber-800{% elif item.shown_status == 'open' %}bg-sky-50 text-sky-800{% else %}bg-slate-100 text-slate-700{% endif %}">{{ item.shown_label }}</span>
+        </div>
+        <p class="whitespace-pre-line break-words text-slate-700">{{ item.details }}</p>
+        {% if item.shown_outcome %}
+        <div class="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-emerald-900">
+          <p class="text-xs font-semibold">From the Counsellor, {{ item.shown_outcome.created_at|date:"j M Y" }}</p>
+          <p class="mt-1 whitespace-pre-line break-words">{{ item.shown_outcome.text }}</p>
+        </div>
+        {% endif %}
+      </li>
+      {% else %}
+      <li class="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
+        <div class="min-w-0 text-sm">
+          <p class="font-semibold text-slate-900">{{ item.student.full_name }}</p>
+          <p class="mt-0.5 text-xs text-slate-600">{{ item.student.class_group.name|default:"No class" }} · {{ item.created_at|date:"j M Y" }}</p>
+          {% if reads_cases and item.follow_up_on %}
+          <p class="mt-0.5 text-xs font-medium text-slate-700">Follow up on {{ item.follow_up_on|date:"j M Y" }}</p>
+          {% endif %}
+        </div>
+        <div class="flex flex-wrap items-center gap-3">
+          {% if item.unread_referrals and item.status != 'new' %}<span class="rounded-full bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-800">New referral</span>{% endif %}
+          <span class="rounded-full px-2.5 py-1 text-xs font-semibold {% if item.status == 'new' %}bg-amber-50 text-amber-800{% elif item.status == 'open' %}bg-sky-50 text-sky-800{% else %}bg-slate-100 text-slate-700{% endif %}">{% if item.status == 'new' and reads_cases %}New{% else %}{{ item.get_status_display }}{% endif %}</span>
+          {% if reads_cases %}
+          <a href="{% url 'core:guidance_case_detail' item.pk %}" class="inline-flex min-h-10 items-center justify-center rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50" aria-label="View case for {{ item.student.full_name }}">View</a>
+          {% endif %}
+        </div>
+      </li>
+      {% endif %}
+      {% empty %}
+      <li class="px-5 py-10 text-center text-sm text-slate-500">{% if is_referral_list %}You have not referred any students.{% elif query %}No cases match your search.{% elif show == 'due' %}No follow-ups are due.{% else %}No cases to show.{% endif %}</li>
+      {% endfor %}
+    </ul>
+  </section>
+
+  {% if cases_page.has_other_pages %}
+  <nav class="flex items-center justify-between rounded-xl border border-slate-200 bg-white px-5 py-4 text-sm shadow-sm" aria-label="Pages">
+    {% if cases_page.has_previous %}
+    <a class="font-semibold text-brand-700 hover:text-brand-900" href="?{% if pagination_query %}{{ pagination_query }}&amp;{% endif %}page={{ cases_page.previous_page_number }}">Previous</a>
+    {% else %}<span class="text-slate-400">Previous</span>{% endif %}
+    <span class="text-slate-600">Page {{ cases_page.number }} of {{ cases_page.paginator.num_pages }}</span>
+    {% if cases_page.has_next %}
+    <a class="font-semibold text-brand-700 hover:text-brand-900" href="?{% if pagination_query %}{{ pagination_query }}&amp;{% endif %}page={{ cases_page.next_page_number }}">Next</a>
+    {% else %}<span class="text-slate-400">Next</span>{% endif %}
+  </nav>
+  {% endif %}
+</div>
+{% endblock %}

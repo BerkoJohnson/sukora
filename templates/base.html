@@ -609,6 +609,35 @@
       </a>
       {% endif %}
 
+      <!-- Guidance -->
+      {% if welfare_entitled %}
+      {% if active_workspace == 'admin' or active_workspace == 'counsellor' %}
+      <a href="{% url 'core:guidance_cases' %}" title="Guidance Cases" aria-label="Guidance Cases"
+         {% if current_url_name in 'guidance_cases guidance_case_detail guidance_refer_search guidance_refer guidance_referrals' %}aria-current="page"{% endif %}
+         class="group flex items-center gap-3 px-2.5 py-2.5 rounded-lg text-slate-300 hover:bg-slate-800/70 hover:text-white font-medium transition-all relative {% if current_url_name in 'guidance_cases guidance_case_detail guidance_refer_search guidance_refer guidance_referrals' %}bg-slate-800 text-white font-semibold shadow-sm{% endif %}">
+        {% if current_url_name in 'guidance_cases guidance_case_detail guidance_refer_search guidance_refer guidance_referrals' %}
+          <span class="absolute left-0 top-1.5 bottom-1.5 w-1 bg-brand-500 rounded-r"></span>
+        {% endif %}
+        <svg class="w-4 h-4 shrink-0 transition-colors {% if current_url_name in 'guidance_cases guidance_case_detail guidance_refer_search guidance_refer guidance_referrals' %}text-sky-400{% else %}text-slate-400 group-hover:text-slate-200{% endif %}" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 10h8M8 14h5m8-2a9 9 0 01-13 8l-5 1 1-5a9 9 0 1117-4z"/>
+        </svg>
+        <span x-show="!sidebarCollapsed" class="truncate">Guidance Cases</span>
+      </a>
+      {% elif active_workspace == 'teaching' or active_workspace == 'form_master' or active_workspace == 'boarding' or active_workspace == 'domestic_head' or active_workspace == 'academic_head' or active_workspace == 'medical' %}
+      <a href="{% url 'core:guidance_referrals' %}" title="My Referrals" aria-label="My Referrals"
+         {% if current_url_name in 'guidance_referrals guidance_refer_search guidance_refer' %}aria-current="page"{% endif %}
+         class="group flex items-center gap-3 px-2.5 py-2.5 rounded-lg text-slate-300 hover:bg-slate-800/70 hover:text-white font-medium transition-all relative {% if current_url_name in 'guidance_referrals guidance_refer_search guidance_refer' %}bg-slate-800 text-white font-semibold shadow-sm{% endif %}">
+        {% if current_url_name in 'guidance_referrals guidance_refer_search guidance_refer' %}
+          <span class="absolute left-0 top-1.5 bottom-1.5 w-1 bg-brand-500 rounded-r"></span>
+        {% endif %}
+        <svg class="w-4 h-4 shrink-0 transition-colors {% if current_url_name in 'guidance_referrals guidance_refer_search guidance_refer' %}text-sky-400{% else %}text-slate-400 group-hover:text-slate-200{% endif %}" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 10h8M8 14h5m8-2a9 9 0 01-13 8l-5 1 1-5a9 9 0 1117-4z"/>
+        </svg>
+        <span x-show="!sidebarCollapsed" class="truncate">My Referrals</span>
+      </a>
+      {% endif %}
+      {% endif %}
+
       {% if welfare_entitled and active_workspace == 'admin' or welfare_entitled and active_workspace == 'medical' %}
       <a href="{% url 'core:sick_bay_visits' %}" title="Sick Bay Register" aria-label="Sick Bay Register"
          {% if current_url_name in 'sick_bay_visits sick_bay_visit_checkout' %}aria-current="page"{% endif %}

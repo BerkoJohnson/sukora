@@ -28,6 +28,7 @@ from core.models import (
     TeacherClassification,
     TeacherIncidentReport,
 )
+from core.services.guidance import refer_student
 from core.test_school_type_views import SchoolTypeFixture
 
 
@@ -419,6 +420,63 @@ class RoleLinkTests(RoleFlowFixture):
                 self.assertEqual(
                     "Manage Help Topics" in response.content.decode(), shown
                 )
+
+
+class GuidanceMenuTests(RoleFlowFixture):
+    def menu(self, user, workspace=None):
+        response = self.signed_in(user, workspace).get(
+            reverse("core:dashboard"), follow=True
+        )
+        self.assertEqual(response.status_code, 200)
+        return self.sidebar(response)
+
+    def test_each_role_is_offered_a_guidance_page_that_opens(self):
+        users = {
+            "guidance_cases": [
+                self.staff("counsellor", StaffRole.COUNSELLOR),
+                self.staff("admin", StaffRole.ADMIN),
+            ],
+            "guidance_referrals": [
+                self.staff("teacher", StaffRole.TEACHER, teaches=True),
+                self.staff("master", StaffRole.FORM_MASTER),
+                self.staff("house", StaffRole.HOUSEMASTER, house=self.house),
+                self.staff("tutor", StaffRole.HOUSE_TUTOR, house=self.house),
+                self.staff("domestic", StaffRole.DOMESTIC_HEAD),
+                self.staff("academic", StaffRole.ACADEMIC_HEAD),
+                self.staff("medical", StaffRole.MEDICAL),
+            ],
+        }
+        for name, people in users.items():
+            url = reverse(f"core:{name}")
+            for user in people:
+                with self.subTest(user.username):
+                    self.assertIn(f'href="{url}"', self.menu(user))
+                    client = self.signed_in(user)
+                    self.assertEqual(client.get(url).status_code, 200)
+                    self.assertEqual(
+                        client.get(reverse("core:guidance_refer_search")).status_code,
+                        200,
+                    )
+
+    def test_other_roles_are_not_offered_guidance(self):
+        for role in (StaffRole.GATE_OFFICER, StaffRole.BURSAR):
+            with self.subTest(role):
+                self.assertNotIn(
+                    "/guidance/", self.menu(self.staff(role.lower(), role))
+                )
+
+    def test_counsellor_alert_opens_the_case(self):
+        counsellor = self.staff("counsellor", StaffRole.COUNSELLOR)
+        teacher = self.staff("teacher", StaffRole.TEACHER, teaches=True)
+        referral = refer_student(
+            self.boarder, actor=teacher, topic="other", details="Quiet lately"
+        )
+        url = reverse("core:guidance_case_detail", args=[referral.case_id])
+        client = self.signed_in(counsellor)
+        page = client.get(reverse("core:dashboard"))
+        self.assertContains(page, "New guidance referral")
+        self.assertContains(page, url)
+        self.assertEqual(client.get(url).status_code, 200)
 
 
 class CapacityExceptionFlowTests(RoleFlowFixture):

@@ -873,6 +873,42 @@ staff must be able to do their daily work without owner access.
 
 ---
 
+## D31 — Withdrawing an exeat request, and guidance cases
+
+- **Status:** Implemented
+- **Approved by:** Project owner (2026-12-24)
+- **Date:** 2026-12-24
+- **References:** `core/services/exeat_workflow.py`, `core/services/guidance.py`, `core/test_exeat_withdrawal.py`, `core/test_guidance.py`
+
+**Old rule:** Only an approver could cancel an exeat request, so staff could not take back their own
+mistake. The Counsellor role had a dashboard but no students and no work.
+
+**New rule for exeats:** The person who made a request may withdraw it while it is pending, without a
+reason. The history records who and when, the guardian's link stops working, and the guardian gets the
+usual cancelled message. This also works for a request left over from a closed term. Approved passes can
+still be cancelled only by approvers.
+
+**New rule for guidance:** A Counsellor sees a student's details only through a case.
+
+| | Rule |
+| --- | --- |
+| Who may refer | Teachers, form masters, house staff, heads, medical staff and administrators, for current students they can already see |
+| Starting a case | A Counsellor may also open one without a referral. Search shows only name and class. Opening a case is recorded. |
+| What a case shows | Class, house (SHS and SHTS only), contacts, conduct records and class attendance. Never medical notes, fees or exeats; absences for those reasons count only as "with permission". |
+| Who reads the referral and notes | Counsellors on the student's campus. The person who referred can read their own referral. |
+| Administrators | See that a case exists and its status, never the referral or notes. This includes superusers. |
+| What the person who referred sees | The status, and an outcome if the Counsellor shares one. They are not told that the student already had a case. |
+| Correcting a note | Add a new note. Notes are never changed or deleted (`D1`). |
+| Alerts and history | Say that something happened, never the student's name in an alert, and never the reason or notes |
+
+**Known limit:** Notes are hidden by the app but not encrypted. Someone with access to the database or its
+backups could read them.
+
+**Reason:** Staff need to correct their own mistakes. Counselling needs referrals, but a student's private
+matters must stay with the Counsellor.
+
+---
+
 ## Role model
 
 The following role mapping is approved:

@@ -267,6 +267,7 @@ from .services.roll_call import (
     reconcile_sick_bay_checkout_with_roll_calls,
     apply_roll_call_mark_with_idempotency,
 )
+from .services.guidance import counsellor_dashboard
 from .services.guardian_decisions import (
     GUARDIAN_REJECTION_WARNING,
     LINK_ANSWERED,
@@ -323,6 +324,7 @@ from .services.exeat_workflow import (
     approve_exeat,
     approve_with_override,
     cancel_exeat,
+    withdraw_exeat,
     decide_exeat_review,
     decide_exeat_confirmation,
     missing_sign_offs,
@@ -670,8 +672,7 @@ def dashboard_view(request):
             "core/staff_dashboard.html",
             {
                 "is_counsellor": True,
-                "managed_classes_count": 0,
-                "teaching_assignments_count": 0,
+                **counsellor_dashboard(request.user),
             },
         )
     if (
@@ -6175,6 +6176,10 @@ def exeat_detail_view(request, pk):
             "whatsapp_consent_available": whatsapp_consent_available,
             "online_consent_channel_available": online_consent_channel_available,
             "exeat_confirmations": exeat_confirmations,
+            "can_withdraw_exeat": (
+                exeat.status == Exeat.Status.PENDING
+                and exeat.created_by_id == request.user.pk
+            ),
         },
     )
 
@@ -6729,6 +6734,23 @@ def exeat_action_view(request, pk, action):
         invalidate_header_context_cache(request.user, request=request)
 
     return _redirect_to_safe_referer(request)
+
+
+@login_required
+@role_required(*EXEAT_ROLES, StaffRole.FORM_MASTER)
+@require_POST
+@tenant_feature_required("exeat_gate")
+def exeat_withdraw_view(request, pk):
+    """Take back a request the signed-in person made, before it is decided."""
+    exeat = get_object_or_404(_exeats_for_workspace(request, Exeat.objects.all()), pk=pk)
+    try:
+        withdraw_exeat(exeat, actor=request.user)
+    except (ValueError, ValidationError) as error:
+        messages.error(request, " ".join(getattr(error, "messages", [str(error)])))
+    else:
+        invalidate_header_context_cache(request.user, request=request)
+        messages.success(request, f"Request {exeat.exeat_number} was withdrawn.")
+    return redirect("core:exeat_detail", pk=pk)
 
 
 @require_POST

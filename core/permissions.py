@@ -72,6 +72,21 @@ STUDENT_RECORD_ROLES = (
     StaffRole.ACADEMIC_HEAD,
 )
 
+# Staff who may refer a student to the Counsellor. Which students each may refer
+# is decided in core.services.guidance (D31).
+GUIDANCE_REFERRER_ROLES = (
+    StaffRole.ADMIN,
+    StaffRole.ACADEMIC_HEAD,
+    StaffRole.DOMESTIC_HEAD,
+    StaffRole.SENIOR_HOUSEMASTER,
+    StaffRole.HOUSEMASTER,
+    StaffRole.HOUSE_TUTOR,
+    StaffRole.HOD,
+    StaffRole.FORM_MASTER,
+    StaffRole.TEACHER,
+    StaffRole.MEDICAL,
+)
+
 # Roll Call: Conducting dormitory attendance sessions. House tutors may run
 # their own house's roll call but cannot approve exeats or use gate controls.
 ROLL_CALL_ROLES = (
@@ -1318,6 +1333,16 @@ def get_available_workspaces(user):
     return workspaces
 
 
+_REFERRER_WORKSPACES = (
+    "admin",
+    "domestic_head",
+    "boarding",
+    "academic_head",
+    "form_master",
+    "teaching",
+    "medical",
+)
+
 # Tuples represent shared routes that accept more than one active workspace;
 # the existing role checks still authorize each specific action.
 _WORKSPACE_URL_ROUTE_MAP = {
@@ -1421,6 +1446,14 @@ _WORKSPACE_URL_ROUTE_MAP = {
     "exeat_review": ("admin", "domestic_head", "boarding", "medical"),
     "exeat_bulk_approve": ("admin", "domestic_head", "boarding", "medical"),
     "exeat_action": ("admin", "domestic_head", "boarding", "medical", "teaching"),
+    "exeat_withdraw": (
+        "admin",
+        "domestic_head",
+        "boarding",
+        "medical",
+        "teaching",
+        "form_master",
+    ),
     "exeat_reissue_guardian_link": ("admin", "domestic_head", "boarding"),
     "exeat_reconcile": ("admin", "domestic_head", "boarding", "teaching"),
     "exeat_reschedule": ("admin", "domestic_head", "boarding"),
@@ -1479,6 +1512,13 @@ _WORKSPACE_URL_ROUTE_MAP = {
     "gate_duty_cancel": ("admin", "gate"),
     "sick_bay_visits": ("admin", "medical"),
     "sick_bay_visit_checkout": ("admin", "medical"),
+    "guidance_cases": ("admin", "counsellor"),
+    "guidance_case_detail": "counsellor",
+    "guidance_case_action": "counsellor",
+    "guidance_case_open": "counsellor",
+    "guidance_refer_search": (*_REFERRER_WORKSPACES, "counsellor"),
+    "guidance_refer": _REFERRER_WORKSPACES,
+    "guidance_referrals": _REFERRER_WORKSPACES,
     "reports": ("admin", "domestic_head", "boarding"),
     "reports_print": ("admin", "domestic_head", "boarding"),
     "report_export": ("admin", "domestic_head", "boarding"),

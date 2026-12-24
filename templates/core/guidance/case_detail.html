@@ -1,0 +1,161 @@
+{% extends "base.html" %}
+
+{% block title %}Guidance case | SUKORA{% endblock %}
+
+{% block content %}
+<div class="mx-auto max-w-5xl space-y-4">
+  <header class="flex flex-wrap items-start justify-between gap-3">
+    <div>
+      <a href="{% url 'core:guidance_cases' %}" class="inline-flex min-h-10 items-center text-sm font-medium text-brand-700 hover:text-brand-900">Guidance cases</a>
+      <h1 class="mt-1 text-xl font-bold text-slate-900">{{ student.full_name }}</h1>
+      <p class="mt-1 text-sm text-slate-600">
+        {{ student.class_group.name|default:"No class" }}{% if case.status != 'new' and student.uses_secondary_records and student.house %} · {{ student.house.name }}{% endif %}{% if case.opened_at %} · Opened by {{ case.opened_by_name }} on {{ case.opened_at|date:"j M Y" }}{% endif %}
+      </p>
+    </div>
+    <span class="rounded-full px-2.5 py-1 text-xs font-semibold {% if case.status == 'new' %}bg-amber-50 text-amber-800{% elif case.status == 'open' %}bg-sky-50 text-sky-800{% else %}bg-slate-100 text-slate-700{% endif %}">{% if case.status == 'new' %}New{% else %}{{ case.get_status_display }}{% endif %}</span>
+  </header>
+
+  {% if case.status == 'new' %}
+  <form method="post" action="{% url 'core:guidance_case_action' case.pk 'open' %}" class="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-5 shadow-sm sm:flex-row sm:items-center sm:justify-between">
+    {% csrf_token %}
+    <p class="text-sm text-slate-600">Open the case to see contacts, conduct and attendance, and to write notes. Opening it is recorded.</p>
+    <button type="submit" class="inline-flex min-h-11 shrink-0 items-center justify-center rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700">Open case</button>
+  </form>
+  {% endif %}
+
+  {% if referrals %}
+  <section class="rounded-xl border border-slate-200 bg-white shadow-sm">
+    <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-3">
+      <h2 class="text-sm font-bold text-slate-900">Referrals</h2>
+      {% if case.status == 'open' and has_unread_referral %}
+      <form method="post" action="{% url 'core:guidance_case_action' case.pk 'read' %}">
+        {% csrf_token %}
+        <button type="submit" class="inline-flex min-h-11 items-center justify-center rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">Mark new referral as read</button>
+      </form>
+      {% endif %}
+    </div>
+    <ul class="divide-y divide-slate-100">
+      {% for referral in referrals %}
+      <li class="px-5 py-4 text-sm">
+        <p class="font-semibold text-slate-900">{{ referral.get_topic_display }}{% if not referral.received_at %} <span class="ml-1 rounded-full bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-800">New</span>{% endif %}</p>
+        <p class="mt-0.5 text-xs text-slate-500">{{ referral.referred_by_name }}, {{ referral.created_at|date:"j M Y, H:i" }}</p>
+        <p class="mt-2 whitespace-pre-line break-words text-slate-700">{{ referral.details }}</p>
+      </li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+
+  {% if case.status != 'new' %}
+  <div class="grid items-start gap-4 lg:grid-cols-3">
+    <div class="space-y-4 lg:col-span-2">
+      {% if note_form %}
+      <form method="post" action="{% url 'core:guidance_case_action' case.pk 'note' %}" class="space-y-4 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+        <h2 class="text-sm font-bold text-slate-900">Add a note</h2>
+        {% include "core/partials/form_fields.html" with form=note_form %}
+        <div class="flex justify-end">
+          {% csrf_token %}
+          <button type="submit" class="inline-flex min-h-11 w-full items-center justify-center rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700 sm:w-auto">Save note</button>
+        </div>
+      </form>
+      {% endif %}
+
+      <section class="rounded-xl border border-slate-200 bg-white shadow-sm">
+        <div class="border-b border-slate-100 px-5 py-3">
+          <h2 class="text-sm font-bold text-slate-900">Notes</h2>
+          <p class="mt-0.5 text-xs text-slate-500">Only the student's Counsellors can read these.</p>
+        </div>
+        <ul class="divide-y divide-slate-100">
+          {% for note in notes %}
+          <li class="px-5 py-4 text-sm">
+            {% if note.kind != 'note' %}<p class="font-semibold text-slate-900">{{ note.get_kind_display }}</p>{% endif %}
+            <p class="text-xs text-slate-500">{{ note.author_name }}, {{ note.created_at|date:"j M Y, H:i" }}</p>
+            {% if note.text %}<p class="mt-2 whitespace-pre-line break-words text-slate-700">{{ note.text }}</p>{% endif %}
+            {% if note.follow_up_on %}<p class="mt-2 text-xs font-medium text-slate-700">Next follow-up: {{ note.follow_up_on|date:"j M Y" }}</p>{% endif %}
+          </li>
+          {% empty %}
+          <li class="px-5 py-8 text-center text-sm text-slate-500">No notes yet.</li>
+          {% endfor %}
+        </ul>
+      </section>
+
+      {% if close_form %}
+      <details class="rounded-xl border border-slate-200 bg-white shadow-sm"{% if close_form.is_bound %} open{% endif %}>
+        <summary class="min-h-11 cursor-pointer px-5 py-3 text-sm font-bold text-slate-900">Close this case</summary>
+        <form method="post" action="{% url 'core:guidance_case_action' case.pk 'close' %}" class="space-y-4 border-t border-slate-100 p-5">
+          {% include "core/partials/form_fields.html" with form=close_form %}
+          <div class="flex justify-end">
+            {% csrf_token %}
+            <button type="submit" class="inline-flex min-h-11 w-full items-center justify-center rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 sm:w-auto">Close case</button>
+          </div>
+        </form>
+      </details>
+      {% else %}
+      <form method="post" action="{% url 'core:guidance_case_action' case.pk 'reopen' %}">
+        {% csrf_token %}
+        <button type="submit" class="inline-flex min-h-11 items-center justify-center rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">Reopen case</button>
+      </form>
+      {% endif %}
+    </div>
+
+    <div class="space-y-4">
+      {% if case.follow_up_on %}
+      <section class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+        <h2 class="text-sm font-bold text-slate-900">Next follow-up</h2>
+        <p class="mt-1 text-sm text-slate-700">{{ case.follow_up_on|date:"l, j M Y" }}</p>
+      </section>
+      {% endif %}
+
+      <section class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+        <h2 class="text-sm font-bold text-slate-900">Contacts</h2>
+        <ul class="mt-3 space-y-3 text-sm">
+          {% for contact in contacts %}
+          <li>
+            <p class="font-semibold text-slate-900">{{ contact.guardian.full_name }}</p>
+            <p class="text-xs text-slate-500">{{ contact.role }}{% if contact.relationship != 'Not recorded' %} · {{ contact.relationship }}{% endif %}</p>
+            {% if contact.is_blocked %}
+            <p class="mt-1 text-xs font-semibold text-rose-700">{{ blocked_message }}</p>
+            {% else %}
+            {% if contact.guardian.phone_number %}<a href="tel:{{ contact.guardian.phone_number }}" class="inline-flex min-h-10 items-center text-brand-700 hover:text-brand-900">{{ contact.guardian.phone_number }}</a>{% endif %}
+            {% if contact.guardian.alt_phone_number %}<a href="tel:{{ contact.guardian.alt_phone_number }}" class="ml-3 inline-flex min-h-10 items-center text-brand-700 hover:text-brand-900">{{ contact.guardian.alt_phone_number }}</a>{% endif %}
+            {% endif %}
+          </li>
+          {% empty %}
+          <li class="text-slate-500">No contacts recorded.</li>
+          {% endfor %}
+        </ul>
+      </section>
+
+      <section class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+        <h2 class="text-sm font-bold text-slate-900">Class attendance this year</h2>
+        {% if attendance.total %}
+        <dl class="mt-3 grid grid-cols-2 gap-3 text-sm">
+          <div><dt class="text-xs text-slate-500">Present</dt><dd class="font-semibold text-slate-900">{{ attendance.present }}</dd></div>
+          <div><dt class="text-xs text-slate-500">Late</dt><dd class="font-semibold text-slate-900">{{ attendance.late }}</dd></div>
+          <div><dt class="text-xs text-slate-500">Absent</dt><dd class="font-semibold text-slate-900">{{ attendance.absent }}</dd></div>
+          <div><dt class="text-xs text-slate-500">Absent with permission</dt><dd class="font-semibold text-slate-900">{{ attendance.permitted }}</dd></div>
+        </dl>
+        {% else %}
+        <p class="mt-2 text-sm text-slate-500">No attendance recorded.</p>
+        {% endif %}
+      </section>
+
+      <section class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+        <h2 class="text-sm font-bold text-slate-900">Conduct records</h2>
+        <ul class="mt-3 space-y-3 text-sm">
+          {% for record in conduct_records %}
+          <li>
+            <p class="font-semibold text-slate-900">{{ record.offense }}</p>
+            <p class="text-xs text-slate-500">{{ record.get_severity_display }} · {{ record.created_at|date:"j M Y" }}</p>
+            <p class="mt-1 text-xs text-slate-600">{{ record.action_taken }}</p>
+          </li>
+          {% empty %}
+          <li class="text-slate-500">No conduct records.</li>
+          {% endfor %}
+        </ul>
+      </section>
+    </div>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}
