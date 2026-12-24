@@ -73,6 +73,20 @@
   </div>
   {% endif %}
 
+  {% if marks_to_approve %}
+  <section class="rounded-xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-700/80 dark:bg-[#131b2e]" aria-labelledby="marks-to-approve">
+    <h2 id="marks-to-approve" class="text-sm font-bold text-slate-900 dark:text-white">Marks to approve ({{ marks_to_approve|length }})</h2>
+    <ul class="mt-2 divide-y divide-slate-100 text-xs dark:divide-slate-800">
+      {% for item in marks_to_approve %}
+      <li class="flex flex-wrap items-center justify-between gap-2 py-2">
+        <span class="text-slate-700 dark:text-slate-200"><span class="font-semibold">{{ item.class_group.name }} {{ item.subject.name }}</span> · {{ item.submitted_by.get_full_name|default:item.submitted_by.username|default:"Unknown" }}, {{ item.submitted_at|date:"d M Y" }}{% if item.academic_term %} · {{ item.academic_term.get_term_display }}{% endif %}</span>
+        <a href="{% url 'core:subject_assessment' item.class_group_id item.subject_id %}?year={{ item.academic_year_id }}" class="inline-flex min-h-9 items-center rounded-lg border border-slate-300 px-3 py-1 font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800">Check marks<span class="sr-only"> for {{ item.class_group.name }} {{ item.subject.name }}</span></a>
+      </li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+
   {% if scoped_departments|length > 1 %}
   <div class="flex flex-wrap gap-2">
     {% for dept in scoped_departments %}
@@ -195,18 +209,8 @@
               </td>
               <td class="px-3 py-2.5 text-right">
                 <div class="inline-flex items-center gap-3">
-                  <form method="post" class="inline">
-                    {% csrf_token %}
-                    <input type="hidden" name="action" value="toggle_assessment_lock">
-                    {% if selected_year %}<input type="hidden" name="year" value="{{ selected_year.pk }}">{% endif %}
-                    {% if active_department %}<input type="hidden" name="department" value="{{ active_department.pk }}">{% endif %}
-                    <input type="hidden" name="class_group_id" value="{{ tc.class_group.pk }}">
-                    <input type="hidden" name="subject_id" value="{{ tc.subject.pk }}">
-                    <input type="hidden" name="locked" value="{% if tc.assessment_is_locked %}0{% else %}1{% endif %}">
-                    <button type="submit" class="text-[11px] font-semibold {% if tc.assessment_is_locked %}text-emerald-600 dark:text-emerald-400{% else %}text-amber-600 dark:text-amber-400{% endif %} hover:underline">
-                      {% if tc.assessment_is_locked %}Unlock Marks{% else %}Lock Marks{% endif %}
-                    </button>
-                  </form>
+                  {% if tc.assessment %}<span class="rounded-full px-2 py-0.5 text-[10px] font-semibold {% if tc.assessment.approval_state == 'approved' %}bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300{% elif tc.assessment.approval_state == 'open' %}bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300{% else %}bg-amber-50 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300{% endif %}">{{ tc.assessment.approval_label }}</span>{% endif %}
+                  <a href="{% url 'core:subject_assessment' tc.class_group.pk tc.subject.pk %}{% if selected_year %}?year={{ selected_year.pk }}{% endif %}" class="text-[11px] font-semibold text-brand-600 hover:underline dark:text-sky-400">Marks<span class="sr-only"> for {{ tc.class_group.name }} {{ tc.subject.name }}</span></a>
                   <form method="post" class="inline" data-confirm-message="Remove {{ tc.teacher.user.get_full_name|default:tc.teacher.user.username }} from {{ tc.subject.display_label }} ({{ tc.class_group.name }})?">
                     {% csrf_token %}
                     <input type="hidden" name="action" value="remove_assignment">

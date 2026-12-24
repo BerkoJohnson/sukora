@@ -75,9 +75,9 @@ module level):
 
 | Status | Rows |
 |---|---:|
-| Implemented | 156 |
+| Implemented | 159 |
 | Partial | 125 |
-| Missing | 57 |
+| Missing | 54 |
 | Blocked | 3 |
 | Unverified | 3 |
 
@@ -365,15 +365,15 @@ correction history is not as strong as roll call.
 | ASM-02 | School-level grading scales | Implemented | `GradingScale`/`GradeBand` for KG, Primary, and SHS/SHTS; fixed NaCCA scale for JHS (`D20`). SHS A1 at 80 is not yet confirmed with WAEC. |
 | ASM-03 | Continuous assessment and examination components | Implemented | `ClassWork`, `Examination`, `TotalAssessment` scaling. |
 | ASM-04 | Marks entry with validation | Implemented | Score/max validation and services. |
-| ASM-05 | Moderation and approval workflow | Missing | `Assessment.is_locked` only; no moderator, approval, or second-person sign-off. |
-| ASM-06 | Missing/absent/exempt handling | Missing | No absent/exempt status on marks or totals. |
+| ASM-05 | Moderation and approval workflow | Implemented | Teachers submit marks and a second person approves or returns them (`core/services/mark_approval.py`, `D26`). |
+| ASM-06 | Missing/absent/exempt handling | Implemented | Marks can be Absent (counts as 0) or Excused (left out). Blanks block submission (`D26`). |
 | ASM-07 | Class/subject analysis | Partial | Broadsheets and teaching analytics; no configurable analysis pack. |
 | ASM-08 | Report card generation | Implemented | Terminal report card service/templates. |
 | ASM-09 | Termly and cumulative summaries | Partial | Terminal reports and progression; cumulative transcript/report is not a first-class output. |
 | ASM-10 | Promotion/progression rules | Partial | Progression service covers all five levels (`D18`); rules are not configurable. |
 | ASM-11 | Student and guardian access | Missing | No student/guardian login; staff print/share reports manually. |
 | ASM-12 | Official or school-specific export templates | Partial | School report cards and broadsheets; no verified WAEC/GES export format. |
-| ASM-13 | Audit trail for mark changes | Missing | Recalculation overwrites totals; no mark-change audit event. |
+| ASM-13 | Audit trail for mark changes | Implemented | `MarkChange` keeps the old mark, new mark, person and time. Changes made before `D26` were not recorded. |
 
 **Ghana caution:** term results are no longer labelled "WASSCE" (`D20`), but
 the grades follow Ghanaian scales; there is no versioned official-document evidence or successful external validation in the
@@ -841,8 +841,8 @@ Ordered by dependency:
 3. **Staff/HR basics** (`HR-01/02/04/07/08/10`): employment status,
    qualifications, leave, onboarding/offboarding, payroll export/integration
    boundary.
-4. **Academic configuration** (`ASM-01/02/05/06/13`): configurable grade scales,
-   assessment types, moderation/approval, absent/exempt, mark audit.
+4. **Academic configuration** (`ASM-01/02`): configurable grade scales and
+   assessment types. `ASM-05/06/13` are done (`D26`).
 5. **Finance foundation** (`FIN-01–13`): fee schedules, invoices, receipts,
    manual payments, allocations, arrears, concessions, cashiering,
    reconciliation, reports, role separation. Build manual-first; no gateway.

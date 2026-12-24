@@ -13,6 +13,7 @@
     <p class="mt-1 text-sm text-slate-600 dark:text-slate-300">
       {{ broadsheet.class_group.name }} - {{ broadsheet.academic_year.name }}{% if broadsheet.academic_term %} - {{ broadsheet.academic_term.get_term_display }}{% endif %}
     </p>
+    {% if provisional_note %}<p class="mt-2 text-sm font-semibold text-amber-800 dark:text-amber-300">{{ provisional_note }}</p>{% endif %}
   </header>
 
   <div class="mt-4 overflow-x-auto">
@@ -37,10 +38,10 @@
           </td>
           {% for cell in row.cells %}
           <td class="px-2 py-2 text-center">
-            {% if cell %}{{ cell.total_score }}{% if cell.grade %} ({{ cell.grade }}){% endif %}{% else %}-{% endif %}
+            {% if cell.is_excused %}Excused{% elif cell %}{{ cell.total_score }}{% if cell.grade %} ({{ cell.grade }}){% endif %}{% if cell.is_exam_absent %} Absent{% endif %}{% else %}-{% endif %}
           </td>
           {% endfor %}
-          <td class="px-2 py-2 text-center font-semibold">{{ row.average_score }}%</td>
+          <td class="px-2 py-2 text-center font-semibold">{% if row.subjects_assessed %}{{ row.average_score }}%{% else %}-{% endif %}</td>
         </tr>
         {% empty %}
         <tr>

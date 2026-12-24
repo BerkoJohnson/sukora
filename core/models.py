@@ -8496,6 +8496,14 @@ class LessonAttendanceRecord(BaseModel):
         return f"{self.student.full_name}: {self.status} ({self.attendance})"
 
 
+class MarkStatus(models.TextChoices):
+    """What a mark means when a student has no score."""
+
+    SCORED = "scored", "Scored"
+    ABSENT = "absent", "Absent"
+    EXCUSED = "excused", "Excused"
+
+
 class Assessment(BaseModel):
     """Continuous Assessment (SBA) and Terminal Examination configuration for a class and subject."""
 
@@ -8540,7 +8548,35 @@ class Assessment(BaseModel):
         default=Decimal("70.00"),
         help_text="Terminal Examination percentage weight (e.g., 70%).",
     )
-    is_locked = models.BooleanField(default=False)
+    is_locked = models.BooleanField(
+        default=False, help_text="Approved results. Only reopening allows a change."
+    )
+    submitted_at = models.DateTimeField(null=True, blank=True)
+    submitted_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="submitted_assessments",
+    )
+    approved_at = models.DateTimeField(null=True, blank=True)
+    approved_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="approved_assessments",
+    )
+    return_reason = models.CharField(
+        max_length=255,
+        blank=True,
+        help_text="Why the marks were last returned or reopened.",
+    )
+    needs_approval = models.BooleanField(
+        default=True,
+        editable=False,
+        help_text="Off for past years' results, issued before approval existed.",
+    )
 
     class Meta:
         ordering = ["class_group__name", "subject__name"]
@@ -8557,6 +8593,39 @@ class Assessment(BaseModel):
         ]
         verbose_name = "Subject Assessment"
         verbose_name_plural = "Subject Assessments"
+
+    @property
+    def approval_state(self):
+        """``approved``, ``submitted``, ``returned`` or ``open``."""
+        if self.is_locked:
+            return "approved"
+        if self.submitted_at:
+            return "submitted"
+        return "returned" if self.return_reason else "open"
+
+    @property
+    def approval_label(self):
+        return {
+            "approved": "Approved",
+            "submitted": "Waiting for approval",
+            "returned": "Returned",
+            "open": "Open",
+        }[self.approval_state]
+
+    @property
+    def is_provisional(self):
+        """Whether its results still have to say that nobody has approved them."""
+        return self.needs_approval and not self.is_locked
+
+    def require_open(self):
+        """Refuse any change to marks that are approved or with the approver."""
+        if self.is_locked:
+            raise ValidationError("This assessment is locked and cannot be modified.")
+        if self.submitted_at:
+            raise ValidationError(
+                "These marks are waiting for approval. Ask the approver to return them "
+                "before changing anything."
+            )
 
     def clean(self):
         super().clean()
@@ -8615,7 +8684,25 @@ class ClassWork(BaseModel):
         return f"{self.title} (/{self.max_score}) - {self.assessment}"
 
 
-class ClassWorkMark(BaseModel):
+class StudentMark(BaseModel):
+    """What classwork and examination marks have in common."""
+
+    status = models.CharField(
+        max_length=10, choices=MarkStatus.choices, default=MarkStatus.SCORED
+    )
+
+    class Meta:
+        abstract = True
+
+    @property
+    def entry(self):
+        """The score, or ``Absent`` or ``Excused`` in its place."""
+        if self.status == MarkStatus.SCORED:
+            return str(self.score)
+        return self.get_status_display()
+
+
+class ClassWorkMark(StudentMark):
     """Per-student mark on a ClassWork exercise."""
 
     classwork = models.ForeignKey(
@@ -8696,7 +8783,7 @@ class Examination(BaseModel):
         return f"{self.title} (/{self.max_score}) - {self.assessment}"
 
 
-class ExamMark(BaseModel):
+class ExamMark(StudentMark):
     """Per-student terminal examination mark."""
 
     examination = models.ForeignKey(
@@ -8856,6 +8943,9 @@ class TotalAssessment(BaseModel):
     grade = models.CharField(max_length=8, blank=True)
     remarks = models.CharField(max_length=60, blank=True)
     position = models.PositiveSmallIntegerField(null=True, blank=True)
+    exam_status = models.CharField(
+        max_length=10, choices=MarkStatus.choices, default=MarkStatus.SCORED
+    )
 
     class Meta:
         ordering = ["-total_score", "student__full_name"]
@@ -8868,8 +8958,56 @@ class TotalAssessment(BaseModel):
         verbose_name = "Total Assessment"
         verbose_name_plural = "Total Assessments"
 
+    @property
+    def is_excused(self):
+        """Excused from the exam, so there is no total, grade or position."""
+        return self.exam_status == MarkStatus.EXCUSED
+
+    @property
+    def is_exam_absent(self):
+        return self.exam_status == MarkStatus.ABSENT
+
     def __str__(self):
         return f"{self.student.full_name} - {self.assessment.subject.display_label}: {self.total_score}% ({self.grade})"
+
+
+class MarkChange(BaseModel):
+    """One mark entered, changed or removed. Never edited or deleted by staff."""
+
+    assessment = models.ForeignKey(
+        Assessment,
+        on_delete=models.CASCADE,
+        related_name="mark_changes",
+    )
+    student = models.ForeignKey(
+        Student,
+        on_delete=models.CASCADE,
+        related_name="mark_changes",
+    )
+    component = models.CharField(
+        max_length=120, help_text="The exercise or examination title."
+    )
+    old_entry = models.CharField(max_length=20, blank=True)
+    new_entry = models.CharField(max_length=20, blank=True)
+    changed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="mark_changes",
+    )
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [models.Index(fields=["assessment", "created_at"])]
+        verbose_name = "Mark Change"
+        verbose_name_plural = "Mark Changes"
+
+    def __str__(self):
+        return (
+            f"{self.student.full_name}, {self.component}: "
+            f"{self.old_entry or 'blank'} to {self.new_entry or 'blank'}"
+        )
 
 
 class TeacherAttendance(BaseModel):

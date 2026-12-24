@@ -70,6 +70,7 @@ from .models import (
     TimetableGenerationReport,
     LessonAttendance,
     LessonAttendanceRecord,
+    MarkChange,
     Assessment,
     ClassWork,
     ClassWorkMark,
@@ -1457,8 +1458,34 @@ class LessonAttendanceRecordAdmin(admin.ModelAdmin):
     search_fields = ("student__full_name", "student__admission_no")
 
 
+class ViewOnlyMarksAdmin(admin.ModelAdmin):
+    """Marks change only in the gradebook, which checks approval and keeps history."""
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(MarkChange)
+class MarkChangeAdmin(ViewOnlyMarksAdmin):
+    list_display = (
+        "created_at", "assessment", "student", "component", "old_entry", "new_entry",
+        "changed_by",
+    )
+    list_select_related = (
+        "assessment__class_group", "assessment__subject", "student", "changed_by",
+    )
+    search_fields = ("student__full_name", "student__admission_no", "component")
+    date_hierarchy = "created_at"
+
+
 @admin.register(Assessment)
-class AssessmentAdmin(admin.ModelAdmin):
+class AssessmentAdmin(ViewOnlyMarksAdmin):
     list_display = (
         "academic_year",
         "academic_term",
@@ -1473,23 +1500,23 @@ class AssessmentAdmin(admin.ModelAdmin):
 
 
 @admin.register(ClassWork)
-class ClassWorkAdmin(admin.ModelAdmin):
+class ClassWorkAdmin(ViewOnlyMarksAdmin):
     list_display = ("title", "assessment", "max_score", "date_conducted")
 
 
 @admin.register(ClassWorkMark)
-class ClassWorkMarkAdmin(admin.ModelAdmin):
-    list_display = ("classwork", "student", "score")
+class ClassWorkMarkAdmin(ViewOnlyMarksAdmin):
+    list_display = ("classwork", "student", "score", "status")
 
 
 @admin.register(Examination)
-class ExaminationAdmin(admin.ModelAdmin):
+class ExaminationAdmin(ViewOnlyMarksAdmin):
     list_display = ("title", "assessment", "max_score", "date_conducted")
 
 
 @admin.register(ExamMark)
-class ExamMarkAdmin(admin.ModelAdmin):
-    list_display = ("examination", "student", "score")
+class ExamMarkAdmin(ViewOnlyMarksAdmin):
+    list_display = ("examination", "student", "score", "status")
 
 
 class GradeBandFormSet(forms.BaseInlineFormSet):
@@ -1522,7 +1549,7 @@ class GradingScaleAdmin(admin.ModelAdmin):
 
 
 @admin.register(TotalAssessment)
-class TotalAssessmentAdmin(admin.ModelAdmin):
+class TotalAssessmentAdmin(ViewOnlyMarksAdmin):
     list_display = (
         "assessment",
         "student",

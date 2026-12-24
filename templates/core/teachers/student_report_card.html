@@ -13,12 +13,13 @@
     <p class="text-xs text-slate-500 dark:text-slate-400">
       {{ report_card.academic_year.name }}{% if report_card.academic_term %} - {{ report_card.academic_term.get_term_display }}{% endif %}
     </p>
+    {% if report_card.is_provisional %}<p class="mt-2 text-sm font-semibold text-amber-800 dark:text-amber-300">{{ provisional_note }}</p>{% endif %}
   </header>
 
   <div class="mt-4 grid grid-cols-2 gap-3 text-sm">
     <div><span class="font-semibold">Admission No:</span> {{ report_card.student.admission_no }}</div>
     <div><span class="font-semibold">Class:</span> {{ report_card.student.class_group.name|default:"-" }}</div>
-    <div><span class="font-semibold">Average:</span> {{ report_card.average_score }}%</div>
+    <div><span class="font-semibold">Average:</span> {% if report_card.subjects_assessed %}{{ report_card.average_score }}%{% else %}-{% endif %}</div>
     <div><span class="font-semibold">Attendance:</span> {{ report_card.attendance_present }}/{{ report_card.attendance_total }}</div>
   </div>
 
@@ -37,10 +38,10 @@
       <tbody>
         {% for row in report_card.subjects %}
         <tr class="border-b border-slate-100 dark:border-slate-800">
-          <td class="px-2 py-2">{{ row.subject.display_label }}{% if row.taken_with %} <span class="text-xs text-slate-500 dark:text-slate-400">(with {{ row.taken_with.name }})</span>{% endif %}</td>
+          <td class="px-2 py-2">{{ row.subject.display_label }}{% if row.taken_with %} <span class="text-xs text-slate-500 dark:text-slate-400">(with {{ row.taken_with.name }})</span>{% endif %}{% if row.is_provisional %} *{% endif %}</td>
           <td class="px-2 py-2 text-center">{{ row.scaled_classwork }}</td>
-          <td class="px-2 py-2 text-center">{{ row.scaled_exam }}</td>
-          <td class="px-2 py-2 text-center font-semibold">{{ row.total_score }}</td>
+          <td class="px-2 py-2 text-center">{% if row.is_excused %}Excused{% elif row.is_exam_absent %}Absent{% else %}{{ row.scaled_exam }}{% endif %}</td>
+          <td class="px-2 py-2 text-center font-semibold">{% if row.is_excused %}-{% else %}{{ row.total_score }}{% endif %}</td>
           {% if report_card.show_grades %}<td class="px-2 py-2 text-center">{{ row.grade|default:"-" }}</td>{% endif %}
           {% if report_card.show_position %}<td class="px-2 py-2 text-center">{{ row.position|default:"-" }}</td>{% endif %}
         </tr>

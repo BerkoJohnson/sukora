@@ -9,12 +9,12 @@ from __future__ import annotations
 
 from collections import defaultdict
 from datetime import date, time, timedelta
-from decimal import Decimal, ROUND_HALF_UP
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
-from django.db.models import Count, Q
+from django.db.models import Count, F, Q
 from django.utils import timezone
 
 from core.models import (
@@ -38,6 +38,8 @@ from core.models import (
     GradeBand,
     LessonAttendance,
     LessonAttendanceRecord,
+    MarkChange,
+    MarkStatus,
     Period,
     RollCallEntry,
     RollCallSession,
@@ -661,11 +663,12 @@ def get_academic_head_overview(
         .values("class_group_id", "subject_id")
         .annotate(cnt=Count("id"))
     }
-    locked_by_pair = {
-        (row["class_group_id"], row["subject_id"]): bool(row["locked_cnt"])
-        for row in Assessment.objects.filter(academic_year=academic_year)
-        .values("class_group_id", "subject_id")
-        .annotate(locked_cnt=Count("id", filter=Q(is_locked=True)))
+    # The latest term's gradebook for each class and subject.
+    latest_gradebook = {
+        (row.class_group_id, row.subject_id): row
+        for row in Assessment.objects.filter(academic_year=academic_year).order_by(
+            F("academic_term__start_date").asc(nulls_first=True)
+        )
     }
     changes = register_changes(academic_year)
     teacher_classgroup_rows: List[Dict[str, Any]] = []
@@ -687,8 +690,8 @@ def get_academic_head_overview(
                     round((l_att / l_tot) * 100.0, 1) if l_tot > 0 else None
                 ),
                 "sba_count": sba_by_pair.get((tc.class_group_id, tc.subject_id), 0),
-                "assessment_is_locked": locked_by_pair.get(
-                    (tc.class_group_id, tc.subject_id), False
+                "assessment": latest_gradebook.get(
+                    (tc.class_group_id, tc.subject_id)
                 ),
             }
         )
@@ -826,7 +829,8 @@ def get_form_master_class_overview(
     )
     scores_by_student: Dict[Any, List[Decimal]] = defaultdict(list)
     for tot in totals:
-        scores_by_student[tot.student_id].append(tot.total_score)
+        if not tot.is_excused:
+            scores_by_student[tot.student_id].append(tot.total_score)
 
     student_summaries: List[Dict[str, Any]] = []
     for st in students:
@@ -1242,56 +1246,111 @@ def grade_for_score(
     return "", ""
 
 
+MARK_WORDS = {
+    "ab": MarkStatus.ABSENT,
+    "abs": MarkStatus.ABSENT,
+    "absent": MarkStatus.ABSENT,
+    "ex": MarkStatus.EXCUSED,
+    "exc": MarkStatus.EXCUSED,
+    "excused": MarkStatus.EXCUSED,
+}
+
+
+def _read_mark(raw: Any) -> Optional[Tuple[str, Decimal]]:
+    """Return (status, score) for a score, ``Absent`` or ``Excused``; None if blank."""
+    text = "" if raw is None else str(raw).strip()
+    if not text:
+        return None
+    if text.lower() in MARK_WORDS:
+        return MARK_WORDS[text.lower()], Decimal("0.00")
+    try:
+        score = Decimal(text).quantize(TWOPLACES, rounding=ROUND_HALF_UP)
+    except InvalidOperation:
+        score = None
+    if score is None or not score.is_finite():
+        raise ValidationError(f"'{text[:20]}' is not a score, Absent or Excused.")
+    return MarkStatus.SCORED, score
+
+
+def _record_marks(
+    parent: Any,
+    marks: Any,
+    parent_field: str,
+    entries: Mapping[Any, Any],
+    actor: Any,
+    recalculate: bool,
+) -> List[Any]:
+    """Save marks for one exercise or examination, and what each one was before."""
+    _require_academic_features_enabled()
+    assessment = Assessment.objects.select_for_update().get(pk=parent.assessment_id)
+    assessment.require_open()
+
+    actor = actor if getattr(actor, "is_authenticated", False) else None
+    students_by_id = {
+        str(s.pk): s
+        for s in Student.objects.filter(
+            taking_q(
+                assessment.class_group, assessment.subject, assessment.academic_year
+            )
+        )
+    }
+    existing = {
+        mark.student_id: mark for mark in marks.objects.filter(**{parent_field: parent})
+    }
+    saved, changes = [], []
+    for raw_sid, raw_entry in entries.items():
+        student = students_by_id.get(str(raw_sid))
+        if not student:
+            continue
+        mark = existing.get(student.pk)
+        old_entry = mark.entry if mark else ""
+        value = _read_mark(raw_entry)
+        if value is None:
+            if mark is None:
+                continue
+            mark.delete()
+            new_entry = ""
+        else:
+            if mark is None:
+                mark = marks(student=student, **{parent_field: parent})
+            mark.status, mark.score = value
+            new_entry = mark.entry
+            if new_entry != old_entry:
+                mark.save()
+            saved.append(mark)
+        if new_entry != old_entry:
+            changes.append(
+                MarkChange(
+                    assessment=assessment,
+                    student=student,
+                    component=parent.title,
+                    old_entry=old_entry,
+                    new_entry=new_entry,
+                    changed_by=actor,
+                )
+            )
+    MarkChange.objects.bulk_create(changes)
+    if recalculate:
+        recalculate_total_assessments(assessment)
+    return saved
+
+
 @transaction.atomic
 def record_classwork_marks(
     classwork: ClassWork,
     scores_by_student_id: Mapping[Any, Any],
     recalculate: bool = True,
+    actor: Any = None,
 ) -> List[ClassWorkMark]:
     """
     Upsert per-student marks for a `ClassWork` exercise and optionally recalculate
     the parent `Assessment`'s `TotalAssessment` standings.
+
+    Each value is a score, ``Absent``, ``Excused``, or blank to remove the mark.
     """
-    _require_academic_features_enabled()
-    if classwork.assessment.is_locked:
-        raise ValidationError("This assessment is locked and cannot be modified.")
-
-    saved_marks: List[ClassWorkMark] = []
-    students_by_id = {
-        str(s.pk): s
-        for s in Student.objects.filter(
-            taking_q(
-                classwork.assessment.class_group,
-                classwork.assessment.subject,
-                classwork.assessment.academic_year,
-            )
-        )
-    }
-
-    for raw_sid, raw_score in scores_by_student_id.items():
-        student = students_by_id.get(str(raw_sid))
-        if not student:
-            continue
-        if raw_score is None or str(raw_score).strip() == "":
-            ClassWorkMark.objects.filter(
-                classwork=classwork, student=student
-            ).delete()
-            continue
-        score_dec = Decimal(str(raw_score)).quantize(TWOPLACES, rounding=ROUND_HALF_UP)
-        mark, created = ClassWorkMark.objects.get_or_create(
-            classwork=classwork,
-            student=student,
-            defaults={"score": score_dec},
-        )
-        if not created:
-            mark.score = score_dec
-            mark.save()
-        saved_marks.append(mark)
-
-    if recalculate:
-        recalculate_total_assessments(classwork.assessment)
-
-    return saved_marks
+    return _record_marks(
+        classwork, ClassWorkMark, "classwork", scores_by_student_id, actor, recalculate
+    )
 
 
 @transaction.atomic
@@ -1299,51 +1358,17 @@ def record_exam_marks(
     examination: Examination,
     scores_by_student_id: Mapping[Any, Any],
     recalculate: bool = True,
+    actor: Any = None,
 ) -> List[ExamMark]:
     """
     Upsert per-student marks for a terminal `Examination` and optionally recalculate
     the parent `Assessment`'s `TotalAssessment` standings.
+
+    Values are read as in `record_classwork_marks`.
     """
-    _require_academic_features_enabled()
-    if examination.assessment.is_locked:
-        raise ValidationError("This assessment is locked and cannot be modified.")
-
-    saved_marks: List[ExamMark] = []
-    students_by_id = {
-        str(s.pk): s
-        for s in Student.objects.filter(
-            taking_q(
-                examination.assessment.class_group,
-                examination.assessment.subject,
-                examination.assessment.academic_year,
-            )
-        )
-    }
-
-    for raw_sid, raw_score in scores_by_student_id.items():
-        student = students_by_id.get(str(raw_sid))
-        if not student:
-            continue
-        if raw_score is None or str(raw_score).strip() == "":
-            ExamMark.objects.filter(
-                examination=examination, student=student
-            ).delete()
-            continue
-        score_dec = Decimal(str(raw_score)).quantize(TWOPLACES, rounding=ROUND_HALF_UP)
-        mark, created = ExamMark.objects.get_or_create(
-            examination=examination,
-            student=student,
-            defaults={"score": score_dec},
-        )
-        if not created:
-            mark.score = score_dec
-            mark.save()
-        saved_marks.append(mark)
-
-    if recalculate:
-        recalculate_total_assessments(examination.assessment)
-
-    return saved_marks
+    return _record_marks(
+        examination, ExamMark, "examination", scores_by_student_id, actor, recalculate
+    )
 
 
 @transaction.atomic
@@ -1353,6 +1378,8 @@ def recalculate_total_assessments(
     """
     Recompute `TotalAssessment` rows for the enrolled students who take the subject with
     `assessment.class_group`:
+    - Counts an absent mark as 0 and leaves out exercises a student is excused from.
+    - Gives no total, grade or position to a student excused from the exam.
     - Sums raw `ClassWorkMark` scores across all `ClassWork` exercises under `assessment`
       and scales them to `assessment.classwork_percentage` (e.g. 30%).
     - Scales `ExamMark` under `assessment.examination` to `assessment.exam_percentage`
@@ -1372,16 +1399,22 @@ def recalculate_total_assessments(
         (cw.max_score for cw in classworks), Decimal("0.00")
     )
 
+    max_by_classwork = {cw.pk: cw.max_score for cw in classworks}
     cw_marks_by_student: Dict[Any, Decimal] = defaultdict(lambda: Decimal("0.00"))
+    excused_max: Dict[Any, Decimal] = defaultdict(lambda: Decimal("0.00"))
     for mark in ClassWorkMark.objects.filter(classwork__in=classworks):
         cw_marks_by_student[mark.student_id] += mark.score
+        if mark.status == MarkStatus.EXCUSED:
+            excused_max[mark.student_id] += max_by_classwork[mark.classwork_id]
 
     exam = getattr(assessment, "examination", None)
     exam_max = exam.max_score if exam else Decimal("100.00")
     exam_marks_by_student: Dict[Any, Decimal] = {}
+    exam_status: Dict[Any, str] = {}
     if exam:
         for em in ExamMark.objects.filter(examination=exam):
             exam_marks_by_student[em.student_id] = em.score
+            exam_status[em.student_id] = em.status
 
     assessed_student_ids = set(cw_marks_by_student.keys()) | set(
         exam_marks_by_student.keys()
@@ -1411,12 +1444,25 @@ def recalculate_total_assessments(
     ).order_by("full_name")
     bands = grading_bands(assessment.class_group)
     upserted: List[TotalAssessment] = []
+    unranked: List[TotalAssessment] = []
     for student in students:
         if student.pk not in assessed_student_ids:
             continue
         raw_cw = cw_marks_by_student.get(student.pk, Decimal("0.00"))
-        if total_cw_max > Decimal("0.00"):
-            scaled_cw = ((raw_cw / total_cw_max) * cw_weight).quantize(
+        cw_max = total_cw_max - excused_max[student.pk]
+        # Excused from every exercise: the exam alone decides the result.
+        only_exam = total_cw_max > Decimal("0.00") and cw_max <= Decimal("0.00")
+        student_exam_weight = exam_weight + cw_weight if only_exam else exam_weight
+        status = (
+            exam_status.get(student.pk, MarkStatus.SCORED)
+            if exam_weight > Decimal("0.00")
+            else MarkStatus.SCORED
+        )
+        if only_exam and exam_weight <= Decimal("0.00"):
+            status = MarkStatus.EXCUSED
+        excused = status == MarkStatus.EXCUSED
+        if cw_max > Decimal("0.00"):
+            scaled_cw = ((raw_cw / cw_max) * cw_weight).quantize(
                 TWOPLACES, rounding=ROUND_HALF_UP
             )
         else:
@@ -1424,7 +1470,7 @@ def recalculate_total_assessments(
 
         raw_exam = exam_marks_by_student.get(student.pk, Decimal("0.00"))
         if exam and exam_max > Decimal("0.00"):
-            scaled_exam = ((raw_exam / exam_max) * exam_weight).quantize(
+            scaled_exam = ((raw_exam / exam_max) * student_exam_weight).quantize(
                 TWOPLACES, rounding=ROUND_HALF_UP
             )
         else:
@@ -1434,22 +1480,31 @@ def recalculate_total_assessments(
             TWOPLACES, rounding=ROUND_HALF_UP
         )
         grade, remark = grade_for_score(total_score, bands)
+        if excused:
+            total_score, grade, remark = Decimal("0.00"), "", "Excused"
 
         tot, _ = TotalAssessment.objects.update_or_create(
             assessment=assessment,
             student=student,
             defaults={
                 "raw_classwork_score": raw_cw,
-                "raw_classwork_max": total_cw_max,
+                "raw_classwork_max": cw_max,
                 "scaled_classwork_score": scaled_cw,
                 "raw_exam_score": raw_exam,
                 "scaled_exam_score": scaled_exam,
                 "total_score": total_score,
                 "grade": grade,
                 "remarks": remark,
+                "exam_status": status,
             },
         )
-        upserted.append(tot)
+        if excused:
+            if tot.position is not None:
+                tot.position = None
+                tot.save(update_fields=["position", "updated_at"])
+            unranked.append(tot)
+        else:
+            upserted.append(tot)
 
     # Compute tie-aware competition positions (1, 1, 3, ...)
     upserted.sort(key=lambda t: (-t.total_score, t.student.full_name))
@@ -1467,33 +1522,7 @@ def recalculate_total_assessments(
         student_id__in=[tot.student_id for tot in upserted]
     ).update(position=None)
 
-    return upserted
-
-
-@transaction.atomic
-def set_assessment_lock_state(
-    assessment: Assessment,
-    *,
-    locked: bool,
-    actor: Any,
-) -> Assessment:
-    """
-    Lock or unlock an `Assessment` gradebook.
-
-    Strictly restricted to HODs (for subjects in their headed department),
-    Assistant Headmasters (Academics), and System Administrators.
-    """
-    _require_academic_features_enabled()
-    from core.permissions import can_lock_subject_assessment
-
-    if not can_lock_subject_assessment(actor, assessment.subject):
-        raise PermissionDenied(
-            "Only the Head of Department, Assistant Headmaster (Academics), or System Administrator may lock or unlock assessments."
-        )
-    locked_assessment = Assessment.objects.select_for_update().get(pk=assessment.pk)
-    locked_assessment.is_locked = bool(locked)
-    locked_assessment.save(update_fields=["is_locked", "updated_at"])
-    return locked_assessment
+    return upserted + unranked
 
 
 @transaction.atomic
@@ -1506,8 +1535,7 @@ def update_assessment_weights(
     """Update SBA and Exam weights on an unlocked `Assessment` and recalculate totals."""
     _require_academic_features_enabled()
     locked_assessment = Assessment.objects.select_for_update().get(pk=assessment.pk)
-    if locked_assessment.is_locked:
-        raise ValidationError("This assessment is locked and cannot be modified.")
+    locked_assessment.require_open()
     locked_assessment.classwork_percentage = classwork_percentage
     locked_assessment.exam_percentage = exam_percentage
     locked_assessment.save()
@@ -1526,8 +1554,7 @@ def create_classwork_exercise(
     """Create a validated `ClassWork` exercise on an unlocked `Assessment`."""
     _require_academic_features_enabled()
     locked_assessment = Assessment.objects.select_for_update().get(pk=assessment.pk)
-    if locked_assessment.is_locked:
-        raise ValidationError("This assessment is locked and cannot be modified.")
+    locked_assessment.require_open()
     cw = ClassWork.objects.create(
         assessment=locked_assessment,
         title=(title or "Class Exercise").strip() or "Class Exercise",
@@ -1551,8 +1578,7 @@ def update_classwork_exercise(
     locked_assessment = Assessment.objects.select_for_update().get(
         pk=classwork.assessment_id
     )
-    if locked_assessment.is_locked:
-        raise ValidationError("This assessment is locked and cannot be modified.")
+    locked_assessment.require_open()
     highest_mark = (
         ClassWorkMark.objects.filter(classwork=classwork)
         .order_by("-score")
@@ -1573,14 +1599,23 @@ def update_classwork_exercise(
 
 
 @transaction.atomic
-def delete_classwork_exercise(classwork: ClassWork) -> None:
+def delete_classwork_exercise(classwork: ClassWork, actor: Any = None) -> None:
     """Delete a `ClassWork` exercise from an unlocked `Assessment` and recalculate totals."""
     _require_academic_features_enabled()
     locked_assessment = Assessment.objects.select_for_update().get(
         pk=classwork.assessment_id
     )
-    if locked_assessment.is_locked:
-        raise ValidationError("This assessment is locked and cannot be modified.")
+    locked_assessment.require_open()
+    MarkChange.objects.bulk_create(
+        MarkChange(
+            assessment=locked_assessment,
+            student_id=mark.student_id,
+            component=classwork.title,
+            old_entry=mark.entry,
+            changed_by=actor if getattr(actor, "is_authenticated", False) else None,
+        )
+        for mark in classwork.marks.all()
+    )
     classwork.delete()
     recalculate_total_assessments(locked_assessment)
 
@@ -1598,8 +1633,7 @@ def update_examination_config(
     locked_assessment = Assessment.objects.select_for_update().get(
         pk=examination.assessment_id
     )
-    if locked_assessment.is_locked:
-        raise ValidationError("This assessment is locked and cannot be modified.")
+    locked_assessment.require_open()
     highest_mark = (
         ExamMark.objects.filter(examination=examination)
         .order_by("-score")
@@ -2557,6 +2591,7 @@ def get_teacher_workspace_overview(
         assignment_cards.append(
             {
                 "classification": tc,
+                "assessment": ass,
                 "enrolled_count": enrolled,
                 "lessons_logged": lessons_by_pair.get(
                     (tc.class_group_id, tc.subject_id), 0
@@ -2746,9 +2781,10 @@ def get_student_terminal_report_card(
     subjects_rows = []
     # The class each result was earned in, which may not be the current class.
     result_class = student.class_group
-    sum_total = Decimal("0.00")
+    counted_scores: List[Decimal] = []
     for total in totals_qs.order_by("assessment__subject__name"):
-        sum_total += total.total_score
+        if not total.is_excused:
+            counted_scores.append(total.total_score)
         result_class = total.assessment.class_group
         subjects_rows.append(
             {
@@ -2765,6 +2801,9 @@ def get_student_terminal_report_card(
                 "grade": total.grade,
                 "remarks": total.remarks,
                 "position": total.position,
+                "is_excused": total.is_excused,
+                "is_exam_absent": total.is_exam_absent,
+                "is_provisional": total.assessment.is_provisional,
                 "teacher": total.assessment.teacher,
             }
         )
@@ -2786,11 +2825,11 @@ def get_student_terminal_report_card(
     ).count()
 
     average_score = (
-        (sum_total / Decimal(len(subjects_rows))).quantize(
+        (sum(counted_scores, Decimal("0.00")) / Decimal(len(counted_scores))).quantize(
             TWOPLACES,
             rounding=ROUND_HALF_UP,
         )
-        if subjects_rows
+        if counted_scores
         else Decimal("0.00")
     )
     level = result_class.school_level if result_class else ""
@@ -2812,7 +2851,9 @@ def get_student_terminal_report_card(
             level != SchoolLevel.JHS
             or SchoolConfiguration.get_solo().show_jhs_class_position
         ),
+        "is_provisional": any(row["is_provisional"] for row in subjects_rows),
         "subject_count": len(subjects_rows),
+        "subjects_assessed": len(counted_scores),
         "average_score": average_score,
         "attendance_present": attendance_present,
         "attendance_total": attendance_total,
@@ -2845,7 +2886,10 @@ def get_class_terminal_broadsheet(
 
     subjects_map: Dict[Any, Subject] = {}
     score_matrix: Dict[Any, Dict[Any, TotalAssessment]] = defaultdict(dict)
+    provisional_ids = set()
     for total in totals_qs:
+        if total.assessment.is_provisional:
+            provisional_ids.add(total.assessment.subject_id)
         subjects_map[total.assessment.subject_id] = total.assessment.subject
         score_matrix[total.student_id][total.assessment.subject_id] = total
 
@@ -2857,7 +2901,11 @@ def get_class_terminal_broadsheet(
     for student in students:
         student_scores = score_matrix.get(student.pk, {})
         cells = [student_scores.get(subject.pk) for subject in subjects]
-        recorded = [cell.total_score for cell in cells if cell is not None]
+        recorded = [
+            cell.total_score
+            for cell in cells
+            if cell is not None and not cell.is_excused
+        ]
         average = (
             (sum(recorded, Decimal("0.00")) / Decimal(len(recorded))).quantize(
                 TWOPLACES,
@@ -2897,6 +2945,7 @@ def get_class_terminal_broadsheet(
         "academic_year": academic_year,
         "academic_term": academic_term,
         "subjects": subjects,
+        "provisional_subjects": [s for s in subjects if s.pk in provisional_ids],
         "rows": rows,
     }
 

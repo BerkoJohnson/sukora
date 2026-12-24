@@ -275,6 +275,10 @@
             <span class="rounded-full bg-slate-200/80 px-2 py-0.5 text-[10px] font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-300">{{ card.enrolled_count }} student{{ card.enrolled_count|pluralize }}</span>
           </div>
 
+          {% if card.assessment and card.assessment.approval_state != 'open' %}
+          <p class="text-[11px]"><span class="rounded-full px-2 py-0.5 text-[10px] font-semibold {% if card.assessment.approval_state == 'approved' %}bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300{% elif card.assessment.approval_state == 'open' %}bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300{% else %}bg-amber-50 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300{% endif %}">{{ card.assessment.approval_label }}</span>{% if card.assessment.approval_state == 'returned' %} <span class="text-slate-600 dark:text-slate-300">{{ card.assessment.return_reason }}</span>{% endif %}</p>
+          {% endif %}
+
           <div class="space-y-1 text-[11px]">
             <div class="flex items-center justify-between text-slate-600 dark:text-slate-300">
               <span>{{ card.sba_exercises_count }} SBA exercise(s) · {{ card.lessons_logged }} lesson(s) logged</span>

@@ -3489,15 +3489,15 @@ class TimetableAndTeachingViewsTests(TestCase):
             fetch_redirect_response=False,
         )
 
-    def test_zero_weight_assessment_math_mark_clearing_and_leadership_only_locking(self):
+    def test_zero_weight_assessment_math_mark_clearing_and_leadership_only_approval(self):
         from core.models import Assessment, ClassWork, ClassWorkMark, Examination, ExamMark
         from core.services.teaching_learning import (
             create_classwork_exercise,
             recalculate_total_assessments,
             record_classwork_marks,
             record_exam_marks,
-            set_assessment_lock_state,
         )
+        from core.services.mark_approval import approve_marks, submit_marks
 
         assign_teacher_to_subject_class(
             academic_year=self.academic_year,
@@ -3545,9 +3545,9 @@ class TimetableAndTeachingViewsTests(TestCase):
         totals = recalculate_total_assessments(assessment)
         self.assertEqual(totals[0].total_score, Decimal("100.00"))
 
-        # 2. Subject Teacher CANNOT lock gradebook; HOD & Academic Head CAN lock/unlock
+        # 2. Subject Teacher CANNOT approve; HOD & Academic Head CAN approve and reopen
         with self.assertRaises(PermissionDenied):
-            set_assessment_lock_state(assessment, locked=True, actor=self.teacher_user)
+            approve_marks(assessment, self.teacher_user)
 
         self.client.force_login(self.teacher_user)
         url = reverse(
@@ -3570,18 +3570,11 @@ class TimetableAndTeachingViewsTests(TestCase):
             ExamMark.objects.filter(examination=exam, student=self.student).exists()
         )
 
-        # HOD locks the gradebook via HOD dashboard
+        # HOD approves the submitted gradebook
+        record_classwork_marks(cw, {self.student.pk: "20"})
+        submit_marks(assessment, self.teacher_user)
         self.client.force_login(self.hod_user)
-        lock_resp = self.client.post(
-            reverse("core:hod_dashboard"),
-            {
-                "action": "toggle_assessment_lock",
-                "department": str(self.dept.pk),
-                "class_group_id": str(self.cg_2as.pk),
-                "subject_id": str(self.subject.pk),
-                "locked": "1",
-            },
-        )
+        lock_resp = self.client.post(url, {"action": "approve_marks"})
         self.assertEqual(lock_resp.status_code, 302)
         assessment.refresh_from_db()
         self.assertTrue(assessment.is_locked)
@@ -3599,35 +3592,22 @@ class TimetableAndTeachingViewsTests(TestCase):
         assessment.refresh_from_db()
         self.assertEqual(assessment.classwork_percentage, Decimal("100.00"))
 
-        # Academic Head unlocks the gradebook via Academic Head dashboard
+        # Academic Head reopens the gradebook
         self.client.force_login(self.acad_head_user)
         unlock_resp = self.client.post(
-            reverse("core:academic_head_dashboard"),
-            {
-                "action": "toggle_assessment_lock",
-                "class_group_id": str(self.cg_2as.pk),
-                "subject_id": str(self.subject.pk),
-                "locked": "0",
-            },
+            url, {"action": "return_marks", "reason": "Recount"}
         )
         self.assertEqual(unlock_resp.status_code, 302)
         assessment.refresh_from_db()
         self.assertFalse(assessment.is_locked)
 
-    def test_academic_head_locks_a_gradebook_that_has_no_teacher(self):
+    def test_academic_head_opens_a_gradebook_that_has_no_teacher(self):
         self.client.force_login(self.acad_head_user)
-        response = self.client.post(
-            reverse("core:academic_head_dashboard"),
-            {
-                "action": "toggle_assessment_lock",
-                "class_group_id": str(self.cg_2as.pk),
-                "subject_id": str(self.subject.pk),
-                "locked": "1",
-            },
+        response = self.client.get(
+            reverse("core:subject_assessment", args=[self.cg_2as.pk, self.subject.pk])
         )
-        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.status_code, 200)
         assessment = Assessment.objects.get(class_group=self.cg_2as, subject=self.subject)
-        self.assertTrue(assessment.is_locked)
         # The academic head is not the class's teacher.
         self.assertIsNone(assessment.teacher)
 

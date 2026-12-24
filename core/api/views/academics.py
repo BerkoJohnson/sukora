@@ -45,10 +45,10 @@ from core.permissions import (
     can_lock_subject_assessment,
 )
 from core.services.teacher_conduct import submit_teacher_incident
+from core.services.mark_approval import approve_marks, return_marks
 from core.services.teaching_learning import (
     get_class_attendance_sheet,
     get_lesson_attendance_sheet,
-    recalculate_total_assessments,
     record_daily_class_attendance,
     record_lesson_attendance,
     record_classwork_marks,
@@ -512,17 +512,19 @@ def subject_assessment_summary(request, class_group_id, subject_id):
                     "is_locked must be boolean.",
                     fields={"is_locked": ["Provide true or false."]},
                 )
-            from core.services.teaching_learning import set_assessment_lock_state
-
-            assessment = set_assessment_lock_state(
-                assessment,
-                locked=payload["is_locked"],
-                actor=request.api_user,
-            )
-            recalculate_total_assessments(assessment)
+            if payload["is_locked"]:
+                assessment = approve_marks(assessment, request.api_user)
+            else:
+                assessment = return_marks(
+                    assessment, request.api_user, str(payload.get("reason") or "")
+                )
             return success(
                 request,
-                {"id": str(assessment.pk), "is_locked": assessment.is_locked},
+                {
+                    "id": str(assessment.pk),
+                    "is_locked": assessment.is_locked,
+                    "approval_state": assessment.approval_state,
+                },
             )
         if assessment is None:
             raise NotFound("No assessment gradebook exists for this term.")
@@ -546,19 +548,18 @@ def subject_assessment_summary(request, class_group_id, subject_id):
             )
             if exercise is None:
                 raise NotFound("Classwork exercise not found.")
-            record_classwork_marks(exercise, marks)
+            record_classwork_marks(exercise, marks, actor=request.api_user)
         elif component == "exam":
             examination = getattr(assessment, "examination", None)
             if examination is None:
                 raise NotFound("Terminal examination not found.")
-            record_exam_marks(examination, marks)
+            record_exam_marks(examination, marks, actor=request.api_user)
         else:
             raise APIError(
                 "validation_error",
                 "component must be classwork or exam.",
                 fields={"component": ["Use classwork or exam."]},
             )
-        recalculate_total_assessments(assessment)
         return success(
             request,
             {
@@ -580,6 +581,8 @@ def subject_assessment_summary(request, class_group_id, subject_id):
         {
             "assessment_id": str(assessment.pk) if assessment else None,
             "is_locked": bool(assessment and assessment.is_locked),
+            "approval_state": assessment.approval_state if assessment else "open",
+            "return_reason": assessment.return_reason if assessment else "",
             "results": [
                 {
                     "student_id": str(row.student_id),
@@ -591,6 +594,7 @@ def subject_assessment_summary(request, class_group_id, subject_id):
                     "grade": row.grade,
                     "remarks": row.remarks,
                     "position": row.position,
+                    "exam_status": row.exam_status,
                 }
                 for row in totals
             ],

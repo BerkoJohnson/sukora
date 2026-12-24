@@ -16,6 +16,8 @@ from core.models import (
     ClassAttendanceRecord,
     Department,
     DisciplinaryCode,
+    ExamMark,
+    Examination,
     FormMasterAssignment,
     LessonAttendance,
     LessonAttendanceRecord,
@@ -364,13 +366,24 @@ class GradebookLockApiTests(AcademicsApiTestCase):
             class_group=self.class_a,
             subject=self.subject,
         )
+        Assessment.objects.update(
+            classwork_percentage=0,
+            exam_percentage=100,
+            submitted_at=timezone.now(),
+            submitted_by=self.teacher,
+        )
+        exam = Examination.objects.create(assessment=assessment, title="Exam")
+        for student in Student.objects.filter(class_group=self.class_a):
+            ExamMark.objects.create(examination=exam, student=student, score=50)
         path = (
             f"academics/classes/{self.class_a.pk}/subjects/{self.subject.pk}"
             "/assessments/"
         )
         for locked in (True, False):
             with self.subTest(locked=locked):
-                response = self._post(path, self.head, {"is_locked": locked})
+                response = self._post(
+                    path, self.head, {"is_locked": locked, "reason": "Recount"}
+                )
                 self.assertEqual(response.status_code, 200, response.content)
                 assessment.refresh_from_db()
                 self.assertIs(assessment.is_locked, locked)

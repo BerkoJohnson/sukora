@@ -92,6 +92,20 @@
     </div>
   </section>
 
+  {% if marks_to_approve %}
+  <section class="rounded-xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-700/80 dark:bg-[#131b2e]" aria-labelledby="marks-to-approve">
+    <h2 id="marks-to-approve" class="text-sm font-bold text-slate-900 dark:text-white">Marks to approve ({{ marks_to_approve|length }})</h2>
+    <ul class="mt-2 divide-y divide-slate-100 text-xs dark:divide-slate-800">
+      {% for item in marks_to_approve %}
+      <li class="flex flex-wrap items-center justify-between gap-2 py-2">
+        <span class="text-slate-700 dark:text-slate-200"><span class="font-semibold">{{ item.class_group.name }} {{ item.subject.name }}</span> · {{ item.submitted_by.get_full_name|default:item.submitted_by.username|default:"Unknown" }}, {{ item.submitted_at|date:"d M Y" }}{% if item.academic_term %} · {{ item.academic_term.get_term_display }}{% endif %}</span>
+        <a href="{% url 'core:subject_assessment' item.class_group_id item.subject_id %}?year={{ item.academic_year_id }}" class="inline-flex min-h-9 items-center rounded-lg border border-slate-300 px-3 py-1 font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800">Check marks<span class="sr-only"> for {{ item.class_group.name }} {{ item.subject.name }}</span></a>
+      </li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+
   <!-- Workspace Navigation Tabs -->
   <div role="tablist" aria-label="Academic Head oversight sections" aria-orientation="horizontal" class="flex flex-wrap gap-1 rounded-xl border border-slate-200 bg-slate-100 p-1 dark:border-slate-700/80 dark:bg-[#0f172a]/70">
     <button id="ah-tab-overview" x-ref="overviewTab" type="button" role="tab" aria-controls="ah-panel-overview"
@@ -238,22 +252,8 @@
                 <td class="px-3 py-2.5">{{ tr.sba_count }}</td>
                 <td class="px-3 py-2.5 text-right">
                   <div class="inline-flex items-center justify-end gap-2">
-                    {% if tr.assessment_is_locked %}
-                    <span class="rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-700 dark:bg-amber-950/50 dark:text-amber-300">Locked</span>
-                    {% else %}
-                    <span class="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300">Open</span>
-                    {% endif %}
-                    <form method="post" class="inline">
-                      {% csrf_token %}
-                      <input type="hidden" name="action" value="toggle_assessment_lock">
-                      {% if selected_year %}<input type="hidden" name="year" value="{{ selected_year.pk }}">{% endif %}
-                      <input type="hidden" name="class_group_id" value="{{ tr.class_group.pk }}">
-                      <input type="hidden" name="subject_id" value="{{ tr.subject.pk }}">
-                      <input type="hidden" name="locked" value="{% if tr.assessment_is_locked %}0{% else %}1{% endif %}">
-                      <button type="submit" class="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5 text-[10px] font-semibold {% if tr.assessment_is_locked %}text-emerald-700 dark:text-emerald-300{% else %}text-amber-700 dark:text-amber-300{% endif %} hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 transition">
-                        {% if tr.assessment_is_locked %}Unlock Marks{% else %}Lock Marks{% endif %}
-                      </button>
-                    </form>
+                    {% if tr.assessment %}<span class="rounded-full px-2 py-0.5 text-[10px] font-semibold {% if tr.assessment.approval_state == 'approved' %}bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300{% elif tr.assessment.approval_state == 'open' %}bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300{% else %}bg-amber-50 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300{% endif %}">{{ tr.assessment.approval_label }}</span>{% endif %}
+                    <a href="{% url 'core:subject_assessment' tr.class_group.pk tr.subject.pk %}{% if selected_year %}?year={{ selected_year.pk }}{% endif %}" class="font-semibold text-brand-600 hover:underline dark:text-sky-400">Marks<span class="sr-only"> for {{ tr.class_group.name }} {{ tr.subject.name }}</span></a>
                   </div>
                 </td>
               </tr>

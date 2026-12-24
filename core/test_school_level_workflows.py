@@ -89,7 +89,6 @@ from core.services.teaching_learning import (
     grading_bands,
     recalculate_total_assessments,
     record_exam_marks,
-    set_assessment_lock_state,
 )
 from core.services.timetable import (
     GeneticTimetableGeneratorV2,
@@ -1075,14 +1074,12 @@ class GradingTests(SchoolLevelFixture):
         self.assertEqual(self.grades(class_group, "85"), [""])
 
     def test_old_jhs_grades_are_corrected_unless_the_gradebook_is_locked(self):
-        get_user_model().objects.filter(pk=self.admin.pk).update(is_superuser=True)
-        self.admin.refresh_from_db()
         for name, locked, expected in (("JHS1A", False, "P"), ("JHS1B", True, "B2")):
             total = self.result(name, "JHS", 1, "75")
             TotalAssessment.objects.filter(pk=total.pk).update(grade="B2")
-            # The caller's copy still says unlocked, as in the API lock switch.
+            # The caller's copy still says unlocked.
             assessment = total.assessment
-            set_assessment_lock_state(assessment, locked=locked, actor=self.admin)
+            type(assessment).objects.filter(pk=assessment.pk).update(is_locked=locked)
             recalculate_total_assessments(assessment)
             total.refresh_from_db()
             with self.subTest(locked=locked):

@@ -1008,7 +1008,7 @@ return `404` to campus-limited staff, except classes they teach or manage.
 | `POST` | `/academics/classes/<class_id>/attendance/` | The class's form master | Save the daily class register |
 | `GET` | `/academics/classes/<class_id>/subjects/<subject_id>/attendance/` | The assigned teacher, the class's form master, the subject's HOD, leadership | Read the lesson register |
 | `POST` | `/academics/classes/<class_id>/subjects/<subject_id>/attendance/` | The assigned teacher | Save the lesson register |
-| `GET`, `POST` | `/academics/classes/<class_id>/subjects/<subject_id>/assessments/` | The assigned teacher, the class's form master (read only), leadership | Read results, enter marks, or lock the gradebook |
+| `GET`, `POST` | `/academics/classes/<class_id>/subjects/<subject_id>/assessments/` | The assigned teacher, the class's form master (read only), leadership | Read results, enter marks, or approve them |
 | `POST` | `/academics/conduct/referrals/` | Teachers and form masters | Report a classroom incident (also needs `student_welfare`) |
 
 The timetable returns the caller's own lessons, or every class for leadership;
@@ -1042,6 +1042,23 @@ Register saves accept an `Idempotency-Key` and this body:
 - Future dates are refused, and an active academic year and term are required.
 - Lesson saves do not accept a period. They update the register returned by the
   matching `GET`, or create one without a period.
+
+Gradebook requests to `/assessments/`:
+
+- `GET` returns `approval_state` (`open`, `submitted`, `returned` or `approved`),
+  `return_reason`, and `is_locked`, which is true only for approved results.
+  Each result has `exam_status`: `scored`, `absent` or `excused`. An excused
+  result has a total of 0 and no grade or position.
+- `POST {"component": "exam", "marks": {"<student_id>": 60}}` saves marks. Use
+  `"Absent"` or `"Excused"` in place of a score, or `null` to clear it. For
+  classwork, send `"component": "classwork"` and the exercise's `classwork_id`.
+- `POST {"is_locked": true}` approves submitted marks. It returns
+  `400 validation_error` if they have not been submitted.
+- `POST {"is_locked": false, "reason": "..."}` returns or reopens them. `reason`
+  is required.
+- Marks are submitted on the web. Submitted and approved marks cannot be
+  changed. Nobody can approve marks they submitted or a subject they teach to
+  that class.
 
 ### Public student-pass status and concern reports
 

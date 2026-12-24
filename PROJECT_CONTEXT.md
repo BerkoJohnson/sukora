@@ -59,6 +59,15 @@ Do not use this as a second task plan or copy unrelated task details into it.
 - Daily class attendance still lists the whole class. The timetable generator does not know about choices.
 - Tests: `core.test_subject_choices`.
 
+## Marks Approval — `D26` (2026-12-24)
+- `Assessment.is_locked` now means approved. Never set it directly: use `submit_marks`, `approve_marks` and `return_marks` in `core/services/mark_approval.py`. `approval_state` is `open`, `submitted`, `approved` or `returned`.
+- Anything that changes marks, exercises or weights must call `Assessment.require_open()` on the locked row first.
+- Save marks only through `record_classwork_marks` and `record_exam_marks`, passing `actor`, or the change is missing from `MarkChange`. Values are a score, `Absent`, `Excused` or blank.
+- A blank mark still counts as 0 in the running total, but it blocks submission.
+- `TotalAssessment.is_excused` rows hold a total of 0. Leave them out of any average or ranking.
+- `is_provisional` drives the "Provisional" label. `needs_approval` is off only for results from school years before this change, set by migration `0112`; reopening one turns it on.
+- Tests: `core.test_mark_approval`.
+
 ## Platform Feature Catalog
 - The six consolidated feature keys are defined by `tenancy.entitlements.CANONICAL_FEATURE_GROUPS`; `tenancy.services.feature_catalog` supplies their catalog metadata and an owner-triggered, idempotent creator for missing `FeatureGroupDefinition` rows.
 - The Platform Console exposes this catalog at `/features/`; syncing creates only missing canonical definitions and records `feature_catalog_sync` in `PlatformAuditLog`. It does not change tenant entitlements or billing.

@@ -211,6 +211,32 @@ class it cannot match, so that you can add it with another class or choose **Lea
 You cannot drop or move a subject once the student has marks in it this term. Clear those marks
 first or wait until next term. Results from earlier terms are kept.
 
+### 2.13 Enter, submit and approve marks
+
+**Enter marks (subject teacher).** Open the class's gradebook from the **Teaching Hub**. Type each
+score, or choose **Absent** or **Excused** beside it, then select **Save Marks**.
+
+- **Absent** counts as 0.
+- **Excused** from an exercise leaves that exercise out of the student's total.
+- **Excused** from the exam gives no total, grade or position in that subject.
+
+**Submit marks.** Choose **Submit for approval** when every student has a score, Absent or Excused.
+If you give no classwork, set its percentage to 0 first.
+You cannot change the marks after that. If they are returned, the reason appears at the top of the
+gradebook. Correct the marks and submit them again. If the teacher is unavailable, the Academic Head
+or an administrator can submit instead, but someone else must approve.
+
+**Approve marks (HOD, Academic Head or administrator).** Open your dashboard and choose **Check
+marks** under **Marks to approve**. Choose **Approve marks**, or give a reason and choose **Return
+to teacher**. You cannot approve a subject you teach to that class, or marks you submitted.
+
+**Correct approved marks.** An approver opens the gradebook, gives a reason and chooses **Reopen
+marks**. The teacher corrects the marks and submits them again.
+
+**See who changed a mark.** Open **Mark history** at the bottom of the gradebook.
+
+Report cards and broadsheets say **Provisional** until the marks on them are approved.
+
 ## 3. Capacity exceptions
 
 Dormitory capacity is blocked by default. Only the Headmaster/ADMIN or Senior

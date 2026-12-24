@@ -708,6 +708,40 @@ generator does not avoid clashes for students who attend another class.
 
 ---
 
+## D26 — A second person approves results
+
+- **Status:** Implemented
+- **Approved by:** Project owner (2026-12-24)
+- **Date:** 2026-12-24
+- **References:** `core/services/mark_approval.py`, `MarkStatus` and `MarkChange` in `core/models.py`, `core/test_mark_approval.py`
+
+**Old rule:** An HOD, Academic Head or administrator could lock or unlock a gradebook at any time.
+A student with no mark counted as 0. Changed marks were not recorded.
+
+**New rule:** At every level, results are final only after someone other than the teacher approves
+them.
+
+| | Rule |
+| --- | --- |
+| Submit | The subject teacher, once every student has a score, Absent or Excused. If classwork counts, there must be at least one exercise. The Academic Head or an administrator can submit for a teacher who is unavailable. Marks then become read-only. |
+| Approve or return | The HOD for their department's subjects, the Academic Head or an administrator. KG and Primary have no HODs. |
+| Who cannot approve | Anyone who teaches that subject to that class, or who submitted the marks |
+| Return or reopen | Needs a reason. The marks must be submitted and approved again. |
+| Absent | Counts as 0 and shows as "Absent" |
+| Excused from an exercise | The exercise is left out of that student's total. If excused from every exercise, the exam counts for the whole result. |
+| Excused from the exam | No total, grade or position, and left out of the average |
+| Results not approved yet | Can be printed, marked "Provisional" |
+| Mark history | Each change keeps the old mark, new mark, person and time |
+| Django Admin | Marks and results are view-only |
+
+Gradebooks that were already locked count as approved. Unlocked results from earlier school years
+are not marked "Provisional", because they were issued before approval existed.
+
+**Reason:** Schools need a second check on results, a fair result for sick students, and a record of
+who changed a mark.
+
+---
+
 ## Role model
 
 The following role mapping is approved:

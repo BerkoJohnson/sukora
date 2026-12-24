@@ -8,24 +8,19 @@
     <div>
       <div class="flex flex-wrap items-center gap-2">
         <h1 class="text-base font-bold text-slate-900 dark:text-white sm:text-lg">{{ class_group.name }} — {{ subject.name }} Assessment Gradebook</h1>
-        {% if assessment.is_locked %}
-        <span class="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-bold text-amber-800 dark:bg-amber-500/15 dark:text-amber-300">Locked</span>
-        {% else %}
-        <span class="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-bold text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300">Open</span>
-        {% endif %}
+        {% if assessment %}<span class="rounded-full px-2 py-0.5 text-[10px] font-semibold {% if assessment.approval_state == 'approved' %}bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300{% elif assessment.approval_state == 'open' %}bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300{% else %}bg-amber-50 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300{% endif %}">{{ assessment.approval_label }}</span>{% endif %}
       </div>
       <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">Continuous Assessment ({{ assessment.classwork_percentage }}% SBA) + Terminal Examination ({{ assessment.exam_percentage }}% Exam) = 100% Total.</p>
     </div>
     <div class="flex flex-wrap items-center gap-2">
-      {% if can_lock_assessment %}
-      <form method="post" class="inline">
+      {% if can_edit_gradebook and student_rows %}
+      <button type="submit" form="marks-form" name="then_submit" value="1" data-confirm-message="Save these marks and send them for approval? You cannot change them unless they are returned." class="rounded-lg bg-brand-600 px-3 py-2 text-xs font-semibold text-white hover:bg-brand-700">Submit for approval</button>
+      {% elif can_submit_marks and assessment.approval_state != 'approved' and assessment.approval_state != 'submitted' %}
+      <form method="post" class="inline" data-confirm-message="Send these marks for approval? They cannot be changed unless they are returned.">
         {% csrf_token %}
-        <input type="hidden" name="action" value="toggle_lock">
+        <input type="hidden" name="action" value="submit_marks">
         {% if selected_year %}<input type="hidden" name="year" value="{{ selected_year.pk }}">{% endif %}
-        <input type="hidden" name="locked" value="{% if assessment.is_locked %}0{% else %}1{% endif %}">
-        <button type="submit" class="px-3 py-2 text-xs font-semibold rounded-lg border transition {% if assessment.is_locked %}border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 dark:border-emerald-500/40 dark:bg-emerald-500/15 dark:text-emerald-300{% else %}border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100 dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-300{% endif %}">
-          {% if assessment.is_locked %}Unlock Gradebook{% else %}Lock Gradebook{% endif %}
-        </button>
+        <button type="submit" class="rounded-lg bg-brand-600 px-3 py-2 text-xs font-semibold text-white hover:bg-brand-700">Submit for approval</button>
       </form>
       {% endif %}
       {% if is_assigned_teacher %}
@@ -35,14 +30,37 @@
     </div>
   </header>
 
-  {% if assessment.is_locked %}
-  <div class="rounded-xl border border-amber-200 bg-amber-50/90 px-4 py-3 text-xs text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
-    This gradebook has been locked by academic leadership. Marks, exercises, and weights are read-only until unlocked by the Head of Department, Assistant Headmaster (Academics), or System Administrator.
-  </div>
+  {% if assessment.approval_state == 'returned' %}
+  <div class="rounded-xl border border-amber-200 bg-amber-50/90 px-4 py-3 text-xs text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200"><strong>Returned:</strong> {{ assessment.return_reason }}</div>
+  {% elif assessment.approval_state == 'approved' %}
+  <div class="rounded-xl border border-emerald-200 bg-emerald-50/90 px-4 py-3 text-xs text-emerald-900 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-200">These results are final{% if assessment.approved_by %}. {{ assessment.approved_by.get_full_name|default:assessment.approved_by.username }} approved them on {{ assessment.approved_at|date:"d M Y" }}{% endif %}.</div>
+  {% elif assessment.approval_state == 'submitted' %}
+  <div class="rounded-xl border border-sky-200 bg-sky-50/90 px-4 py-3 text-xs text-sky-900 dark:border-sky-500/30 dark:bg-sky-500/10 dark:text-sky-200">{{ assessment.submitted_by.get_full_name|default:assessment.submitted_by.username|default:"A teacher" }} submitted these marks on {{ assessment.submitted_at|date:"d M Y" }}. {% if can_approve_marks %}Check the marks below, then approve or return them.{% else %}They cannot be changed until an approver returns them.{% endif %}</div>
   {% elif not is_assigned_teacher %}
-  <div class="rounded-xl border border-sky-200 bg-sky-50/90 px-4 py-3 text-xs text-sky-900 dark:border-sky-500/30 dark:bg-sky-500/10 dark:text-sky-200">
-    Academic oversight view (read-only marks). You can lock or unlock this gradebook using the header control above.
-  </div>
+  <div class="rounded-xl border border-sky-200 bg-sky-50/90 px-4 py-3 text-xs text-sky-900 dark:border-sky-500/30 dark:bg-sky-500/10 dark:text-sky-200">You can view these marks. Only the subject teacher can enter them.</div>
+  {% endif %}
+
+  {% if can_approve_marks and assessment.approval_state == 'submitted' or can_approve_marks and assessment.approval_state == 'approved' %}
+  <section class="rounded-xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-700/80 dark:bg-[#131b2e] flex flex-wrap items-end gap-3 text-xs" aria-label="Approval">
+    {% if assessment.approval_state == 'submitted' %}
+    <form method="post">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="approve_marks">
+      {% if selected_year %}<input type="hidden" name="year" value="{{ selected_year.pk }}">{% endif %}
+      <button type="submit" class="min-h-10 rounded-lg bg-brand-600 px-4 py-2 font-semibold text-white hover:bg-brand-700">Approve marks</button>
+    </form>
+    {% endif %}
+    <form method="post" class="flex flex-1 flex-wrap items-end gap-3">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="return_marks">
+      {% if selected_year %}<input type="hidden" name="year" value="{{ selected_year.pk }}">{% endif %}
+      <div class="min-w-[200px] flex-1">
+        <label for="return-reason" class="mb-1 block font-semibold text-slate-700 dark:text-slate-300">Reason for {% if assessment.is_locked %}reopening{% else %}returning{% endif %}</label>
+        <input id="return-reason" type="text" name="reason" required maxlength="255" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-800 dark:border-slate-700/80 dark:bg-[#0f172a]/60 dark:text-white">
+      </div>
+      <button type="submit" class="min-h-10 rounded-lg border border-amber-300 bg-amber-50 px-4 py-2 font-semibold text-amber-800 hover:bg-amber-100 dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-300">{% if assessment.is_locked %}Reopen marks{% else %}Return to teacher{% endif %}</button>
+    </form>
+  </section>
   {% endif %}
 
   {% if can_edit_gradebook %}
@@ -137,7 +155,7 @@
   <!-- Score Entry & Computed Standings Table -->
   <section class="rounded-xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-700/80 dark:bg-[#131b2e]">
     <h2 class="text-sm font-bold text-slate-900 dark:text-white border-b border-slate-200 pb-2 dark:border-slate-800">Marks Entry &amp; Computed Results</h2>
-    <form method="post" x-data="tablePagination({{ student_rows|length }})" class="mt-3 space-y-4">
+    <form id="marks-form" method="post" x-data="tablePagination({{ student_rows|length }})" class="mt-3 space-y-4">
       {% csrf_token %}
       <input type="hidden" name="action" value="save_marks">
       {% if selected_year %}<input type="hidden" name="year" value="{{ selected_year.pk }}">{% endif %}
@@ -162,22 +180,36 @@
               {% for cell in row.cw_cells %}
               <td class="px-3 py-2">
                 {% if can_edit_gradebook %}
-                <input type="number" step="0.01" min="0" max="{{ cell.classwork.max_score }}" name="cw_{{ cell.classwork.pk }}_{{ row.student.pk }}" value="{{ cell.score }}" aria-label="{{ cell.classwork.title }} score for {{ row.student.full_name }}" class="w-20 px-2 py-1 text-xs bg-white border rounded-md border-slate-300 text-slate-800 dark:bg-[#0f172a]/60 dark:border-slate-700/80 dark:text-white">
+                <div class="flex items-center gap-1">
+                  <input type="number" step="0.01" min="0" max="{{ cell.classwork.max_score }}" name="cw_{{ cell.classwork.pk }}_{{ row.student.pk }}" value="{% if cell.mark.status == 'scored' %}{{ cell.mark.score }}{% endif %}" aria-label="{{ cell.classwork.title }} score for {{ row.student.full_name }}" @input="$el.nextElementSibling.value = ''" class="w-20 px-2 py-1 text-xs bg-white border rounded-md border-slate-300 text-slate-800 dark:bg-[#0f172a]/60 dark:border-slate-700/80 dark:text-white">
+                  <select name="cw_{{ cell.classwork.pk }}_{{ row.student.pk }}_status" aria-label="{{ cell.classwork.title }} absent or excused for {{ row.student.full_name }}" @change="if ($el.value) $el.previousElementSibling.value = ''" class="w-20 rounded-md border border-slate-300 bg-white px-1 py-1 text-xs text-slate-800 dark:border-slate-700/80 dark:bg-[#0f172a]/60 dark:text-white">
+                    <option value="">Score</option>
+                    <option value="Absent"{% if cell.mark.status == 'absent' %} selected{% endif %}>Absent</option>
+                    <option value="Excused"{% if cell.mark.status == 'excused' %} selected{% endif %}>Excused</option>
+                  </select>
+                </div>
                 {% else %}
-                <span>{% if cell.score != "" %}{{ cell.score }}{% else %}—{% endif %}</span>
+                <span>{{ cell.mark.entry|default:"—" }}</span>
                 {% endif %}
               </td>
               {% endfor %}
               <td class="px-3 py-2">
                 {% if can_edit_gradebook %}
-                <input type="number" step="0.01" min="0" max="{{ examination.max_score }}" name="exam_{{ row.student.pk }}" value="{{ row.exam_score }}" aria-label="{{ examination.title }} score for {{ row.student.full_name }}" class="w-20 px-2 py-1 text-xs bg-white border rounded-md border-slate-300 text-slate-800 dark:bg-[#0f172a]/60 dark:border-slate-700/80 dark:text-white">
+                <div class="flex items-center gap-1">
+                  <input type="number" step="0.01" min="0" max="{{ examination.max_score }}" name="exam_{{ row.student.pk }}" value="{% if row.exam_mark.status == 'scored' %}{{ row.exam_mark.score }}{% endif %}" aria-label="{{ examination.title }} score for {{ row.student.full_name }}" @input="$el.nextElementSibling.value = ''" class="w-20 px-2 py-1 text-xs bg-white border rounded-md border-slate-300 text-slate-800 dark:bg-[#0f172a]/60 dark:border-slate-700/80 dark:text-white">
+                  <select name="exam_{{ row.student.pk }}_status" aria-label="{{ examination.title }} absent or excused for {{ row.student.full_name }}" @change="if ($el.value) $el.previousElementSibling.value = ''" class="w-20 rounded-md border border-slate-300 bg-white px-1 py-1 text-xs text-slate-800 dark:border-slate-700/80 dark:bg-[#0f172a]/60 dark:text-white">
+                    <option value="">Score</option>
+                    <option value="Absent"{% if row.exam_mark.status == 'absent' %} selected{% endif %}>Absent</option>
+                    <option value="Excused"{% if row.exam_mark.status == 'excused' %} selected{% endif %}>Excused</option>
+                  </select>
+                </div>
                 {% else %}
-                <span>{% if row.exam_score != "" %}{{ row.exam_score }}{% else %}—{% endif %}</span>
+                <span>{{ row.exam_mark.entry|default:"—" }}</span>
                 {% endif %}
               </td>
               <td class="px-3 py-2">{% if row.total %}{{ row.total.scaled_classwork_score }}{% else %}—{% endif %}</td>
-              <td class="px-3 py-2">{% if row.total %}{{ row.total.scaled_exam_score }}{% else %}—{% endif %}</td>
-              <td class="px-3 py-2 font-bold text-slate-900 dark:text-white">{% if row.total %}{{ row.total.total_score }}%{% else %}—{% endif %}</td>
+              <td class="px-3 py-2">{% if row.total and not row.total.is_excused %}{{ row.total.scaled_exam_score }}{% else %}—{% endif %}</td>
+              <td class="px-3 py-2 font-bold text-slate-900 dark:text-white">{% if row.total.is_excused %}Excused{% elif row.total %}{{ row.total.total_score }}%{% else %}—{% endif %}</td>
               <td class="px-3 py-2 font-extrabold text-brand-700 dark:text-sky-400">{% if row.total and row.total.grade %}{{ row.total.grade }}{% else %}—{% endif %}</td>
               <td class="px-3 py-2">{% if row.total and row.total.position %}{{ row.total.position }}{% else %}—{% endif %}</td>
             </tr>
@@ -195,5 +227,34 @@
       {% endif %}
     </form>
   </section>
+
+  {% if mark_changes or approval_steps %}
+  <details class="rounded-xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-700/80 dark:bg-[#131b2e] text-xs">
+    <summary class="cursor-pointer text-sm font-bold text-slate-900 dark:text-white">Mark history</summary>
+    {% if approval_steps %}
+    <h3 class="mt-4 font-semibold text-slate-700 dark:text-slate-200">Approval</h3>
+    <ul class="mt-2 space-y-1 text-slate-600 dark:text-slate-300">
+      {% for step in approval_steps %}
+      <li>{{ step.created_at|date:"d M Y, H:i" }}: {{ step.metadata.step }} by {{ step.actor.get_full_name|default:step.actor.username|default:"Unknown" }}{% if step.metadata.reason %}. Reason: {{ step.metadata.reason }}{% endif %}</li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+    {% if mark_changes %}
+    <h3 class="mt-4 font-semibold text-slate-700 dark:text-slate-200">Marks{% if mark_change_count > mark_changes|length %} (latest {{ mark_changes|length }} of {{ mark_change_count }}){% endif %}</h3>
+    <div class="mt-2 max-h-96 overflow-auto" tabindex="0" role="region" aria-label="Mark changes">
+      <table class="w-full text-left">
+        <thead class="border-b border-slate-200 text-slate-600 dark:border-slate-800 dark:text-slate-300">
+          <tr><th scope="col" class="px-2 py-2">Time</th><th scope="col" class="px-2 py-2">Student</th><th scope="col" class="px-2 py-2">Exercise</th><th scope="col" class="px-2 py-2">Old mark</th><th scope="col" class="px-2 py-2">New mark</th><th scope="col" class="px-2 py-2">Changed by</th></tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100 text-slate-700 dark:divide-slate-800 dark:text-slate-200">
+          {% for change in mark_changes %}
+          <tr><td class="whitespace-nowrap px-2 py-2">{{ change.created_at|date:"d M Y, H:i" }}</td><td class="px-2 py-2">{{ change.student.full_name }}</td><td class="px-2 py-2">{{ change.component }}</td><td class="px-2 py-2">{{ change.old_entry|default:"Blank" }}</td><td class="px-2 py-2">{{ change.new_entry|default:"Removed" }}</td><td class="px-2 py-2">{{ change.changed_by.get_full_name|default:change.changed_by.username|default:"Unknown" }}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% endif %}
+  </details>
+  {% endif %}
 </div>
 {% endblock %}
