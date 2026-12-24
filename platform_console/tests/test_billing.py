@@ -182,6 +182,14 @@ class PlatformBillingTests(TestCase):
         self.assertEqual(subscription.plan_tier, PlanTier.STARTER)
         self.assertEqual(subscription.base_fee, Decimal("900.00"))
 
+    def test_rate_cards_list_growth_between_starter_and_standard(self):
+        response = self.client.get("/billing/rates/", HTTP_HOST="platform.example.test")
+
+        self.assertEqual(
+            [package.plan_tier for package in response.context["packages"]],
+            ["starter", "growth", "standard", "premium", "enterprise"],
+        )
+
     def test_rate_cards_plan_history_shows_each_tier_change(self):
         for plan_tier in (PlanTier.STARTER, PlanTier.STANDARD):
             self.client.post(

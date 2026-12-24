@@ -59,7 +59,7 @@ class Command(BaseCommand):
             "--plan",
             type=str,
             choices=[choice.value for choice in PlanTier],
-            help="Filter by subscription plan tier (free, starter, standard, premium, pilot, enterprise).",
+            help="Filter by subscription plan tier (free, starter, growth, standard, premium, pilot, enterprise).",
         )
         parser.add_argument(
             "--json",

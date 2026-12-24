@@ -84,6 +84,9 @@ class CommercialPricingUnitTests(SimpleTestCase):
         self.assertEqual(PUBLISHED_PACKAGE_PRICES[PlanTier.STARTER][BillingCycle.MONTHLY], Decimal("350.00"))
         self.assertEqual(PUBLISHED_PACKAGE_PRICES[PlanTier.STARTER][BillingCycle.TERMLY], Decimal("900.00"))
         self.assertEqual(PUBLISHED_PACKAGE_PRICES[PlanTier.STARTER][BillingCycle.ANNUALLY], Decimal("2565.00"))
+        self.assertEqual(PUBLISHED_PACKAGE_PRICES[PlanTier.GROWTH][BillingCycle.MONTHLY], Decimal("700.00"))
+        self.assertEqual(PUBLISHED_PACKAGE_PRICES[PlanTier.GROWTH][BillingCycle.TERMLY], Decimal("1800.00"))
+        self.assertEqual(PUBLISHED_PACKAGE_PRICES[PlanTier.GROWTH][BillingCycle.ANNUALLY], Decimal("5130.00"))
         self.assertEqual(PUBLISHED_PACKAGE_PRICES[PlanTier.STANDARD][BillingCycle.MONTHLY], Decimal("950.00"))
         self.assertEqual(PUBLISHED_PACKAGE_PRICES[PlanTier.STANDARD][BillingCycle.TERMLY], Decimal("2500.00"))
         self.assertEqual(PUBLISHED_PACKAGE_PRICES[PlanTier.STANDARD][BillingCycle.ANNUALLY], Decimal("7125.00"))
@@ -146,7 +149,11 @@ class MultiTenantCommercialSystemTests(TestCase):
         self.assertEqual(effective_quota_limit("max_sms_monthly", schema_name=self.tenant_a.schema_name), 0)
 
         # Starter & Standard include all 6 canonical groups at GH₵0 add-on cost and remove max_staff cap.
-        for tier, expected_students in ((PlanTier.STARTER, 500), (PlanTier.STANDARD, 1500)):
+        for tier, expected_students in (
+            (PlanTier.STARTER, 500),
+            (PlanTier.GROWTH, 1000),
+            (PlanTier.STANDARD, 1500),
+        ):
             update_subscription(
                 self.tenant_a,
                 operator="test",
@@ -376,6 +383,62 @@ class MultiTenantCommercialSystemTests(TestCase):
         invoice.refresh_from_db()
         self.assertEqual(invoice.total_amount, old_total)
         self.assertEqual(invoice.commercial_snapshot["plan_tier"], PlanTier.STARTER)
+
+    def test_growth_package_is_seeded_and_bills_each_cycle(self):
+        from tenancy.models import FeatureGroupPrice, SubscriptionPackageConfig
+
+        package = SubscriptionPackageConfig.objects.get(plan_tier=PlanTier.GROWTH)
+        self.assertEqual(package.base_student_capacity, 1000)
+        self.assertIsNone(package.base_staff_capacity)
+        self.assertEqual(
+            FeatureGroupPrice.objects.filter(
+                plan_tier=PlanTier.GROWTH, is_included=True, termly_price=0
+            ).count(),
+            6,
+        )
+
+        for cycle, expected in (
+            (BillingCycle.MONTHLY, "700.00"),
+            (BillingCycle.TERMLY, "1800.00"),
+            (BillingCycle.ANNUALLY, "5130.00"),
+        ):
+            with self.subTest(cycle=cycle):
+                update_subscription(
+                    self.tenant_a,
+                    operator="test",
+                    plan_tier=PlanTier.GROWTH,
+                    apply_plan_defaults=True,
+                    billing_cycle=cycle,
+                )
+                invoice = generate_invoice(
+                    self.tenant_a,
+                    start_date=date(2026, 9, 1),
+                    end_date=date(2026, 11, 30),
+                    operator="test",
+                )
+                self.assertEqual(invoice.total_amount, Decimal(expected))
+                invoice.delete()
+
+    def test_growth_priority_support_is_billed_termly_but_not_monthly(self):
+        update_subscription(
+            self.tenant_a,
+            operator="test",
+            plan_tier=PlanTier.GROWTH,
+            apply_plan_defaults=True,
+            billing_cycle=BillingCycle.TERMLY,
+            priority_support_enabled=True,
+        )
+        calc = calculate_three_pillar_charges(
+            self.tenant_a,
+            self.tenant_a.subscription,
+            date(2026, 9, 1),
+            date(2026, 11, 30),
+        )
+        self.assertEqual(calc["subtotal"], Decimal("2100.00"))
+        with self.assertRaisesMessage(ValueError, "termly or annual only"):
+            update_subscription(
+                self.tenant_a, operator="test", billing_cycle=BillingCycle.MONTHLY
+            )
 
     def test_monthly_allows_included_modules_while_rejecting_extra_blocks_and_support(self):
         update_subscription(

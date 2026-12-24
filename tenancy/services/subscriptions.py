@@ -51,6 +51,16 @@ TIER_RATE_DEFAULTS = {
         "sms_margin_percent": Decimal("30.00"),
         "rate_per_sms": Decimal("0.0400"),
     },
+    PlanTier.GROWTH: {
+        "base_fee": Decimal("1800.00"),
+        "rate_per_student_month": Decimal("0.00"),
+        "is_pilot_flat_fee": False,
+        "pilot_flat_amount": Decimal("0.00"),
+        "include_hosting_fee": False,
+        "sms_cost_basis": Decimal("0.03080"),
+        "sms_margin_percent": Decimal("30.00"),
+        "rate_per_sms": Decimal("0.0400"),
+    },
     PlanTier.STANDARD: {
         "base_fee": Decimal("2500.00"),
         "rate_per_student_month": Decimal("0.00"),
@@ -99,6 +109,11 @@ PUBLISHED_PACKAGE_PRICES = {
         BillingCycle.TERMLY: Decimal("900.00"),
         BillingCycle.MONTHLY: Decimal("350.00"),
         BillingCycle.ANNUALLY: Decimal("2565.00"),
+    },
+    PlanTier.GROWTH: {
+        BillingCycle.TERMLY: Decimal("1800.00"),
+        BillingCycle.MONTHLY: Decimal("700.00"),
+        BillingCycle.ANNUALLY: Decimal("5130.00"),
     },
     PlanTier.STANDARD: {
         BillingCycle.TERMLY: Decimal("2500.00"),
@@ -266,7 +281,7 @@ def update_subscription(
         )
         if (
             effective_support
-            and subscription.plan_tier in {PlanTier.STARTER, PlanTier.STANDARD}
+            and subscription.plan_tier in {PlanTier.STARTER, PlanTier.GROWTH, PlanTier.STANDARD}
             and subscription.billing_cycle == BillingCycle.MONTHLY
         ):
             raise ValueError("Recurring priority support is termly or annual only.")
@@ -315,7 +330,7 @@ def update_subscription(
             )
         if (
             getattr(subscription, "priority_support_enabled", False)
-            and subscription.plan_tier in {PlanTier.STARTER, PlanTier.STANDARD}
+            and subscription.plan_tier in {PlanTier.STARTER, PlanTier.GROWTH, PlanTier.STANDARD}
         ):
             raise ValueError("Recurring priority support is termly or annual only.")
 

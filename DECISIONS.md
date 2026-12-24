@@ -777,6 +777,32 @@ family or a court has ruled out.
 
 ---
 
+## D28 — A Growth package for up to 1,000 students
+
+- **Status:** Implemented
+- **Approved by:** Project owner (2026-12-24)
+- **Date:** 2026-12-24
+- **References:** `tenancy/migrations/0020_growth_package.py`, `tenancy/services/subscriptions.py`, `website/pricing.py`
+
+**Old rule:** After Starter (500 students, GH₵900 a term) the next package was Standard (1,500
+students, GH₵2,500 a term).
+
+**New rule:** Growth sits between them.
+
+| | Growth |
+| --- | --- |
+| Students | Up to 1,000 |
+| Price | GH₵1,800 a term, GH₵700 a month, GH₵5,130 a year |
+| Modules and staff | Every module, with no staff limit |
+| Priority support | GH₵300 a term, on termly or annual billing |
+
+Other prices are unchanged. No school is moved to Growth automatically, and issued invoices and the
+pilot agreement stay as they are. Public prices stay hidden until `PRICING_PUBLIC_ENABLED` is on.
+
+**Reason:** A school passing 500 students saw its termly package price rise from GH₵900 to GH₵2,500.
+
+---
+
 ## Role model
 
 The following role mapping is approved:

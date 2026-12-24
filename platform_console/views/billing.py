@@ -2,6 +2,7 @@ from decimal import Decimal
 
 from django.contrib import messages
 from django.db import transaction
+from django.db.models import F
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -267,8 +268,14 @@ def billing_rate_cards(request):
     wa_config = WhatsAppPlatformConfig.get_active()
     latest_fx = FXRateRecord.objects.order_by("-effective_at").first()
     packages = SubscriptionPackageConfig.objects.filter(
-        plan_tier__in=[PlanTier.STARTER, PlanTier.STANDARD, PlanTier.PREMIUM, PlanTier.ENTERPRISE]
-    )
+        plan_tier__in=[
+            PlanTier.STARTER,
+            PlanTier.GROWTH,
+            PlanTier.STANDARD,
+            PlanTier.PREMIUM,
+            PlanTier.ENTERPRISE,
+        ]
+    ).order_by(F("base_student_capacity").asc(nulls_last=True), "id")
     tenant_names = {
         tenant.schema_name: tenant.name
         for tenant in tenants

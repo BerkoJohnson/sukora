@@ -3,8 +3,8 @@ Default feature flags and capacity limits per subscription tier (Decision D10 / 
 
 Under Option A, core academic workflows and all six canonical software module groups
 are included across every band at zero recurring module add-on cost, while active
-student capacity scales by tier (`Free <= 50`, `Starter <= 500`, `Standard <= 1,500`,
-`Premium <= 2,500`, `Pilot <= 2,000`, `Enterprise` custom). Paid tiers impose no
+student capacity scales by tier (`Free <= 50`, `Starter <= 500`, `Growth <= 1,000`,
+`Standard <= 1,500`, `Premium <= 2,500`, `Pilot <= 2,000`, `Enterprise` custom). Paid tiers impose no
 default staff account cap (`max_staff=None`) and all tiers keep dormitories uncapped
 (`max_dormitories=None`). Individual schools may still revoke unused workflow groups
 (e.g. `boarding_management` for pure day schools) without changing subscription fees.
@@ -47,6 +47,26 @@ PLAN_DEFAULTS = {
         "guardian_communication": True,
         "insights_reporting": True,
         "max_students": 500,
+        "max_staff": None,
+        "max_dormitories": None,
+        "max_sms_monthly": None,
+    },
+    "growth": {
+        "roll_call": True,
+        "exeat_gate": True,
+        "student_id_cards": True,
+        "sms_dispatch": True,
+        "roster_import": True,
+        "advanced_reports": True,
+        "priority_support": False,
+        "academic_features": True,
+        "student_identity": True,
+        "boarding_management": True,
+        "movement_safety": True,
+        "student_welfare": True,
+        "guardian_communication": True,
+        "insights_reporting": True,
+        "max_students": 1000,
         "max_staff": None,
         "max_dormitories": None,
         "max_sms_monthly": None,

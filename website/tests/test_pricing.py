@@ -196,6 +196,7 @@ class PublishedPriceListConsistencyTests(TestCase):
         self.PlanTier = PlanTier
         self.priced_tiers = (
             PlanTier.STARTER,
+            PlanTier.GROWTH,
             PlanTier.STANDARD,
             PlanTier.PREMIUM,
             PlanTier.ENTERPRISE,

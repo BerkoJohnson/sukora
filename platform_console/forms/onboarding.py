@@ -92,7 +92,7 @@ class OnboardingPlanForm(StyledOnboardingForm):
     )
     priority_support_enabled = forms.BooleanField(
         required=False,
-        help_text="GH₵300/term on Starter/Standard; Included on Premium.",
+        help_text="GH₵300/term on Starter/Growth/Standard; Included on Premium.",
     )
 
     def clean(self):
@@ -111,7 +111,7 @@ class OnboardingPlanForm(StyledOnboardingForm):
                     "extra_student_blocks",
                     "Additional student capacity blocks are termly or annual only.",
                 )
-            if support and tier in {PlanTier.STARTER, PlanTier.STANDARD}:
+            if support and tier in {PlanTier.STARTER, PlanTier.GROWTH, PlanTier.STANDARD}:
                 self.add_error(
                     "priority_support_enabled",
                     "Recurring priority support is billed termly or annually.",

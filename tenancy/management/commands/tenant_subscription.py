@@ -1,7 +1,7 @@
 """
 Management command to configure, update, inspect, and manage tenant subscription contracts.
 
-Manages plan tiers (Free, Starter, Standard, Premium, Pilot, Enterprise), termly
+Manages plan tiers (Free, Starter, Growth, Standard, Premium, Pilot, Enterprise), termly
 base fees, per-student monthly rates, Render & Neon hosting cost allocation,
 and SMSOnlineGH packaging parameters.
 
