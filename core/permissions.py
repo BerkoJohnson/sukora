@@ -1508,6 +1508,7 @@ _WORKSPACE_URL_ROUTE_MAP = {
     "set_sms_enabled": ("admin",),
     "set_whatsapp_enabled": ("admin",),
     "set_whatsapp_two_way": ("admin",),
+    "set_whatsapp_welcome": ("admin",),
     # Routes in the finance app.
     "fees_dashboard": ("admin", "bursar"),
     "fees_prices": ("admin", "bursar"),

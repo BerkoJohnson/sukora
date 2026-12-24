@@ -1526,9 +1526,15 @@ core.test_htmx_event_contract` → `Ran 77 tests — OK`. `manage.py check` clea
 ## WhatsApp Cloud API pilot
 
 - `core/services/whatsapp.py` queues consent-gated exeat updates and copies of
-  approved group notices, sends approved Meta templates, limits tenant mode to
-  `WHATSAPP_TENANT_SCHEMA`, and validates webhook signatures/status callbacks.
-  Incoming parent messages are acknowledged but not processed.
+  approved group notices, sends approved Meta templates, answers the parent help
+  menu, and validates webhook signatures/status callbacks.
+- Access follows the `guardian_communication` entitlement plus an own number.
+  `sender_phone_number_id()` and `school_schema_for_phone_number_id()` are the only
+  places that link schools to numbers (`WHATSAPP_PHONE_NUMBER_ID` with
+  `WHATSAPP_TENANT_SCHEMA`, then `WHATSAPP_PHONE_NUMBER_TENANT_MAP`). Never fall back
+  to another school's number: the parent's reply would reach that school.
+- Queueing returns early when the school has no number, so exeat approval never
+  fails because of WhatsApp. `WhatsAppAPIError.retryable` decides whether to retry.
 - `core/models.py` / migration `0079_whatsapp_messaging.py` own the independent,
   default-off tenant switch, durable delivery outbox, and guardian/staff consent
   audit fields. Guardian alternate numbers are not used; changing a recorded

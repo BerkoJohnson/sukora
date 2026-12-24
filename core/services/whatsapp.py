@@ -26,6 +26,7 @@ from core.models import (
     SchoolConfiguration,
     SickBayVisit,
     Student,
+    UserProfile,
     WhatsAppConfiguration,
     WhatsAppConversation,
     WhatsAppDelivery,
@@ -88,8 +89,19 @@ _DELIVERY_STATUS_ORDER = {
 }
 
 
+# Meta error codes for throttling and outages. Everything else in the 4xx range,
+# such as a missing template or a rejected number, fails the same way every time.
+_TRANSIENT_META_ERROR_CODES = frozenset(
+    {1, 2, 4, 80007, 130429, 131000, 131016, 131048, 131056, 131057, 133004}
+)
+
+
 class WhatsAppAPIError(RuntimeError):
     """A sanitized error returned while sending a Cloud API message."""
+
+    def __init__(self, message: str, *, retryable: bool = True):
+        super().__init__(message)
+        self.retryable = retryable
 
 
 WHATSAPP_NEEDS_REPLY_CACHE_KEY = "whatsapp_inbox:needs_reply_count"
@@ -100,23 +112,64 @@ def invalidate_whatsapp_needs_reply_cache() -> None:
     cache_delete_now_and_on_commit(WHATSAPP_NEEDS_REPLY_CACHE_KEY)
 
 
+def _active_school_schema() -> str:
+    """Return the active school's schema name, or blank outside a school."""
+    schema = get_current_schema()
+    schema_name = getattr(schema, "schema_name", None) if schema else None
+    return schema_name if schema_name and schema_name != "public" else ""
+
+
+def school_schema_for_phone_number_id(phone_number_id: str) -> str:
+    """Return the schema of the school that owns a Cloud API number, or blank."""
+    phone_number_id = (phone_number_id or "").strip()
+    if not phone_number_id:
+        return ""
+    tenant_map = getattr(settings, "WHATSAPP_PHONE_NUMBER_TENANT_MAP", {}) or {}
+    if phone_number_id in tenant_map:
+        return str(tenant_map[phone_number_id]).strip()
+    if phone_number_id == (getattr(settings, "WHATSAPP_PHONE_NUMBER_ID", "") or "").strip():
+        return (getattr(settings, "WHATSAPP_TENANT_SCHEMA", "") or "").strip()
+    return ""
+
+
+def sender_phone_number_id() -> str:
+    """Return the Cloud API number the active school sends from, or blank.
+
+    Schools never share a number: a parent's reply goes to the school that owns
+    the number, so sending from another school's number would expose the reply.
+    """
+    default_id = (getattr(settings, "WHATSAPP_PHONE_NUMBER_ID", "") or "").strip()
+    if not settings.TENANCY_ENABLED:
+        return default_id
+    schema_name = _active_school_schema()
+    if not schema_name:
+        return ""
+    tenant_map = getattr(settings, "WHATSAPP_PHONE_NUMBER_TENANT_MAP", {}) or {}
+    for phone_number_id, mapped_schema in tenant_map.items():
+        if str(mapped_schema).strip() == schema_name:
+            return str(phone_number_id).strip()
+    if school_schema_for_phone_number_id(default_id) == schema_name:
+        return default_id
+    return ""
+
+
 def is_whatsapp_available_for_current_tenant() -> bool:
-    """Return True if WhatsApp is entitled and available for the active school."""
+    """Return True if the active school is entitled to WhatsApp and has a number."""
     if not settings.TENANCY_ENABLED:
         return True
     from tenancy.entitlements import feature_enabled
 
-    schema = get_current_schema()
-    current_schema = getattr(schema, "schema_name", None) if schema else None
-    if not current_schema or current_schema == "public":
-        return False
-    return feature_enabled("whatsapp_messaging", schema_name=current_schema)
+    schema_name = _active_school_schema()
+    return bool(
+        schema_name
+        and sender_phone_number_id()
+        and feature_enabled("guardian_communication", schema_name=schema_name)
+    )
 
 
 def whatsapp_configuration_errors() -> list[str]:
     required_settings = (
         "WHATSAPP_ACCESS_TOKEN",
-        "WHATSAPP_PHONE_NUMBER_ID",
         "WHATSAPP_APP_SECRET",
         "WHATSAPP_VERIFY_TOKEN",
         "WHATSAPP_GRAPH_API_VERSION",
@@ -136,12 +189,20 @@ def whatsapp_configuration_errors() -> list[str]:
     if settings.TENANCY_ENABLED:
         from tenancy.entitlements import feature_enabled
 
-        schema = get_current_schema()
-        current_schema = getattr(schema, "schema_name", None) if schema else None
-        if not current_schema or current_schema == "public":
+        current_schema = _active_school_schema()
+        if not current_schema:
             errors.append("WhatsApp must be configured within an active school tenant.")
-        elif not feature_enabled("whatsapp_messaging", schema_name=current_schema):
-            errors.append("WhatsApp requires the Guardian Communication entitlement.")
+        else:
+            if not feature_enabled(
+                "guardian_communication", schema_name=current_schema
+            ):
+                errors.append(
+                    "WhatsApp requires the Guardian Communication entitlement."
+                )
+            if not sender_phone_number_id():
+                errors.append("No WhatsApp number is assigned to this school.")
+    elif not sender_phone_number_id():
+        errors.append("Set WHATSAPP_PHONE_NUMBER_ID in the server environment.")
     return errors
 
 
@@ -150,11 +211,10 @@ def _pilot_tenant_schema() -> str | None:
         return None
     from tenancy.entitlements import feature_enabled
 
-    schema = get_current_schema()
-    schema_name = getattr(schema, "schema_name", None) if schema else None
-    if not schema_name or schema_name == "public":
+    schema_name = _active_school_schema()
+    if not schema_name:
         raise RuntimeError("WhatsApp deliveries must be queued inside a school tenant.")
-    if not feature_enabled("whatsapp_messaging", schema_name=schema_name):
+    if not feature_enabled("guardian_communication", schema_name=schema_name):
         raise RuntimeError("WhatsApp requires the Guardian Communication entitlement.")
     return schema_name
 
@@ -201,7 +261,10 @@ def _enqueue_delivery(
                         args=[delivery_id],
                         kwargs={"tenant_schema": schema},
                     )
-                )
+                ),
+                # A broker outage must not undo the exeat or notice being saved.
+                # The delivery stays queued for the periodic dispatch.
+                robust=True,
             )
     return delivery, created
 
@@ -227,7 +290,10 @@ def _exeat_consent_parameters(
 
 def whatsapp_consent_guardian(exeat: Exeat) -> Guardian | None:
     """Return the opted-in guardian eligible to receive a WhatsApp consent link."""
-    if not WhatsAppConfiguration.is_enabled():
+    if (
+        not WhatsAppConfiguration.is_enabled()
+        or not is_whatsapp_available_for_current_tenant()
+    ):
         return None
     if not getattr(exeat, "student_id", None):
         return None
@@ -253,10 +319,12 @@ def enqueue_exeat_event_whatsapp(
 ) -> list[WhatsAppDelivery]:
     if event_type not in _EXEAT_EVENT_LABELS:
         raise ValueError(f"Unsupported WhatsApp exeat event: {event_type}")
-    if not WhatsAppConfiguration.is_enabled():
+    if (
+        not WhatsAppConfiguration.is_enabled()
+        or not is_whatsapp_available_for_current_tenant()
+    ):
         return []
 
-    _pilot_tenant_schema()
     recipients: dict[str, str] = {}
     consent_phone = ""
     if exeat.student_id:
@@ -370,9 +438,9 @@ def enqueue_group_campaign_whatsapp(
     if (
         campaign.status != GroupSMSCampaign.Status.APPROVED
         or not WhatsAppConfiguration.is_enabled()
+        or not is_whatsapp_available_for_current_tenant()
     ):
         return []
-    _pilot_tenant_schema()
 
     recipients: dict[str, str] = {}
     for student in _group_campaign_students(campaign):
@@ -402,6 +470,11 @@ def enqueue_group_campaign_whatsapp(
     return deliveries
 
 
+def _template_text(value) -> str:
+    """Put a template parameter on one line; Meta rejects line breaks and tabs."""
+    return " ".join(str(value).split())
+
+
 def _template_payload(delivery: WhatsAppDelivery) -> dict:
     return {
         "messaging_product": "whatsapp",
@@ -415,7 +488,7 @@ def _template_payload(delivery: WhatsAppDelivery) -> dict:
                 {
                     "type": "body",
                     "parameters": [
-                        {"type": "text", "text": str(value)}
+                        {"type": "text", "text": _template_text(value)}
                         for value in delivery.template_parameters
                     ],
                 }
@@ -430,7 +503,7 @@ def _post_whatsapp_payload(payload: dict) -> str:
     if errors:
         raise WhatsAppAPIError("; ".join(errors))
     version = settings.WHATSAPP_GRAPH_API_VERSION.strip()
-    phone_number_id = settings.WHATSAPP_PHONE_NUMBER_ID.strip()
+    phone_number_id = sender_phone_number_id()
     url = f"https://graph.facebook.com/{version}/{phone_number_id}/messages"
     try:
         response = requests.post(
@@ -457,8 +530,16 @@ def _post_whatsapp_payload(payload: dict) -> str:
         )
         if isinstance(error_payload, dict) and error_payload.get("message"):
             detail = f" {str(error_payload['message'])[:500]}"
+        error_code = (
+            error_payload.get("code") if isinstance(error_payload, dict) else None
+        )
         raise WhatsAppAPIError(
-            f"WhatsApp Cloud API returned HTTP {response.status_code}.{detail}"
+            f"WhatsApp Cloud API returned HTTP {response.status_code}.{detail}",
+            retryable=(
+                response.status_code >= 500
+                or response.status_code in (408, 429)
+                or error_code in _TRANSIENT_META_ERROR_CODES
+            ),
         )
     try:
         response_data = response.json()
@@ -550,6 +631,31 @@ def _should_skip_status_transition(current_status: str, new_status: str) -> bool
         and _DELIVERY_STATUS_ORDER.get(new_status, 0)
         < _DELIVERY_STATUS_ORDER.get(current_status, 0)
     )
+
+
+def split_webhook_payload(payload: dict) -> list[tuple[str, dict]]:
+    """Split a webhook payload into one payload per sending number.
+
+    Meta may batch several numbers, and so several schools, into one request.
+    Malformed parts are dropped rather than failing the whole request.
+    """
+    parts: dict[str, dict] = {}
+    entries = payload.get("entry")
+    for entry in entries if isinstance(entries, list) else []:
+        changes = entry.get("changes") if isinstance(entry, dict) else None
+        for change in changes if isinstance(changes, list) else []:
+            value = change.get("value") if isinstance(change, dict) else None
+            if not isinstance(value, dict):
+                continue
+            metadata = value.get("metadata")
+            phone_number_id = (
+                str(metadata.get("phone_number_id") or "").strip()
+                if isinstance(metadata, dict)
+                else ""
+            )
+            part = parts.setdefault(phone_number_id, {**payload, "entry": []})
+            part["entry"].append({**entry, "changes": [change]})
+    return list(parts.items())
 
 
 def process_webhook_statuses(payload: dict) -> int:
@@ -1052,6 +1158,68 @@ def _extract_inbound_message_content(msg: dict) -> tuple[str, str, str]:
     return WhatsAppMessage.MessageType.TEXT, f"[{msg_type or 'unsupported'} message]", ""
 
 
+def _opt_out_number(sender_phone: str, guardian: Guardian | None) -> None:
+    """Stop WhatsApp messages to everyone on this number, parent or staff."""
+    now = timezone.now()
+    variants: set[str] = set()
+    for value in (
+        sender_phone,
+        getattr(guardian, "phone_number", None),
+        getattr(guardian, "alt_phone_number", None),
+    ):
+        if value:
+            variants.add(value)
+            variants.update(_phone_lookup_variants(value))
+    if not variants:
+        return
+    guardians = Guardian.objects.filter(
+        Q(phone_number__in=variants) | Q(alt_phone_number__in=variants)
+    )
+    staff = UserProfile.objects.filter(phone_number__in=variants)
+    opted_out_phones = {
+        normalize_phone_number(phone)
+        for phone in (
+            sender_phone,
+            *guardians.values_list("phone_number", flat=True),
+            *staff.values_list("phone_number", flat=True),
+        )
+    } - {None, ""}
+    guardians.filter(whatsapp_opt_in=True).update(
+        whatsapp_opt_in=False, whatsapp_consent_updated_at=now, updated_at=now
+    )
+    staff.filter(whatsapp_opt_in=True).update(
+        whatsapp_opt_in=False, whatsapp_consent_updated_at=now, updated_at=now
+    )
+    WhatsAppDelivery.objects.filter(
+        phone_number__in=opted_out_phones,
+        status=WhatsAppDelivery.Status.QUEUED,
+    ).update(
+        status=WhatsAppDelivery.Status.FAILED,
+        last_error="Not sent: this contact opted out of WhatsApp messages.",
+        updated_at=now,
+    )
+
+
+def _record_reaction(phone_number: str, msg: dict, provider_message_id) -> bool:
+    """Add an emoji reaction to an existing thread without replying to it."""
+    conversation = WhatsAppConversation.objects.filter(
+        phone_number=phone_number
+    ).first()
+    if conversation is None:
+        return False
+    reaction = msg.get("reaction")
+    emoji = str(reaction.get("emoji") or "") if isinstance(reaction, dict) else ""
+    WhatsAppMessage.objects.create(
+        conversation=conversation,
+        direction=WhatsAppMessage.Direction.INBOUND,
+        sender_type=WhatsAppMessage.SenderType.PARENT,
+        body=f"Reacted {emoji}" if emoji else "Removed a reaction",
+        provider_message_id=provider_message_id,
+        delivery_status=WhatsAppMessage.DeliveryStatus.RECEIVED,
+    )
+    return True
+
+
 def _route_inbound_message(
     *,
     raw_text: str,
@@ -1090,30 +1258,7 @@ def _route_inbound_message(
     normalized_cmd = (selected_key or raw_text or "").strip().lower()
 
     if normalized_cmd in _OPT_OUT_COMMANDS:
-        now = timezone.now()
-        phone_candidates = {
-            value
-            for value in (
-                sender_phone,
-                normalize_phone_number(sender_phone),
-                getattr(guardian, "phone_number", None),
-                getattr(guardian, "alt_phone_number", None),
-            )
-            if value
-        }
-        matching_variants = set(phone_candidates)
-        for candidate in phone_candidates:
-            matching_variants.update(_phone_lookup_variants(candidate))
-        if matching_variants:
-            Guardian.objects.filter(
-                Q(phone_number__in=matching_variants)
-                | Q(alt_phone_number__in=matching_variants),
-                whatsapp_opt_in=True,
-            ).update(
-                whatsapp_opt_in=False,
-                whatsapp_consent_updated_at=now,
-                updated_at=now,
-            )
+        _opt_out_number(sender_phone, guardian)
         return (
             WhatsAppMessage.MessageType.TEXT,
             (
@@ -1226,7 +1371,9 @@ def _schedule_session_message_dispatch(message_id: str) -> None:
                 args=[msg_id],
                 kwargs={"tenant_schema": schema},
             )
-        )
+        ),
+        # If the broker is down the reply stays queued for the periodic dispatch.
+        robust=True,
     )
 
 
@@ -1276,6 +1423,17 @@ def process_webhook_messages(payload: dict) -> int:
                 if provider_message_id and WhatsAppMessage.objects.filter(
                     provider_message_id=provider_message_id
                 ).exists():
+                    continue
+
+                if msg.get("type") == "reaction":
+                    try:
+                        with transaction.atomic():
+                            recorded = _record_reaction(
+                                phone_number, msg, provider_message_id
+                            )
+                    except IntegrityError:
+                        recorded = False
+                    processed += int(recorded)
                     continue
 
                 msg_type, body, selected_key = _extract_inbound_message_content(msg)

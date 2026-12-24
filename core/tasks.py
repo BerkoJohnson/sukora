@@ -542,7 +542,7 @@ def send_whatsapp_delivery_task(
         provider_reference = send_whatsapp_template(delivery)
     except WhatsAppAPIError as error:
         delivery.last_error = str(error)[:4000]
-        if self.request.retries < self.max_retries:
+        if error.retryable and self.request.retries < self.max_retries:
             delay = min(2 ** (self.request.retries + 1), 300)
             delivery.status = WhatsAppDelivery.Status.QUEUED
             delivery.scheduled_for = timezone.now() + timedelta(seconds=delay)
@@ -591,14 +591,28 @@ def send_whatsapp_session_message_task(
     tenant_schema: str | None = None,
 ) -> bool:
     """Dispatch a queued two-way bot or staff WhatsApp reply inside the 24h window."""
-    from django.conf import settings as django_settings
-    from core.models import WhatsAppConfiguration, WhatsAppMessage
-    from core.services.whatsapp import WhatsAppAPIError, dispatch_whatsapp_message
+    from django.core.cache import cache
 
     message_pk = _as_uuid(message_id)
     if message_pk is None:
         logger.error("WhatsApp session message %r has an invalid identifier", message_id)
         return False
+    # The periodic dispatch may queue a reply that is already being sent.
+    sending_key = f"whatsapp:sending:{message_pk}"
+    if not cache.add(sending_key, True, timeout=120):
+        return False
+    try:
+        return _send_whatsapp_session_message(self, message_pk)
+    finally:
+        cache.delete(sending_key)
+
+
+def _send_whatsapp_session_message(task, message_pk) -> bool:
+    from django.conf import settings as django_settings
+    from core.models import WhatsAppConfiguration, WhatsAppMessage
+    from core.services.whatsapp import WhatsAppAPIError, dispatch_whatsapp_message
+
+    message_id = str(message_pk)
     message = (
         WhatsAppMessage.objects.select_related("conversation")
         .filter(pk=message_pk)
@@ -627,11 +641,16 @@ def send_whatsapp_session_message_task(
     except WhatsAppAPIError as error:
         message.last_error = str(error)[:4000]
         is_eager = bool(getattr(django_settings, "CELERY_TASK_ALWAYS_EAGER", False))
-        called_directly = bool(getattr(self.request, "called_directly", False))
-        if not is_eager and not called_directly and self.request.retries < self.max_retries:
-            delay = min(2 ** (self.request.retries + 1), 60)
+        called_directly = bool(getattr(task.request, "called_directly", False))
+        if (
+            error.retryable
+            and not is_eager
+            and not called_directly
+            and task.request.retries < task.max_retries
+        ):
+            delay = min(2 ** (task.request.retries + 1), 60)
             message.save(update_fields=["last_error", "updated_at"])
-            raise self.retry(exc=error, countdown=delay)
+            raise task.retry(exc=error, countdown=delay)
         message.delivery_status = WhatsAppMessage.DeliveryStatus.FAILED
         message.save(update_fields=["delivery_status", "last_error", "updated_at"])
         logger.error(
@@ -669,10 +688,44 @@ def dispatch_queued_whatsapp_deliveries(
     )
 
 
+def _requeue_stranded_whatsapp_replies(tenant_schema: str | None) -> int:
+    """Resend replies that never left, or fail them once Meta's window has closed."""
+    from core.models import WhatsAppMessage
+
+    now = timezone.now()
+    window_start = now - timedelta(hours=24)
+    stranded = WhatsAppMessage.objects.filter(
+        direction=WhatsAppMessage.Direction.OUTBOUND,
+        delivery_status=WhatsAppMessage.DeliveryStatus.QUEUED,
+        # Longer than every retry of the first attempt takes.
+        updated_at__lt=now - timedelta(minutes=5),
+    )
+    stranded.exclude(conversation__last_inbound_at__gt=window_start).update(
+        delivery_status=WhatsAppMessage.DeliveryStatus.FAILED,
+        last_error="Not sent: the 24-hour reply window closed first.",
+        updated_at=now,
+    )
+    message_ids = list(
+        stranded.filter(conversation__last_inbound_at__gt=window_start)
+        .order_by("created_at")
+        .values_list("pk", flat=True)[:100]
+    )
+    for message_id in message_ids:
+        send_whatsapp_session_message_task.apply_async(
+            args=[str(message_id)],
+            kwargs={"tenant_schema": tenant_schema},
+        )
+    return len(message_ids)
+
+
 def _dispatch_queued_whatsapp_deliveries_for_current_tenant() -> int:
     from core.models import WhatsAppConfiguration, WhatsAppDelivery
+    from core.services.whatsapp import is_whatsapp_available_for_current_tenant
 
-    if not WhatsAppConfiguration.is_enabled():
+    if (
+        not WhatsAppConfiguration.is_enabled()
+        or not is_whatsapp_available_for_current_tenant()
+    ):
         return 0
     now = timezone.now()
     WhatsAppDelivery.objects.filter(
@@ -700,7 +753,7 @@ def _dispatch_queued_whatsapp_deliveries_for_current_tenant() -> int:
             args=[str(delivery_id)],
             kwargs={"tenant_schema": schema_name},
         )
-    return len(queued_ids)
+    return len(queued_ids) + _requeue_stranded_whatsapp_replies(schema_name)
 
 
 @shared_task

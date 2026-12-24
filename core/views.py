@@ -185,6 +185,7 @@ from .forms import (
     ScheduledReportEmailForm,
     WhatsAppHelpTopicForm,
     WhatsAppStaffReplyForm,
+    WhatsAppWelcomeForm,
     DisciplinaryRecordForm,
     DisciplinaryCodeForm,
     ReportFilterForm,
@@ -9803,6 +9804,34 @@ def group_sms_view(request):
             "house", "campus", "created_by", "decided_by"
         ).exclude(
             status=GroupSMSCampaign.Status.EMERGENCY_SENT
+        ).annotate(
+            whatsapp_total=Count("whatsapp_deliveries"),
+            whatsapp_waiting=Count(
+                "whatsapp_deliveries",
+                filter=Q(
+                    whatsapp_deliveries__status__in=(
+                        WhatsAppDelivery.Status.QUEUED,
+                        WhatsAppDelivery.Status.PROCESSING,
+                    )
+                ),
+            ),
+            whatsapp_sent=Count(
+                "whatsapp_deliveries",
+                filter=Q(whatsapp_deliveries__status=WhatsAppDelivery.Status.SENT),
+            ),
+            whatsapp_delivered=Count(
+                "whatsapp_deliveries",
+                filter=Q(
+                    whatsapp_deliveries__status__in=(
+                        WhatsAppDelivery.Status.DELIVERED,
+                        WhatsAppDelivery.Status.READ,
+                    )
+                ),
+            ),
+            whatsapp_failed=Count(
+                "whatsapp_deliveries",
+                filter=Q(whatsapp_deliveries__status=WhatsAppDelivery.Status.FAILED),
+            ),
         )[:30],
         "pending_reviews": visible_group_sms_campaigns(request.user).filter(
             status=GroupSMSCampaign.Status.EMERGENCY_SENT,
@@ -10269,6 +10298,16 @@ def configuration_hub_view(request):
         "whatsapp_ready": whatsapp_available and not whatsapp_errors,
         "whatsapp_configuration_errors": whatsapp_errors,
         "whatsapp_help_topics": whatsapp_help_topics,
+        "whatsapp_welcome_form": WhatsAppWelcomeForm(
+            initial={
+                "welcome_message": WhatsAppConfiguration.objects.filter(pk=1)
+                .values_list("welcome_message", flat=True)
+                .first()
+                or ""
+            }
+        )
+        if whatsapp_available
+        else None,
         "student_id_cards_enabled": student_id_cards_enabled,
         "export_jobs": export_jobs,
         "configuration_audit": configuration_audit,
@@ -11248,6 +11287,46 @@ def set_whatsapp_enabled_view(request):
     return redirect(_configuration_return_url(request, "whatsapp"))
 
 
+def _receive_whatsapp_payload(payload: dict) -> None:
+    """Hand each part of a verified webhook payload to the school that owns it."""
+    from core.services.whatsapp import (
+        school_schema_for_phone_number_id,
+        sender_phone_number_id,
+        split_webhook_payload,
+    )
+    from core.tasks import _tenant_context, process_whatsapp_webhook_payload_task
+
+    for phone_number_id, part in split_webhook_payload(payload):
+        tenant_schema = None
+        if settings.TENANCY_ENABLED:
+            tenant_schema = school_schema_for_phone_number_id(phone_number_id)
+            if not tenant_schema:
+                logger.warning(
+                    "Ignored a WhatsApp webhook for unassigned number %r",
+                    phone_number_id,
+                )
+                continue
+            try:
+                _tenant_context(tenant_schema)
+            except ValueError:
+                logger.warning(
+                    "Ignored a WhatsApp webhook for inactive school %r", tenant_schema
+                )
+                continue
+        elif phone_number_id and phone_number_id != (
+            sender_phone_number_id() or phone_number_id
+        ):
+            continue
+        if getattr(settings, "BACKGROUND_JOBS_ENABLED", False):
+            process_whatsapp_webhook_payload_task.delay(
+                payload=part, tenant_schema=tenant_schema
+            )
+        else:
+            process_whatsapp_webhook_payload_task(
+                payload=part, tenant_schema=tenant_schema
+            )
+
+
 @csrf_exempt
 @require_http_methods(["GET", "POST"])
 def whatsapp_webhook_view(request):
@@ -11259,17 +11338,13 @@ def whatsapp_webhook_view(request):
         if (
             mode == "subscribe"
             and expected
-            and hmac.compare_digest(token, expected)
+            and hmac.compare_digest(token.encode(), expected.encode())
             and challenge
         ):
             return HttpResponse(challenge, content_type="text/plain")
         return HttpResponseForbidden("Webhook verification failed.")
 
-    from core.services.whatsapp import (
-        process_webhook_messages,
-        process_webhook_statuses,
-        verify_webhook_signature,
-    )
+    from core.services.whatsapp import verify_webhook_signature
 
     if not verify_webhook_signature(
         request.body,
@@ -11282,54 +11357,7 @@ def whatsapp_webhook_view(request):
         return HttpResponseBadRequest("Invalid JSON payload.")
     if not isinstance(payload, dict):
         return HttpResponseBadRequest("Invalid webhook payload.")
-    from core.tasks import process_whatsapp_webhook_payload_task
-    from schoolsystem.cache import get_active_schema_name
-
-    phone_number_id = str(
-        payload.get("entry", [{}])[0]
-        .get("changes", [{}])[0]
-        .get("value", {})
-        .get("metadata", {})
-        .get("phone_number_id", "")
-        or ""
-    ).strip()
-    configured_phone_number_id = str(
-        getattr(settings, "WHATSAPP_PHONE_NUMBER_ID", "") or ""
-    ).strip()
-    tenant_schema = str(
-        getattr(settings, "WHATSAPP_TENANT_SCHEMA", "") or ""
-    ).strip()
-    tenant_map = getattr(settings, "WHATSAPP_PHONE_NUMBER_TENANT_MAP", {}) or {}
-    if phone_number_id:
-        tenant_schema = str(
-            tenant_map.get(phone_number_id)
-            or (
-                tenant_schema
-                if phone_number_id == configured_phone_number_id
-                else ""
-            )
-        ).strip()
-    if phone_number_id and configured_phone_number_id:
-        if not tenant_schema or phone_number_id != configured_phone_number_id:
-            if phone_number_id not in tenant_map:
-                return HttpResponse("EVENT_RECEIVED", content_type="text/plain")
-    target_schema = tenant_schema or (
-        get_active_schema_name() if settings.TENANCY_ENABLED else ""
-    )
-    if getattr(settings, "BACKGROUND_JOBS_ENABLED", False):
-        process_whatsapp_webhook_payload_task.delay(
-            payload=payload,
-            tenant_schema=target_schema,
-        )
-    elif settings.TENANCY_ENABLED and target_schema and target_schema != "public":
-        from django_pgschemas.schema import schema_context
-
-        with schema_context(target_schema):
-            process_webhook_statuses(payload)
-            process_webhook_messages(payload)
-    else:
-        process_webhook_statuses(payload)
-        process_webhook_messages(payload)
+    _receive_whatsapp_payload(payload)
     return HttpResponse("EVENT_RECEIVED", content_type="text/plain")
 
 
@@ -11374,6 +11402,45 @@ def set_whatsapp_two_way_view(request):
     state_label = "enabled" if configuration.two_way_help_enabled else "disabled"
     messages.success(request, f"Two-way WhatsApp parent help is now {state_label}.")
     return redirect(_configuration_return_url(request, "whatsapp_two_way"))
+
+
+@login_required
+@tenant_feature_required("guardian_communication")
+@role_required(StaffRole.ADMIN)
+@require_POST
+def set_whatsapp_welcome_view(request):
+    """Save the greeting shown at the top of the WhatsApp parent help menu."""
+    from core.services.whatsapp import is_whatsapp_available_for_current_tenant
+
+    if not is_whatsapp_available_for_current_tenant():
+        raise PermissionDenied("WhatsApp is not available for this school.")
+
+    form = WhatsAppWelcomeForm(request.POST)
+    if not form.is_valid():
+        messages.error(request, " ".join(form.errors["welcome_message"]))
+        return redirect(_configuration_return_url(request, "whatsapp_welcome"))
+
+    welcome_message = form.cleaned_data["welcome_message"]
+    with transaction.atomic():
+        configuration, _created = (
+            WhatsAppConfiguration.objects.select_for_update().get_or_create(pk=1)
+        )
+        previous_message = configuration.welcome_message
+        if previous_message != welcome_message:
+            configuration.welcome_message = welcome_message
+            configuration.save(update_fields=["welcome_message", "updated_at"])
+            ConfigurationAuditLog.objects.create(
+                actor=request.user,
+                event=ConfigurationAuditLog.Event.CONFIGURATION_ENTITY_CHANGED,
+                description="WhatsApp welcome message updated.",
+                details={
+                    "entity": "whatsapp_welcome_message",
+                    "previous": previous_message,
+                    "welcome_message": welcome_message,
+                },
+            )
+    messages.success(request, "WhatsApp welcome message saved.")
+    return redirect(_configuration_return_url(request, "whatsapp_welcome"))
 
 
 def _whatsapp_thread_context(

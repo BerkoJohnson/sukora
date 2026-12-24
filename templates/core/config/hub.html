@@ -578,6 +578,15 @@
               {% endif %}
             </form>
           </div>
+          <form method="post" action="{% url 'core:set_whatsapp_welcome' %}" class="space-y-2 border-t border-slate-100 pt-4">
+            {% csrf_token %}
+            <label for="{{ whatsapp_welcome_form.welcome_message.id_for_label }}" class="block text-xs font-semibold text-slate-800">{{ whatsapp_welcome_form.welcome_message.label }}</label>
+            {{ whatsapp_welcome_form.welcome_message }}
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <p class="text-xs text-slate-500">Shown above the help menu when a parent messages the school. Up to 600 characters.</p>
+              <button type="submit" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50">Save Welcome Message</button>
+            </div>
+          </form>
         </div>
       </div>
 

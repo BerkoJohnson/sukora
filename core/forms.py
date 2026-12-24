@@ -4235,6 +4235,28 @@ class WhatsAppStaffReplyForm(forms.Form):
     )
 
 
+class WhatsAppWelcomeForm(forms.Form):
+    """Greeting shown at the top of the WhatsApp parent help menu."""
+
+    # Meta allows 1,024 characters in a menu; the rest is left for the notes
+    # the menu adds below the greeting.
+    welcome_message = forms.CharField(
+        max_length=600,
+        required=False,
+        label="Welcome message",
+        widget=forms.Textarea(
+            attrs={
+                "rows": 3,
+                "class": _TEXTAREA_CLASS,
+                "placeholder": "Leave blank to use the standard greeting.",
+            }
+        ),
+        error_messages={
+            "max_length": "Keep the welcome message to 600 characters or fewer."
+        },
+    )
+
+
 # ==============================================================================
 # CURRICULUM, GOVERNANCE, TIMETABLE & TEACHING/LEARNING FORMS
 # ==============================================================================

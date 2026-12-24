@@ -545,6 +545,11 @@ urlpatterns = [
         views.set_whatsapp_two_way_view,
         name="set_whatsapp_two_way",
     ),
+    path(
+        "configuration/whatsapp/set-welcome/",
+        views.set_whatsapp_welcome_view,
+        name="set_whatsapp_welcome",
+    ),
     path("whatsapp/inbox/", views.whatsapp_inbox_view, name="whatsapp_inbox"),
     path(
         "whatsapp/inbox/<uuid:pk>/reply/",

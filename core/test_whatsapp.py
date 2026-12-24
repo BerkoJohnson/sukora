@@ -12,6 +12,7 @@ from django.utils import timezone
 from core.forms import StudentRegistrationForm
 from core.models import (
     ClassGroup,
+    ConfigurationAuditLog,
     Dormitory,
     Exeat,
     GroupSMSCampaign,
@@ -32,13 +33,20 @@ from core.models import (
     WhatsAppMessage,
 )
 from core.services.whatsapp import (
+    WhatsAppAPIError,
     _build_student_status_reply,
     enqueue_exeat_event_whatsapp,
     enqueue_group_campaign_whatsapp,
     is_whatsapp_available_for_current_tenant,
     process_webhook_messages,
+    school_schema_for_phone_number_id,
     send_whatsapp_template,
     whatsapp_configuration_errors,
+)
+from core.tasks import (
+    dispatch_queued_whatsapp_deliveries,
+    send_whatsapp_delivery_task,
+    send_whatsapp_session_message_task,
 )
 from core.testing import create_active_calendar
 from core.views import _save_staff_account
@@ -1002,3 +1010,406 @@ class WhatsAppTwoWayHelpAndInboxTests(TestCase):
         self.assertEqual(resolve_resp.status_code, 302)
         conversation.refresh_from_db()
         self.assertTrue(conversation.is_resolved)
+
+
+WHATSAPP_TEST_SETTINGS = {
+    "TENANCY_ENABLED": False,
+    "BACKGROUND_JOBS_ENABLED": False,
+    "WHATSAPP_ACCESS_TOKEN": "test-token",
+    "WHATSAPP_PHONE_NUMBER_ID": "111",
+    "WHATSAPP_APP_SECRET": "test-app-secret",
+    "WHATSAPP_VERIFY_TOKEN": "test-verify-token",
+    "WHATSAPP_GRAPH_API_VERSION": "v21.0",
+    "WHATSAPP_TEMPLATE_LANGUAGE": "en_US",
+}
+
+
+def _accepted(message_id="wamid.out"):
+    response = Mock(ok=True, status_code=200)
+    response.json.return_value = {"messages": [{"id": message_id}]}
+    return response
+
+
+def _refused(status_code, code):
+    response = Mock(ok=False, status_code=status_code)
+    response.json.return_value = {"error": {"code": code, "message": "Refused"}}
+    return response
+
+
+def _inbound(phone_number_id="111", wamid="wamid.in", text="Hi", **extra):
+    message = {
+        "id": wamid,
+        "from": "233240000009",
+        "timestamp": str(int(timezone.now().timestamp())),
+        "type": "text",
+        "text": {"body": text},
+        **extra,
+    }
+    return {
+        "metadata": {"phone_number_id": phone_number_id},
+        "messages": [message],
+    }
+
+
+def _webhook(*values):
+    return {"entry": [{"id": "waba", "changes": [{"value": v} for v in values]}]}
+
+
+def _post_signed(client, payload):
+    body = json.dumps(payload).encode()
+    digest = hmac.new(b"test-app-secret", body, hashlib.sha256).hexdigest()
+    return client.post(
+        reverse("core:whatsapp_webhook"),
+        data=body,
+        content_type="application/json",
+        HTTP_X_HUB_SIGNATURE_256=f"sha256={digest}",
+    )
+
+
+@override_settings(
+    **{
+        **WHATSAPP_TEST_SETTINGS,
+        "TENANCY_ENABLED": True,
+        "WHATSAPP_TENANT_SCHEMA": "school_a",
+        "WHATSAPP_PHONE_NUMBER_TENANT_MAP": {"222": "school_b"},
+    }
+)
+class WhatsAppSchoolNumberTests(SimpleTestCase):
+    """Real subscription rules, with only the stored subscription replaced."""
+
+    def _as_school(self, schema_name, plan_tier="starter", features=None):
+        subscription = SimpleNamespace(
+            plan_tier=plan_tier,
+            features=features or {},
+            active_grants={},
+            ineffective_groups=set(),
+            lifecycle_status="active",
+        )
+        for target, value in (
+            ("tenancy.entitlements._subscription", subscription),
+            (
+                "core.services.whatsapp.get_current_schema",
+                SimpleNamespace(schema_name=schema_name),
+            ),
+        ):
+            patcher = patch(target, return_value=value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def test_every_plan_with_a_number_can_use_whatsapp(self):
+        for plan_tier in ("free", "starter", "standard", "premium", "pilot", "enterprise"):
+            with self.subTest(plan_tier=plan_tier):
+                self._as_school("school_a", plan_tier)
+                self.assertTrue(is_whatsapp_available_for_current_tenant())
+                self.assertEqual(whatsapp_configuration_errors(), [])
+
+    def test_school_without_guardian_communication_is_refused(self):
+        self._as_school("school_a", features={"guardian_communication": False})
+        self.assertFalse(is_whatsapp_available_for_current_tenant())
+
+    def test_school_without_a_number_never_uses_another_schools_number(self):
+        self._as_school("school_c")
+        self.assertFalse(is_whatsapp_available_for_current_tenant())
+        self.assertIn(
+            "No WhatsApp number is assigned to this school.",
+            whatsapp_configuration_errors(),
+        )
+        delivery = WhatsAppDelivery(
+            phone_number="+233240000009", template_name="t", language_code="en_US"
+        )
+        with patch("core.services.whatsapp.requests.post") as post:
+            with self.assertRaises(WhatsAppAPIError):
+                send_whatsapp_template(delivery)
+        post.assert_not_called()
+
+    @patch("core.services.whatsapp.requests.post", return_value=_accepted())
+    def test_each_school_sends_from_its_own_number(self, post):
+        delivery = WhatsAppDelivery(
+            phone_number="+233240000009", template_name="t", language_code="en_US"
+        )
+        for schema_name, phone_number_id in (("school_a", "111"), ("school_b", "222")):
+            with self.subTest(schema_name=schema_name):
+                self._as_school(schema_name)
+                send_whatsapp_template(delivery)
+                self.assertIn(f"/{phone_number_id}/messages", post.call_args.args[0])
+
+    def test_a_number_mapped_to_another_school_overrides_the_default(self):
+        with override_settings(WHATSAPP_PHONE_NUMBER_TENANT_MAP={"111": "school_b"}):
+            self.assertEqual(school_schema_for_phone_number_id("111"), "school_b")
+            self._as_school("school_a")
+            self.assertFalse(is_whatsapp_available_for_current_tenant())
+
+    @override_settings(BACKGROUND_JOBS_ENABLED=True)
+    @patch("core.tasks.process_whatsapp_webhook_payload_task.delay")
+    @patch("core.tasks._tenant_context")
+    def test_a_batched_webhook_is_split_between_schools(self, _context, delay):
+        from core.views import _receive_whatsapp_payload
+
+        _receive_whatsapp_payload(
+            _webhook(
+                _inbound("111", "wamid.a"),
+                _inbound("222", "wamid.b"),
+                _inbound("999", "wamid.unassigned"),
+            )
+        )
+
+        received = {
+            call.kwargs["tenant_schema"]: [
+                message["id"]
+                for entry in call.kwargs["payload"]["entry"]
+                for change in entry["changes"]
+                for message in change["value"]["messages"]
+            ]
+            for call in delay.call_args_list
+        }
+        self.assertEqual(received, {"school_a": ["wamid.a"], "school_b": ["wamid.b"]})
+
+
+@override_settings(**WHATSAPP_TEST_SETTINGS)
+class WhatsAppReliabilityTests(TestCase):
+    phone = "+233240000009"
+
+    def setUp(self):
+        WhatsAppConfiguration.objects.update_or_create(
+            pk=1, defaults={"enabled": True}
+        )
+
+    def _delivery(self, **fields):
+        defaults = {
+            "event_type": WhatsAppDelivery.EventType.GROUP,
+            "phone_number": self.phone,
+            "template_name": "school_notice",
+            "language_code": "en_US",
+            "template_parameters": ["Parent", "Notice"],
+            "dedupe_key": "reliability",
+        }
+        return WhatsAppDelivery.objects.create(**{**defaults, **fields})
+
+    def _reply(self, *, inbound_hours_ago=0, queued_minutes_ago=0):
+        now = timezone.now()
+        conversation = WhatsAppConversation.objects.create(
+            phone_number=self.phone,
+            last_inbound_at=now - timezone.timedelta(hours=inbound_hours_ago),
+        )
+        message = WhatsAppMessage.objects.create(
+            conversation=conversation,
+            direction=WhatsAppMessage.Direction.OUTBOUND,
+            sender_type=WhatsAppMessage.SenderType.STAFF,
+            body="Hello",
+            delivery_status=WhatsAppMessage.DeliveryStatus.QUEUED,
+        )
+        WhatsAppMessage.objects.filter(pk=message.pk).update(
+            updated_at=now - timezone.timedelta(minutes=queued_minutes_ago)
+        )
+        return message
+
+    def test_malformed_webhooks_are_acknowledged(self):
+        for payload in (
+            {"entry": []},
+            {"entry": None},
+            {"entry": [None, {"changes": []}, {"changes": [None, {"value": None}]}]},
+        ):
+            with self.subTest(payload=payload):
+                self.assertEqual(_post_signed(self.client, payload).status_code, 200)
+
+    def test_verification_rejects_a_non_ascii_token(self):
+        response = self.client.get(
+            reverse("core:whatsapp_webhook"),
+            {
+                "hub.mode": "subscribe",
+                "hub.verify_token": "caf\u00e9",
+                "hub.challenge": "1",
+            },
+        )
+        self.assertEqual(response.status_code, 403)
+
+    def test_webhook_for_another_number_is_ignored(self):
+        response = _post_signed(self.client, _webhook(_inbound("999")))
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(WhatsAppMessage.objects.exists())
+
+    @patch("core.services.whatsapp.requests.post", return_value=_accepted())
+    def test_stop_opts_out_staff_and_cancels_waiting_messages(self, post):
+        guardian = Guardian.objects.create(
+            full_name="Parent", phone_number="0240000009", whatsapp_opt_in=True
+        )
+        user = User.objects.create_user(username="wa-stop", password="test-password")
+        UserProfile.objects.update_or_create(
+            user=user,
+            defaults={"phone_number": self.phone, "whatsapp_opt_in": True},
+        )
+        waiting = self._delivery()
+        other = self._delivery(phone_number="+233240000010", dedupe_key="other")
+
+        process_webhook_messages(_webhook(_inbound(text="STOP")))
+
+        guardian.refresh_from_db()
+        waiting.refresh_from_db()
+        other.refresh_from_db()
+        self.assertFalse(guardian.whatsapp_opt_in)
+        self.assertFalse(UserProfile.objects.get(user=user).whatsapp_opt_in)
+        self.assertEqual(waiting.status, WhatsAppDelivery.Status.FAILED)
+        self.assertIn("opted out", waiting.last_error)
+        self.assertEqual(other.status, WhatsAppDelivery.Status.QUEUED)
+        self.assertFalse(send_whatsapp_delivery_task(str(waiting.pk)))
+        post.assert_not_called()
+
+    @patch("core.services.whatsapp.requests.post", return_value=_accepted())
+    def test_template_text_is_sent_on_one_line(self, post):
+        send_whatsapp_template(
+            self._delivery(template_parameters=["Parent", "Line one\n\nLine\ttwo"])
+        )
+        parameters = post.call_args.kwargs["json"]["template"]["components"][0][
+            "parameters"
+        ]
+        self.assertEqual(parameters[1]["text"], "Line one Line two")
+
+    @patch("core.services.whatsapp.requests.post")
+    def test_only_temporary_meta_errors_are_retried(self, post):
+        for status_code, code, retryable in (
+            (400, 132001, False),
+            (401, 190, False),
+            (400, 131056, True),
+            (429, 130429, True),
+            (503, None, True),
+        ):
+            with self.subTest(status_code=status_code, code=code):
+                post.return_value = _refused(status_code, code)
+                with self.assertRaises(WhatsAppAPIError) as caught:
+                    send_whatsapp_template(self._delivery(dedupe_key=f"{status_code}{code}"))
+                self.assertEqual(caught.exception.retryable, retryable)
+
+    @patch("core.services.whatsapp.requests.post", return_value=_refused(400, 132001))
+    def test_a_permanent_error_fails_the_delivery_at_once(self, post):
+        delivery = self._delivery()
+        self.assertFalse(send_whatsapp_delivery_task(str(delivery.pk)))
+        delivery.refresh_from_db()
+        self.assertEqual(delivery.status, WhatsAppDelivery.Status.FAILED)
+        self.assertEqual(post.call_count, 1)
+
+    @patch("core.tasks.send_whatsapp_session_message_task.apply_async")
+    def test_periodic_dispatch_requeues_a_stranded_reply(self, apply_async):
+        message = self._reply(queued_minutes_ago=10)
+        dispatch_queued_whatsapp_deliveries()
+        self.assertEqual(apply_async.call_args.kwargs["args"], [str(message.pk)])
+
+    @patch("core.tasks.send_whatsapp_session_message_task.apply_async")
+    def test_periodic_dispatch_leaves_a_fresh_reply_alone(self, apply_async):
+        self._reply()
+        dispatch_queued_whatsapp_deliveries()
+        apply_async.assert_not_called()
+
+    @patch("core.tasks.send_whatsapp_session_message_task.apply_async")
+    def test_periodic_dispatch_fails_a_reply_after_the_window(self, apply_async):
+        message = self._reply(inbound_hours_ago=25, queued_minutes_ago=10)
+        dispatch_queued_whatsapp_deliveries()
+        message.refresh_from_db()
+        self.assertEqual(message.delivery_status, WhatsAppMessage.DeliveryStatus.FAILED)
+        self.assertIn("window closed", message.last_error)
+        apply_async.assert_not_called()
+
+    def test_a_reply_being_sent_is_not_sent_twice(self):
+        message = self._reply()
+
+        def send_again(*_args, **_kwargs):
+            self.assertFalse(send_whatsapp_session_message_task(str(message.pk)))
+            return _accepted()
+
+        with patch(
+            "core.services.whatsapp.requests.post", side_effect=send_again
+        ) as post:
+            self.assertTrue(send_whatsapp_session_message_task(str(message.pk)))
+        self.assertEqual(post.call_count, 1)
+
+    @patch("core.services.whatsapp.requests.post", return_value=_accepted())
+    def test_a_reaction_is_recorded_without_a_reply(self, _post):
+        reaction = _webhook(
+            _inbound(type="reaction", reaction={"emoji": "\U0001f44d"}, wamid="wamid.r")
+        )
+        self.assertEqual(process_webhook_messages(reaction), 0)
+
+        conversation = WhatsAppConversation.objects.create(
+            phone_number=self.phone, is_resolved=True
+        )
+        self.assertEqual(process_webhook_messages(reaction), 1)
+        self.assertEqual(process_webhook_messages(reaction), 0)
+
+        conversation.refresh_from_db()
+        self.assertFalse(conversation.needs_staff_reply)
+        self.assertTrue(conversation.is_resolved)
+        self.assertEqual(
+            conversation.messages.get().direction, WhatsAppMessage.Direction.INBOUND
+        )
+
+
+@override_settings(**WHATSAPP_TEST_SETTINGS)
+class WhatsAppAdminScreenTests(TestCase):
+    def setUp(self):
+        create_active_calendar()
+        self.admin = User.objects.create_user(username="wa-admin", password="x")
+        UserProfile.objects.update_or_create(
+            user=self.admin, defaults={"role": StaffRole.ADMIN}
+        )
+        WhatsAppConfiguration.objects.update_or_create(
+            pk=1, defaults={"enabled": True}
+        )
+        self.client.force_login(self.admin)
+
+    def _save_welcome(self, text):
+        return self.client.post(
+            reverse("core:set_whatsapp_welcome"), {"welcome_message": text}
+        )
+
+    @patch("core.services.whatsapp.requests.post", return_value=_accepted())
+    def test_admin_edits_the_welcome_message_parents_see(self, _post):
+        self.assertEqual(self._save_welcome("Akwaaba to our school.").status_code, 302)
+        self.assertContains(
+            self.client.get(reverse("core:configuration")), "Akwaaba to our school."
+        )
+        log = ConfigurationAuditLog.objects.get(
+            description="WhatsApp welcome message updated."
+        )
+        self.assertEqual(log.actor, self.admin)
+
+        process_webhook_messages(_webhook(_inbound()))
+        menu = WhatsAppMessage.objects.get(
+            direction=WhatsAppMessage.Direction.OUTBOUND
+        )
+        self.assertTrue(menu.body.startswith("Akwaaba to our school."))
+
+    def test_a_long_welcome_message_is_refused(self):
+        self._save_welcome("x" * 601)
+        self.assertEqual(WhatsAppConfiguration.objects.get(pk=1).welcome_message, "")
+
+    def test_only_an_admin_may_change_the_welcome_message(self):
+        teacher = User.objects.create_user(username="wa-teacher", password="x")
+        UserProfile.objects.update_or_create(
+            user=teacher, defaults={"role": StaffRole.TEACHER}
+        )
+        self.client.force_login(teacher)
+        self._save_welcome("Changed")
+        self.assertEqual(WhatsAppConfiguration.objects.get(pk=1).welcome_message, "")
+
+    def test_group_messages_show_whatsapp_results(self):
+        campaign = GroupSMSCampaign.objects.create(
+            scope=GroupSMSCampaign.Scope.ALL_BOARDERS,
+            message="School closes on Friday.",
+            status=GroupSMSCampaign.Status.APPROVED,
+            created_by=self.admin,
+        )
+        status = WhatsAppDelivery.Status
+        for index, value in enumerate(
+            (status.READ, status.DELIVERED, status.SENT, status.QUEUED, status.FAILED)
+        ):
+            WhatsAppDelivery.objects.create(
+                campaign=campaign,
+                event_type=WhatsAppDelivery.EventType.GROUP,
+                phone_number=f"+23324000010{index}",
+                template_name="school_notice",
+                language_code="en_US",
+                status=value,
+                dedupe_key=f"results:{index}",
+            )
+        response = self.client.get(reverse("core:group_sms"))
+        self.assertContains(response, "WhatsApp: 2 delivered, 1 sent, 1 waiting")
+        self.assertContains(response, "1 failed on WhatsApp")
