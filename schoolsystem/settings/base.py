@@ -79,6 +79,7 @@ TENANT_APPS = [
     "django.contrib.staticfiles",
     "django_htmx",
     "core",
+    "finance",
 ]
 PUBLIC_APPS = [
     # Operator authentication is public-schema scoped; the marketing host drops
@@ -127,6 +128,7 @@ else:
         "django_celery_beat",
         "platform_console",
         "core",
+        "finance",
         "tenancy",
         "website",
     ]

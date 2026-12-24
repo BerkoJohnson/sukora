@@ -119,6 +119,17 @@ def exit_warnings(student):
     ):
         if count:
             warnings.append(f"{count} {singular if count == 1 else plural} still open.")
+
+    # Imported here because finance is built on core.
+    from finance.services import account_for
+
+    account = account_for(student)
+    if account.owing:
+        warnings.append(f"School fees of GH₵{account.owing:,.2f} are unpaid.")
+    if account.credit:
+        warnings.append(
+            f"GH₵{account.credit:,.2f} is held on the student's fees account."
+        )
     return warnings
 
 

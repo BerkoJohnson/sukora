@@ -439,6 +439,7 @@
             <div class="rounded-lg border border-slate-200 px-3 py-2"><strong class="text-slate-800">Security / Gate Officer</strong><br>Records and monitors student entry and departure.</div>
             <div class="rounded-lg border border-slate-200 px-3 py-2"><strong class="text-slate-800">Medical / Infirmary Lead</strong><br>Coordinates student health and infirmary care.</div>
             <div class="rounded-lg border border-slate-200 px-3 py-2"><strong class="text-slate-800">School Counsellor</strong><br>Supports student wellbeing through counselling.</div>
+            <div class="rounded-lg border border-slate-200 px-3 py-2"><strong class="text-slate-800">Bursar</strong><br>Bills students, records fee payments, and closes each day's cash. Sees the fees pages only.</div>
           </div>
         </div>
       </div>
@@ -1299,7 +1300,7 @@
       staffModal ? staffModal.querySelectorAll("input[name='form_master_classes']") : []
     );
 
-    const NON_TEACHING_ROLES = new Set(["UNASSIGNED", "ADMIN", "DOMESTIC_HEAD", "GATE_OFFICER", "MEDICAL", "COUNSELLOR"]);
+    const NON_TEACHING_ROLES = new Set(["UNASSIGNED", "ADMIN", "DOMESTIC_HEAD", "GATE_OFFICER", "MEDICAL", "COUNSELLOR", "BURSAR"]);
     const BOARDING_HOUSE_ROLES = new Set(["SENIOR_HOUSEMASTER", "HOUSEMASTER", "HOUSE_TUTOR"]);
 
     function toggleBlockVisible(el, visible, flexClass = false) {

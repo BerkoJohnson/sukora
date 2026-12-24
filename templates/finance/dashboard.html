@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+
+{% block title %}School Fees | SUKORA{% endblock %}
+
+{% block content %}
+<div class="space-y-4">
+  <h1 class="text-xl font-bold text-slate-900">School fees</h1>
+
+  <dl class="grid gap-4 sm:grid-cols-3">
+    <div class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm"><dt class="text-sm text-slate-500">Owed by students</dt><dd class="mt-1 text-xl font-bold text-slate-900">GH₵{{ total_owing|floatformat:"2g" }}</dd></div>
+    <div class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm"><dt class="text-sm text-slate-500">Received today</dt><dd class="mt-1 text-xl font-bold text-slate-900">GH₵{{ received_today|floatformat:"2g" }}</dd></div>
+    <div class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm"><dt class="text-sm text-slate-500">Paid ahead</dt><dd class="mt-1 text-xl font-bold text-slate-900">GH₵{{ total_credit|floatformat:"2g" }}</dd></div>
+  </dl>
+
+  {% if waiting_count %}
+  <p class="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+    {{ waiting_count }} request{{ waiting_count|pluralize }} waiting for approval.
+    <a href="{% url 'finance:fees_requests' %}" class="font-semibold underline">View requests</a>
+  </p>
+  {% endif %}
+
+  <section class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+    <form method="get" class="flex flex-col gap-3 p-5 sm:flex-row sm:items-end">
+      <div class="flex-1">
+        <label for="fees-search" class="mb-1 block text-sm font-medium text-slate-700">Find a student</label>
+        <input id="fees-search" type="search" name="q" value="{{ query }}" minlength="2" required placeholder="Name or admission number" class="student-form-control">
+      </div>
+      <button type="submit" class="inline-flex min-h-11 items-center justify-center rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700">Search</button>
+    </form>
+    {% if query %}
+    <ul class="divide-y divide-slate-100 border-t border-slate-200">
+      {% for student in results %}
+      <li class="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
+        <div class="min-w-0">
+          <p class="text-sm font-semibold text-slate-900">{{ student.full_name }}</p>
+          <p class="mt-0.5 text-xs text-slate-600">{{ student.admission_no }}{% if student.class_group %} · {{ student.class_group.name }}{% endif %}{% if student.has_left %} · {{ student.get_status_display }}{% endif %}</p>
+        </div>
+        <div class="flex items-center gap-3">
+          <span class="text-sm font-semibold text-slate-900">{% if student.fees_owing %}Owes GH₵{{ student.fees_owing|floatformat:"2g" }}{% elif student.fees_credit %}GH₵{{ student.fees_credit|floatformat:"2g" }} paid ahead{% else %}Nothing owed{% endif %}</span>
+          <a href="{% url 'finance:fees_student_account' student.pk %}" class="inline-flex min-h-10 items-center justify-center rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50" aria-label="Open fees account for {{ student.full_name }}">Open</a>
+        </div>
+      </li>
+      {% empty %}
+      <li class="px-5 py-10 text-center text-sm text-slate-500">No students match your search.</li>
+      {% endfor %}
+    </ul>
+    {% if has_more %}<p class="border-t border-slate-200 px-5 py-3 text-xs text-slate-500">Only the first {{ results|length }} are shown. Type more of the name.</p>{% endif %}
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

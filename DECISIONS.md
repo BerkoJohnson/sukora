@@ -579,6 +579,41 @@ and a named decision.
 
 ---
 
+## D23 — School fees are recorded by hand, with an administrator approving exceptions
+
+- **Status:** Implemented
+- **Approved by:** Project owner (2026-12-24)
+- **Date:** 2026-12-24
+- **References:** `finance/`, `core/models.py` (`StaffRole.BURSAR`), migrations `core 0109` and `finance 0001`
+
+**Old rule:** SUKORA kept no school fees. The bursar had no role of their own and was mapped
+to finance and SMS reporting only.
+
+**New rule:**
+
+- Only an administrator sets prices. A price is for one term and can be narrowed to a school
+  level, a class year, and day or boarding students. The closest match is used. Changing a
+  price does not change bills already sent.
+- The bursar has their own role, which opens the fees pages and nothing else. Administrators
+  can do everything a bursar can.
+- Payments are entered by hand as cash, bank, or mobile money. Bank and mobile money need a
+  reference. Money clears the oldest bill first, and anything extra goes towards the next bill.
+- Discounts, scholarships, payment reversals, bill cancellations, and refunds need an
+  administrator's approval. An administrator may approve their own request, because some
+  schools have only one. The request then shows that the same person did both.
+- Bills, payments, and approvals are never edited or deleted. Mistakes are cancelled or
+  reversed, and stay on the record.
+- Closing a day's cash stops more cash being added to it. A difference needs a note.
+- Unpaid fees show a warning when a student leaves, but do not stop them. Students who have
+  left can still pay.
+- Online payments, fee reminders by SMS, fees in the mobile app, prices per campus, expenses,
+  budgets, suppliers, and payroll are not included.
+
+**Reason:** Schools need bills, receipts, and a list of who owes, with a clear record of who
+allowed any reduction or refund.
+
+---
+
 ## Role model
 
 The following role mapping is approved:
@@ -588,7 +623,7 @@ The following role mapping is approved:
 | Headmaster | Named `ADMIN` account | Dedicated `HEADMASTER` role before scale-up |
 | Assistant head | `SENIOR_HOUSEMASTER` for boarding operations | Confirm whether school-wide `ADMIN` is also required |
 | Medical / infirmary lead | No system access until a scoped medical permission exists | Scoped medical role; never `ADMIN` by default |
-| Bursar | Finance and SMS reporting only | Dedicated finance/reporting permission |
+| Bursar | Own `BURSAR` role; fees pages only (`D23`) | Keep; no price changes or approvals |
 | Housemaster | Existing `HOUSEMASTER` role | No approval of their own exeats |
 | House tutor | Existing `HOUSE_TUTOR` role; create/view exeats and roll call | No approval rights |
 | Gate officer | Existing `GATE_OFFICER` role; verify and record movements | No authorization rights |

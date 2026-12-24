@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+
+{% block title %}Who owes | SUKORA{% endblock %}
+
+{% block content %}
+<div class="space-y-4">
+  <header class="flex flex-wrap items-center justify-between gap-3">
+    <div>
+      <h1 class="text-xl font-bold text-slate-900">Who owes{% if class_group %}: {{ class_group.name }}{% endif %}</h1>
+      <p class="mt-1 text-sm text-slate-600">{{ rows_page.paginator.count }} student{{ rows_page.paginator.count|pluralize }}, GH₵{{ total|floatformat:"2g" }} in total</p>
+    </div>
+    <button type="button" onclick="window.print()" class="inline-flex min-h-11 items-center justify-center rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 print:hidden">Print this page</button>
+  </header>
+
+  <dl class="grid grid-cols-2 gap-4 rounded-xl border border-slate-200 bg-white p-5 shadow-sm lg:grid-cols-4">
+    {% for band in bands %}<div><dt class="text-xs text-slate-500">{{ band.label }}</dt><dd class="mt-0.5 font-semibold text-slate-900">GH₵{{ band.total|floatformat:"2g" }}</dd></div>{% endfor %}
+  </dl>
+
+  <section class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+    <form method="get" class="flex flex-col gap-3 border-b border-slate-200 p-5 sm:flex-row sm:items-end print:hidden">
+      <div class="flex-1">
+        <label for="owing-class" class="mb-1 block text-sm font-medium text-slate-700">Class</label>
+        <select id="owing-class" name="class" class="student-form-control">
+          <option value="">All classes</option>
+          {% for item in classes %}<option value="{{ item.pk }}" {% if item.pk == class_group.pk %}selected{% endif %}>{{ item.name }}</option>{% endfor %}
+        </select>
+      </div>
+      <button type="submit" class="inline-flex min-h-11 items-center justify-center rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">Show</button>
+    </form>
+    <ul class="divide-y divide-slate-100">
+      {% for row in rows_page %}
+      <li class="flex flex-wrap items-center justify-between gap-3 px-5 py-4 text-sm">
+        <div class="min-w-0">
+          <a href="{% url 'finance:fees_student_account' row.student.pk %}" class="font-semibold text-brand-700 hover:text-brand-900">{{ row.student.full_name }}</a>
+          <p class="mt-0.5 text-xs text-slate-600">{{ row.student.admission_no }}{% if row.student.class_group %} · {{ row.student.class_group.name }}{% endif %}{% if row.student.has_left %} · {{ row.student.get_status_display }}{% endif %}</p>
+        </div>
+        <div class="text-right">
+          <p class="font-semibold text-slate-900">GH₵{{ row.owing|floatformat:"2g" }}</p>
+          <p class="mt-0.5 text-xs {% if row.days_overdue %}font-semibold text-rose-700{% else %}text-slate-600{% endif %}">{% if row.days_overdue %}GH₵{{ row.overdue|floatformat:"2g" }} is up to {{ row.days_overdue }} day{{ row.days_overdue|pluralize }} late{% else %}Not yet due{% endif %}</p>
+        </div>
+      </li>
+      {% empty %}
+      <li class="px-5 py-10 text-center text-sm text-slate-500">Nobody owes fees{% if class_group %} in this class{% endif %}.</li>
+      {% endfor %}
+    </ul>
+  </section>
+
+  {% if rows_page.has_other_pages %}
+  <nav class="flex items-center justify-between rounded-xl border border-slate-200 bg-white px-5 py-4 text-sm shadow-sm print:hidden" aria-label="Student pages">
+    {% if rows_page.has_previous %}<a class="font-semibold text-brand-700 hover:text-brand-900" href="?{% if pagination_query %}{{ pagination_query }}&amp;{% endif %}page={{ rows_page.previous_page_number }}">Previous</a>{% else %}<span class="text-slate-400">Previous</span>{% endif %}
+    <span class="text-slate-600">Page {{ rows_page.number }} of {{ rows_page.paginator.num_pages }}</span>
+    {% if rows_page.has_next %}<a class="font-semibold text-brand-700 hover:text-brand-900" href="?{% if pagination_query %}{{ pagination_query }}&amp;{% endif %}page={{ rows_page.next_page_number }}">Next</a>{% else %}<span class="text-slate-400">Next</span>{% endif %}
+  </nav>
+  {% endif %}
+</div>
+{% endblock %}

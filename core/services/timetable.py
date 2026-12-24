@@ -972,6 +972,7 @@ def assign_teacher_to_subject_class(
         StaffRole.GATE_OFFICER,
         StaffRole.MEDICAL,
         StaffRole.COUNSELLOR,
+        StaffRole.BURSAR,
     } or not teacher.is_teaching_staff:
         raise ValidationError(
             "Only staff members marked as a Classroom / Subject Teacher can be assigned to teach a subject."

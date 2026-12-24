@@ -1140,7 +1140,7 @@ is entered securely at the end.
 | Argument | Required | Meaning |
 | :--- | :--- | :--- |
 | `--username` | Required for non-interactive use | Login username; must be unique within the selected school. |
-| `--role` | Required for non-interactive use | `superadmin`, `admin`, `senior-housemaster`, `housemaster`, `house-tutor`, `gate-officer`, or `medical`. |
+| `--role` | Required for non-interactive use | `superadmin`, `admin`, `senior-housemaster`, `housemaster`, `house-tutor`, `gate-officer`, `medical`, or `bursar`. |
 | `--schema` | Required for non-interactive tenant use | School schema name. Rejected if tenancy is disabled. |
 | `--email` | No | Email address. |
 | `--first-name`, `--last-name` | No | User name fields. |
@@ -2898,6 +2898,7 @@ change.
 | **Housemaster / Housemistress (`HOUSEMASTER`)** | Assigned house | View house student records and exeats; create requests and approve, reject, cancel or reschedule exeats for their house; run roll calls; handle house discipline and disputes; view house-scoped reports; request and review roll-call corrections. | Cannot authorize a general emergency override or decide a roll-call correction. Cannot use gate controls or see other houses' restricted records. |
 | **House Tutor (`HOUSE_TUTOR`)** | Assigned house; roll call is further limited to assigned dormitories | View house students and exeats; submit exeat requests; run assigned-house roll calls; request corrections to closed roll-call sessions; record conduct incidents. | Cannot approve, reject or authorize exeats; decide roll-call corrections; use gate controls; access the school-wide student registry or restricted reports. |
 | **Medical / Infirmary Lead (`MEDICAL`)** | Medical exeats | View medical exeats and confirm required medical information; approve or use the medical override path for medical exeats. | Cannot create exeat requests, approve non-medical exeats, authorize general emergency exeats, or use gate controls. |
+| **Bursar (`BURSAR`)** | School fees; one campus if assigned to it | Bill classes, record payments, print receipts and statements, see who owes, close the day's cash, and ask for discounts, scholarships, reversals, bill cancellations and refunds. | Cannot set prices, approve requests, or open student, exeat, medical or conduct records. |
 | **Teacher (`TEACHER`)** | Exeats they created or that require their confirmation | View those exeats and confirm or decline a confirmation assigned to the Teacher role. | Cannot create or approve exeat requests, access unrelated exeats, or use gate controls. |
 | **Gate Officer (`GATE_OFFICER`)** | Main gate | Verify exeats and record student departures and returns. | Cannot create, approve or manage exeat requests, or access house/student-management functions solely by holding this role. |
 | **Unassigned (`UNASSIGNED`)** | No school operational scope | Sign in where an account is active. | Has no role-granted access to the staff workflows above; an administrator must assign an appropriate role. |

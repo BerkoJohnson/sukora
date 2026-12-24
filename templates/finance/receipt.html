@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+
+{% block title %}Receipt {{ payment.receipt_number }} | SUKORA{% endblock %}
+
+{% block content %}
+<div class="mx-auto max-w-3xl space-y-4">
+  <div class="flex flex-wrap items-center justify-between gap-3 print:hidden">
+    <a href="{% url 'finance:fees_student_account' payment.student_id %}" class="inline-flex min-h-10 items-center text-sm font-medium text-brand-700 hover:text-brand-900 print:hidden">Back to fees account</a>
+    <button type="button" onclick="window.print()" class="inline-flex min-h-11 items-center justify-center rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700">Print receipt</button>
+  </div>
+
+  <article class="space-y-4 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+    <header class="border-b border-slate-200 pb-4">
+      <p class="text-lg font-bold text-slate-900">{{ school_configuration.name }}</p>
+      {% if school_configuration.address or school_configuration.contact_number %}<p class="text-sm text-slate-600">{{ school_configuration.address }}{% if school_configuration.address and school_configuration.contact_number %} · {% endif %}{{ school_configuration.contact_number }}</p>{% endif %}
+      <h1 class="mt-3 text-base font-semibold text-slate-900">School fees receipt {{ payment.receipt_number }}</h1>
+    </header>
+    {% if payment.reversed_at %}<p class="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm font-semibold text-rose-800">This payment was reversed on {{ payment.reversed_at|date:"j M Y" }}. This receipt is not valid.</p>{% endif %}
+    <dl class="grid gap-4 text-sm sm:grid-cols-2">
+      <div><dt class="text-slate-500">Student</dt><dd class="mt-0.5 font-medium text-slate-900">{{ payment.student.full_name }} · {{ payment.student.admission_no }}</dd></div>
+      <div><dt class="text-slate-500">Amount</dt><dd class="mt-0.5 text-lg font-bold text-slate-900">GH₵{{ payment.amount|floatformat:"2g" }}</dd></div>
+      <div><dt class="text-slate-500">Date paid</dt><dd class="mt-0.5 font-medium text-slate-900">{{ payment.paid_on|date:"j M Y" }}</dd></div>
+      <div><dt class="text-slate-500">Paid by</dt><dd class="mt-0.5 font-medium text-slate-900">{{ payment.get_method_display }}{% if payment.reference %} · {{ payment.reference }}{% endif %}</dd></div>
+      {% if payment.payer_name %}<div><dt class="text-slate-500">Received from</dt><dd class="mt-0.5 font-medium text-slate-900">{{ payment.payer_name }}</dd></div>{% endif %}
+      <div><dt class="text-slate-500">Received by</dt><dd class="mt-0.5 font-medium text-slate-900">{{ payment.received_by_name }}</dd></div>
+      <div><dt class="text-slate-500">Balance on {% now "j M Y" %}</dt><dd class="mt-0.5 font-medium text-slate-900">{% if account.credit %}GH₵{{ account.credit|floatformat:"2g" }} paid ahead{% elif account.owing %}GH₵{{ account.owing|floatformat:"2g" }} still owed{% else %}Nothing owed{% endif %}</dd></div>
+    </dl>
+  </article>
+</div>
+{% endblock %}

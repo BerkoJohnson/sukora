@@ -27,6 +27,7 @@ ROLE_MAP = {
     "gate-officer": StaffRole.GATE_OFFICER,
     "medical": StaffRole.MEDICAL,
     "counsellor": StaffRole.COUNSELLOR,
+    "bursar": StaffRole.BURSAR,
 }
 ROLE_CHOICES = ("superadmin", *ROLE_MAP)
 HOUSEMASTER_ROLES = {"senior-housemaster", "housemaster", "house-tutor"}

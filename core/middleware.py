@@ -6,6 +6,9 @@ from django.urls import reverse
 
 from core.permissions import get_available_workspaces, get_workspaces_for_route
 
+# Apps whose pages belong to a school and follow its workspaces and subscription.
+SCHOOL_NAMESPACES = frozenset({"core", "finance"})
+
 READ_ONLY_EXEMPT_CORE_ROUTES = frozenset(
     {
         "login",
@@ -34,7 +37,9 @@ class ActiveWorkspaceMiddleware:
             return None
 
         resolver_match = getattr(request, "resolver_match", None)
-        if not resolver_match or "core" not in resolver_match.namespaces:
+        if not resolver_match or SCHOOL_NAMESPACES.isdisjoint(
+            resolver_match.namespaces
+        ):
             return None
         route_name = getattr(resolver_match, "url_name", None)
 

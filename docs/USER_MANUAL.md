@@ -141,6 +141,33 @@ returning student needs a new ID card.
 For an applicant from another school, choose **Transfer from another school** as the type of
 entry on the admission application.
 
+### 2.11 Bill and collect school fees
+
+**Set prices (administrator).** Open **School Fees → Fee prices** and choose **Add a price**.
+Enter the fee, the term and the amount. Choose a class year, or day or boarding, only if the
+price differs for them. Changing a price does not change bills already sent.
+
+**Bill a class.** Open **School Fees → Bill a class**, choose the class, term and pay-by date,
+then select **Preview bills**. Check the amounts before you select **Bill students**. Billing a
+class again adds only fees a student has not been billed for.
+
+**Record a payment.** Find the student on the **School Fees** page, open their account and
+choose **Record payment**. Bank and mobile money payments need the reference. Check it against
+your statement, then print the receipt.
+
+- Money clears the oldest bill first. Anything extra goes towards the next bill.
+- A student who has left can still pay.
+
+**Ask for a change.** On the student's fees account, choose **Discount or scholarship**,
+**Cancel bill**, **Reverse** or **Refund** and give the reason. An administrator decides under
+**School Fees → Fee approvals**. Do not pay out a refund before it is approved.
+
+**See who owes.** **School Fees → Who owes** lists unpaid fees by how late they are.
+
+**Close the day's cash.** Open **School Fees → Cash closing**, count the cash and enter the
+total. Add a note if it does not match. No more cash can be added to that day afterwards, so
+close only when you have finished.
+
 ## 3. Capacity exceptions
 
 Dormitory capacity is blocked by default. Only the Headmaster/ADMIN or Senior

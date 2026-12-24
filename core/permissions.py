@@ -146,6 +146,9 @@ CONDUCT_ROLES = (
 )
 CONDUCT_MANAGEMENT_ROLES = (*CONDUCT_ROLES, StaffRole.ACADEMIC_HEAD)
 
+# Fees pages. Prices and approvals are for ADMIN_ROLES only.
+FINANCE_ROLES = (StaffRole.ADMIN, StaffRole.BURSAR)
+
 DISPUTE_ROLES = (
     StaffRole.ADMIN,
     StaffRole.DOMESTIC_HEAD,
@@ -668,6 +671,7 @@ def filter_exeats_for_user(user, queryset):
             StaffRole.ACADEMIC_HEAD,
             StaffRole.HOD,
             StaffRole.COUNSELLOR,
+            StaffRole.BURSAR,
         ):
             return queryset.none()
     if (
@@ -811,6 +815,7 @@ NON_TEACHING_ROLES = (
     StaffRole.GATE_OFFICER,
     StaffRole.MEDICAL,
     StaffRole.COUNSELLOR,
+    StaffRole.BURSAR,
 )
 
 DUAL_HAT_OFFICIAL_ROLES = (
@@ -1132,6 +1137,8 @@ def get_available_workspaces(user):
         hat_specs["medical"] = ("Infirmary / Medical", "core:sick_bay_visits")
     if welfare_enabled and profile.role == StaffRole.COUNSELLOR:
         hat_specs["counsellor"] = ("Guidance & Counselling", "core:dashboard")
+    if profile.role == StaffRole.BURSAR:
+        hat_specs["bursar"] = ("School Fees", "finance:fees_dashboard")
     if has_hod:
         hat_specs["hod"] = ("HOD Department", "core:hod_dashboard")
     if has_form_master:
@@ -1151,6 +1158,7 @@ def get_available_workspaces(user):
         StaffRole.GATE_OFFICER: "gate",
         StaffRole.MEDICAL: "medical",
         StaffRole.COUNSELLOR: "counsellor",
+        StaffRole.BURSAR: "bursar",
     }
     primary_key = primary_key_map.get(profile.role)
     if primary_key and primary_key in hat_specs:
@@ -1167,6 +1175,7 @@ def get_available_workspaces(user):
         "gate",
         "medical",
         "counsellor",
+        "bursar",
     ):
         if key in hat_specs:
             label, url_name = hat_specs[key]
@@ -1362,6 +1371,21 @@ _WORKSPACE_URL_ROUTE_MAP = {
     "set_sms_enabled": ("admin",),
     "set_whatsapp_enabled": ("admin",),
     "set_whatsapp_two_way": ("admin",),
+    # Routes in the finance app.
+    "fees_dashboard": ("admin", "bursar"),
+    "fees_prices": ("admin", "bursar"),
+    "fees_price_create": ("admin",),
+    "fees_price_edit": ("admin",),
+    "fees_price_delete": ("admin",),
+    "fees_bill_run": ("admin", "bursar"),
+    "fees_student_account": ("admin", "bursar"),
+    "fees_payment_create": ("admin", "bursar"),
+    "fees_receipt": ("admin", "bursar"),
+    "fees_requests": ("admin", "bursar"),
+    "fees_request_create": ("admin", "bursar"),
+    "fees_request_decide": ("admin", "bursar"),
+    "fees_owing": ("admin", "bursar"),
+    "fees_cash_closing": ("admin", "bursar"),
 }
 
 

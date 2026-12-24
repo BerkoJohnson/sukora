@@ -1004,7 +1004,8 @@ NOT_INCLUDED = (
     "No parent, guardian or student login — staff operate the system, while "
     "guardians confirm exeats via single-use SMS links.",
     "No academic grading, examination results or class timetables.",
-    "No school fees, billing or payment collection from parents.",
+    "No online fee payments from parents — the bursar records cash, bank and "
+    "mobile money payments by hand.",
     "No library, catering, clinical medical-chart or payroll records.",
     "No transport, vehicle or GPS tracking.",
     "No biometric or fingerprint capture — roll call is entered by staff "

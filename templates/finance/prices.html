@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+
+{% block title %}Fee prices | SUKORA{% endblock %}
+
+{% block content %}
+<div class="space-y-4">
+  <header class="flex flex-wrap items-center justify-between gap-3">
+    <h1 class="text-xl font-bold text-slate-900">Fee prices</h1>
+    {% if can_edit and term %}<a href="{% url 'finance:fees_price_create' %}?term={{ term.pk }}" class="inline-flex min-h-11 items-center justify-center rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700">Add a price</a>{% endif %}
+  </header>
+
+  <section class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+    {% if terms %}
+    <form method="get" class="flex flex-col gap-3 border-b border-slate-200 p-5 sm:flex-row sm:items-end">
+      <div class="flex-1">
+        <label for="price-term" class="mb-1 block text-sm font-medium text-slate-700">Term</label>
+        <select id="price-term" name="term" class="student-form-control">
+          {% for item in terms %}<option value="{{ item.pk }}" {% if item.pk == term.pk %}selected{% endif %}>{{ item }}</option>{% endfor %}
+        </select>
+      </div>
+      <button type="submit" class="inline-flex min-h-11 items-center justify-center rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">Show</button>
+    </form>
+    {% endif %}
+    <ul class="divide-y divide-slate-100">
+      {% for price in prices %}
+      <li class="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
+        <div class="min-w-0">
+          <p class="text-sm font-semibold text-slate-900">{{ price.item.name }}</p>
+          <p class="mt-0.5 text-xs text-slate-600">{{ price.level_label }} · {{ price.residency_label }}</p>
+        </div>
+        <div class="flex items-center gap-3">
+          <span class="text-sm font-semibold text-slate-900">GH₵{{ price.amount|floatformat:"2g" }}</span>
+          {% if can_edit %}<a href="{% url 'finance:fees_price_edit' price.pk %}" class="inline-flex min-h-10 items-center justify-center rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50" aria-label="Change price for {{ price }}">Change</a>{% endif %}
+        </div>
+      </li>
+      {% empty %}
+      <li class="px-5 py-10 text-center text-sm text-slate-500">{% if not terms %}Add an academic term in Configuration first.{% elif can_edit %}No prices for this term yet.{% else %}No prices for this term yet. An administrator sets them.{% endif %}</li>
+      {% endfor %}
+    </ul>
+  </section>
+</div>
+{% endblock %}

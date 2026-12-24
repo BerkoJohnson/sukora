@@ -575,6 +575,8 @@ def dashboard_view(request):
             return redirect("core:gate_dashboard")
         if effective_ws == "medical":
             return redirect("core:sick_bay_visits")
+        if effective_ws == "bursar":
+            return redirect("finance:fees_dashboard")
 
     if profile and profile.role == StaffRole.DOMESTIC_HEAD and not request.user.is_superuser and effective_ws not in ("teaching", "boarding"):
         return redirect("core:domestic_head_dashboard")
@@ -10558,6 +10560,9 @@ def delete_configuration_entity_view(request, entity, entity_id):
             (instance.admission_applications, "admission application(s)"),
             (instance.staff_profiles, "staff profile(s)"),
             (instance.sms_campaigns, "guardian SMS campaign(s)"),
+            (instance.fee_payments, "fee payment(s)"),
+            (instance.fee_refunds, "fee refund(s)"),
+            (instance.cash_closings, "cash closing(s)"),
         ):
             count = relation.count()
             if count:
@@ -10606,8 +10611,14 @@ def delete_configuration_entity_view(request, entity, entity_id):
             blockers.append("the active academic year")
     elif entity == "term":
         period_count = instance.academic_periods.count()
+        price_count = instance.fee_prices.count()
+        bill_count = instance.fee_bills.count()
         if period_count:
             blockers.append(f"{period_count} calendar period(s)")
+        if price_count:
+            blockers.append(f"{price_count} fee price(s)")
+        if bill_count:
+            blockers.append(f"{bill_count} student bill(s)")
         if instance.is_current:
             blockers.append("the active term")
     elif entity == "exeat_category":

@@ -296,7 +296,7 @@
         </svg>
         <span x-show="!sidebarCollapsed" class="truncate">Dashboard</span>
       </a>
-      {% elif active_workspace == 'teaching' or active_workspace == 'form_master' or active_workspace == 'hod' or active_workspace == 'academic_head' %}
+      {% elif active_workspace == 'teaching' or active_workspace == 'form_master' or active_workspace == 'hod' or active_workspace == 'academic_head' or active_workspace == 'bursar' %}
       {% else %}
       <a href="{% if active_workspace_url %}{{ active_workspace_url }}{% else %}{% url 'core:dashboard' %}{% endif %}"
          aria-label="Dashboard" title="Dashboard"
@@ -379,6 +379,55 @@
         <span class="truncate">Document requirements</span>
       </a>
       {% endif %}
+      {% endif %}
+
+      {% if can_manage_fees and active_workspace == 'admin' or can_manage_fees and active_workspace == 'bursar' %}
+      <a href="{% url 'finance:fees_dashboard' %}" title="School Fees" aria-label="School Fees"
+         {% if current_url_name in 'fees_dashboard fees_student_account fees_payment_create fees_receipt fees_request_create' %}aria-current="page"{% endif %}
+         class="group flex items-center gap-3 px-2.5 py-2.5 rounded-lg text-slate-300 hover:bg-slate-800/70 hover:text-white font-medium transition-all relative {% if current_url_name in 'fees_dashboard fees_student_account fees_payment_create fees_receipt fees_request_create' %}bg-slate-800 text-white font-semibold shadow-sm{% endif %}">
+        {% if current_url_name in 'fees_dashboard fees_student_account fees_payment_create fees_receipt fees_request_create' %}
+          <span class="absolute left-0 top-1.5 bottom-1.5 w-1 bg-brand-500 rounded-r"></span>
+        {% endif %}
+        <svg class="w-4 h-4 shrink-0 transition-colors {% if current_url_name in 'fees_dashboard fees_student_account fees_payment_create fees_receipt fees_request_create' %}text-sky-400{% else %}text-slate-400 group-hover:text-slate-200{% endif %}" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z"/>
+        </svg>
+        <span x-show="!sidebarCollapsed" class="truncate">School Fees</span>
+      </a>
+      <a href="{% url 'finance:fees_bill_run' %}"
+         title="Bill a class" aria-label="Bill a class"
+         {% if current_url_name in 'fees_bill_run' %}aria-current="page"{% endif %}
+         class="group relative ml-7 flex items-center gap-3 rounded-lg px-2.5 py-2 text-[11px] font-medium transition-all {% if current_url_name in 'fees_bill_run' %}bg-slate-800 text-white font-semibold{% else %}text-slate-400 hover:bg-slate-800/70 hover:text-white{% endif %}">
+        {% if current_url_name in 'fees_bill_run' %}<span class="absolute left-0 top-1.5 bottom-1.5 w-1 bg-brand-500 rounded-r"></span>{% endif %}
+        <span class="truncate">Bill a class</span>
+      </a>
+      <a href="{% url 'finance:fees_owing' %}"
+         title="Who owes" aria-label="Who owes"
+         {% if current_url_name in 'fees_owing' %}aria-current="page"{% endif %}
+         class="group relative ml-7 flex items-center gap-3 rounded-lg px-2.5 py-2 text-[11px] font-medium transition-all {% if current_url_name in 'fees_owing' %}bg-slate-800 text-white font-semibold{% else %}text-slate-400 hover:bg-slate-800/70 hover:text-white{% endif %}">
+        {% if current_url_name in 'fees_owing' %}<span class="absolute left-0 top-1.5 bottom-1.5 w-1 bg-brand-500 rounded-r"></span>{% endif %}
+        <span class="truncate">Who owes</span>
+      </a>
+      <a href="{% url 'finance:fees_requests' %}"
+         title="Fee approvals" aria-label="Fee approvals"
+         {% if current_url_name in 'fees_requests' %}aria-current="page"{% endif %}
+         class="group relative ml-7 flex items-center gap-3 rounded-lg px-2.5 py-2 text-[11px] font-medium transition-all {% if current_url_name in 'fees_requests' %}bg-slate-800 text-white font-semibold{% else %}text-slate-400 hover:bg-slate-800/70 hover:text-white{% endif %}">
+        {% if current_url_name in 'fees_requests' %}<span class="absolute left-0 top-1.5 bottom-1.5 w-1 bg-brand-500 rounded-r"></span>{% endif %}
+        <span class="truncate">Fee approvals</span>
+      </a>
+      <a href="{% url 'finance:fees_cash_closing' %}"
+         title="Cash closing" aria-label="Cash closing"
+         {% if current_url_name in 'fees_cash_closing' %}aria-current="page"{% endif %}
+         class="group relative ml-7 flex items-center gap-3 rounded-lg px-2.5 py-2 text-[11px] font-medium transition-all {% if current_url_name in 'fees_cash_closing' %}bg-slate-800 text-white font-semibold{% else %}text-slate-400 hover:bg-slate-800/70 hover:text-white{% endif %}">
+        {% if current_url_name in 'fees_cash_closing' %}<span class="absolute left-0 top-1.5 bottom-1.5 w-1 bg-brand-500 rounded-r"></span>{% endif %}
+        <span class="truncate">Cash closing</span>
+      </a>
+      <a href="{% url 'finance:fees_prices' %}"
+         title="Fee prices" aria-label="Fee prices"
+         {% if current_url_name in 'fees_prices fees_price_create fees_price_edit' %}aria-current="page"{% endif %}
+         class="group relative ml-7 flex items-center gap-3 rounded-lg px-2.5 py-2 text-[11px] font-medium transition-all {% if current_url_name in 'fees_prices fees_price_create fees_price_edit' %}bg-slate-800 text-white font-semibold{% else %}text-slate-400 hover:bg-slate-800/70 hover:text-white{% endif %}">
+        {% if current_url_name in 'fees_prices fees_price_create fees_price_edit' %}<span class="absolute left-0 top-1.5 bottom-1.5 w-1 bg-brand-500 rounded-r"></span>{% endif %}
+        <span class="truncate">Fee prices</span>
+      </a>
       {% endif %}
 
       {% if can_lookup_teacher_students and active_workspace == 'teaching' or can_lookup_teacher_students and active_workspace == 'admin' %}
@@ -837,7 +886,7 @@
       </button>
       
       <!-- Global Command Palette Search -->
-      {% if not hide_global_search and request.resolver_match.url_name not in 'gate_security gate_find_student teacher_student_lookup' %}
+      {% if not hide_global_search and active_workspace != 'bursar' and request.resolver_match.url_name not in 'gate_security gate_find_student teacher_student_lookup' %}
         {% include "components/global_search.html" %}
       {% endif %}
 

@@ -25,6 +25,7 @@ from core.permissions import (
     ADMIN_ROLES,
     DOMESTIC_LEADERSHIP_ROLES,
     SCHOOL_WIDE_BOARDING_ROLES,
+    FINANCE_ROLES,
     STUDENT_MANAGEMENT_ROLES,
     STUDENT_RECORD_ROLES,
     ROLL_CALL_ROLES,
@@ -742,6 +743,8 @@ def header_context(request) -> Dict[str, Any]:
         role_display = "Medical / Infirmary Lead"
     elif role == StaffRole.COUNSELLOR:
         role_display = "School Counsellor"
+    elif role == StaffRole.BURSAR:
+        role_display = "Bursar"
     elif role == StaffRole.HOUSE_TUTOR:
         role_display = "House Tutor"
     elif role == StaffRole.TEACHER:
@@ -776,6 +779,8 @@ def header_context(request) -> Dict[str, Any]:
         jurisdiction_scope = "Form Class Oversight & Conduct"
     elif role == StaffRole.COUNSELLOR:
         jurisdiction_scope = "Guidance & Student Counselling"
+    elif role == StaffRole.BURSAR:
+        jurisdiction_scope = "School Fees & Payments"
     elif role == StaffRole.TEACHER:
         jurisdiction_scope = "Teaching, Classroom Attendance & Conduct"
     elif assigned_house:
@@ -852,6 +857,7 @@ def header_context(request) -> Dict[str, Any]:
     can_view_config = is_super or bool(profile and profile.has_role(StaffRole.ADMIN))
     can_view_config_audit = is_super or bool(profile and profile.has_role(*ADMIN_ROLES))
     can_manage_students = is_super or bool(profile and profile.has_role(*STUDENT_MANAGEMENT_ROLES))
+    can_manage_fees = is_super or bool(profile and profile.has_role(*FINANCE_ROLES))
     can_access_student_registry = can_manage_students or bool(
         profile
         and (
@@ -1029,6 +1035,7 @@ def header_context(request) -> Dict[str, Any]:
         "can_view_config": can_view_config,
         "can_view_config_audit": can_view_config_audit,
         "can_manage_students": can_manage_students,
+        "can_manage_fees": can_manage_fees,
         "can_access_student_registry": can_access_student_registry,
         "can_view_student_records": can_view_student_records,
         "can_lookup_teacher_students": can_lookup_teacher_students,

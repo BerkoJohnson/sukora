@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+
+{% block title %}{{ title }}: {{ student.full_name }} | SUKORA{% endblock %}
+
+{% block content %}
+<div class="mx-auto max-w-3xl space-y-4">
+  <header>
+    <a href="{% url 'finance:fees_student_account' student.pk %}" class="inline-flex min-h-10 items-center text-sm font-medium text-brand-700 hover:text-brand-900 print:hidden">Back to fees account</a>
+    <h1 class="mt-1 text-xl font-bold text-slate-900">{{ title }}</h1>
+    <p class="mt-1 text-sm text-slate-600">{{ student.full_name }} · {{ student.admission_no }}{% if bill %} · Bill {{ bill.number }}, {{ bill.term }}{% endif %}{% if payment %} · Receipt {{ payment.receipt_number }}, GH₵{{ payment.amount|floatformat:"2g" }}{% endif %}</p>
+  </header>
+
+  <form method="post" class="space-y-4 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+    {% csrf_token %}
+    <p class="text-sm text-slate-600">
+      {% if kind == 'cancel_bill' %}The student will no longer owe this bill, and any money paid stays on the account.{% elif kind == 'reversal' %}Use this when the payment was entered by mistake or the money never arrived.{% elif kind == 'refund' %}GH₵{{ account.credit|floatformat:"2g" }} is held on this account. Pay the money out only after approval.{% else %}This lowers what the student owes on this bill.{% endif %}
+      Nothing changes until an administrator approves it.
+    </p>
+    {% include "core/partials/form_fields.html" with form=form %}
+    <div class="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+      <a href="{% url 'finance:fees_student_account' student.pk %}" class="inline-flex min-h-11 items-center justify-center rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">Back</a>
+      <button type="submit" class="inline-flex min-h-11 items-center justify-center rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700">Send for approval</button>
+    </div>
+  </form>
+</div>
+{% endblock %}

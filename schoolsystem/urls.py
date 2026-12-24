@@ -32,6 +32,7 @@ urlpatterns = [
     path("healthz/", healthz_view),
     path('admin/', admin.site.urls),
     path('api/v1/', include('core.api.urls')),
+    path('fees/', include('finance.urls')),
     path('', include('core.urls')),
 ]
 

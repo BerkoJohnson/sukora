@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+
+{% block title %}{% if price %}Change price{% else %}Add a price{% endif %} | SUKORA{% endblock %}
+
+{% block content %}
+<div class="mx-auto max-w-3xl space-y-4">
+  <header>
+    <a href="{% url 'finance:fees_prices' %}" class="inline-flex min-h-10 items-center text-sm font-medium text-brand-700 hover:text-brand-900 print:hidden">Back to prices</a>
+    <h1 class="mt-1 text-xl font-bold text-slate-900">{% if price %}Change price{% else %}Add a price{% endif %}</h1>
+    {% if price %}<p class="mt-1 text-sm text-slate-600">Bills already sent keep the old price.</p>{% endif %}
+  </header>
+
+  <form method="post" class="space-y-4 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+    {% csrf_token %}
+    {% include "core/partials/form_fields.html" with form=form %}
+    <datalist id="fee-names">{% for item in fee_names %}<option value="{{ item.name }}"></option>{% endfor %}</datalist>
+    <div class="flex justify-end">
+      <button type="submit" class="inline-flex min-h-11 items-center justify-center rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700">Save price</button>
+    </div>
+  </form>
+
+  {% if price %}
+  <form method="post" action="{% url 'finance:fees_price_delete' price.pk %}" class="flex justify-end">
+    {% csrf_token %}
+    <button type="submit" class="inline-flex min-h-11 items-center justify-center rounded-lg border border-rose-300 px-4 py-2 text-sm font-semibold text-rose-700 hover:bg-rose-50">Remove this price</button>
+  </form>
+  {% endif %}
+</div>
+{% endblock %}

@@ -964,6 +964,7 @@ class StaffRole(models.TextChoices):
     GATE_OFFICER = "GATE_OFFICER", "Security / Gate Officer"
     MEDICAL = "MEDICAL", "Medical / Infirmary Lead"
     COUNSELLOR = "COUNSELLOR", "School Counsellor"
+    BURSAR = "BURSAR", "Bursar"
 
 
 _NON_TEACHING_ROLE_VALUES = frozenset(
@@ -973,6 +974,7 @@ _NON_TEACHING_ROLE_VALUES = frozenset(
         StaffRole.GATE_OFFICER,
         StaffRole.MEDICAL,
         StaffRole.COUNSELLOR,
+        StaffRole.BURSAR,
     }
 )
 
@@ -5385,6 +5387,7 @@ class AuditEvent(models.Model):
         API_TOKEN_REVOKED = "api_token_revoked", "API token revoked"
         STUDENT_SCAN = "student_scan", "Student record scanned"
         STUDENT_STATUS = "student_status", "Student transfer, withdrawal or return"
+        FINANCE = "finance", "School fees"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     actor = models.ForeignKey(

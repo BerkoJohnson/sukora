@@ -1,0 +1,96 @@
+{% extends "base.html" %}
+
+{% block title %}Fees: {{ student.full_name }} | SUKORA{% endblock %}
+
+{% block content %}
+<div class="space-y-4">
+  <header class="flex flex-wrap items-start justify-between gap-3">
+    <div>
+      <a href="{% url 'finance:fees_dashboard' %}" class="inline-flex min-h-10 items-center text-sm font-medium text-brand-700 hover:text-brand-900 print:hidden">School fees</a>
+      <p class="hidden text-sm font-semibold text-slate-900 print:block">{{ school_configuration.name }}</p>
+      <h1 class="mt-1 text-xl font-bold text-slate-900">{{ student.full_name }}</h1>
+      <p class="mt-1 text-sm text-slate-600">{{ student.admission_no }}{% if student.class_group %} · {{ student.class_group.name }}{% endif %} · {{ student.get_residency_display }}{% if student.has_left %} · {{ student.get_status_display }}{% endif %}</p>
+      <p class="hidden text-sm text-slate-600 print:block">Statement on {{ today|date:"j M Y" }}</p>
+    </div>
+    <div class="flex flex-wrap gap-2 print:hidden">
+      <button type="button" onclick="window.print()" class="inline-flex min-h-11 items-center justify-center rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">Print statement</button>
+      {% if account.credit %}<a href="{% url 'finance:fees_request_create' student.pk 'refund' %}" class="inline-flex min-h-11 items-center justify-center rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">Refund</a>{% endif %}
+      <a href="{% url 'finance:fees_payment_create' student.pk %}" class="inline-flex min-h-11 items-center justify-center rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700">Record payment</a>
+    </div>
+  </header>
+
+  <dl class="grid gap-4 rounded-xl border border-slate-200 bg-white p-5 shadow-sm sm:grid-cols-3">
+    <div><dt class="text-sm text-slate-500">Billed</dt><dd class="mt-0.5 font-semibold text-slate-900">GH₵{{ account.billed|floatformat:"2g" }}</dd></div>
+    <div><dt class="text-sm text-slate-500">Paid</dt><dd class="mt-0.5 font-semibold text-slate-900">GH₵{{ account.paid|floatformat:"2g" }}{% if account.refunded %} <span class="text-xs font-normal text-slate-600">(GH₵{{ account.refunded|floatformat:"2g" }} refunded)</span>{% endif %}</dd></div>
+    <div><dt class="text-sm text-slate-500">{% if account.credit %}Paid ahead{% else %}Owes{% endif %}</dt><dd class="mt-0.5 text-lg font-bold text-slate-900">GH₵{% if account.credit %}{{ account.credit|floatformat:"2g" }}{% else %}{{ account.owing|floatformat:"2g" }}{% endif %}</dd></div>
+  </dl>
+  {% if account.credit %}<p class="text-sm text-slate-600 print:hidden">Money paid ahead goes towards the next bill automatically.</p>{% endif %}
+
+  <section class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+    <h2 class="border-b border-slate-200 px-5 py-4 text-base font-semibold text-slate-900">Bills</h2>
+    <ul class="divide-y divide-slate-100">
+      {% for state in account.bills %}
+      <li class="flex flex-wrap items-start justify-between gap-3 px-5 py-4 text-sm">
+        <div class="min-w-0 flex-1">
+          <p class="font-semibold text-slate-900">{{ state.bill.number }} · {{ state.bill.term }}</p>
+          <p class="mt-0.5 text-xs text-slate-600">{{ state.bill.class_name }} · Sent {{ state.bill.issued_on|date:"j M Y" }} · Pay by {{ state.bill.due_on|date:"j M Y" }}</p>
+          <p class="mt-1 text-xs text-slate-600">{% for line in state.lines %}{{ line.item.name }} GH₵{{ line.amount|floatformat:"2g" }}{% if not forloop.last %}, {% endif %}{% endfor %}{% if state.discount %}, less GH₵{{ state.discount|floatformat:"2g" }} discount{% endif %}</p>
+          <div class="mt-2 flex flex-wrap gap-4 text-xs print:hidden">
+            {% if state.net %}<a href="{% url 'finance:fees_request_create' student.pk 'discount' %}?bill={{ state.bill.pk }}" class="font-semibold text-brand-700 hover:text-brand-900" aria-label="Discount for bill {{ state.bill.number }}">Discount or scholarship</a>{% endif %}
+            <a href="{% url 'finance:fees_request_create' student.pk 'cancel_bill' %}?bill={{ state.bill.pk }}" class="font-semibold text-brand-700 hover:text-brand-900" aria-label="Cancel bill {{ state.bill.number }}">Cancel bill</a>
+          </div>
+        </div>
+        <div class="text-right">
+          <p class="font-semibold text-slate-900">GH₵{{ state.net|floatformat:"2g" }}</p>
+          <p class="mt-0.5 text-xs {% if state.left and state.days_overdue %}font-semibold text-rose-700{% else %}text-slate-600{% endif %}">{% if not state.left %}Paid{% else %}GH₵{{ state.left|floatformat:"2g" }} left{% if state.days_overdue %} · {{ state.days_overdue }} day{{ state.days_overdue|pluralize }} late{% endif %}{% endif %}</p>
+        </div>
+      </li>
+      {% empty %}
+      <li class="px-5 py-8 text-center text-sm text-slate-500">No bills yet.</li>
+      {% endfor %}
+      {% for bill in cancelled_bills %}
+      <li class="px-5 py-3 text-xs text-slate-500 print:hidden">{{ bill.number }} · {{ bill.term }} · Cancelled on {{ bill.cancelled_at|date:"j M Y" }}</li>
+      {% endfor %}
+    </ul>
+  </section>
+
+  <section class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+    <h2 class="border-b border-slate-200 px-5 py-4 text-base font-semibold text-slate-900">Payments</h2>
+    <ul class="divide-y divide-slate-100">
+      {% for payment in payments %}
+      <li class="flex flex-wrap items-start justify-between gap-3 px-5 py-4 text-sm {% if payment.reversed_at %}print:hidden{% endif %}">
+        <div class="min-w-0">
+          <p class="font-semibold text-slate-900">{{ payment.receipt_number }} · {{ payment.paid_on|date:"j M Y" }}</p>
+          <p class="mt-0.5 text-xs text-slate-600">{{ payment.get_method_display }}{% if payment.reference %} · {{ payment.reference }}{% endif %} · Received by {{ payment.received_by_name }}</p>
+          <div class="mt-2 flex flex-wrap gap-4 text-xs print:hidden">
+            <a href="{% url 'finance:fees_receipt' payment.pk %}" class="font-semibold text-brand-700 hover:text-brand-900" aria-label="Receipt {{ payment.receipt_number }}">Receipt</a>
+            {% if not payment.reversed_at %}<a href="{% url 'finance:fees_request_create' student.pk 'reversal' %}?payment={{ payment.pk }}" class="font-semibold text-brand-700 hover:text-brand-900" aria-label="Reverse payment {{ payment.receipt_number }}">Reverse</a>{% endif %}
+          </div>
+        </div>
+        <p class="font-semibold {% if payment.reversed_at %}text-slate-500{% else %}text-slate-900{% endif %}">{% if payment.reversed_at %}<s>GH₵{{ payment.amount|floatformat:"2g" }}</s> Reversed{% else %}GH₵{{ payment.amount|floatformat:"2g" }}{% endif %}</p>
+      </li>
+      {% empty %}
+      <li class="px-5 py-8 text-center text-sm text-slate-500">No payments yet.</li>
+      {% endfor %}
+    </ul>
+  </section>
+
+  {% if fee_requests %}
+  <section class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm print:hidden">
+    <h2 class="border-b border-slate-200 px-5 py-4 text-base font-semibold text-slate-900">Requests</h2>
+    <ul class="divide-y divide-slate-100">
+      {% for item in fee_requests %}
+      <li class="flex flex-wrap items-start justify-between gap-3 px-5 py-4 text-sm">
+        <div class="min-w-0">
+          <p class="font-semibold text-slate-900">{{ item.get_kind_display }}{% if item.bill %} · {{ item.bill.number }}{% elif item.payment %} · {{ item.payment.receipt_number }}{% endif %} · GH₵{{ item.amount|floatformat:"2g" }}</p>
+          <p class="mt-0.5 text-xs text-slate-600">{{ item.reason }}</p>
+          <p class="mt-0.5 text-xs text-slate-500">Requested by {{ item.requested_by_name }}{% if item.decided_by_name %} · {{ item.get_status_display }} by {{ item.decided_by_name }} on {{ item.decided_at|date:"j M Y" }}{% if item.self_decided %} (same person){% endif %}{% endif %}</p>
+        </div>
+        <span class="rounded-full px-2.5 py-1 text-xs font-semibold {% if item.status == 'pending' %}bg-amber-50 text-amber-800{% elif item.status == 'approved' %}bg-emerald-50 text-emerald-800{% else %}bg-slate-100 text-slate-700{% endif %}">{{ item.get_status_display }}</span>
+      </li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+</div>
+{% endblock %}

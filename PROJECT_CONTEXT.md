@@ -31,6 +31,14 @@ Do not use this as a second task plan or copy unrelated task details into it.
 - Web only: the mobile API has no transfer, withdrawal, or re-admission endpoints.
 - `AdmissionApplication.entry_type`, `previous_school`, and `previous_class` record a transfer in. Tests: `core.test_student_status`.
 
+## School Fees — `D23` (2026-12-24)
+- The `finance` app is a tenant app. Pages are under `/fees/`; URL names start with `fees_` because `core.permissions._WORKSPACE_URL_ROUTE_MAP` matches on the name alone. `core.middleware.SCHOOL_NAMESPACES` applies the workspace check and read-only lock to `finance`, so add any new school app there.
+- `finance/services.py` is the only place that writes money records. Balances are never stored: `account_for` (one student) and `balances` (many) both work them out, and a test checks that they agree.
+- Lock order: student rows first, then the `NumberSequence` row. Closing cash and cash refunds also take the `receipt` lock.
+- `finance` models refuse `delete()`. `core/views.py` blocks deleting a term or campus that has fee records. The mobile API's `_delete_blockers` does not list fee records yet, so that request fails with a server error; the records stay protected.
+- Prices are not per campus. Fees are not in Django Admin or the mobile API.
+- Tests: `finance.tests`. `FinanceTenantIsolationTests` needs `schoolsystem.settings.tenancy_test`. `core.api.tests.factories.create_student` turns a boarder without a house into a day student.
+
 ## Platform Feature Catalog
 - The six consolidated feature keys are defined by `tenancy.entitlements.CANONICAL_FEATURE_GROUPS`; `tenancy.services.feature_catalog` supplies their catalog metadata and an owner-triggered, idempotent creator for missing `FeatureGroupDefinition` rows.
 - The Platform Console exposes this catalog at `/features/`; syncing creates only missing canonical definitions and records `feature_catalog_sync` in `PlatformAuditLog`. It does not change tenant entitlements or billing.

@@ -58,7 +58,7 @@ greenfield prototype. Verified end-to-end strengths:
 | **School configuration** | `SchoolConfiguration` now stores legal and display identity, enabled levels, ownership, residency mode, language, timezone, currency, and locale; policies, approval hierarchies, notification templates, and document templates remain absent. |
 | **Non-SHS levels** | `AcademicTerm.LevelChoice`, `ReservedPeriod.LevelScope`, and explicit `ClassGroup` level/grade/stream fields support KG, Primary, JHS, SHS, and SHTS. Legacy SHS name parsing remains a fallback. |
 | **Admissions** | Staff-recorded applications, document checklists, decisions, and registration exist. Online enquiries/applications, offers, official transfer documents, duplicate merge, and effective-dated status history are absent or partial. |
-| **Finance** | No fee schedules, student invoices, receipts, allocations, arrears, concessions, cashiering, budgets, suppliers, or financial reports. The `tenancy` billing models are platform-subscription billing, not school fees. |
+| **Finance** | Prices, student bills, hand-recorded payments, receipts, arrears, approvals, and daily cash closing exist (`finance`, `D23`). Online payments, budgets, expenses, suppliers, and period reports do not. The `tenancy` billing models are platform-subscription billing, not school fees. |
 | **Payments** | No Ghana payment-provider adapter, callback processing, invoice matching, exception queue, or settlement reconciliation. |
 | **HR** | Staff accounts, roles, invites, teacher attendance, and assignments exist. Employment status, qualifications, leave, payroll, onboarding/offboarding checklists, and staff history are absent. |
 | **Guardian portal** | Guardians are contact records. There is no guardian login, invitation lifecycle, scoped access, consent acceptance, or revocation. |
@@ -75,11 +75,11 @@ module level):
 
 | Status | Rows |
 |---|---:|
-| Implemented | 129 |
-| Partial | 126 |
-| Missing | 78 |
-| Blocked | 7 |
-| Unverified | 4 |
+| Implemented | 156 |
+| Partial | 125 |
+| Missing | 57 |
+| Blocked | 3 |
+| Unverified | 3 |
 
 The tally is a planning indicator, not a completion percentage: a "Partial"
 row can represent a small gap (for example, a missing language variant) or a
@@ -253,7 +253,7 @@ academic year and class structure for KG/Primary/JHS without code changes, so
 | SIS-05 | Attendance and assessment summaries | Partial | Student record and teaching dashboards expose summaries; not a single authoritative SIS summary with definitions. |
 | SIS-06 | Boarding/house allocation | Implemented | `house`, `dormitory`, `room`, `bed_number`, placement audit. |
 | SIS-07 | Welfare, discipline, health with access boundaries | Partial | Discipline and sickbay are role-gated; no field-level access or safeguarding case boundary. |
-| SIS-08 | Fee/account status references | Missing | No finance domain to reference. |
+| SIS-08 | Fee/account status references | Implemented | The student record links to the fees account for administrators (`D23`). |
 | SIS-09 | Documents and portrait | Partial | Portrait and ID export; admission/status documents absent. |
 | SIS-10 | Status and data-completeness indicators | Implemented | `_data_completeness_report` flags missing photo, placement, guardian data, etc. |
 | SIS-11 | Configurable mandatory fields by level | Missing | Form/model validation is global; no per-level mandatory-field configuration. |
@@ -383,19 +383,19 @@ repository. Do not market these as WAEC/GES-compliant.
 
 | ID | Requirement | Status | Evidence / gap |
 |---|---|---|---|
-| FIN-01 | Fee categories and schedules by level/class/term/type | Missing | No fee models. |
-| FIN-02 | Student invoices and statements | Missing | `tenancy` invoices bill the school's SUKORA subscription, not students. |
-| FIN-03 | Discounts, scholarships, sponsorships, concessions | Missing | No models or approval workflow. |
-| FIN-04 | Receipts and payment allocations | Missing | No student receipts or allocation ledger. |
-| FIN-05 | Arrears and ageing | Missing | No ledger. |
-| FIN-06 | Credit notes/refunds with approval | Missing | No school-finance credit note. |
-| FIN-07 | Cash, bank, mobile-money recording | Missing | No manual payment/receipt model. |
-| FIN-08 | Bursar cashiering and daily reconciliation | Missing | No bursar role in `StaffRole`, no cashier session or reconciliation. |
+| FIN-01 | Fee categories and schedules by level/class/term/type | Implemented | Fees and prices per term, by school level, class year, and day or boarding (`finance`, `D23`). |
+| FIN-02 | Student invoices and statements | Implemented | Bills per student, billed by class, with a printable statement (`finance/services.py`). |
+| FIN-03 | Discounts, scholarships, sponsorships, concessions | Partial | Discounts and scholarships need an administrator's approval. No sponsor record that can be billed or pay for a group. |
+| FIN-04 | Receipts and payment allocations | Implemented | Numbered receipts. Payments are shared across bills oldest first, worked out when read rather than stored. |
+| FIN-05 | Arrears and ageing | Implemented | Who owes, grouped by how late the bill is and filtered by class. |
+| FIN-06 | Credit notes/refunds with approval | Implemented | Bill cancellations, payment reversals, and refunds need an administrator's approval and stay on the record. |
+| FIN-07 | Cash, bank, mobile-money recording | Implemented | Cash, bank, and mobile money are entered by hand; bank and mobile money need a reference. |
+| FIN-08 | Bursar cashiering and daily reconciliation | Partial | Bursar role and daily cash closing with a note for any difference. No matching of bank or mobile money statements. |
 | FIN-09 | Income and expenditure tracking | Missing | No ledger. |
 | FIN-10 | Budgets and cost centres | Missing | No models. |
 | FIN-11 | Suppliers and purchase records | Missing | No models. |
-| FIN-12 | Financial reports and audit trail | Missing | No finance reports or finance audit events. |
-| FIN-13 | Role separation for initiate/approve/reconcile | Missing | No finance permissions or separation-of-duties tests. |
+| FIN-12 | Financial reports and audit trail | Partial | Balances, arrears, cash closing, and finance audit events exist. No income report by period or export. |
+| FIN-13 | Role separation for initiate/approve/reconcile | Partial | The bursar asks and an administrator approves. An administrator may approve their own request, and this is shown. |
 
 ### 4.11 Payment integrations and MoMo reconciliation (PAY)
 
@@ -460,7 +460,7 @@ worker/scheduler, and quota controls are verified. "Queued" is not "delivered."
 | BRD-13 | Leave/return calendar | Partial | Exeat scheduling/list views; no consolidated boarding leave calendar. |
 | BRD-14 | House-level notices and welfare checks | Partial | House-scoped group SMS and welfare/infirmary report; no house notice board or welfare-check workflow. |
 | BRD-15 | Boarding incident and escalation workflow | Partial | Discipline and late-return incidents; no boarding-specific incident model. |
-| BRD-16 | Boarding fee reference/invoice link | Missing | No finance domain. |
+| BRD-16 | Boarding fee reference/invoice link | Partial | Boarding prices are billed to boarders. A bill is not linked to a bed or dormitory. |
 | BRD-17 | Boarding dashboards and occupancy forecasting | Partial | Dashboards/occupancy; no forecasting. |
 
 ### 4.14 Exeat, leave, gate movement and student safety (EXE)
@@ -541,7 +541,7 @@ without an approved access/retention policy.
 | DOC-01 | Admission letters | Missing | Document checklist records only; no letter generation. |
 | DOC-02 | Student status letters | Missing | No template/workflow. |
 | DOC-03 | Report cards | Implemented | Terminal report card templates/services. |
-| DOC-04 | Receipts and statements | Missing | No finance domain. |
+| DOC-04 | Receipts and statements | Implemented | Printable fee receipts and statements (`templates/finance/`). |
 | DOC-05 | Transfer/completion documents | Partial | Completion fields/progression; no document generation. |
 | DOC-06 | Staff documents | Missing | No HR document generation. |
 | DOC-07 | Configurable school letterhead | Partial | Logo/name available; no letterhead template. |
@@ -558,7 +558,7 @@ without an approved access/retention policy.
 | RPT-03 | Assessment performance and trends | Partial | Broadsheets/teaching analytics; no trend report. |
 | RPT-04 | Progression, completion, transfer | Partial | Progression records; no dedicated outcome report. |
 | RPT-05 | Teacher workload and timetable utilisation | Partial | Teacher timetable/workload views; no utilisation report. |
-| RPT-06 | Fees billed/collected/outstanding/ageing | Missing | No finance data. |
+| RPT-06 | Fees billed/collected/outstanding/ageing | Partial | Outstanding and ageing are on the Who owes page, and today's receipts on the fees page. No billed or collected report by period. |
 | RPT-07 | Payment reconciliation and exceptions | Missing | No payments data. |
 | RPT-08 | Guardian communication delivery and response | Partial | SMS usage/delivery report; no response analytics. |
 | RPT-09 | Boarding occupancy and capacity | Implemented | Boarding KPIs, occupancy, room register, demographics. |
@@ -579,7 +579,7 @@ without an approved access/retention policy.
 
 | ID | Requirement | Status | Evidence / gap |
 |---|---|---|---|
-| WEB-01 | Product information and verified feature claims | Partial | Public site exists, but copy is stale/SHS-centric and says "No academic grading" and "No school fees" despite assessment code existing and finance being absent. |
+| WEB-01 | Product information and verified feature claims | Partial | Public site exists. The fees line now says payments are recorded by hand (`D23`), but the site still says "No academic grading" although assessment exists. |
 | WEB-02 | Demo request and enquiry capture | Implemented | `DemoRequest`, form, rate limiting, email/SMS notification. |
 | WEB-03 | School onboarding application | Missing | Demo request only; platform onboarding is internal. |
 | WEB-04 | Privacy notice and contact details | Implemented | Privacy/terms pages and contact page. |
@@ -719,7 +719,7 @@ without an approved access/retention policy.
 | 6.2 Transfer or withdrawal | Missing | Status values exist, but no request, authority check, clearance, allocation closure, document issue, or notification workflow. |
 | 6.3 Exeat lifecycle | Implemented | All 11 steps exist, including late-return escalation and immutable history. Closed-year error handling needs a fix. |
 | 6.4 Roll call | Implemented | All 8 steps exist, including post-closure correction and second approval. Correction cancellation is absent. |
-| 6.5 Fees and payment reconciliation | Missing | No fee schedule, invoice, payment, allocation, exception queue, or settlement reconciliation. |
+| 6.5 Fees and payment reconciliation | Partial | Pricing, billing, payments, approvals, and daily cash closing work (`D23`). No matching against bank or mobile money statements. |
 | 6.6 Bulk guardian communication | Implemented | Audience selection, preview/count/cost, approval, queueing, delivery state, retry/dedupe, opt-out, audit. Targeting is narrower than the spec's full matrix. |
 | 6.7 Student/guardian portal access | Missing | No guardian identity lifecycle or scoped portal. |
 | 6.8 Support and restore request | Partial | Support ticket + time-limited access token exist. Restore is a CLI operation with checksum/dry-run; no school-authorised restore-request workflow or split-key custody evidence. |
