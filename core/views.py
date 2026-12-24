@@ -25,6 +25,7 @@ from django.http import (
     JsonResponse,
 )
 from django.shortcuts import get_object_or_404, redirect, render
+from django.template.loader import render_to_string
 from django.urls import reverse
 from django.utils import timezone
 from django.db import DatabaseError, IntegrityError, connection, transaction
@@ -301,6 +302,14 @@ from .services.student_import import (
     validate_student_roster,
 )
 from .services.student_id import make_qr_data_uri
+from .services.student_contacts import (
+    BLOCKED_VISITOR_MESSAGE,
+    blocked_match,
+    collection_rows,
+    contact_list,
+    nobody_may_collect,
+    record_approved_visit,
+)
 from .services.student_status import allowed_kinds
 from .services.public_student_pass import public_student_pass_state
 from .services.calendar_guard import active_academic_terms, describe_terms
@@ -4657,9 +4666,12 @@ def student_record_view(request, student_pk):
         "actor",
     ).order_by("-effective_on", "-created_at")
     status_requests = student.status_requests.all()
+    contacts = contact_list(student)
 
     context = {
         "student": student,
+        "contacts": contacts,
+        "nobody_may_collect": nobody_may_collect(contacts),
         "status_history": status_requests.filter(
             status=StudentStatusRequest.Status.COMPLETED
         ).order_by("-effective_on", "-created_at"),
@@ -8852,13 +8864,24 @@ def gate_find_student_view(request):
     context = {
         "query": query,
         "students": students_with_status,
+        "collection_rows": collection_rows(
+            item["student"] for item in students_with_status
+        ),
         "query_too_short": bool(query) and len(query) < 2,
         "hide_global_search": True,
     }
     if request.htmx:
-        return render(
-            request, "core/operations/partials/gate_student_search_results.html", context
+        response = render(
+            request, "core/students/partials/collection_list.html", context
         )
+        response.write(
+            render_to_string(
+                "core/operations/partials/gate_student_search_results.html",
+                context,
+                request,
+            )
+        )
+        return response
     return render(request, "core/operations/gate_find_student.html", context)
 
 
@@ -13203,6 +13226,7 @@ def gate_visitors_view(request):
 
     now = timezone.now()
     today = timezone.localdate()
+    blocked_visit = None
 
     if request.method == "POST":
         visitor_name = request.POST.get("visitor_name", "").strip()
@@ -13243,6 +13267,24 @@ def gate_visitors_view(request):
                     messages.error(request, "That student was not found in your campus scope.")
                     return redirect("core:gate_visitors")
 
+        blocked = (
+            blocked_match(student.pk, name=visitor_name, phones=(visitor_phone,))
+            if student
+            else None
+        )
+        if blocked and request.POST.get("office_approved") != "yes":
+            blocked_visit = {
+                "message": BLOCKED_VISITOR_MESSAGE,
+                "student": student,
+                "visitor_name": visitor_name,
+                "fields": [
+                    (name, value)
+                    for name, value in request.POST.items()
+                    if name not in ("csrfmiddlewaretoken", "office_approved")
+                ],
+            }
+
+    if request.method == "POST" and not blocked_visit:
         logged_by_name = request.user.get_full_name() or request.user.username
 
         visitor_log = GateVisitorLog(
@@ -13264,6 +13306,11 @@ def gate_visitors_view(request):
             resolve_operational_term(visitor_log, student=student)
         except Exception:
             pass
+        if blocked:
+            visitor_log.office_approved = True
+            record_approved_visit(
+                student, actor=request.user, visitor_name=visitor_name
+            )
         visitor_log.save()
 
         messages.success(
@@ -13365,6 +13412,7 @@ def gate_visitors_view(request):
             "search_query": search_q,
             "relationships": relationship_choices,
             "today_date": today,
+            "blocked_visit": blocked_visit,
         },
     )
 

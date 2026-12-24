@@ -263,6 +263,7 @@ class BasicPageTests(PageSweep):
         ("dashboard", StaffRole.ADMIN), ("configuration", StaffRole.ADMIN),
         ("student_create", StaffRole.ADMIN), ("student_edit", StaffRole.ADMIN),
         ("student_record", StaffRole.ADMIN), ("student_registry", StaffRole.ADMIN),
+        ("student_contacts", StaffRole.ADMIN),
         ("student_import", StaffRole.ADMIN), ("admission_create", StaffRole.ADMIN),
         ("reports", StaffRole.ADMIN), ("hod_dashboard", StaffRole.ADMIN),
         ("fees_dashboard", StaffRole.BURSAR), ("sick_bay_visits", StaffRole.MEDICAL),

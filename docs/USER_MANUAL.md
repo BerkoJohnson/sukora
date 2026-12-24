@@ -237,6 +237,34 @@ marks**. The teacher corrects the marks and submits them again.
 
 Report cards and broadsheets say **Provisional** until the marks on them are approved.
 
+### 2.14 Record who may collect a child
+
+Open the student's record, view the full record and choose **Manage contacts**.
+
+**Add a person.** Choose **Add a contact** and enter their name, phone number and relationship. Say
+whether they may collect the child, and who to call first in an emergency. School messages still go
+only to the main and second guardian, which you change on **Edit Student**.
+
+**Confirm existing guardians.** They start as **Not confirmed**. Choose **Edit details** beside each
+one and answer **May collect the child**.
+
+**Check a number.** Call the person, then choose **Mark number as checked**. If their number changes,
+check it again.
+
+**Block a person (administrators only).** Choose **Block this person** and give the reason. To block
+the main guardian, also choose who takes over. Use **Block someone not listed** for anyone else.
+
+- They get no more messages about this child, and any open exeat link sent to them stops working.
+- They cannot be added back as a guardian or contact until an administrator unblocks them.
+- Other staff see "Must not collect. Call the office." Only administrators can read the reason.
+
+**Class teachers** see who may collect each student under **Collection** on their class page.
+
+**At the gate**, search for the student to see who may collect them. If a blocked person asks to visit
+the child, the page stops the check-in. Call the office. Check them in only if the office approves.
+
+Open **History of changes** at the bottom of the contacts page to see who changed what.
+
 ## 3. Capacity exceptions
 
 Dormitory capacity is blocked by default. Only the Headmaster/ADMIN or Senior

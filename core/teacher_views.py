@@ -134,6 +134,7 @@ from core.services.teaching_learning import (
     update_classwork_exercise,
     update_examination_config,
 )
+from core.services.student_contacts import collection_rows
 from core.services.timetable import (
     assign_teacher_to_subject_class,
     build_classroom_timetable_matrix,
@@ -1699,6 +1700,9 @@ def _handle_form_master_workspace(
         if timetable
         else None
     )
+    class_collection_rows = collection_rows(
+        row["student"] for row in overview["student_summaries"]
+    )
 
     return render(
         request,
@@ -1719,6 +1723,10 @@ def _handle_form_master_workspace(
                 DisciplinaryCode.objects.filter(is_active=True).order_by("severity", "name")
             ),
             "class_matrix": class_matrix,
+            "collection_rows": class_collection_rows,
+            "without_collector_count": sum(
+                row["nobody_may_collect"] for row in class_collection_rows
+            ),
             "can_report_conduct": can_submit_classroom_conduct(request.user),
             **_requester_exeats_context(request.user),
         },

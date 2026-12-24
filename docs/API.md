@@ -652,6 +652,8 @@ within `API_MAX_UPLOAD_BYTES`; the student-photo validator also enforces its
 `POST /students/<id>/edit/` accepts a partial JSON object or multipart form and
 fills omitted fields from the existing record before validating it with the
 same form. Explicitly empty optional guardian fields clear those links.
+A person blocked for that student (`D27`) is refused as a guardian, by name or
+phone number, with `400 validation_error` on the guardian phone field.
 Class progression is not editable here; use the preview/confirm workflow below.
 Successful updates return `200`, record before/after audit snapshots, and accept
 an `Idempotency-Key`. Housemasters cannot edit student records.
@@ -818,6 +820,10 @@ invalid transitions return `409 dispute_state_error`; self-review returns
 | `GET` | `/gate/duty-assignments/` | A/S | List shifts; supports `active=true|false` |
 | `POST` | `/gate/duty-assignments/` | A/S | Create an approved gate shift |
 | `POST` | `/gate/duty-assignments/<id>/cancel/` | A/S | Cancel a shift |
+
+`POST /gate/visitors/` refuses a visitor who is blocked for the student they
+name (`D27`) with `400 validation_error`. Nothing is recorded. If the school
+office approves the visit, check the person in on the web gate page.
 
 Gate-duty operations require the `exeat_gate` feature. Assignment creation
 accepts `user`, `gate_name`, `starts_at`, `ends_at`, and optional

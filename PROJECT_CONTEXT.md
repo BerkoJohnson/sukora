@@ -68,6 +68,15 @@ Do not use this as a second task plan or copy unrelated task details into it.
 - `is_provisional` drives the "Provisional" label. `needs_approval` is off only for results from school years before this change, set by migration `0112`; reopening one turns it on.
 - Tests: `core.test_mark_approval`.
 
+## Guardian Contacts And Collection — `D27` (2026-12-24)
+- `Student.guardian` and `secondary_guardian` are still the only people messages go to. `StudentContact` adds the relationship, collection permission, call order and phone check for one person and one child, and lists everyone else. A guardian without a row shows as "Not confirmed".
+- A blocked person is never on those two fields. That alone keeps them out of SMS, WhatsApp and exeat links, so any new way to set a guardian must refuse them with `blocked_match` in `core/services/student_contacts.py`. `Student.clean()` refuses the same `Guardian` record as a last check, but not a new record with the same name or number.
+- Roster import only creates new students, so nobody can be blocked for them yet. If it ever updates students, add the check.
+- Write contacts only through `core/services/student_contacts.py`, which records history as `AuditEvent` rows whose `metadata.event` starts with `student_contact_`. Django Admin is read-only.
+- Never show `blocked_reason` to anyone but administrators. Class teacher and gate lists must not show the other contacts' phone numbers.
+- `GateVisitorLog.save()` refuses a blocked visitor unless `office_approved` is set, which also covers the mobile app.
+- Tests: `core.test_student_contacts`.
+
 ## Platform Feature Catalog
 - The six consolidated feature keys are defined by `tenancy.entitlements.CANONICAL_FEATURE_GROUPS`; `tenancy.services.feature_catalog` supplies their catalog metadata and an owner-triggered, idempotent creator for missing `FeatureGroupDefinition` rows.
 - The Platform Console exposes this catalog at `/features/`; syncing creates only missing canonical definitions and records `feature_catalog_sync` in `PlatformAuditLog`. It does not change tenant entitlements or billing.

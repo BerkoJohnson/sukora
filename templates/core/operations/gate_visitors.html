@@ -34,6 +34,23 @@
   <!-- Top Hero Header & Nav Tabs -->
   {% include "core/operations/partials/gate_header_nav.html" with active_tab="visitors" %}
 
+  {% if blocked_visit %}
+  <section class="rounded-xl border-2 border-rose-600 bg-rose-50 p-5 dark:bg-rose-950/50" role="alert" aria-labelledby="blocked-visit-title">
+    <h2 id="blocked-visit-title" class="text-base font-bold text-rose-900 dark:text-rose-100">Stop: {{ blocked_visit.visitor_name }} for {{ blocked_visit.student.full_name }}</h2>
+    <p class="mt-1 text-sm font-semibold text-rose-900 dark:text-rose-100">{{ blocked_visit.message }}</p>
+    <p class="mt-1 text-sm text-rose-800 dark:text-rose-200">They have not been checked in.</p>
+    <div class="mt-4 flex flex-wrap gap-2">
+      <a href="{% url 'core:gate_visitors' %}" class="inline-flex min-h-11 items-center rounded-lg bg-rose-700 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-800">Do not check in</a>
+      <form method="post" action="{% url 'core:gate_visitors' %}" data-confirm-message="Has the school office approved this visit? Your name will be kept with it.">
+        {% csrf_token %}
+        {% for name, value in blocked_visit.fields %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
+        <input type="hidden" name="office_approved" value="yes">
+        <button type="submit" class="inline-flex min-h-11 items-center rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">Office approved, check in</button>
+      </form>
+    </div>
+  </section>
+  {% endif %}
+
   <!-- Quick Metrics & Actions Bar -->
   <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
     <div class="bg-white dark:bg-[#131b2e] border border-slate-200 dark:border-slate-700/80 rounded-xl p-4 shadow-xs">

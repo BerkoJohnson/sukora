@@ -21,6 +21,7 @@ from urllib.parse import urlsplit
 
 from django.conf import settings
 from django.db import transaction
+from django.db.models import Q
 from django.urls import reverse
 from django.utils import timezone
 
@@ -523,6 +524,51 @@ def reissue_guardian_decision_link(exeat, request, *, actor=None):
         },
     )
     return link, deliveries
+
+
+def cancel_decision_links(student, phones):
+    """Close this student's open consent links that were sent to ``phones``.
+
+    Returns ``(links closed, pending requests already answered from phones)``.
+    """
+    phones = {phone for phone in map(normalize_phone_number, phones) if phone}
+    if not phones:
+        return 0, 0
+    pending = Exeat.objects.select_for_update(of=("self",)).filter(
+        student=student, status=Exeat.Status.PENDING
+    )
+    sent_to_phones = (
+        Q(guardian_decision_phone__in=phones)
+        | Q(
+            pk__in=SMSDelivery.objects.filter(
+                exeat__student=student,
+                event_type=SMSDelivery.EventType.REQUESTED,
+                phone_number__in=phones,
+            ).values("exeat")
+        )
+        | Q(
+            pk__in=WhatsAppDelivery.objects.filter(
+                exeat__student=student,
+                event_type=WhatsAppDelivery.EventType.REQUESTED,
+                phone_number__in=phones,
+            ).values("exeat")
+        )
+    )
+    closed = (
+        pending.filter(sent_to_phones, guardian_decision="")
+        .exclude(guardian_decision_token_hash="")
+        .update(
+            guardian_decision_token_hash="",
+            guardian_decision_expires_at=None,
+            updated_at=timezone.now(),
+        )
+    )
+    answered = (
+        pending.filter(guardian_decision_phone__in=phones)
+        .exclude(guardian_decision="")
+        .count()
+    )
+    return closed, answered
 
 
 def _notify_staff_of_guardian_decision(exeat, decision):

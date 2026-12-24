@@ -1,6 +1,7 @@
 from django.urls import path
 from . import (
     billing_views,
+    student_contact_views,
     student_status_views,
     support_views,
     teacher_views,
@@ -273,6 +274,11 @@ urlpatterns = [
         "students/<uuid:student_pk>/edit/",
         views.student_registration_view,
         name="student_edit",
+    ),
+    path(
+        "students/<uuid:student_pk>/contacts/",
+        student_contact_views.student_contacts_view,
+        name="student_contacts",
     ),
     path("conduct/", views.conduct_list_view, name="conduct_list"),
     path("conduct/export/", views.conduct_export_view, name="conduct_export"),

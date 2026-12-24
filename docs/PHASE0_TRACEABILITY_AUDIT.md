@@ -75,9 +75,9 @@ module level):
 
 | Status | Rows |
 |---|---:|
-| Implemented | 159 |
-| Partial | 125 |
-| Missing | 54 |
+| Implemented | 165 |
+| Partial | 123 |
+| Missing | 50 |
 | Blocked | 3 |
 | Unverified | 3 |
 
@@ -268,15 +268,15 @@ academic year and class structure for KG/Primary/JHS without code changes, so
 
 | ID | Requirement | Status | Evidence / gap |
 |---|---|---|---|
-| GUA-01 | Multiple guardians per student | Partial | Exactly two FKs (`guardian`, `secondary_guardian`); no arbitrary many-to-many relationship. |
+| GUA-01 | Multiple guardians per student | Implemented | Main and second guardian on `Student`, plus any number of `StudentContact` rows (`D27`). |
 | GUA-02 | One guardian linked to multiple students | Implemented | `Guardian.dependents` / `secondary_dependents`. |
-| GUA-03 | Relationship type | Missing | No parent/legal guardian/caregiver/sponsor/emergency-contact designation. |
-| GUA-04 | Primary and emergency contact designations | Partial | Primary vs secondary FK implies priority; no emergency-contact flag or ordering. |
-| GUA-05 | Permitted pickup/collection authority | Missing | No field or verification record. |
+| GUA-03 | Relationship type | Implemented | `StudentContact.relationship`, per child (`D27`). |
+| GUA-04 | Primary and emergency contact designations | Implemented | Main and second guardian, plus `StudentContact.emergency_order` (`D27`). |
+| GUA-05 | Permitted pickup/collection authority | Implemented | `StudentContact.can_collect`, shown to class teachers and the gate, with history (`D27`). No daily log of who collected each child. |
 | GUA-06 | Communication channels and preferences | Partial | Phone, alternate phone, WhatsApp opt-in; no per-channel preference or language. |
 | GUA-07 | Consent/notice records and opt-out | Partial | WhatsApp consent timestamp/actor and `SMSOptOut`; inbound STOP/START automation is available, but no general consent/notice register. |
-| GUA-08 | Verified contact details and verification history | Missing | No verification state or history. |
-| GUA-09 | Restricted-contact/safeguarding flags | Missing | No restricted-contact flag or access rule. |
+| GUA-08 | Verified contact details and verification history | Implemented | Staff record that a number was checked; a changed number needs a new check. History is in `AuditEvent` (`D27`). |
+| GUA-09 | Restricted-contact/safeguarding flags | Implemented | Administrators block a person for one child; `core/services/student_contacts.py` enforces it (`D27`). |
 | GUA-10 | Guardian portal/mobile identity lifecycle | Missing | No guardian account, invitation, terms acceptance, or revocation. |
 | GUA-11 | Guardian scoped access to authorised students | Missing | No guardian authentication or scoped data access. |
 | GUA-12 | Change requests and school verification | Missing | No guardian-initiated change-request workflow. |
@@ -846,9 +846,9 @@ Ordered by dependency:
 5. **Finance foundation** (`FIN-01–13`): fee schedules, invoices, receipts,
    manual payments, allocations, arrears, concessions, cashiering,
    reconciliation, reports, role separation. Build manual-first; no gateway.
-6. **Guardian identity and portal** (`GUA-03/05/07/08/09/10/11/12`): separate
-   guardian account lifecycle, invitations, relationship/authority records,
-   scoped access, revocation, audit.
+6. **Guardian identity and portal** (`GUA-07/10/11/12`): separate guardian
+   account lifecycle, invitations, scoped access, revocation, audit.
+   `GUA-01/03/04/05/08/09` are done (`D27`).
 7. **Actionable reporting** (`RPT-01–08`): admissions/retention, attendance,
    assessment trends, finance, communication delivery.
 

@@ -1591,6 +1591,10 @@ class Guardian(BaseModel):
             self.phone_number = normalize_phone_number(self.phone_number)
         if self.alt_phone_number:
             self.alt_phone_number = normalize_phone_number(self.alt_phone_number)
+        if not self._state.adding:
+            from core.services.student_contacts import refuse_blocked_numbers
+
+            refuse_blocked_numbers(self, (self.phone_number, self.alt_phone_number))
 
     def save(self, *args, **kwargs):
         from core.services.sms import normalize_phone_number
@@ -1828,8 +1832,26 @@ class Student(BaseModel):
             ),
         ]
 
+    def _refuse_blocked_guardians(self):
+        """Keep a person blocked for this child from becoming their guardian."""
+        guardian_ids = [
+            pk for pk in (self.guardian_id, self.secondary_guardian_id) if pk
+        ]
+        if (
+            guardian_ids
+            and not self._state.adding
+            and StudentContact.objects.filter(
+                student_id=self.pk, guardian_id__in=guardian_ids, is_blocked=True
+            ).exists()
+        ):
+            raise ValidationError(
+                "This person must not be contacted about this child. "
+                "Ask an administrator."
+            )
+
     def clean(self):
         super().clean()
+        self._refuse_blocked_guardians()
         school_configuration = SchoolConfiguration.get_solo()
         if self.class_group_id and self.class_group and self.class_group.school_level:
             if self.programme_id and self.class_group.school_level in BASIC_SCHOOL_LEVELS:
@@ -2248,6 +2270,93 @@ class Student(BaseModel):
 
     def __str__(self):
         return f"{self.full_name} ({self.admission_no})"
+
+
+class StudentContact(BaseModel):
+    """What the school has recorded about one person for one child.
+
+    The main and second guardian stay on ``Student``; this row adds their
+    relationship, call order and collection permission, and lists anyone else.
+    A blocked person is never the child's main or second guardian, so messages
+    about the child cannot reach them. The rules live in
+    ``core.services.student_contacts``.
+    """
+
+    class Relationship(models.TextChoices):
+        PARENT = "parent", "Parent"
+        LEGAL_GUARDIAN = "legal_guardian", "Legal guardian"
+        CAREGIVER = "caregiver", "Caregiver"
+        RELATIVE = "relative", "Relative"
+        SPONSOR = "sponsor", "Sponsor"
+        DRIVER = "driver", "Driver"
+        OTHER = "other", "Other"
+
+    class Collection(models.TextChoices):
+        UNCONFIRMED = "unconfirmed", "Not confirmed"
+        YES = "yes", "Yes"
+        NO = "no", "No"
+
+    student = models.ForeignKey(
+        Student,
+        on_delete=models.CASCADE,
+        related_name="contacts",
+    )
+    guardian = models.ForeignKey(
+        Guardian,
+        on_delete=models.PROTECT,
+        related_name="student_contacts",
+    )
+    relationship = models.CharField(
+        max_length=20, choices=Relationship.choices, blank=True, default=""
+    )
+    can_collect = models.CharField(
+        max_length=12,
+        choices=Collection.choices,
+        default=Collection.UNCONFIRMED,
+    )
+    emergency_order = models.PositiveSmallIntegerField(
+        null=True,
+        blank=True,
+        help_text="1 is the first person to call in an emergency.",
+    )
+    phone_checked_number = models.CharField(
+        max_length=17,
+        blank=True,
+        default="",
+        help_text="The number that was checked. A different number needs a new check.",
+    )
+    phone_checked_at = models.DateTimeField(null=True, blank=True)
+    phone_checked_by_name = models.CharField(max_length=255, blank=True, default="")
+    is_blocked = models.BooleanField(default=False)
+    blocked_reason = models.TextField(blank=True, default="")
+    blocked_at = models.DateTimeField(null=True, blank=True)
+    blocked_by_name = models.CharField(max_length=255, blank=True, default="")
+
+    class Meta:
+        ordering = ["emergency_order", "created_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["student", "guardian"],
+                name="one_contact_row_per_person",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    models.Q(is_blocked=False)
+                    | (models.Q(can_collect="no") & ~models.Q(blocked_reason=""))
+                ),
+                name="blocked_contact_cannot_collect",
+            ),
+        ]
+
+    @property
+    def phone_is_checked(self):
+        return bool(
+            self.phone_checked_number
+            and self.phone_checked_number == self.guardian.phone_number
+        )
+
+    def __str__(self):
+        return f"{self.guardian.full_name} for {self.student}"
 
 
 class AdmissionApplication(BaseModel):
@@ -3687,6 +3796,33 @@ class GateVisitorLog(BaseModel):
             models.Index(fields=["student", "-checked_in_at"]),
             models.Index(fields=["checked_out_at"]),
         ]
+
+    # Set by the gate page once the school office has approved a blocked visitor.
+    office_approved = False
+
+    def _refuse_blocked_visitor(self):
+        from core.services.student_contacts import (
+            BLOCKED_VISITOR_MESSAGE,
+            blocked_match,
+        )
+
+        if (
+            self._state.adding
+            and self.student_id
+            and not self.office_approved
+            and blocked_match(
+                self.student_id, name=self.visitor_name, phones=(self.visitor_phone,)
+            )
+        ):
+            raise ValidationError(BLOCKED_VISITOR_MESSAGE)
+
+    def clean(self):
+        super().clean()
+        self._refuse_blocked_visitor()
+
+    def save(self, *args, **kwargs):
+        self._refuse_blocked_visitor()
+        super().save(*args, **kwargs)
 
     def __str__(self):
         status = "On Campus" if not self.checked_out_at else "Departed"

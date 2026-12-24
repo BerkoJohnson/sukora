@@ -1340,6 +1340,7 @@ _WORKSPACE_URL_ROUTE_MAP = {
     "student_id_card": ("admin",),
     "student_rotate_public_token": ("admin",),
     "student_edit": ("admin", "domestic_head", "boarding", "academic_head"),
+    "student_contacts": ("admin", "domestic_head", "boarding", "academic_head"),
     "student_photo": (
         "admin",
         "domestic_head",

@@ -742,6 +742,41 @@ who changed a mark.
 
 ---
 
+## D27 — Who may collect a child, and who must not
+
+- **Status:** Implemented
+- **Approved by:** Project owner (2026-12-24)
+- **Date:** 2026-12-24
+- **References:** `core/services/student_contacts.py`, `StudentContact` in `core/models.py`, `core/test_student_contacts.py`
+
+**Old rule:** A student had a main and a second guardian, with a name and phone numbers only. Nothing
+recorded who may collect the child or who must be kept away.
+
+**New rule:** At every level, a school can list more people for a child, say who may collect them,
+and block a person from one child.
+
+| | Rule |
+| --- | --- |
+| Who edits contacts | Staff who can already edit student records |
+| May collect | Yes, No or Not confirmed. Everyone starts as Not confirmed, including existing guardians. |
+| Nobody may collect | Allowed, but shown on the student's record, the class teacher's page and the gate search |
+| Call order | Who to call first, second and so on in an emergency |
+| Checked number | Staff record who checked it and when. A new number has to be checked again. |
+| Who blocks and unblocks | Administrators only. A reason is required, and only administrators can read it. Others see "Must not collect. Call the office." |
+| Blocking the main guardian | Another contact must become the main guardian in the same step |
+| After a block | The person gets no more messages about that child. Waiting messages and open exeat links are cancelled. They cannot be made a guardian of that child again, on the web or the app. |
+| Recognising a blocked person | By name or phone number |
+| At the gate | A blocked visitor is stopped. The web gate page can check them in only after the officer confirms that the office approved it, and keeps the officer's name. |
+| Class teachers | See names, relationships and collection for their own class, but no phone numbers |
+
+School messages still go only to the main and second guardian. A block covers one child, so the same
+person may still be a guardian of another. Group notices reach them only for that other child.
+
+**Reason:** Schools must be able to show who was allowed to take a child, and keep out a person the
+family or a court has ruled out.
+
+---
+
 ## Role model
 
 The following role mapping is approved:

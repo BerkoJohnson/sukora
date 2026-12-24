@@ -138,14 +138,19 @@
       <div role="tablist" aria-label="{{ form_master_label }} class sections" aria-orientation="horizontal" class="flex gap-1 rounded-lg border border-slate-200 bg-slate-100 p-1 dark:border-slate-700 dark:bg-[#0f172a]/60">
         <button id="form-master-tab-attendance" x-ref="attendanceTab" type="button" role="tab" aria-controls="form-master-panel-attendance"
           :aria-selected="activeTab === 'attendance'" :tabindex="activeTab === 'attendance' ? 0 : -1"
-          @click="activeTab = 'attendance'" @keydown.right.prevent="selectTab('students')" @keydown.left.prevent="selectTab('students')" @keydown.home.prevent="selectTab('attendance')" @keydown.end.prevent="selectTab('students')"
+          @click="activeTab = 'attendance'" @keydown.right.prevent="selectTab('students')" @keydown.left.prevent="selectTab('collection')" @keydown.home.prevent="selectTab('attendance')" @keydown.end.prevent="selectTab('collection')"
           :class="activeTab === 'attendance' ? 'bg-white text-brand-700 shadow-sm dark:bg-slate-800 dark:text-sky-300' : 'text-slate-600 hover:bg-white/70 dark:text-slate-300 dark:hover:bg-slate-800/60'"
           class="min-h-11 flex-1 rounded-md px-3 py-2 text-xs font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-500">Daily Attendance</button>
         <button id="form-master-tab-students" x-ref="studentsTab" type="button" role="tab" aria-controls="form-master-panel-students"
           :aria-selected="activeTab === 'students'" :tabindex="activeTab === 'students' ? 0 : -1"
-          @click="activeTab = 'students'" @keydown.right.prevent="selectTab('attendance')" @keydown.left.prevent="selectTab('attendance')" @keydown.home.prevent="selectTab('attendance')" @keydown.end.prevent="selectTab('students')"
+          @click="activeTab = 'students'" @keydown.right.prevent="selectTab('collection')" @keydown.left.prevent="selectTab('attendance')" @keydown.home.prevent="selectTab('attendance')" @keydown.end.prevent="selectTab('collection')"
           :class="activeTab === 'students' ? 'bg-white text-brand-700 shadow-sm dark:bg-slate-800 dark:text-sky-300' : 'text-slate-600 hover:bg-white/70 dark:text-slate-300 dark:hover:bg-slate-800/60'"
           class="min-h-11 flex-1 rounded-md px-3 py-2 text-xs font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-500">Student Summary</button>
+        <button id="form-master-tab-collection" x-ref="collectionTab" type="button" role="tab" aria-controls="form-master-panel-collection"
+          :aria-selected="activeTab === 'collection'" :tabindex="activeTab === 'collection' ? 0 : -1"
+          @click="activeTab = 'collection'" @keydown.right.prevent="selectTab('attendance')" @keydown.left.prevent="selectTab('students')" @keydown.home.prevent="selectTab('attendance')" @keydown.end.prevent="selectTab('collection')"
+          :class="activeTab === 'collection' ? 'bg-white text-brand-700 shadow-sm dark:bg-slate-800 dark:text-sky-300' : 'text-slate-600 hover:bg-white/70 dark:text-slate-300 dark:hover:bg-slate-800/60'"
+          class="min-h-11 flex-1 rounded-md px-3 py-2 text-xs font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-500">Collection</button>
       </div>
 
       <!-- Daily Class Attendance Register -->
@@ -332,6 +337,14 @@
           </div>
           {% include "core/partials/client_table_pagination.html" %}
         </div>
+      </section>
+
+      <section id="form-master-panel-collection" role="tabpanel" aria-labelledby="form-master-tab-collection" tabindex="0" x-show="activeTab === 'collection'" x-cloak class="min-w-0">
+        {% if without_collector_count %}
+        <p class="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm font-semibold text-amber-900 dark:border-amber-800/60 dark:bg-amber-950/40 dark:text-amber-200">{{ without_collector_count }} student{{ without_collector_count|pluralize }} {{ without_collector_count|pluralize:"has,have" }} nobody confirmed to collect them.</p>
+        {% endif %}
+        {% include "core/students/partials/collection_list.html" %}
+        {% if not collection_rows %}<p class="rounded-xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500 dark:border-slate-700">No enrolled students in this class.</p>{% endif %}
       </section>
     </div>
 

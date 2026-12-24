@@ -6,6 +6,7 @@ from uuid import UUID
 from django import forms
 from django.conf import settings
 from django.contrib.auth import get_user_model
+from django.contrib.humanize.templatetags.humanize import ordinal
 from django.db import models
 from django.db.models import Count, F, Q
 from django.utils import timezone
@@ -35,6 +36,7 @@ from .models import (
     StaffRole,
     UserProfile,
     Student,
+    StudentContact,
     StudentStatusRequest,
     Programme,
     House,
@@ -998,6 +1000,89 @@ class AdmissionApplicationForm(CampusFieldMixin, forms.ModelForm):
         return phone_number
 
 
+class StudentContactForm(forms.Form):
+    """One person the school may call about a child, or hand the child to."""
+
+    full_name = forms.CharField(max_length=150, label="Full name")
+    phone_number = forms.CharField(
+        max_length=17,
+        label="Phone number",
+        widget=forms.TextInput(attrs={"type": "tel"}),
+    )
+    relationship = forms.ChoiceField(
+        choices=[("", "Choose"), *StudentContact.Relationship.choices],
+        label="Relationship to the child",
+    )
+    can_collect = forms.ChoiceField(
+        choices=StudentContact.Collection.choices,
+        label="May collect the child",
+    )
+    emergency_order = forms.TypedChoiceField(
+        coerce=int,
+        empty_value=None,
+        required=False,
+        label="Who to call in an emergency",
+    )
+
+    def __init__(self, *args, call_positions=1, edits_person=True, **kwargs):
+        super().__init__(*args, **kwargs)
+        if not edits_person:
+            # The main and second guardian's names are changed on Edit Student.
+            del self.fields["full_name"], self.fields["phone_number"]
+        self.fields["emergency_order"].choices = [
+            ("", "Not set"),
+            *(
+                (number, f"Call {ordinal(number)}")
+                for number in range(1, call_positions + 1)
+            ),
+        ]
+        for field in self.fields.values():
+            field.widget.attrs["class"] = "student-form-control"
+
+    def clean_phone_number(self):
+        phone = self.cleaned_data["phone_number"].strip()
+        Guardian.phone_regex(phone)
+        return phone
+
+
+class BlockContactForm(forms.Form):
+    """Why a person must not contact or collect a child."""
+
+    full_name = forms.CharField(max_length=150, label="Full name")
+    phone_number = forms.CharField(
+        max_length=17,
+        label="Phone number",
+        widget=forms.TextInput(attrs={"type": "tel"}),
+    )
+    replacement = forms.TypedChoiceField(
+        coerce=UUID,
+        label="New main guardian",
+        help_text="School messages about this child will go to this person.",
+    )
+    reason = forms.CharField(
+        max_length=1000,
+        label="Reason",
+        help_text="Only administrators can read this.",
+        widget=forms.Textarea(attrs={"rows": 2}),
+    )
+
+    def __init__(self, *args, replacements=None, is_new_person=False, **kwargs):
+        super().__init__(*args, **kwargs)
+        if not is_new_person:
+            del self.fields["full_name"], self.fields["phone_number"]
+        if replacements is None:
+            del self.fields["replacement"]
+        else:
+            self.fields["replacement"].choices = [("", "Choose"), *replacements]
+        for field in self.fields.values():
+            field.widget.attrs["class"] = "student-form-control"
+
+    def clean_phone_number(self):
+        phone = self.cleaned_data["phone_number"].strip()
+        Guardian.phone_regex(phone)
+        return phone
+
+
 class StudentStatusRequestForm(forms.ModelForm):
     """Ask for a student to be transferred, withdrawn or re-admitted."""
 
@@ -1760,11 +1845,66 @@ class StudentRegistrationForm(CampusFieldMixin, forms.ModelForm):
                 "The primary and second guardian cannot have the same phone number.",
             )
 
+        self._refuse_blocked_guardians(
+            (
+                "guardian_phone",
+                guardian_name,
+                (guardian_phone, guardian_alt_phone),
+                validated_existing_guardian,
+                self.instance.guardian if self.instance.guardian_id else None,
+            ),
+            (
+                "secondary_guardian_phone",
+                secondary_guardian_name,
+                (secondary_guardian_phone,),
+                validated_existing_secondary_guardian,
+                (
+                    self.instance.secondary_guardian
+                    if self.instance.secondary_guardian_id
+                    else None
+                ),
+            ),
+        )
         cleaned_data["_validated_existing_guardian"] = validated_existing_guardian
         cleaned_data["_validated_existing_secondary_guardian"] = validated_existing_secondary_guardian
         return cleaned_data
 
+    def _refuse_blocked_guardians(self, *guardians):
+        """Refuse anyone who must not be contacted about this child."""
+        from core.services.student_contacts import (
+            BLOCKED_GUARDIAN_MESSAGE,
+            blocked_match,
+            refuse_blocked_numbers,
+        )
+
+        for field_name, name, phones, selected, current in guardians:
+            if selected is not None:
+                name = selected.full_name
+                phones += (selected.phone_number, selected.alt_phone_number)
+            if not any(phones):
+                continue
+            if not self.instance._state.adding and blocked_match(
+                self.instance.pk,
+                guardian_id=selected.pk if selected else None,
+                name=name,
+                phones=phones,
+            ):
+                self.add_error(field_name, BLOCKED_GUARDIAN_MESSAGE)
+                continue
+            person = selected or current
+            if person is None:
+                continue
+            try:
+                refuse_blocked_numbers(person, phones)
+            except ValidationError as error:
+                self.add_error(field_name, error)
+
     def save(self, commit=True):
+        previous_guardians = (
+            (None, None)
+            if self.instance._state.adding
+            else (self.instance.guardian, self.instance.secondary_guardian)
+        )
         student = super().save(commit=False)
         bed_number = self.cleaned_data.get("bed_number")
         if self.cleaned_data.get("residency") == Student.ResidencyStatus.DAY:
@@ -1773,6 +1913,8 @@ class StudentRegistrationForm(CampusFieldMixin, forms.ModelForm):
             student.bed_number = bed_number
         if not commit:
             return student
+
+        from core.services.student_contacts import keep_contacts_with_guardians
 
         guardian_name = self.cleaned_data.get("guardian_name", "").strip()
         guardian_phone = self.cleaned_data.get("guardian_phone", "").strip()
@@ -1886,6 +2028,10 @@ class StudentRegistrationForm(CampusFieldMixin, forms.ModelForm):
                 student.secondary_guardian = None
             student.save()
             self.save_m2m()
+            if previous_guardians != (None, None):
+                keep_contacts_with_guardians(
+                    student, previous_guardians, actor=self.actor
+                )
         return student
 
 

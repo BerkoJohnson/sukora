@@ -32,6 +32,7 @@ from core.models import (
     Programme,
     StaffRole,
     Student,
+    StudentContact,
     StudentProgressionRecord,
 )
 
@@ -232,6 +233,30 @@ class StudentAccessTests(TestCase):
             **auth(self._token("hm-a")),
         )
         self.assertEqual(response.status_code, 403)
+
+    def test_a_blocked_person_cannot_become_a_guardian_from_the_app(self):
+        uncle = create_guardian("Blocked Uncle", "+233200000777")
+        StudentContact.objects.create(
+            student=self.student_a1,
+            guardian=uncle,
+            is_blocked=True,
+            can_collect=StudentContact.Collection.NO,
+            blocked_reason="Court order",
+        )
+        response = self.client.post(
+            f"/api/v1/students/{self.student_a1.pk}/edit/",
+            data=json.dumps(
+                {"guardian_name": "Blocked Uncle", "guardian_phone": "0200000777"}
+            ),
+            content_type="application/json",
+            **auth(self._token("admin")),
+            HTTP_IDEMPOTENCY_KEY="edit-blocked-001",
+        )
+        self.assertEqual(response.status_code, 400, response.content)
+        self.assertIn("guardian_phone", response.json()["error"]["fields"])
+        self.assertNotIn("Court order", response.content.decode())
+        self.student_a1.refresh_from_db()
+        self.assertEqual(self.student_a1.guardian_id, self.guardian.pk)
 
     def test_admin_can_partially_update_student_and_preserve_omitted_fields(self):
         token = self._token("admin")

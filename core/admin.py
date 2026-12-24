@@ -10,6 +10,7 @@ from django.utils import timezone
 from tenancy.models import PlatformAuditLog, SMSTransaction, Tenant, TenantSMSWallet
 from .models import (
     Student,
+    StudentContact,
     StudentProgressionRecord,
     StudentStatusRequest,
     Programme,
@@ -369,6 +370,37 @@ class StudentStatusRequestAdmin(admin.ModelAdmin):
     )
     list_filter = ("kind", "status")
     search_fields = ("student__full_name", "student__admission_no")
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(StudentContact)
+class StudentContactAdmin(admin.ModelAdmin):
+    """Read only: changes go through the contacts page, which keeps the history."""
+
+    list_display = (
+        "student",
+        "guardian",
+        "relationship",
+        "can_collect",
+        "emergency_order",
+        "is_blocked",
+    )
+    list_filter = ("can_collect", "is_blocked", "relationship")
+    search_fields = (
+        "student__full_name",
+        "student__admission_no",
+        "guardian__full_name",
+    )
+    # Only administrators may read the reason, on the contacts page.
+    exclude = ("blocked_reason",)
 
     def has_add_permission(self, request):
         return False
