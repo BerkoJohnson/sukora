@@ -211,7 +211,7 @@
             </svg>
             Add New Infraction
         </a>
-        {% if record.student.uses_secondary_records and staff_sees_secondary %}
+        {% if record.student.uses_secondary_records and can_create_exeat and user_profile.role != 'ACADEMIC_HEAD' %}
         <a href="{% url 'core:exeat_create' %}?student_id={{ record.student.id }}"
            class="inline-flex items-center gap-1.5 px-3 py-1.5 border border-slate-700/80 bg-slate-800/70 hover:bg-slate-800 text-slate-200 hover:text-white font-medium rounded-lg text-xs transition">
             <svg class="w-3.5 h-3.5 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">

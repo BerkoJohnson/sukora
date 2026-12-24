@@ -7,7 +7,7 @@
   <header class="border-b border-slate-200 pb-4 dark:border-slate-700">
     <div class="mb-3 text-right print:hidden">
       {% if class_group.uses_secondary_records %}<a href="{% url 'core:subject_choices' class_group.pk %}" class="mr-2 inline-flex rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700 dark:border-slate-700 dark:text-slate-200">Subject choices</a>{% endif %}
-      <a href="?format=pdf" class="inline-flex rounded-lg bg-slate-900 px-3 py-2 text-sm font-semibold text-white">Download PDF</a>
+      <a href="?year={{ broadsheet.academic_year.pk }}&amp;format=pdf" class="inline-flex rounded-lg bg-slate-900 px-3 py-2 text-sm font-semibold text-white">Download PDF</a>
     </div>
     <h1 class="text-xl font-bold text-slate-900 dark:text-white">Terminal Assessment Broadsheet</h1>
     <p class="mt-1 text-sm text-slate-600 dark:text-slate-300">
@@ -35,6 +35,9 @@
           <td class="px-2 py-2">
             <div class="font-semibold">{{ row.student.full_name }}</div>
             <div class="text-slate-500">{{ row.student.admission_no }}</div>
+            {% if is_academic_head_or_admin or row.student.class_group_id == class_group.pk %}
+            <a href="{% url 'core:student_report_card' row.student.pk %}?year={{ broadsheet.academic_year.pk }}" class="font-semibold text-brand-600 hover:underline print:hidden dark:text-sky-400">Report card<span class="sr-only"> for {{ row.student.full_name }}</span></a>
+            {% endif %}
           </td>
           {% for cell in row.cells %}
           <td class="px-2 py-2 text-center">

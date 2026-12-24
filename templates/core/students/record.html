@@ -223,7 +223,7 @@
               </div>
             </summary>
             <div class="space-y-3 border-t border-slate-100 p-3">
-              <a href="{% url 'core:exeat_detail' exeat.pk %}" class="text-xs font-bold text-brand-700 hover:text-brand-900">Open Exeat record</a>
+              {% if can_view_exeats and user_profile.role != 'ACADEMIC_HEAD' %}<a href="{% url 'core:exeat_detail' exeat.pk %}" class="text-xs font-bold text-brand-700 hover:text-brand-900">Open Exeat record</a>{% endif %}
               <dl class="grid grid-cols-1 gap-2 sm:grid-cols-2">
                 <div><dt class="text-[10px] font-semibold text-slate-400">Destination</dt><dd class="text-xs text-slate-700">{{ exeat.destination }}</dd></div>
                 <div><dt class="text-[10px] font-semibold text-slate-400">Expected travel</dt><dd class="text-xs text-slate-700">{{ exeat.expected_departure|date:"d M Y H:i" }} – {{ exeat.expected_return|date:"d M Y H:i" }}</dd></div>

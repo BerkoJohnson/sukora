@@ -5,7 +5,7 @@ from types import SimpleNamespace
 from typing import Dict, Any, List
 from django.core.cache import cache
 from django.db import DatabaseError
-from django.urls import reverse
+from django.urls import Resolver404, resolve, reverse
 from django.utils import timezone
 from django.db.models import Count, Q
 from schoolsystem.cache import cache_set_on_commit
@@ -36,6 +36,7 @@ from core.permissions import (
     CONDUCT_ROLES,
     REPORT_ROLES,
     can_access_report_type,
+    exeats_awaiting_teacher_sign_off,
     filter_queryset_by_student_campus,
     filter_whatsapp_conversations_by_campus,
     get_campus_scope,
@@ -47,10 +48,37 @@ from core.permissions import (
     can_submit_classroom_conduct,
     can_access_teaching_workspace,
     get_available_workspaces,
+    get_workspaces_for_route,
     is_active_workspace,
     resolve_active_workspace,
     works_with_secondary_students,
 )
+
+
+# Exeat alerts open for the staff who run movement; the teaching workspaces only
+# show a teacher's own requests and sign-offs.
+_MOVEMENT_WORKSPACES = ("admin", "domestic_head", "boarding", "medical")
+_SIGN_OFF_WORKSPACES = ("teaching", "form_master")
+
+
+def _workspace_to_open(allowed_keys, workspaces, active_key):
+    """Return the workspace to switch to first, or None if the page opens here."""
+    usable = [w for w in workspaces if w["key"] in allowed_keys]
+    if not usable or any(w["key"] == active_key for w in usable):
+        return None
+    return usable[0]
+
+
+def _alert_workspace_keys(alert):
+    """Return the workspaces in which an alert's page opens."""
+    if alert["category"] in ("overdue", "unresolved", "pending"):
+        return _MOVEMENT_WORKSPACES
+    if alert["category"] == "sign_off":
+        return _SIGN_OFF_WORKSPACES
+    try:
+        return get_workspaces_for_route(resolve(alert["url"].split("?")[0]).url_name)
+    except Resolver404:
+        return ()
 
 
 def _resolve_header_cache_schema(request=None) -> str:
@@ -592,6 +620,25 @@ def _staff_context(request, configuration) -> Dict[str, Any]:
                     "icon": "clock",
                 })
 
+            sign_off_exeats = exeats_awaiting_teacher_sign_off(user)
+            sign_off_preview = list(sign_off_exeats[:3])
+            sign_off_count = (
+                len(sign_off_preview)
+                if len(sign_off_preview) < 3
+                else sign_off_exeats.count()
+            )
+            for exeat in sign_off_preview:
+                notifications.append({
+                    "category": "sign_off",
+                    "category_label": "Teacher Sign-off",
+                    "title": f"{exeat.student.full_name} needs your sign-off",
+                    "subtitle": f"{exeat.exeat_number} • {exeat.student.class_group.name}",
+                    "time_ago": "Needs sign-off",
+                    "url": reverse("core:exeat_detail", args=[exeat.pk]),
+                    "badge_color": "amber",
+                    "icon": "clock",
+                })
+
             for record in critical_records[:3]:
                 student = record.student
                 house_name = student.house.name if student.house else "School House"
@@ -740,6 +787,7 @@ def _staff_context(request, configuration) -> Dict[str, Any]:
                 overdue_count
                 + unresolved_count
                 + pending_count
+                + sign_off_count
                 + critical_count
                 + unread_roll_call_count
                 + unread_staff_count
@@ -979,7 +1027,7 @@ def _staff_context(request, configuration) -> Dict[str, Any]:
         or bool(profile and profile.has_role(*SCHOOL_WIDE_BOARDING_ROLES))
         or (
             has_house_scope
-            and bool(profile and profile.has_role(StaffRole.HOUSEMASTER, StaffRole.HOUSE_TUTOR))
+            and bool(profile and profile.has_role(StaffRole.HOUSEMASTER))
         )
     )
     can_manage_gate_duty = movement_entitled and (
@@ -1031,6 +1079,16 @@ def _staff_context(request, configuration) -> Dict[str, Any]:
         active_workspace_url = "/"
     if len(available_workspaces) > 1 and active_ws_obj:
         role_display = active_ws_obj["label"]
+    if len(available_workspaces) > 1:
+        notifications = [
+            {
+                **alert,
+                "switch_workspace": _workspace_to_open(
+                    _alert_workspace_keys(alert), available_workspaces, active_workspace
+                ),
+            }
+            for alert in notifications
+        ]
 
     return {
         "school_configuration": school_configuration,
@@ -1038,6 +1096,13 @@ def _staff_context(request, configuration) -> Dict[str, Any]:
         "staff_sees_secondary": works_with_secondary_students(user),
         "notifications": notifications,
         "notification_count": total_notifications,
+        "movement_switch_workspace": _workspace_to_open(
+            _MOVEMENT_WORKSPACES, available_workspaces, active_workspace
+        ),
+        # Called by the template, so only the teaching pages run the query.
+        "teacher_sign_off_exeats": lambda: list(
+            exeats_awaiting_teacher_sign_off(user)[:10]
+        ),
         "overdue_count": overdue_count,
         "pending_exeat_count": pending_count,
         "critical_incident_count": critical_count,

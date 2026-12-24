@@ -99,6 +99,16 @@ Do not use this as a second task plan or copy unrelated task details into it.
 - Known gap: `Student.index_number` is required and unique, so KG and Primary pupils need one too. Step 9 tells the operator to repeat the admission number.
 - `platform_console/tests/test_onboarding_levels.py` takes five kinds of school from step 1 to activation in one real schema (tenancy settings).
 
+## Staff Role Flows, Stage 1 (2026-12-24)
+
+- `core/test_role_flows.py` checks that what each role's screens offer opens and works.
+- `student_search_view` has one lookup per job. Conduct forms use `?mode=incident` (day students included, no exeat feature needed); the plain lookup is for exeats and finds boarders only.
+- `_exeats_for_workspace` in `core/views.py` decides which exeats the list and detail pages show. In the teaching and class workspaces that is the person's own requests plus passes needing their teacher sign-off (`teacher_sign_off_q`), in any house.
+- `exeat_requester_roles` lets an HOD or Academic Head who teaches request exeats as a teacher does. Do not widen `get_house_scope` for this: records and boarding pages use it too.
+- Header alerts are cached per user, then given `switch_workspace` per request when their page belongs to another of the person's workspaces. A new alert category needs its workspaces in `_alert_workspace_keys`.
+- An Academic Head who teaches can have `can_create_exeat` and `can_view_exeats` while in the Academic Head workspace, where exeat pages do not open. Check the role or workspace before linking to them.
+- Still open (Stage 2, needs decisions): the Counsellor's dashboard is empty and the role opens no student pages; staff cannot withdraw their own pending exeat request.
+
 ## Platform Feature Catalog
 - The six consolidated feature keys are defined by `tenancy.entitlements.CANONICAL_FEATURE_GROUPS`; `tenancy.services.feature_catalog` supplies their catalog metadata and an owner-triggered, idempotent creator for missing `FeatureGroupDefinition` rows.
 - The Platform Console exposes this catalog at `/features/`; syncing creates only missing canonical definitions and records `feature_catalog_sync` in `PlatformAuditLog`. It does not change tenant entitlements or billing.

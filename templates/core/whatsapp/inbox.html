@@ -15,7 +15,9 @@
       {% else %}
         <span class="rounded-full bg-emerald-100 px-2.5 py-1 text-[11px] font-semibold text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300">WhatsApp Active</span>
       {% endif %}
+      {% if can_view_config %}
       <a href="{% url 'core:configuration' %}" class="px-3 py-2 text-xs font-semibold border rounded-lg border-slate-300 text-slate-700 hover:bg-slate-50 dark:border-slate-700/80 dark:bg-slate-800/60 dark:text-slate-200 dark:hover:bg-slate-700/60 transition">Manage Help Topics</a>
+      {% endif %}
     </div>
   </div>
 

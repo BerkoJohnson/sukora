@@ -127,7 +127,7 @@
                                        x-model="searchQuery"
                                        name="q"
                                        placeholder="Type student name (e.g. Kwame) or admission number..." 
-                                       hx-get="{% url 'core:student_search' %}"
+                                       hx-get="{% url 'core:student_search' %}?mode=incident"
                                        hx-trigger="input changed delay:250ms"
                                        hx-target="#student-search-results"
                                        class="w-full pl-9 pr-4 py-2 bg-slate-50/80 text-xs rounded-lg border border-slate-200 focus:outline-none focus:bg-white focus:ring-1 focus:ring-brand-500 transition shadow-2xs">

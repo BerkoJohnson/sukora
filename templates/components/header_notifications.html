@@ -63,6 +63,13 @@
         {% if overdue_count > 0 or pending_exeat_count > 0 or critical_incident_count > 0 or unassigned_placement_count > 0 %}
         <!-- Quick Summary Chips -->
         <div class="px-3 py-2 bg-white border-b border-slate-100 flex items-center gap-1.5 overflow-x-auto text-[10px]">
+            {% if movement_switch_workspace %}
+            <form method="post" action="{% url 'core:switch_workspace' %}">
+                {% csrf_token %}
+                <input type="hidden" name="workspace" value="{{ movement_switch_workspace.key }}">
+                <button type="submit" class="font-semibold text-brand-700 hover:underline">Switch to {{ movement_switch_workspace.label }} to act on these alerts</button>
+            </form>
+            {% else %}
             {% if overdue_count > 0 %}
             <a href="{% if user_profile.role == 'GATE_OFFICER' %}{% url 'core:gate_dashboard' %}{% else %}{% url 'core:exeat_list' %}{% endif %}" 
                class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-rose-50 text-rose-700 border border-rose-200 font-semibold hover:bg-rose-100 transition whitespace-nowrap">
@@ -97,6 +104,8 @@
             </a>
             {% endif %}
 
+            {% endif %}
+
             {% if notification_count == 0 %}
             <span class="text-slate-400 text-2xs px-1">All campus movement logs current</span>
             {% endif %}
@@ -107,9 +116,10 @@
         <div class="max-h-80 overflow-y-auto divide-y divide-slate-100">
             {% if notifications %}
                 {% for item in notifications %}
-                {% if item.read_url %}
-                <form method="post" action="{{ item.read_url }}">
+                {% if item.switch_workspace or item.read_url %}
+                <form method="post" action="{% if item.switch_workspace %}{% url 'core:switch_workspace' %}{% else %}{{ item.read_url }}{% endif %}">
                     {% csrf_token %}
+                    {% if item.switch_workspace %}<input type="hidden" name="workspace" value="{{ item.switch_workspace.key }}">{% endif %}
                     <button type="submit" @click="notifOpen = false"
                             class="flex w-full items-start gap-3 p-3 text-left hover:bg-slate-50 transition group">
                 {% else %}
@@ -125,7 +135,7 @@
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/>
                             </svg>
                         </div>
-                        {% elif item.category == 'pending' or item.category == 'roll_call_expired' %}
+                        {% elif item.category == 'pending' or item.category == 'sign_off' or item.category == 'roll_call_expired' %}
                         <div class="w-7 h-7 rounded-lg bg-amber-100 text-amber-600 flex items-center justify-center border border-amber-200">
                             <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/>
@@ -159,7 +169,7 @@
                                 min-w-0
                                 {% if item.category == 'overdue' %}text-rose-600
                                 {% elif item.category == 'placement' %}text-amber-700
-                                {% elif item.category == 'pending' or item.category == 'roll_call_expired' %}text-amber-600
+                                {% elif item.category == 'pending' or item.category == 'sign_off' or item.category == 'roll_call_expired' %}text-amber-600
                                 {% elif item.category == 'staff_alert' %}text-sky-600
                                 {% else %}text-red-600{% endif %}">
                                 {{ item.category_label }}
@@ -172,6 +182,9 @@
                         <div title="{{ item.subtitle }}" class="text-[11px] text-slate-500 whitespace-normal break-words mt-0.5">
                             {{ item.subtitle }}
                         </div>
+                        {% if item.switch_workspace %}
+                        <div class="mt-0.5 text-[11px] font-semibold text-brand-700">Switch to {{ item.switch_workspace.label }}</div>
+                        {% endif %}
                     </div>
 
                     <!-- Arrow Chevron -->
@@ -181,7 +194,7 @@
                         </svg>
                     </div>
 
-                {% if item.read_url %}
+                {% if item.switch_workspace or item.read_url %}
                     </button>
                 </form>
                 {% else %}

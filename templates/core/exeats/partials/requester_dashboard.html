@@ -1,4 +1,25 @@
 {% if show_exeat_requests %}
+{% with sign_offs=teacher_sign_off_exeats %}
+{% if sign_offs %}
+<section aria-labelledby="teacher-sign-offs-title" class="mb-4 overflow-hidden rounded-xl border border-amber-200 bg-white shadow-xs dark:border-amber-900/60 dark:bg-[#131b2e]">
+  <div class="border-b border-slate-200 p-4 dark:border-slate-800">
+    <h2 id="teacher-sign-offs-title" class="text-sm font-bold text-slate-900 dark:text-white">Waiting for Your Sign-off</h2>
+    <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">Confirm or decline these passes for students in your classes.</p>
+  </div>
+  <ul class="divide-y divide-slate-100 dark:divide-slate-800">
+    {% for exeat in sign_offs %}
+    <li class="flex flex-wrap items-center justify-between gap-3 p-4 text-xs">
+      <div class="min-w-0">
+        <p class="font-semibold text-slate-900 dark:text-white">{{ exeat.student.full_name }} · {{ exeat.student.class_group.name }}</p>
+        <p class="mt-0.5 text-slate-500 dark:text-slate-400">{{ exeat.exeat_number }} · leaves {{ exeat.expected_departure|date:"d M Y, H:i" }}</p>
+      </div>
+      <a href="{% url 'core:exeat_detail' exeat.pk %}" class="inline-flex min-h-10 items-center rounded-lg bg-slate-900 px-3 py-2 font-semibold text-white transition hover:bg-slate-800 dark:bg-sky-600 dark:hover:bg-sky-500">Review<span class="sr-only"> {{ exeat.exeat_number }}</span></a>
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+{% endwith %}
 <section aria-labelledby="my-exeat-requests-title" class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs dark:border-slate-700/80 dark:bg-[#131b2e]">
   <div class="flex flex-col gap-3 border-b border-slate-200 p-4 sm:flex-row sm:items-center sm:justify-between dark:border-slate-800">
     <div class="flex items-start gap-3">

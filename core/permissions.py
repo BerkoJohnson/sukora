@@ -672,6 +672,59 @@ def can_sign_off_exeat(user, exeat, confirmation_type) -> bool:
     return (profile.role or "").lower() == confirmation_type
 
 
+def teacher_sign_off_q(user) -> Q:
+    """Match exeats whose teacher sign-off belongs to this member of staff (D14)."""
+    from core.models import ExeatConfirmation
+
+    profile = get_user_profile(user)
+    if profile is None or not (
+        profile.is_teaching_staff or profile.has_role(StaffRole.FORM_MASTER)
+    ):
+        return Q(pk__in=[])
+    return Q(
+        pk__in=ExeatConfirmation.objects.filter(
+            confirmation_type="teacher"
+        ).values("exeat_id"),
+        student__class_group_id__in=_teacher_class_ids_for_profile(profile),
+    )
+
+
+def exeats_awaiting_teacher_sign_off(user):
+    """Return pending exeats still waiting for this teacher's sign-off."""
+    from core.models import ExeatConfirmation
+
+    if not feature_enabled("exeat_gate") or not works_with_secondary_students(user):
+        return Exeat.objects.none()
+    return (
+        filter_queryset_by_student_campus(user, Exeat.objects.all(), "student")
+        .filter(
+            teacher_sign_off_q(user),
+            pk__in=ExeatConfirmation.objects.filter(
+                confirmation_type="teacher",
+                status=ExeatConfirmation.Status.PENDING,
+            ).values("exeat_id"),
+            status=Exeat.Status.PENDING,
+        )
+        .select_related("student", "student__class_group")
+        .order_by("expected_departure")
+    )
+
+
+def exeat_requester_roles(user) -> tuple:
+    """Give department and academic heads who also teach a teacher's exeat scope.
+
+    Other teaching staff are already covered by ``get_house_scope``.
+    """
+    profile = get_user_profile(user)
+    if (
+        profile
+        and profile.is_teaching_staff
+        and profile.role in (StaffRole.HOD, StaffRole.ACADEMIC_HEAD)
+    ):
+        return (profile.role,)
+    return ()
+
+
 def filter_exeats_for_user(user, queryset):
     """Apply the correct exeat scope, including class-scoped teachers/form masters."""
     profile = get_user_profile(user)
@@ -1289,7 +1342,8 @@ _WORKSPACE_URL_ROUTE_MAP = {
     "teachers_dashboard_alias": "teaching",
     "teacher_preferences": "teaching",
     "lesson_attendance": "teaching",
-    "subject_assessment": "teaching",
+    # Heads open marks from their own dashboards to approve or return them.
+    "subject_assessment": ("admin", "teaching", "academic_head", "hod"),
     "teacher_student_lookup": ("admin", "teaching", "form_master", "boarding"),
     "teacher_incident_list": (
         "admin",
@@ -1383,6 +1437,7 @@ _WORKSPACE_URL_ROUTE_MAP = {
         "teaching",
         "form_master",
         "gate",
+        "academic_head",
     ),
     "roll_call_sessions": ("admin", "domestic_head", "boarding"),
     "roll_call_create": ("admin", "domestic_head", "boarding"),

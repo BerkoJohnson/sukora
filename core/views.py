@@ -204,6 +204,7 @@ from .services.student_completeness import (
 )
 from .permissions import (
     campus_filter_q,
+    has_entitled_role,
     role_required,
     can_approve_exeat_check,
     can_log_gate_check,
@@ -237,6 +238,8 @@ from .permissions import (
     filter_queryset_by_house,
     filter_queryset_by_roll_call_dormitory,
     filter_exeats_for_user,
+    exeat_requester_roles,
+    teacher_sign_off_q,
     get_campus_scope,
     get_house_scope,
     get_gate_house_scope,
@@ -1343,8 +1346,7 @@ def exeat_list_view(request):
         .all()
         .order_by("-created_at")
     )
-    exeats = filter_exeats_for_user(request.user, exeats)
-    exeats = _scope_exeats_to_requester_workspace(request, exeats)
+    exeats = _exeats_for_workspace(request, exeats)
 
     # 1. Text Search Filter
     if query:
@@ -1423,7 +1425,7 @@ def exeat_list_view(request):
     elif status_filter:
         exeats = exeats.filter(status=status_filter)
 
-    exeats = _scope_exeats_to_requester_workspace(request, exeats)
+    exeats = _exeats_for_workspace(request, exeats)
     is_htmx = bool(request.htmx)
     profile = get_user_profile(request.user)
     active_filters_count = sum(1 for v in [exeat_type, status_filter, house_id] if v)
@@ -1444,16 +1446,19 @@ def exeat_list_view(request):
         # queryset is already limited to medical passes by filter_exeats_for_user(),
         # so do not call get_house_scope() for them.
         is_medical = bool(profile and profile.role == StaffRole.MEDICAL)
-        house_scope = None if is_medical else get_house_scope(request.user)
+        house_scope = (
+            None
+            if is_medical
+            else get_house_scope(
+                request.user, school_wide_roles=exeat_requester_roles(request.user)
+            )
+        )
         if house_scope is not None:
             houses = houses.filter(pk=house_scope.pk)
 
         # Quick chip counts (two-step workflow chips in list header). Uses base counts
         # (before text/type/house filters apply) so chips always reflect stable totals.
-        base_qs = _scope_exeats_to_requester_workspace(
-            request,
-            filter_exeats_for_user(request.user, Exeat.objects.all()),
-        )
+        base_qs = _exeats_for_workspace(request, Exeat.objects.all())
         count_pending_approvals = _approvable_pending_exeats(request.user).count()
         confirmed_out_q = (
             Q(status=Exeat.Status.APPROVED) & confirmed_out_exeat_filter()
@@ -1526,12 +1531,17 @@ def exeat_list_view(request):
     return render(request, "core/exeats/list.html", context)
 
 
-def _scope_exeats_to_requester_workspace(request, queryset):
+def _exeats_for_workspace(request, queryset):
+    """Limit exeats to what the staff member may see in the current workspace."""
     if is_active_workspace(request, "teaching") or is_active_workspace(
         request, "form_master"
     ):
-        return queryset.filter(created_by=request.user)
-    return queryset
+        # Teachers see their own requests and the passes they sign off. House staff
+        # who teach may sign off students of other houses, so no house limit here.
+        return filter_queryset_by_student_campus(
+            request.user, queryset, "student"
+        ).filter(Q(created_by=request.user) | teacher_sign_off_q(request.user))
+    return filter_exeats_for_user(request.user, queryset)
 
 
 @login_required
@@ -5365,12 +5375,7 @@ def conduct_list_view(request):
         open_dispute_count = 0
         if is_super or (
             profile
-            and profile.role
-            in (
-                *SCHOOL_WIDE_BOARDING_ROLES,
-                StaffRole.HOUSEMASTER,
-                StaffRole.HOUSE_TUTOR,
-            )
+            and profile.role in DISPUTE_ROLES
         ):
             open_dispute_qs = DisputeCase.objects.filter(
                 status__in=(DisputeCase.Status.OPEN, DisputeCase.Status.UNDER_REVIEW)
@@ -5735,7 +5740,9 @@ def _safe_next_url(request, fallback_url: str) -> str:
 
 
 @login_required
-@role_required(*EXEAT_ROLES, StaffRole.FORM_MASTER, *GATE_ROLES)
+@role_required(
+    *EXEAT_ROLES, StaffRole.FORM_MASTER, *GATE_ROLES, StaffRole.ACADEMIC_HEAD
+)
 def student_search_view(request):
     """
     HTMX live autocomplete endpoint for student lookup.
@@ -5745,10 +5752,21 @@ def student_search_view(request):
     never creates or authorizes an exeat. Authorized gate/admin staff may also
     pass ``?mode=visitor`` to link a campus visitor to any active student.
     Authorized medical/admin staff may pass ``?mode=sick_bay`` to check in any
-    active student into the sick bay.
+    active student into the sick bay. Conduct staff pass ``?mode=incident`` to
+    find any student in their scope, day students included.
     """
     mode = request.GET.get("mode")
-    if mode == "sick_bay":
+    is_incident_lookup = mode == "incident"
+    if is_incident_lookup:
+        if not feature_enabled("student_welfare"):
+            raise PermissionDenied(feature_unavailable_message("student_welfare"))
+        if not has_entitled_role(request.user, *CONDUCT_MANAGEMENT_ROLES):
+            raise PermissionDenied("Only conduct staff can search for an incident.")
+    elif not has_entitled_role(
+        request.user, *EXEAT_ROLES, StaffRole.FORM_MASTER, *GATE_ROLES
+    ):
+        raise PermissionDenied("This student search is not part of your role.")
+    elif mode == "sick_bay":
         if not feature_enabled("student_welfare"):
             raise PermissionDenied(
                 "This tenant's subscription does not include student welfare."
@@ -5816,11 +5834,23 @@ def student_search_view(request):
                 "campus_id",
                 fallback_campus_lookups=("house__campus_id",),
             )[:8]
+        elif is_incident_lookup:
+            students = filter_queryset_by_house(
+                request.user,
+                students_qs,
+                "house_id",
+                school_wide_roles=_academic_head_scope_roles(request),
+            )[:8]
         else:
             students_qs = students_qs.filter(
                 residency=Student.ResidencyStatus.BOARDING
             )
-            students = filter_queryset_by_house(request.user, students_qs, "house_id")[:8]
+            students = filter_queryset_by_house(
+                request.user,
+                students_qs,
+                "house_id",
+                school_wide_roles=exeat_requester_roles(request.user),
+            )[:8]
 
     return render(
         request,
@@ -5831,6 +5861,7 @@ def student_search_view(request):
             "is_gate_lookup": is_gate_lookup,
             "is_visitor_lookup": is_visitor_lookup,
             "is_sick_bay_lookup": is_sick_bay_lookup,
+            "is_incident_lookup": is_incident_lookup,
         },
     )
 
@@ -5847,7 +5878,8 @@ def exeat_create_view(request):
       - Default date intervals and leave category selection.
       - Immediate Housemaster authorization and gate log creation.
     """
-    house_scope = get_house_scope(request.user)
+    requester_roles = exeat_requester_roles(request.user)
+    house_scope = get_house_scope(request.user, school_wide_roles=requester_roles)
     selected_student_id = request.GET.get("student_id") or request.POST.get("student")
     selected_student_id = parse_uuid_parameter(
         selected_student_id, "student"
@@ -5866,6 +5898,7 @@ def exeat_create_view(request):
                 .filter(residency=Student.ResidencyStatus.BOARDING)
                 .select_related("house", "dormitory", "class_group", "guardian"),
                 "house_id",
+                school_wide_roles=requester_roles,
             )
             .filter(pk=selected_student_id)
             .first()
@@ -5874,7 +5907,10 @@ def exeat_create_view(request):
     if request.method == "POST":
         form = ExeatCreateForm(request.POST)
         form.fields["student"].queryset = filter_queryset_by_house(
-            request.user, form.fields["student"].queryset, "house_id"
+            request.user,
+            form.fields["student"].queryset,
+            "house_id",
+            school_wide_roles=requester_roles,
         )
         if form.is_valid():
             exeat = form.save(commit=False)
@@ -5967,7 +6003,10 @@ def exeat_create_view(request):
 
         form = ExeatCreateForm(initial=initial_data)
         form.fields["student"].queryset = filter_queryset_by_house(
-            request.user, form.fields["student"].queryset, "house_id"
+            request.user,
+            form.fields["student"].queryset,
+            "house_id",
+            school_wide_roles=requester_roles,
         )
 
     housemasters = HouseMaster.objects.select_related("house").all()
@@ -6052,8 +6091,8 @@ def exeat_detail_view(request, pk):
     """
     Renders the official details and printable exeat pass slip for a student.
     """
-    exeats = filter_exeats_for_user(
-        request.user,
+    exeats = _exeats_for_workspace(
+        request,
         Exeat.objects.select_related(
             "category",
             "student__house",
@@ -6069,7 +6108,6 @@ def exeat_detail_view(request, pk):
             "created_by",
         ),
     )
-    exeats = _scope_exeats_to_requester_workspace(request, exeats)
     exeat = get_object_or_404(exeats, pk=pk)
     can_approve_exeat = can_approve_exeat_check(request.user, exeat)
     can_manage_guardian_consent, can_update_guardian_decision = (
@@ -9158,7 +9196,9 @@ def report_export_view(request):
 @tenant_feature_required("insights_reporting")
 def scheduled_report_emails_view(request):
     """Manage report subscriptions delivered only to the current staff account."""
-    form = ScheduledReportEmailForm(request.POST or None, user=request.user)
+    form = ScheduledReportEmailForm(
+        request.POST if request.method == "POST" else None, user=request.user
+    )
     if request.method == "POST":
         action = request.POST.get("action", "subscribe")
         if action == "deactivate":
@@ -12322,6 +12362,7 @@ def sms_inbound_webhook_view(request):
 @role_required(*DOMESTIC_LEADERSHIP_ROLES)
 @require_http_methods(["GET", "POST"])
 def dormitory_capacity_exceptions_view(request):
+    can_configure = has_entitled_role(request.user, *ADMIN_ROLES)
     form = DormitoryCapacityExceptionForm(request.POST or None)
     form.instance.approved_by = request.user
     form.fields["dormitory"].queryset = filter_queryset_by_campus(
@@ -12354,8 +12395,11 @@ def dormitory_capacity_exceptions_view(request):
                 require_https=request.is_secure(),
             ):
                 return redirect(next_url)
+            if not can_configure:
+                return redirect("core:dormitory_capacity_exceptions")
             return redirect(_configuration_return_url(request, "capacity_exception"))
-    if request.method == "POST":
+    # Domestic Heads cannot open Configuration, so they stay on this page.
+    if request.method == "POST" and can_configure:
         for field, errors in form.errors.items():
             for error in errors:
                 messages.error(

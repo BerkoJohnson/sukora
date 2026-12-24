@@ -61,7 +61,7 @@
             </button>
             {% elif is_gate_lookup %}
             <span class="inline-flex items-center px-2 py-1 rounded-full bg-slate-100 text-slate-600 text-[10px] font-semibold border border-slate-200">View-only</span>
-            {% elif is_sick_bay_lookup or s.residency == 'Boarding' %}
+            {% elif is_sick_bay_lookup or is_incident_lookup or s.residency == 'Boarding' %}
             <button type="button"
                     @click="selectStudent('{{ s.id }}', '{{ s.full_name|escapejs }}', '{{ s.admission_no|escapejs }}', '{% if s.house and s.uses_secondary_records %}{{ s.house.name|escapejs }}{% endif %}', '{% if s.dormitory and s.uses_secondary_records %}{{ s.dormitory.name|escapejs }}{% endif %}', '{% if s.class_group %}{{ s.class_group.name|escapejs }}{% endif %}', '{{ s.gender }}', '{% if s.guardian %}{{ s.guardian.full_name|escapejs }}{% endif %}', '{% if s.guardian %}{{ s.guardian.phone_number|escapejs }}{% endif %}', '{% if not s.uses_secondary_records %}{% elif s.residency == 'Boarding' %}Boarder{% else %}Day student{% endif %}')"
                     class="px-2.5 py-1 bg-brand-600 hover:bg-brand-700 dark:bg-sky-600 dark:hover:bg-sky-500 text-white rounded text-2xs font-semibold transition shadow-xs">

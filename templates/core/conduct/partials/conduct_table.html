@@ -215,7 +215,7 @@
                             </button>
 
                             <!-- New Exeat for student -->
-                            {% if record.student.uses_secondary_records and staff_sees_secondary %}
+                            {% if record.student.uses_secondary_records and can_create_exeat and user_profile.role != 'ACADEMIC_HEAD' %}
                             <a href="{% url 'core:exeat_create' %}?student_id={{ record.student.id }}" 
                                class="flex items-center gap-2 px-3 py-1.5 text-xs text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 hover:text-brand-600 dark:hover:text-sky-300 transition">
                                 <svg class="w-3.5 h-3.5 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
