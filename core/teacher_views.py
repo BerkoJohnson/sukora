@@ -24,6 +24,7 @@ from core.models import (
     AcademicYear,
     Assessment,
     AssessmentReminder,
+    BASIC_SCHOOL_LEVELS,
     ClassAttendanceRecord,
     ClassGroup,
     ClassWork,
@@ -37,6 +38,7 @@ from core.models import (
     LessonAttendance,
     LessonAttendanceRecord,
     Period,
+    SchoolConfiguration,
     StaffRole,
     Student,
     Subject,
@@ -49,6 +51,7 @@ from core.models import (
     TotalAssessment,
     UserProfile,
     get_user_profile,
+    staff_role_label,
 )
 from core.permissions import (
     ADMIN_ROLES,
@@ -60,6 +63,7 @@ from core.permissions import (
     filter_queryset_by_campus,
     filter_queryset_by_student_campus,
     get_available_workspaces,
+    works_with_secondary_students,
     get_campus_scope,
     get_form_master_eligible_profiles_queryset,
     get_teaching_eligible_profiles_queryset,
@@ -116,8 +120,41 @@ from core.services.timetable import (
 from tenancy.entitlements import feature_enabled, tenant_feature_required
 
 
+def _class_uses_secondary(class_group):
+    """Whether exeats and boarding apply to this class."""
+    return (
+        SchoolConfiguration.get_solo().has_secondary_levels
+        and class_group.school_level not in BASIC_SCHOOL_LEVELS
+    )
+
+
+def _attendance_choices(class_group):
+    """The marks for a class register: only SHS students go on exeat."""
+    statuses = ClassAttendanceRecord.Status
+    if class_group is not None and _class_uses_secondary(class_group):
+        return statuses.choices
+    return [choice for choice in statuses.choices if choice[0] != statuses.ON_EXEAT]
+
+
+def _mark_secondary_students(rows):
+    """Tell the results page which students have a programme, house and passes."""
+    if SchoolConfiguration.get_solo().has_secondary_levels:
+        basic = set(
+            Student.objects.filter(
+                pk__in=[row["id"] for row in rows],
+                class_group__school_level__in=BASIC_SCHOOL_LEVELS,
+            ).values_list("pk", flat=True)
+        )
+    else:
+        basic = {row["id"] for row in rows}
+    for row in rows:
+        row["uses_secondary_records"] = row["id"] not in basic
+        row["no_pass"] = row["id"] in basic or row["pass_status"]["state"] == "none"
+    return rows
+
+
 def _requester_exeats_context(user):
-    enabled = feature_enabled("exeat_gate")
+    enabled = feature_enabled("exeat_gate") and works_with_secondary_students(user)
     requests = (
         list(
             Exeat.objects.filter(created_by=user)
@@ -173,11 +210,14 @@ def student_lookup(request):
     students = []
     if not at_error and query and len(query) >= 2:
         try:
-            students = lookup_teacher_students(
-                request.user,
-                query,
-                include_passes=feature_enabled("exeat_gate"),
-                at=at_dt,
+            students = _mark_secondary_students(
+                lookup_teacher_students(
+                    request.user,
+                    query,
+                    include_passes=feature_enabled("exeat_gate")
+                    and works_with_secondary_students(request.user),
+                    at=at_dt,
+                )
             )
         except ValidationError as error:
             at_error = error.message if hasattr(error, "message") else str(error)
@@ -292,7 +332,9 @@ def incident_create(request):
     context = {
         "form": form, "selected_student": selected_student, "query": query,
         "query_too_short": bool(query) and len(query) < 2,
-        "students": lookup_teacher_students(request.user, query, include_passes=False) if not selected_student else [],
+        "students": [] if selected_student else _mark_secondary_students(
+            lookup_teacher_students(request.user, query, include_passes=False)
+        ),
         "select_student": True,
     }
     template = (
@@ -1268,7 +1310,7 @@ def academic_head_dashboard_view(request):
                 )
                 messages.success(
                     request,
-                    f"Assigned {teacher.user.get_full_name() or teacher.user.username} as Form Master for "
+                    f"Assigned {teacher.user.get_full_name() or teacher.user.username} as {staff_role_label(StaffRole.FORM_MASTER)} for "
                     f"{class_group.name} ({selected_year.name}).",
                 )
             except (ValidationError, PermissionDenied) as err:
@@ -1293,7 +1335,7 @@ def academic_head_dashboard_view(request):
             )
             messages.success(
                 request,
-                f"Assigned {outcome['assigned_count']} Form Master(s) from {source_year.name} to {selected_year.name}.",
+                f"Assigned {outcome['assigned_count']} {staff_role_label(StaffRole.FORM_MASTER)}(s) from {source_year.name} to {selected_year.name}.",
             )
             return _redirect_with_year(request, "core:academic_head_dashboard", selected_year, extra_params=redirect_params)
 
@@ -1493,7 +1535,7 @@ def _handle_form_master_workspace(
     route_kwargs: Optional[dict] = None,
 ):
     if not is_form_master_user(request.user):
-        messages.error(request, "Access denied: Assigned Form Master role required.")
+        messages.error(request, f"Access denied: Assigned {staff_role_label(StaffRole.FORM_MASTER)} role required.")
         return redirect("core:dashboard")
 
     profile = get_user_profile(request.user)
@@ -1535,7 +1577,8 @@ def _handle_form_master_workspace(
     if class_group is not None:
         if all(c.pk != class_group.pk for c in managed_classes):
             raise PermissionDenied(
-                "You may only access class groups assigned to you as Form Master."
+                "You may only access class groups assigned to you as "
+                f"{staff_role_label(StaffRole.FORM_MASTER)}."
             )
     else:
         cg_uid = _uuid_or_none(
@@ -1545,7 +1588,8 @@ def _handle_form_master_workspace(
             class_group = next((c for c in managed_classes if c.pk == cg_uid), None)
             if class_group is None:
                 raise PermissionDenied(
-                    "You may only access class groups assigned to you as Form Master."
+                    "You may only access class groups assigned to you as "
+                    f"{staff_role_label(StaffRole.FORM_MASTER)}."
                 )
         if class_group is None and managed_classes:
             class_group = managed_classes[0]
@@ -1723,8 +1767,9 @@ def _handle_form_master_workspace(
             "report_period": overview["period_report"]["key"],
             "report_period_choices": REPORT_PERIOD_CHOICES,
             "class_group": class_group,
+            "class_uses_secondary": _class_uses_secondary(class_group),
             "managed_classes": managed_classes,
-            "class_attendance_statuses": ClassAttendanceRecord.Status.choices,
+            "class_attendance_statuses": _attendance_choices(class_group),
             "attendance_date_iso": target_date.isoformat(),
             "disciplinary_codes": list(
                 DisciplinaryCode.objects.filter(is_active=True).order_by("severity", "name")
@@ -1913,6 +1958,7 @@ def lesson_attendance_view(request, class_pk, subject_pk):
             "active_term": active_term,
             "class_group": class_group,
             "subject": subject,
+            "class_uses_secondary": _class_uses_secondary(class_group),
             "students": students,
             "lesson_sheet": lesson_sheet,
             "status_choices": LessonAttendanceRecord.Status.choices,
@@ -2396,7 +2442,7 @@ def class_broadsheet_view(request, class_pk):
         or is_form_master
     ):
         raise PermissionDenied(
-            "Only Form Masters and Academic Leadership may view class broadsheets."
+            f"Only {staff_role_label(StaffRole.FORM_MASTER)}s and Academic Leadership may view class broadsheets."
         )
     if selected_year is None:
         messages.error(
@@ -2530,7 +2576,7 @@ def student_report_card_view(request, student_pk):
         or is_form_master
     ):
         raise PermissionDenied(
-            "Only Form Masters and Academic Leadership may open student report cards."
+            f"Only {staff_role_label(StaffRole.FORM_MASTER)}s and Academic Leadership may open student report cards."
         )
     if selected_year is None:
         messages.error(

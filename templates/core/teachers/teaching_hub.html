@@ -4,10 +4,10 @@
 
 {% block content %}
 <div class="mx-auto w-full min-w-0 max-w-7xl space-y-6" x-data="{
-  validTabs: ['subjects', 'reminders', 'schedule', 'exeats'],
+  validTabs: ['subjects', 'reminders', 'schedule'{% if staff_sees_secondary %}, 'exeats'{% endif %}],
   activeTab: (function() {
     var t = new URLSearchParams(window.location.search).get('tab');
-    return ['subjects', 'reminders', 'schedule', 'exeats'].indexOf(t) !== -1 ? t : 'subjects';
+    return ['subjects', 'reminders', 'schedule'{% if staff_sees_secondary %}, 'exeats'{% endif %}].indexOf(t) !== -1 ? t : 'subjects';
   })(),
   selectTab(tab) {
     this.activeTab = tab;
@@ -71,7 +71,7 @@
         <svg class="h-4 w-4 text-brand-600 dark:text-sky-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
       </div>
       <div class="mt-2 text-lg font-bold text-slate-900 dark:text-white">{{ my_assignments|length }}</div>
-      <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">{{ my_form_classes|length }} Form Master class(es)</p>
+      <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">{{ my_form_classes|length }} {{ form_master_label }} class(es)</p>
     </div>
     <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-700/80 dark:bg-[#131b2e]">
       <div class="flex items-center justify-between gap-2">
@@ -103,7 +103,7 @@
   <div role="tablist" aria-label="Teaching hub sections" aria-orientation="horizontal" class="flex flex-wrap gap-1 rounded-xl border border-slate-200 bg-slate-100 p-1 dark:border-slate-700/80 dark:bg-[#0f172a]/70">
     <button id="th-tab-subjects" x-ref="subjectsTab" type="button" role="tab" aria-controls="th-panel-subjects"
       :aria-selected="activeTab === 'subjects'" :tabindex="activeTab === 'subjects' ? 0 : -1"
-      @click="activeTab = 'subjects'" @keydown.right.prevent="selectTab('reminders')" @keydown.left.prevent="selectTab('exeats')" @keydown.home.prevent="selectTab('subjects')" @keydown.end.prevent="selectTab('exeats')"
+      @click="activeTab = 'subjects'" @keydown.right.prevent="selectTab('reminders')" @keydown.left.prevent="selectTab('{% if staff_sees_secondary %}exeats{% else %}schedule{% endif %}')" @keydown.home.prevent="selectTab('subjects')" @keydown.end.prevent="selectTab('{% if staff_sees_secondary %}exeats{% else %}schedule{% endif %}')"
       :class="activeTab === 'subjects' ? 'bg-white text-brand-700 shadow-sm dark:bg-[#131b2e] dark:text-sky-300' : 'text-slate-600 hover:bg-white/70 dark:text-slate-300 dark:hover:bg-slate-800/60'"
       class="inline-flex flex-1 min-w-[160px] items-center justify-center gap-2 rounded-lg px-3 py-2.5 text-xs font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-500">
       <svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
@@ -112,7 +112,7 @@
     </button>
     <button id="th-tab-reminders" x-ref="remindersTab" type="button" role="tab" aria-controls="th-panel-reminders"
       :aria-selected="activeTab === 'reminders'" :tabindex="activeTab === 'reminders' ? 0 : -1"
-      @click="activeTab = 'reminders'" @keydown.right.prevent="selectTab('schedule')" @keydown.left.prevent="selectTab('subjects')" @keydown.home.prevent="selectTab('subjects')" @keydown.end.prevent="selectTab('exeats')"
+      @click="activeTab = 'reminders'" @keydown.right.prevent="selectTab('schedule')" @keydown.left.prevent="selectTab('subjects')" @keydown.home.prevent="selectTab('subjects')" @keydown.end.prevent="selectTab('{% if staff_sees_secondary %}exeats{% else %}schedule{% endif %}')"
       :class="activeTab === 'reminders' ? 'bg-white text-brand-700 shadow-sm dark:bg-[#131b2e] dark:text-sky-300' : 'text-slate-600 hover:bg-white/70 dark:text-slate-300 dark:hover:bg-slate-800/60'"
       class="inline-flex flex-1 min-w-[160px] items-center justify-center gap-2 rounded-lg px-3 py-2.5 text-xs font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-500">
       <svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
@@ -121,20 +121,22 @@
     </button>
     <button id="th-tab-schedule" x-ref="scheduleTab" type="button" role="tab" aria-controls="th-panel-schedule"
       :aria-selected="activeTab === 'schedule'" :tabindex="activeTab === 'schedule' ? 0 : -1"
-      @click="activeTab = 'schedule'" @keydown.right.prevent="selectTab('exeats')" @keydown.left.prevent="selectTab('reminders')" @keydown.home.prevent="selectTab('subjects')" @keydown.end.prevent="selectTab('exeats')"
+      @click="activeTab = 'schedule'" @keydown.right.prevent="selectTab('{% if staff_sees_secondary %}exeats{% else %}subjects{% endif %}')" @keydown.left.prevent="selectTab('reminders')" @keydown.home.prevent="selectTab('subjects')" @keydown.end.prevent="selectTab('{% if staff_sees_secondary %}exeats{% else %}schedule{% endif %}')"
       :class="activeTab === 'schedule' ? 'bg-white text-brand-700 shadow-sm dark:bg-[#131b2e] dark:text-sky-300' : 'text-slate-600 hover:bg-white/70 dark:text-slate-300 dark:hover:bg-slate-800/60'"
       class="inline-flex flex-1 min-w-[160px] items-center justify-center gap-2 rounded-lg px-3 py-2.5 text-xs font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-500">
       <svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
       <span>Weekly Schedule</span>
     </button>
+    {% if staff_sees_secondary %}
     <button id="th-tab-exeats" x-ref="exeatsTab" type="button" role="tab" aria-controls="th-panel-exeats"
       :aria-selected="activeTab === 'exeats'" :tabindex="activeTab === 'exeats' ? 0 : -1"
-      @click="activeTab = 'exeats'" @keydown.right.prevent="selectTab('subjects')" @keydown.left.prevent="selectTab('schedule')" @keydown.home.prevent="selectTab('subjects')" @keydown.end.prevent="selectTab('exeats')"
+      @click="activeTab = 'exeats'" @keydown.right.prevent="selectTab('subjects')" @keydown.left.prevent="selectTab('schedule')" @keydown.home.prevent="selectTab('subjects')" @keydown.end.prevent="selectTab('{% if staff_sees_secondary %}exeats{% else %}schedule{% endif %}')"
       :class="activeTab === 'exeats' ? 'bg-white text-brand-700 shadow-sm dark:bg-[#131b2e] dark:text-sky-300' : 'text-slate-600 hover:bg-white/70 dark:text-slate-300 dark:hover:bg-slate-800/60'"
       class="inline-flex flex-1 min-w-[160px] items-center justify-center gap-2 rounded-lg px-3 py-2.5 text-xs font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-500">
       <svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-3"/><path d="M16 3h5v5M10 14 21 3"/><path d="M8 8h4M8 12h2"/></svg>
       <span>My Exeats</span>
     </button>
+    {% endif %}
   </div>
 
   <!-- Tab 1: Assigned Subjects & Form Master Responsibilities -->
@@ -212,15 +214,15 @@
       <div class="flex items-center justify-between border-b border-slate-200 pb-3 dark:border-slate-800">
         <div class="flex items-center gap-2">
           <svg class="h-4 w-4 text-brand-600 dark:text-sky-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><polyline points="16 11 18 13 22 9"/></svg>
-          <h2 class="text-sm font-bold text-slate-900 dark:text-white">My Form Master Responsibilities</h2>
+          <h2 class="text-sm font-bold text-slate-900 dark:text-white">My {{ form_master_label }} Responsibilities</h2>
         </div>
         {% if active_workspace == 'form_master' or active_workspace == 'admin' %}
-        <a href="{% url 'core:form_master_dashboard' %}" class="text-xs font-semibold text-brand-600 hover:underline dark:text-sky-400">Open Form Master Dashboard &rarr;</a>
+        <a href="{% url 'core:form_master_dashboard' %}" class="text-xs font-semibold text-brand-600 hover:underline dark:text-sky-400">Open {{ form_master_label }} Dashboard &rarr;</a>
         {% else %}
         <form method="post" action="{% url 'core:switch_workspace' %}" class="m-0">
           {% csrf_token %}
           <input type="hidden" name="workspace" value="form_master">
-          <button type="submit" class="text-xs font-semibold text-brand-600 hover:underline dark:text-sky-400">Open Form Master Dashboard &rarr;</button>
+          <button type="submit" class="text-xs font-semibold text-brand-600 hover:underline dark:text-sky-400">Open {{ form_master_label }} Dashboard &rarr;</button>
         </form>
         {% endif %}
       </div>
@@ -230,7 +232,7 @@
         <a href="{% url 'core:form_master_detail' fm.class_group.pk %}" class="flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 hover:border-brand-400 transition dark:border-slate-700/80 dark:bg-[#0f172a]/50 dark:hover:border-sky-500">
           <div>
             <div class="text-sm font-bold text-slate-900 dark:text-white">{{ fm.class_group.name }}</div>
-            <div class="text-[11px] text-slate-500 dark:text-slate-400">{% if fm.class_group.programme %}{{ fm.class_group.programme.name }}{% else %}Form Oversight{% endif %}</div>
+            <div class="text-[11px] text-slate-500 dark:text-slate-400">{% if fm.class_group.programme %}{{ fm.class_group.programme.name }}{% elif school_has_secondary %}Form Oversight{% else %}Class in your charge{% endif %}</div>
           </div>
           <span class="rounded-md bg-brand-50 px-2 py-1 text-[11px] font-semibold text-brand-700 dark:bg-sky-950/60 dark:text-sky-300">Register &amp; Conduct &rarr;</span>
         </a>
@@ -241,7 +243,7 @@
           <button type="submit" class="flex w-full items-center justify-between rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 text-left hover:border-brand-400 transition dark:border-slate-700/80 dark:bg-[#0f172a]/50 dark:hover:border-sky-500">
             <div>
               <div class="text-sm font-bold text-slate-900 dark:text-white">{{ fm.class_group.name }}</div>
-              <div class="text-[11px] text-slate-500 dark:text-slate-400">{% if fm.class_group.programme %}{{ fm.class_group.programme.name }}{% else %}Form Oversight{% endif %}</div>
+              <div class="text-[11px] text-slate-500 dark:text-slate-400">{% if fm.class_group.programme %}{{ fm.class_group.programme.name }}{% elif school_has_secondary %}Form Oversight{% else %}Class in your charge{% endif %}</div>
             </div>
             <span class="rounded-md bg-brand-50 px-2 py-1 text-[11px] font-semibold text-brand-700 dark:bg-sky-950/60 dark:text-sky-300">Register &amp; Conduct &rarr;</span>
           </button>
@@ -421,9 +423,11 @@
   </section>
 
   <!-- Tab 4: Exeat Requests -->
+  {% if staff_sees_secondary %}
   <section id="th-panel-exeats" role="tabpanel" aria-labelledby="th-tab-exeats" tabindex="0" x-show="activeTab === 'exeats'" x-cloak class="space-y-4">
     {% include "core/exeats/partials/requester_dashboard.html" %}
   </section>
+  {% endif %}
 
   <!-- Modal: Set Assessment Reminder -->
   <dialog id="th-add-reminder-dialog" data-modal-light-dismiss class="w-[calc(100%-2rem)] max-w-md max-h-[90vh] overflow-y-auto rounded-2xl border border-slate-700/80 bg-[#131b2e] p-6 text-slate-100 shadow-2xl backdrop:bg-slate-950/70 backdrop:backdrop-blur-xs">

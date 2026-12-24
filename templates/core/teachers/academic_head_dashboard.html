@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 
-{% block title %}Academic Head Oversight &amp; Form Masters | SUKORA{% endblock %}
+{% block title %}Academic Head Oversight &amp; {{ form_master_label }}s | SUKORA{% endblock %}
 
 {% block content %}
 <div class="mx-auto w-full min-w-0 max-w-7xl space-y-6" x-data="{
@@ -23,8 +23,8 @@
         </span>
         <span class="text-xs text-slate-500 dark:text-slate-400">{{ selected_year.name }}</span>
       </div>
-      <h1 class="mt-1 text-base font-bold text-slate-900 dark:text-white sm:text-lg">School-Wide Academic Oversight: Teachers, Students &amp; Form Masters</h1>
-      <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">Monitor teacher attendance, student class &amp; lesson attendance, SBA gradebook completion, classroom conduct, and yearly Form Master assignments.</p>
+      <h1 class="mt-1 text-base font-bold text-slate-900 dark:text-white sm:text-lg">School-Wide Academic Oversight: Teachers, Students &amp; {{ form_master_label }}s</h1>
+      <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">Monitor teacher attendance, student class &amp; lesson attendance, SBA gradebook completion, classroom conduct, and yearly {{ form_master_label }} assignments.</p>
     </div>
     <div class="flex flex-wrap items-center gap-2">
       {% if selected_year %}
@@ -52,7 +52,7 @@
   <section class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
     <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-700/80 dark:bg-[#131b2e]">
       <div class="flex items-center justify-between gap-2">
-        <span class="text-[11px] font-semibold uppercase text-slate-500 dark:text-slate-400">Form Masters</span>
+        <span class="text-[11px] font-semibold uppercase text-slate-500 dark:text-slate-400">{{ form_master_label }}s</span>
         <svg class="h-4 w-4 text-brand-600 dark:text-sky-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><polyline points="16 11 18 13 22 9"/></svg>
       </div>
       <div class="mt-2 text-lg font-bold text-slate-900 dark:text-white">{{ overview.form_masters_assigned }} / {{ overview.total_classes }}</div>
@@ -118,7 +118,7 @@
       :class="activeTab === 'form_masters' ? 'bg-white text-brand-700 shadow-sm dark:bg-[#131b2e] dark:text-sky-300' : 'text-slate-600 hover:bg-white/70 dark:text-slate-300 dark:hover:bg-slate-800/60'"
       class="inline-flex flex-1 min-w-[160px] items-center justify-center gap-2 rounded-lg px-3 py-2.5 text-xs font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-500">
       <svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-      <span>Form Masters</span>
+      <span>{{ form_master_label }}s</span>
       <span class="rounded-full bg-slate-200/80 px-1.5 py-0.5 text-[10px] font-bold text-slate-700 dark:bg-slate-800 dark:text-slate-300">{{ class_rows|length }}</span>
     </button>
   </div>
@@ -139,7 +139,7 @@
             <table class="w-full text-left text-xs">
               <thead class="border-b border-slate-200 bg-slate-50 text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:border-slate-800 dark:bg-[#0f172a]/60 dark:text-slate-400">
                 <tr>
-                  <th class="px-3 py-2.5">Class Group &amp; Form Master</th>
+                  <th class="px-3 py-2.5">Class Group &amp; {{ form_master_label }}</th>
                   <th class="px-3 py-2.5">Enrolled</th>
                   <th class="px-3 py-2.5">Today's Register</th>
                   <th class="px-3 py-2.5">Class %</th>
@@ -159,7 +159,7 @@
                   <td class="px-3 py-2.5">
                     {% if ch.today_marked %}
                     <span class="inline-flex rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300">Marked</span>
-                    <div class="mt-0.5 text-[10px] text-slate-500 dark:text-slate-400">{{ ch.today_present }}P · {{ ch.today_absent }}A · {{ ch.today_exeat }}E · {{ ch.today_infirmary }}I</div>
+                    <div class="mt-0.5 text-[10px] text-slate-500 dark:text-slate-400">{{ ch.today_present }}P · {{ ch.today_absent }}A · {% if school_has_secondary %}{{ ch.today_exeat }}E · {% endif %} {{ ch.today_infirmary }}I</div>
                     {% else %}
                     <span class="inline-flex rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">Pending</span>
                     {% endif %}
@@ -197,7 +197,7 @@
             <div class="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">{{ rep.offense }} · {% if rep.student.class_group %}{{ rep.student.class_group.name }} · {% endif %}{% firstof rep.reported_by.get_full_name rep.reported_by.username rep.reported_by_name_snapshot "Former user" %}</div>
           </a>
           {% empty %}
-          <p class="py-4 text-center text-slate-500 dark:text-slate-400">No classroom or Form Master conduct reports submitted yet.</p>
+          <p class="py-4 text-center text-slate-500 dark:text-slate-400">No classroom or {{ form_master_label }} conduct reports submitted yet.</p>
           {% endfor %}
         </div>
       </div>
@@ -315,7 +315,7 @@
           <svg class="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
           <h2 class="text-sm font-bold text-slate-900 dark:text-white">School-Wide Teacher Attendance &amp; Lesson Delivery</h2>
         </div>
-        <p class="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">Inspect and record daily attendance across all teaching staff (including Senior Housemaster, Housemasters, HODs &amp; Teachers).</p>
+        <p class="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">Inspect and record daily attendance across all teaching staff {% if school_has_secondary %}(including Senior Housemaster, Housemasters, HODs &amp; Teachers){% endif %}.</p>
       </div>
       <form method="get" class="flex flex-wrap items-center gap-2 text-xs">
         <input type="hidden" name="tab" value="attendance">
@@ -394,9 +394,9 @@
       <div>
         <div class="flex items-center gap-2">
           <svg class="h-4 w-4 text-brand-600 dark:text-sky-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-          <h2 class="text-sm font-bold text-slate-900 dark:text-white">Yearly Form Master Registry ({{ selected_year.name }})</h2>
+          <h2 class="text-sm font-bold text-slate-900 dark:text-white">Yearly {{ form_master_label }} Registry ({{ selected_year.name }})</h2>
         </div>
-        <p class="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">Assign or carry over Form Masters across all class groups and inspect class affairs.</p>
+        <p class="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">Assign or carry over {{ form_master_label }}s across all class groups and inspect class affairs.</p>
       </div>
       <div class="flex flex-wrap items-center gap-2">
         {% if other_years %}
@@ -407,7 +407,7 @@
         {% endif %}
         <button type="button" data-modal-open="ah-assign-fm-dialog" class="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800 dark:bg-brand-600 dark:hover:bg-brand-500 transition">
           <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-          Assign / Re-Assign Form Master
+          Assign / Re-Assign {{ form_master_label }}
         </button>
       </div>
     </div>
@@ -418,7 +418,7 @@
           <thead class="border-b border-slate-200 bg-slate-50 text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:border-slate-800 dark:bg-[#0f172a]/60 dark:text-slate-400">
             <tr>
               <th class="px-3 py-2.5">Class Group</th>
-              <th class="px-3 py-2.5">Form Master</th>
+              <th class="px-3 py-2.5">{{ form_master_label }}</th>
               <th class="px-3 py-2.5">Notified</th>
               <th class="px-3 py-2.5 text-right">Class Affairs</th>
             </tr>
@@ -441,11 +441,11 @@
     </div>
   </section>
 
-  <!-- Modal: Assign / Re-Assign Form Master -->
+  <!-- Modal: Assign / Re-Assign {{ form_master_label }} -->
   <dialog id="ah-assign-fm-dialog" data-modal-light-dismiss class="w-[calc(100%-2rem)] max-w-md max-h-[90vh] overflow-y-auto rounded-2xl border border-slate-700/80 bg-[#131b2e] p-6 text-slate-100 shadow-2xl backdrop:bg-slate-950/70 backdrop:backdrop-blur-xs">
     <div class="flex items-start justify-between border-b border-slate-800 pb-3">
       <div>
-        <h3 class="text-base font-bold tracking-tight text-white">Assign / Re-Assign Form Master</h3>
+        <h3 class="text-base font-bold tracking-tight text-white">Assign / Re-Assign {{ form_master_label }}</h3>
         <p class="mt-0.5 text-xs text-slate-400">Academic Year: {{ selected_year.name }}</p>
       </div>
       <button type="button" data-modal-close aria-label="Close dialog" class="rounded-lg p-1 text-slate-400 hover:text-white transition">
@@ -464,7 +464,7 @@
         </select>
       </div>
       <div>
-        <label for="ah-assign-fm-teacher" class="block text-[10px] font-semibold uppercase tracking-wider text-slate-400 mb-1">Form Master (Form Master / Teaching Staff)</label>
+        <label for="ah-assign-fm-teacher" class="block text-[10px] font-semibold uppercase tracking-wider text-slate-400 mb-1">{{ form_master_label }} (Teaching Staff)</label>
         <select id="ah-assign-fm-teacher" name="teacher" required class="w-full rounded-xl border border-slate-700/80 bg-[#0f172a]/60 px-3.5 py-2.5 text-xs text-white focus:border-sky-500 focus:ring-1 focus:ring-sky-500">
           {% for tr in form_master_candidates %}<option value="{{ tr.pk }}">{{ tr.user.get_full_name|default:tr.user.username }} ({{ tr.get_role_display }})</option>{% endfor %}
         </select>
@@ -475,7 +475,7 @@
       </div>
       <div class="flex items-center justify-end gap-2 border-t border-slate-800 pt-4 mt-2">
         <button type="button" data-modal-close class="rounded-xl border border-slate-700/80 bg-slate-800/60 px-4 py-2 text-xs font-medium text-slate-300 hover:text-white transition">Cancel</button>
-        <button type="submit" class="inline-flex items-center gap-1.5 rounded-xl border border-slate-700/80 bg-[#0f172a] px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-slate-800 transition">Assign &amp; Notify Form Master</button>
+        <button type="submit" class="inline-flex items-center gap-1.5 rounded-xl border border-slate-700/80 bg-[#0f172a] px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-slate-800 transition">Assign &amp; Notify {{ form_master_label }}</button>
       </div>
     </form>
   </dialog>
@@ -537,11 +537,11 @@
   </dialog>
 
   {% if other_years %}
-  <!-- Modal: Yearly Form Master Carry-Over -->
+  <!-- Modal: Yearly {{ form_master_label }} Carry-Over -->
   <dialog id="ah-rollover-fm-dialog" data-modal-light-dismiss class="w-[calc(100%-2rem)] max-w-md max-h-[90vh] overflow-y-auto rounded-2xl border border-slate-700/80 bg-[#131b2e] p-6 text-slate-100 shadow-2xl backdrop:bg-slate-950/70 backdrop:backdrop-blur-xs">
     <div class="flex items-start justify-between border-b border-slate-800 pb-3">
       <div>
-        <h3 class="text-base font-bold tracking-tight text-white">Yearly Form Master Carry-Over</h3>
+        <h3 class="text-base font-bold tracking-tight text-white">Yearly {{ form_master_label }} Carry-Over</h3>
         <p class="mt-0.5 text-xs text-slate-400">Copy assignments into {{ selected_year.name }}.</p>
       </div>
       <button type="button" data-modal-close aria-label="Close dialog" class="rounded-lg p-1 text-slate-400 hover:text-white transition">
@@ -565,7 +565,7 @@
       </label>
       <div class="flex items-center justify-end gap-2 border-t border-slate-800 pt-4 mt-2">
         <button type="button" data-modal-close class="rounded-xl border border-slate-700/80 bg-slate-800/60 px-4 py-2 text-xs font-medium text-slate-300 hover:text-white transition">Cancel</button>
-        <button type="submit" class="inline-flex items-center gap-1.5 rounded-xl border border-slate-700/80 bg-[#0f172a] px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-slate-800 transition">Carry Over Form Masters</button>
+        <button type="submit" class="inline-flex items-center gap-1.5 rounded-xl border border-slate-700/80 bg-[#0f172a] px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-slate-800 transition">Carry Over {{ form_master_label }}s</button>
       </div>
     </form>
   </dialog>

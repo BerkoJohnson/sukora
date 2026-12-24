@@ -614,6 +614,46 @@ allowed any reduction or refund.
 
 ---
 
+## D24 — Each school sees only what fits its level
+
+- **Status:** Implemented, with the shared pages listed below still to follow
+- **Approved by:** Project owner (2026-12-24)
+- **Date:** 2026-12-24
+- **References:** `tenancy/entitlements.py`, `core/models.py` (`SchoolConfiguration.has_secondary_levels`), `core/permissions.py` (`works_with_secondary_students`), `core/test_school_type_views.py`
+
+**Old rule:** Menus, forms, and roles followed the subscription and the staff role only. A primary
+school saw exeats, houses, roll call, and programmes.
+
+**New rule:**
+
+| | KG and Primary | JHS | SHS and SHTS |
+| --- | --- | --- | --- |
+| Students, attendance, results, fees, messages | Yes | Yes | Yes |
+| Programmes | No | No | Yes |
+| Exeats, gate, houses, dormitories, roll call | No | No | Yes |
+| Housemaster, house tutor, and gate roles | No | No | Yes |
+| Person in charge of a class | Class Teacher | Class Teacher | Form Master |
+| Heads of department | No | Yes | Yes |
+
+- The rule covers pages, forms, student import, and the mobile API. Typing the address of a
+  hidden page does not open it.
+- In a school with basic and SHS levels, administrators see both. Only SHS and SHTS students can
+  have a programme, house, or exeat. Teachers see exeats only if they teach or look after an SHS
+  or SHTS class this year.
+- Basic schools never get boarding pages, even though some private ones board.
+- STEM schools use the SHS level and add their own programmes. There are no fixed subject lists.
+- Old records are hidden, never deleted. A school cannot remove its SHS and SHTS levels while an
+  exeat is pending or active.
+- SHS-only schools are unchanged.
+
+**Still to follow:** the sick bay page and its student search, the shared search box, the house and
+dormitory columns in reports, the day-or-boarding choice on fee prices, the printed class
+timetable, and some message wording.
+
+**Reason:** Staff of basic schools were shown features that do not apply to them.
+
+---
+
 ## Role model
 
 The following role mapping is approved:

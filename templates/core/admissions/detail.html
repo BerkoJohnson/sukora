@@ -9,7 +9,7 @@
       <a href="{% url 'core:admissions' %}" class="inline-flex min-h-10 items-center text-sm font-medium text-brand-700 hover:text-brand-900">Back to Admissions</a>
       <p class="mt-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Application progress</p>
       <h1 class="mt-1 text-xl font-bold text-slate-900">{{ application.applicant_full_name }}</h1>
-      <p class="mt-1 text-sm text-slate-600">{{ application.programme }} · {{ application.academic_year }}</p>
+      <p class="mt-1 text-sm text-slate-600">{{ application.programme|default:application.get_school_level_display }} · {{ application.academic_year }}</p>
     </div>
     <span class="rounded-full px-3 py-1 text-xs font-semibold
       {% if application.status == 'pending' %}bg-amber-50 text-amber-800
@@ -45,7 +45,7 @@
         <div><dt class="text-slate-500">Applicant</dt><dd class="mt-0.5 font-medium text-slate-800">{{ application.applicant_full_name }}</dd></div>
         <div><dt class="text-slate-500">Gender</dt><dd class="mt-0.5 font-medium text-slate-800">{{ application.get_applicant_gender_display }}</dd></div>
         <div><dt class="text-slate-500">Date of birth</dt><dd class="mt-0.5 font-medium text-slate-800">{{ application.date_of_birth|date:"d M Y"|default:"Not provided" }}</dd></div>
-        <div><dt class="text-slate-500">Programme / year</dt><dd class="mt-0.5 font-medium text-slate-800">{{ application.programme }} · {{ application.academic_year }}</dd></div>
+        <div><dt class="text-slate-500">{% if application.programme %}Programme{% else %}Level{% endif %} / year</dt><dd class="mt-0.5 font-medium text-slate-800">{{ application.programme|default:application.get_school_level_display }} · {{ application.academic_year }}</dd></div>
         <div><dt class="text-slate-500">Type of entry</dt><dd class="mt-0.5 font-medium text-slate-800">{{ application.get_entry_type_display }}</dd></div>
         {% if application.entry_type == 'transfer' %}
         <div><dt class="text-slate-500">Previous school</dt><dd class="mt-0.5 font-medium text-slate-800">{{ application.previous_school }}{% if application.previous_class %} · {{ application.previous_class }}{% endif %}</dd></div>

@@ -367,7 +367,9 @@
             <p class="crest-front-title">{{ school_configuration.name }}</p>
             <p class="crest-front-subtitle">Student Identity Card</p>
           </div>
+          {% if student.uses_secondary_records %}
           <span class="crest-residency">{{ student.get_residency_display }}</span>
+          {% endif %}
         </header>
         <div class="crest-front-body">
           {% if student.photo %}
@@ -377,12 +379,16 @@
           {% endif %}
           <div class="crest-student-details">
             <p class="crest-student-name">{{ student.full_name }}</p>
+            {% if student.uses_secondary_records %}
             <p class="crest-programme">{{ student.programme.name }}</p>
+            {% endif %}
             <dl class="crest-student-fields">
               <div><dt>Admission No.</dt><dd>{{ student.admission_no }}</dd></div>
               <div><dt>Index No.</dt><dd>{{ student.index_number }}</dd></div>
               <div><dt>Class</dt><dd>{{ student.class_group.name|default:"—" }}</dd></div>
+              {% if student.uses_secondary_records %}
               <div><dt>House</dt><dd>{{ student.house.name|default:"—" }}</dd></div>
+              {% endif %}
             </dl>
           </div>
         </div>
@@ -398,8 +404,10 @@
         </div>
         <div class="crest-back-content">
           <div class="crest-back-copy">
+            {% if student.uses_secondary_records %}
             <p class="crest-back-heading">Exeat pass verification</p>
             <p class="crest-back-description">Scan this code to check the student's latest exeat request, approval and recorded gate movements.</p>
+            {% endif %}
             <div class="crest-back-return">
               <p class="crest-back-return-label">If found, return to</p>
               <p class="crest-back-school">{{ school_configuration.name }}</p>
@@ -407,10 +415,12 @@
               {% if school_configuration.contact_number %}<p class="crest-back-phone">{{ school_configuration.contact_number }}</p>{% endif %}
             </div>
           </div>
+          {% if student.uses_secondary_records %}
           <div class="crest-back-code">
             <img class="card-qr" src="{{ qr_code }}" alt="QR code for the public exeat verification page">
             <p class="crest-back-caption">Scan to verify</p>
           </div>
+          {% endif %}
         </div>
       </section>
       {% else %}
@@ -424,17 +434,23 @@
             <p class="truncate text-[10px] font-black uppercase tracking-wide">{{ school_configuration.name }}</p>
             <p class="mt-0.5 text-[8px] uppercase tracking-[.2em] text-white/75">Student Identity Card</p>
           </div>
+          {% if student.uses_secondary_records %}
           <span class="text-[8px] font-bold uppercase tracking-wide text-white/80">{{ student.get_residency_display }}</span>
+          {% endif %}
         </div>
         <div class="relative flex gap-3 px-3 py-2">
           <div class="min-w-0 flex-1">
             <p class="truncate text-[14px] font-black leading-tight text-slate-900">{{ student.full_name }}</p>
+            {% if student.uses_secondary_records %}
             <p class="mt-1 text-[8px] font-semibold uppercase tracking-wider card-accent">{{ student.programme.name }}</p>
+            {% endif %}
             <dl class="mt-2 grid grid-cols-2 gap-x-2 gap-y-1 text-[8px] leading-tight">
               <div><dt class="font-bold uppercase text-slate-400">Admission No.</dt><dd class="mt-0.5 font-semibold">{{ student.admission_no }}</dd></div>
               <div><dt class="font-bold uppercase text-slate-400">Index No.</dt><dd class="mt-0.5 font-semibold">{{ student.index_number }}</dd></div>
               <div><dt class="font-bold uppercase text-slate-400">Class</dt><dd class="mt-0.5 font-semibold">{{ student.class_group.name|default:"—" }}</dd></div>
+              {% if student.uses_secondary_records %}
               <div><dt class="font-bold uppercase text-slate-400">House</dt><dd class="mt-0.5 truncate font-semibold">{{ student.house.name|default:"—" }}</dd></div>
+              {% endif %}
             </dl>
           </div>
           {% if student.photo %}
@@ -448,8 +464,10 @@
 
       <section class="card-sheet card-back flex items-center gap-3 p-3" aria-label="Student ID card back">
         <div class="min-w-0 flex-1">
+          {% if student.uses_secondary_records %}
           <p class="text-[9px] font-black uppercase tracking-wide text-slate-900">Exeat pass verification</p>
           <p class="mt-1 text-[8px] leading-snug text-slate-600">Scan this code to check the student's latest exeat request, approval and recorded gate movements.</p>
+          {% endif %}
           <div class="mt-3 border-t border-slate-200 pt-2">
             <p class="text-[7px] font-bold uppercase tracking-wider text-slate-400">If found, return to</p>
             <p class="mt-0.5 text-[9px] font-bold text-slate-800">{{ school_configuration.name }}</p>
@@ -457,10 +475,12 @@
             {% if school_configuration.contact_number %}<p class="mt-0.5 text-[8px] text-slate-600">{{ school_configuration.contact_number }}</p>{% endif %}
           </div>
         </div>
+        {% if student.uses_secondary_records %}
         <div class="shrink-0 text-center">
           <img class="card-qr" src="{{ qr_code }}" alt="QR code for the public exeat verification page">
           <p class="mt-0.5 text-[7px] font-bold uppercase tracking-wider card-accent">Scan to verify</p>
         </div>
+        {% endif %}
       </section>
       {% endif %}
     </div>

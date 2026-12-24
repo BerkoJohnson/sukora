@@ -30,8 +30,8 @@ from core.models import (
     Programme,
     RollCallSession,
     StaffNotification,
-    StaffRole,
     Student,
+    staff_role_choices,
 )
 
 User = get_user_model()
@@ -95,7 +95,7 @@ def meta(request):
             "enums": {
                 "roles": [
                     {"value": value, "label": label}
-                    for value, label in StaffRole.choices
+                    for value, label in staff_role_choices()
                 ],
                 "exeat_types": [
                     {"value": value, "label": label}

@@ -19,8 +19,11 @@ def _is_basic_level(student):
     return getattr(class_group, "school_level", None) in BASIC_SCHOOL_LEVELS
 
 
-def student_information_completeness_percentage(student):
-    """Return the percentage of required registration fields populated."""
+def student_information_completeness_percentage(student, *, uses_programmes=True):
+    """Return the percentage of required registration fields populated.
+
+    Pass ``uses_programmes=False`` for a school with no SHS or SHTS level.
+    """
     if not REQUIRED_STUDENT_INFORMATION_FIELDS:
         return 100
 
@@ -31,7 +34,7 @@ def student_information_completeness_percentage(student):
         if (
             model_field.name == "programme"
             and value is None
-            and _is_basic_level(student)
+            and (not uses_programmes or _is_basic_level(student))
         ):
             continue
         expected_fields += 1

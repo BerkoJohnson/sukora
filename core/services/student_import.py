@@ -579,9 +579,26 @@ def validate_student_roster(
             errors.append(
                 f"{location}: a programme is required for SHS and SHTS students."
             )
-        if school_level in BASIC_SCHOOL_LEVELS and programme:
+        is_basic = (
+            school_level in BASIC_SCHOOL_LEVELS
+            or not school_configuration.has_secondary_levels
+        )
+        if is_basic and not row.get("residency", "").strip():
+            residency = Student.ResidencyStatus.DAY
+        if is_basic and programme:
             errors.append(
                 f"{location}: basic school students cannot be assigned a programme."
+            )
+        if (
+            is_basic
+            and status not in Student.INACTIVE_STATUSES
+            and (
+                residency == Student.ResidencyStatus.BOARDING
+                or row.get("house", "").strip()
+            )
+        ):
+            errors.append(
+                f"{location}: basic school students cannot be boarders or have a house."
             )
         residency_mode = (
             class_group.campus.residency_mode
@@ -598,6 +615,7 @@ def validate_student_roster(
             status not in Student.INACTIVE_STATUSES
             and residency_mode == "boarding"
             and residency != Student.ResidencyStatus.BOARDING
+            and not is_basic
         ):
             errors.append(
                 f"{location}: this school or campus only supports boarding students."

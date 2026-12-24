@@ -254,7 +254,7 @@
              x-transition:enter-end="opacity-100 translate-x-0"
              class="flex flex-col overflow-hidden">
           <span class="font-bold text-white text-xs tracking-wide leading-tight truncate">{{ school_configuration.name }}</span>
-          <span class="text-[10px] text-slate-400 font-medium tracking-wider uppercase truncate">Boarding & Campus</span>
+          <span class="text-[10px] text-slate-400 font-medium tracking-wider uppercase truncate">{% if school_has_secondary %}Boarding & Campus{% else %}School Management{% endif %}</span>
         </div>
       </div>
 
@@ -808,7 +808,7 @@
             </div>
           </div>
 
-          {% if user_assigned_house %}
+          {% if user_assigned_house and school_has_secondary %}
           <div>
             <div class="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Assigned Jurisdiction</div>
             <div class="text-slate-700 font-medium mt-0.5">
@@ -850,7 +850,7 @@
           {% if active_workspace == 'admin' or active_workspace == 'domestic_head' or active_workspace == 'boarding' %}
           {% if can_view_house_overview %}
           <a href="{% url 'core:house_list' %}" class="text-slate-500 hover:text-slate-800">Campus Oversight</a>
-          {% elif user_assigned_house %}
+          {% elif user_assigned_house and school_has_secondary %}
           <a href="{% url 'core:house_roster' user_assigned_house.pk %}" class="text-slate-500 hover:text-slate-800">Boarding Roster</a>
           {% endif %}
           {% endif %}

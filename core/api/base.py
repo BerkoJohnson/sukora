@@ -241,12 +241,27 @@ def api_endpoint(
                             )
 
                     if features:
-                        from tenancy.entitlements import feature_enabled
+                        from tenancy.entitlements import (
+                            feature_enabled,
+                            feature_fits_school_level,
+                            feature_fits_staff,
+                            feature_unavailable_message,
+                        )
 
                         for feature in features:
+                            if not feature_fits_school_level(feature):
+                                raise Forbidden(
+                                    feature_unavailable_message(feature),
+                                    code="feature_unavailable",
+                                )
                             if not feature_enabled(feature):
                                 raise Forbidden(
                                     "This school's subscription does not include this feature.",
+                                    code="feature_unavailable",
+                                )
+                            if not feature_fits_staff(feature, token.user):
+                                raise Forbidden(
+                                    "This is only for staff of SHS and SHTS classes.",
                                     code="feature_unavailable",
                                 )
 

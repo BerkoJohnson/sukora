@@ -15,7 +15,7 @@
     </div>
     <h1 class="mt-2 text-2xl font-bold tracking-tight text-slate-900 dark:text-white sm:text-3xl">Find Student Directory</h1>
     <p class="mt-1.5 max-w-2xl text-sm text-slate-600 dark:text-slate-300">
-      Look up active student details, verify current or past pass status, and contact the student's housemaster or mistress.
+      {% if staff_sees_secondary %}Look up active student details, verify current or past pass status, and contact the student's housemaster or mistress.{% else %}Look up active students and their classes.{% endif %}
     </p>
   </header>
   <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-700 dark:bg-slate-800" aria-label="Student search">
@@ -40,6 +40,7 @@
         </button>
       </div>
 
+      {% if staff_sees_secondary %}
       <div class="mt-4 flex flex-wrap items-end gap-3">
         <div class="min-w-[240px]">
           <label for="teacher-student-at" class="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-200">Check at past date and time (optional, last 7 days)</label>
@@ -52,9 +53,10 @@
         <a href="{% url 'core:teacher_student_lookup' %}?q={{ query|urlencode }}" class="inline-flex min-h-11 items-center text-xs font-semibold text-brand-700 hover:underline dark:text-sky-300">Clear time (check current)</a>
         {% endif %}
       </div>
+      {% endif %}
 
       <p id="teacher-search-loading" role="status" class="htmx-indicator mt-2 text-xs text-slate-500 dark:text-slate-400">Searching students…</p>
-      <p class="mt-2 text-xs text-slate-500 dark:text-slate-400">Read-only access to active students in your school. Pass records do not establish a student's physical location.</p>
+      <p class="mt-2 text-xs text-slate-500 dark:text-slate-400">Read-only access to active students in your school.{% if staff_sees_secondary %} Pass records do not establish a student's physical location.{% endif %}</p>
     </form>
   </section>
   <div id="teacher-student-results" aria-live="polite">

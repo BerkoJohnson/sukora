@@ -8,7 +8,7 @@
     <div>
       <h1 class="text-base font-bold text-slate-900">Student Registry</h1>
       {% if can_manage_students %}
-      <p class="mt-1 text-xs text-slate-500">Register students, maintain boarding placement, and manage student photos.</p>
+      <p class="mt-1 text-xs text-slate-500">Register students{% if school_has_secondary %}, maintain boarding placement,{% endif %} and manage student photos.</p>
       {% else %}
       <p class="mt-1 text-xs text-slate-500">Review and update existing student details, guardian contacts, and housing or class records. New student registration is restricted to administrators.</p>
       {% endif %}
@@ -39,7 +39,7 @@
                  type="search"
                  name="q"
                  value="{{ query }}"
-                 placeholder="Search student, admission no, house, dormitory..."
+                 placeholder="Search student, admission no{% if school_has_secondary %}, house, dormitory{% else %}, class{% endif %}..."
                  autocomplete="off"
                  spellcheck="false"
                  class="w-full px-3 py-2 text-xs bg-white border rounded-lg border-slate-300 pr-9 text-slate-800 placeholder-slate-400 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-100">
@@ -66,6 +66,7 @@
            x-transition:enter-start="opacity-0 -translate-y-2"
            x-transition:enter-end="opacity-100 translate-y-0"
            class="grid grid-cols-1 gap-2 pt-3 border-t border-slate-200/70 sm:grid-cols-2 lg:grid-cols-4">
+        {% if school_has_secondary %}
         <label class="sr-only" for="student-residency">Residency</label>
         <select id="student-residency" name="residency" class="px-3 py-2 text-xs bg-white border rounded-lg border-slate-300">
           <option value="">All residency types</option>
@@ -73,6 +74,7 @@
           <option value="{{ value }}" {% if filter_values.residency == value %}selected{% endif %}>{{ label }}</option>
           {% endfor %}
         </select>
+        {% endif %}
         <label class="sr-only" for="student-gender">Gender</label>
         <select id="student-gender" name="gender" class="px-3 py-2 text-xs bg-white border rounded-lg border-slate-300">
           <option value="">All genders</option>
@@ -87,6 +89,7 @@
           <option value="{{ value }}" {% if filter_values.status == value %}selected{% endif %}>{{ label }}</option>
           {% endfor %}
         </select>
+        {% if school_has_secondary %}
         <label class="sr-only" for="student-placement">Placement status</label>
         <select id="student-placement" name="placement" class="px-3 py-2 text-xs bg-white border rounded-lg border-slate-300">
           <option value="">All placement statuses</option>
@@ -94,6 +97,8 @@
           <option value="{{ value }}" {% if filter_values.placement == value %}selected{% endif %}>{{ label }}</option>
           {% endfor %}
         </select>
+        {% endif %}
+        {% if school_has_secondary %}
         <label class="sr-only" for="student-house">House</label>
         <select id="student-house" name="house" class="px-3 py-2 text-xs bg-white border rounded-lg border-slate-300">
           <option value="">All houses</option>
@@ -122,6 +127,7 @@
           <option value="{{ option.pk }}" {% if filter_values.programme == option.pk|stringformat:"s" %}selected{% endif %}>{{ option.name }}</option>
           {% endfor %}
         </select>
+        {% endif %}
         <label class="sr-only" for="student-class-group">Class</label>
         <select id="student-class-group" name="class_group" class="px-3 py-2 text-xs bg-white border rounded-lg border-slate-300">
           <option value="">All classes</option>

@@ -71,7 +71,7 @@
                          x-text="selectedStudent ? selectedStudent.name.charAt(0) : 'S'"></div>
                     <div class="min-w-0">
                         <div class="font-bold text-white text-xs truncate" x-text="selectedStudent ? selectedStudent.name : ''"></div>
-                        <div class="text-[11px] text-slate-400 truncate" x-text="selectedStudent ? (selectedStudent.admission_no + ' · ' + selectedStudent.house + ' · ' + selectedStudent.classGroup) : ''"></div>
+                        <div class="text-[11px] text-slate-400 truncate" x-text="selectedStudent ? (selectedStudent.admission_no + ' · ' + {% if school_has_secondary %}selectedStudent.house + ' · ' + {% endif %}selectedStudent.classGroup) : ''"></div>
                     </div>
                 </div>
                 <button type="button"

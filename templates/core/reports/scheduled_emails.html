@@ -7,7 +7,7 @@
   <header class="rounded-xl border border-slate-200 bg-white p-4 shadow-xs sm:p-5 dark:border-slate-700/80 dark:bg-[#131b2e]">
     <h1 class="text-base font-bold text-slate-900 dark:text-white sm:text-lg">Scheduled report emails</h1>
     <p class="mt-1 text-xs text-slate-600 dark:text-slate-300">Reports are sent only to your staff account email: <strong>{{ user_email|default:"No email address on file" }}</strong>.</p>
-    <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">Daily reports cover the previous day. Weekly reports cover the last complete seven days. Your current report permissions and house scope are applied at delivery.</p>
+    <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">Daily reports cover the previous day. Weekly reports cover the last complete seven days. Your current report permissions{% if school_has_secondary %} and house scope{% endif %} are applied at delivery.</p>
   </header>
 
   <section class="rounded-xl border border-slate-200 bg-white p-4 shadow-xs sm:p-5 dark:border-slate-700/80 dark:bg-[#131b2e]">

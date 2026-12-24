@@ -14,7 +14,7 @@ from core.models import (
     Exeat, ExeatReconciliation, DisciplinaryRecord, SchoolConfiguration,
     SMSConfiguration, StaffNotification, StaffRole, House, Student,
     WhatsAppConfiguration, WhatsAppConversation,
-    get_user_profile, get_approvable_pending_for_user,
+    get_user_profile, get_approvable_pending_for_user, staff_role_label,
 )
 from core.services.whatsapp import (
     WHATSAPP_NEEDS_REPLY_CACHE_KEY,
@@ -49,6 +49,7 @@ from core.permissions import (
     get_available_workspaces,
     is_active_workspace,
     resolve_active_workspace,
+    works_with_secondary_students,
 )
 
 
@@ -214,6 +215,8 @@ def _guest_context(school_configuration: SchoolConfiguration) -> Dict[str, Any]:
     """Return the context shape used for a visitor with no staff session."""
     return {
         "school_configuration": school_configuration,
+        **_school_level_flags(school_configuration),
+        "staff_sees_secondary": False,
         "notifications": [],
         "notification_count": 0,
         "overdue_count": 0,
@@ -286,6 +289,30 @@ def _guest_context(school_configuration: SchoolConfiguration) -> Dict[str, Any]:
     }
 
 
+def _school_level_flags(configuration) -> Dict[str, Any]:
+    """What the school's levels let every page show, partial pages included."""
+    return {
+        "school_has_secondary": configuration.has_secondary_levels,
+        "school_has_departments": configuration.has_subject_departments,
+        "form_master_label": configuration.form_master_label,
+    }
+
+
+def _page_configuration(request) -> SchoolConfiguration:
+    """Read the school's settings once per request; partial pages get levels only."""
+    configuration = vars(request).get("_page_configuration")
+    if configuration is None:
+        if _is_htmx_partial_request(request):
+            try:
+                configuration = SchoolConfiguration.for_levels()
+            except DatabaseError:
+                configuration = SchoolConfiguration()
+        else:
+            configuration = get_school_configuration_safe()
+        request._page_configuration = configuration
+    return configuration
+
+
 def header_context(request) -> Dict[str, Any]:
     """
     Provides real-time operational alerts (overdue gate logs, pending approvals,
@@ -301,9 +328,16 @@ def header_context(request) -> Dict[str, Any]:
     if not hasattr(request, "user") or not request.user.is_authenticated:
         return _guest_context(get_school_configuration_safe())
 
+    configuration = _page_configuration(request)
+    with SchoolConfiguration.hold_levels(configuration):
+        return _staff_context(request, configuration)
+
+
+def _staff_context(request, configuration) -> Dict[str, Any]:
+    """Return the page context for a signed-in member of staff."""
     is_partial = _is_htmx_partial_request(request)
     school_configuration = (
-        SchoolConfiguration() if is_partial else get_school_configuration_safe()
+        SchoolConfiguration() if is_partial else configuration
     )
 
     now = timezone.now()
@@ -320,7 +354,9 @@ def header_context(request) -> Dict[str, Any]:
     has_house_scope = is_school_wide or house_scope_id is not None
     is_super = user.is_superuser
     boarding_entitled = _feature_enabled_safe("boarding_management")
-    movement_entitled = _feature_enabled_safe("movement_safety")
+    movement_entitled = _feature_enabled_safe(
+        "movement_safety"
+    ) and works_with_secondary_students(user)
     welfare_entitled = _feature_enabled_safe("student_welfare")
     can_manage_placement = boarding_entitled and (
         is_school_wide
@@ -734,7 +770,7 @@ def header_context(request) -> Dict[str, Any]:
     elif role == StaffRole.HOD:
         role_display = "Head of Department"
     elif role == StaffRole.FORM_MASTER:
-        role_display = "Form Master"
+        role_display = staff_role_label(StaffRole.FORM_MASTER)
     elif role == StaffRole.SENIOR_HOUSEMASTER:
         role_display = "Senior Housemaster"
     elif role == StaffRole.GATE_OFFICER:
@@ -793,7 +829,9 @@ def header_context(request) -> Dict[str, Any]:
         jurisdiction_scope = "Standard Staff Jurisdiction"
 
     boarding_entitled = _feature_enabled_safe("boarding_management")
-    movement_entitled = _feature_enabled_safe("movement_safety")
+    movement_entitled = _feature_enabled_safe(
+        "movement_safety"
+    ) and works_with_secondary_students(user)
     welfare_entitled = _feature_enabled_safe("student_welfare")
     insights_entitled = _feature_enabled_safe("insights_reporting")
 
@@ -996,6 +1034,8 @@ def header_context(request) -> Dict[str, Any]:
 
     return {
         "school_configuration": school_configuration,
+        **_school_level_flags(configuration),
+        "staff_sees_secondary": works_with_secondary_students(user),
         "notifications": notifications,
         "notification_count": total_notifications,
         "overdue_count": overdue_count,

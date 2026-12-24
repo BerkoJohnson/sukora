@@ -85,12 +85,13 @@
       <section id="admission-step-2" data-admission-step="2" x-show="currentStep === 2" class="space-y-5">
         <div class="border-b border-slate-100 pb-3 dark:border-slate-800">
           <h2 class="text-base font-semibold text-slate-900 dark:text-slate-100">Intended entry</h2>
-          <p class="mt-1 text-sm text-slate-600 dark:text-slate-400">Choose the programme and academic year for the application.</p>
+          <p class="mt-1 text-sm text-slate-600 dark:text-slate-400">Choose the {% if school_has_secondary %}programme and {% endif %}academic year for the application.</p>
         </div>
         <div class="grid gap-4 sm:grid-cols-2">
           {% if form.show_school_level %}
           {% include "core/partials/form_field.html" with field=form.school_level %}
           {% endif %}
+          {% if school_has_secondary %}
           <div class="space-y-1.5" data-programme-field {% if form.programme.errors %}data-field-errors{% endif %}>
             <label for="{{ form.programme.id_for_label }}" class="block text-sm font-medium text-slate-700">
               {{ form.programme.label }}<span class="text-rose-600" aria-hidden="true"> *</span>
@@ -100,6 +101,7 @@
             <p class="text-xs font-medium text-rose-700" role="alert">{{ error }}</p>
             {% endfor %}
           </div>
+          {% endif %}
           {% if form.fields.campus.queryset.exists %}
           {% include "core/partials/form_field.html" with field=form.campus %}
           {% endif %}
@@ -136,7 +138,9 @@
             <div><dt class="text-xs text-slate-500 dark:text-slate-400">Gender</dt><dd class="mt-0.5 font-medium text-slate-800 dark:text-slate-100" x-text="summary.gender"></dd></div>
             <div><dt class="text-xs text-slate-500 dark:text-slate-400">Date of birth</dt><dd class="mt-0.5 font-medium text-slate-800 dark:text-slate-100" x-text="summary.dateOfBirth"></dd></div>
             {% if form.show_school_level %}<div><dt class="text-xs text-slate-500 dark:text-slate-400">School level</dt><dd class="mt-0.5 font-medium text-slate-800 dark:text-slate-100" x-text="summary.schoolLevel"></dd></div>{% endif %}
+            {% if school_has_secondary %}
             <div><dt class="text-xs text-slate-500 dark:text-slate-400">Programme</dt><dd class="mt-0.5 font-medium text-slate-800 dark:text-slate-100" x-text="summary.programme"></dd></div>
+            {% endif %}
             {% if form.fields.campus.queryset.exists %}<div><dt class="text-xs text-slate-500 dark:text-slate-400">Campus</dt><dd class="mt-0.5 font-medium text-slate-800 dark:text-slate-100" x-text="summary.campus"></dd></div>{% endif %}
             <div><dt class="text-xs text-slate-500 dark:text-slate-400">Academic year</dt><dd class="mt-0.5 font-medium text-slate-800 dark:text-slate-100" x-text="summary.academicYear"></dd></div>
             <div><dt class="text-xs text-slate-500 dark:text-slate-400">Type of entry</dt><dd class="mt-0.5 font-medium text-slate-800 dark:text-slate-100" x-text="summary.entryType"></dd></div>

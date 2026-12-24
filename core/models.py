@@ -2,6 +2,8 @@ import hashlib
 import posixpath
 import secrets
 import uuid
+from contextlib import contextmanager
+from contextvars import ContextVar
 from datetime import date, datetime, time as datetime_time, timedelta
 from decimal import Decimal
 from django.db import models, transaction
@@ -967,6 +969,40 @@ class StaffRole(models.TextChoices):
     BURSAR = "BURSAR", "Bursar"
 
 
+# Roles that only exist where there is an SHS or SHTS level (D24).
+SECONDARY_ONLY_ROLES = frozenset(
+    {
+        StaffRole.DOMESTIC_HEAD,
+        StaffRole.SENIOR_HOUSEMASTER,
+        StaffRole.HOUSEMASTER,
+        StaffRole.HOUSE_TUTOR,
+        StaffRole.GATE_OFFICER,
+    }
+)
+
+
+def staff_role_label(role) -> str:
+    """Name a role the way this school does, such as Class Teacher in a primary."""
+    if role == StaffRole.FORM_MASTER:
+        return SchoolConfiguration.for_levels().form_master_label
+    return str(dict(StaffRole.choices).get(role, role))
+
+
+def staff_role_choices():
+    """List the roles this school can give to its staff."""
+    configuration = SchoolConfiguration.for_levels()
+    hidden = set()
+    if not configuration.has_secondary_levels:
+        hidden |= SECONDARY_ONLY_ROLES
+    if not configuration.has_subject_departments:
+        hidden.add(StaffRole.HOD)
+    return [
+        (value, staff_role_label(value))
+        for value in StaffRole.values
+        if value not in hidden
+    ]
+
+
 _NON_TEACHING_ROLE_VALUES = frozenset(
     {
         StaffRole.UNASSIGNED,
@@ -1064,6 +1100,10 @@ class UserProfile(BaseModel):
 
     def __str__(self):
         return f"{self.user.get_full_name() or self.user.username} ({self.get_role_display()})"
+
+    def get_role_display(self):
+        """Name the role the way this school does."""
+        return staff_role_label(self.role)
 
     def _compute_roles(
         self,
@@ -1809,8 +1849,11 @@ class Student(BaseModel):
             self.status not in self.INACTIVE_STATUSES
             and residency_mode == "boarding"
             and self.residency != self.ResidencyStatus.BOARDING
+            and school_configuration.has_secondary_levels
+            and self.school_level not in BASIC_SCHOOL_LEVELS
         ):
             raise ValidationError({"residency": "This school only supports boarding students."})
+        self._refuse_boarding_for_basic_levels()
         for related_campus, field_name in (
             (self.class_group.campus if self.class_group_id else None, "class_group"),
             (self.house.campus if self.house_id else None, "house"),
@@ -2129,6 +2172,31 @@ class Student(BaseModel):
             return self.class_group.level_choice or AcademicTerm.LevelChoice.ALL
         return AcademicTerm.LevelChoice.ALL
 
+    def _refuse_boarding_for_basic_levels(self):
+        """Basic pupils have no house or bed (D24). Older placements are kept."""
+        boards = self.residency == self.ResidencyStatus.BOARDING
+        if (
+            not (boards or self.house_id)
+            or self.status in self.INACTIVE_STATUSES
+            or self.school_level not in BASIC_SCHOOL_LEVELS
+        ):
+            return
+        before = (
+            None
+            if self._state.adding
+            else Student.all_objects.filter(pk=self.pk)
+            .values("residency", "house_id")
+            .first()
+        ) or {"residency": self.ResidencyStatus.DAY, "house_id": None}
+        if boards and before["residency"] != self.residency:
+            raise ValidationError(
+                {"residency": "Only SHS and SHTS students can be boarders."}
+            )
+        if self.house_id and before["house_id"] != self.house_id:
+            raise ValidationError(
+                {"house": "Only SHS and SHTS students can have a house."}
+            )
+
     @property
     def school_level(self):
         if self.class_group_id and self.class_group:
@@ -2137,6 +2205,14 @@ class Student(BaseModel):
             if self.class_group.form_level:
                 return SchoolLevel.SHS
         return ""
+
+    @property
+    def uses_secondary_records(self):
+        """Whether a programme, house, residency and exeats apply to this student."""
+        return (
+            SchoolConfiguration.for_levels().has_secondary_levels
+            and self.school_level not in BASIC_SCHOOL_LEVELS
+        )
 
     @property
     def is_terminal_cohort(self):
@@ -3032,11 +3108,22 @@ class Exeat(BaseModel):
 
                 resolve_operational_term(self, student=self.student)
 
-            from tenancy.entitlements import feature_enabled
+            from tenancy.entitlements import (
+                feature_enabled,
+                feature_fits_school_level,
+                feature_unavailable_message,
+            )
 
+            # feature_enabled checks the school's levels too.
             if not feature_enabled("exeat_gate"):
+                if not feature_fits_school_level("exeat_gate"):
+                    raise ValidationError(feature_unavailable_message("exeat_gate"))
                 raise ValidationError(
                     "This tenant's subscription does not include exeat management."
+                )
+            if self.student_id and self.student.school_level in BASIC_SCHOOL_LEVELS:
+                raise ValidationError(
+                    {"student": "Exeats are only for SHS and SHTS students."}
                 )
             if (
                 self.student_id
@@ -4439,9 +4526,11 @@ WHATSAPP_CONFIGURATION_CACHE_KEY = "whatsapp_configuration:local_enabled"
 WHATSAPP_TWO_WAY_CACHE_KEY = "whatsapp_configuration:two_way_enabled"
 SMS_CONFIGURATION_CACHE_KEY = "sms_configuration:local_enabled"
 SCHOOL_CONFIGURATION_CACHE_KEY = "school_configuration:solo"
+SCHOOL_LEVELS_CACHE_KEY = "school_configuration:levels"
 OPERATIONAL_SETTINGS_CACHE_KEY = "operational_settings:solo"
 CONFIGURATION_CACHE_TTL_SECONDS = 300
 _MISSING_SINGLETON = "__missing__"
+_held_school_levels = ContextVar("held_school_levels", default=None)
 
 
 def _invalidate_whatsapp_configuration_cache() -> None:
@@ -4871,12 +4960,16 @@ class SMSConfiguration(models.Model):
 class _SchoolConfigurationQuerySet(models.QuerySet):
     def update(self, **kwargs):
         rows = super().update(**kwargs)
-        cache_delete_now_and_on_commit(SCHOOL_CONFIGURATION_CACHE_KEY)
+        cache_delete_now_and_on_commit(
+            SCHOOL_CONFIGURATION_CACHE_KEY, SCHOOL_LEVELS_CACHE_KEY
+        )
         return rows
 
     def delete(self):
         result = super().delete()
-        cache_delete_now_and_on_commit(SCHOOL_CONFIGURATION_CACHE_KEY)
+        cache_delete_now_and_on_commit(
+            SCHOOL_CONFIGURATION_CACHE_KEY, SCHOOL_LEVELS_CACHE_KEY
+        )
         return result
 
 
@@ -4980,12 +5073,50 @@ class SchoolConfiguration(models.Model):
             errors["gate_departure_grace_minutes"] = (
                 "Grace period must be between 0 and 1440 minutes."
             )
+        saved = (
+            None
+            if self.has_secondary_levels
+            else SchoolConfiguration.objects.filter(pk=self.pk).first()
+        )
+        if (
+            saved
+            and saved.has_secondary_levels
+            and Exeat.objects.filter(
+                models.Q(status=Exeat.Status.PENDING) | models.Q(is_active=True)
+            ).exists()
+        ):
+            errors["enabled_levels"] = (
+                "Settle the open exeats before removing SHS and SHTS. "
+                "Exeat pages are hidden without them."
+            )
         if errors:
             raise ValidationError(errors)
 
     @property
     def is_day_only(self):
-        return self.residency_mode == "day"
+        """Basic schools never use boarding pages, so they count as day schools."""
+        return self.residency_mode == "day" or not self.has_secondary_levels
+
+    @property
+    def has_secondary_levels(self):
+        """Whether the school runs SHS or SHTS, which use programmes and boarding."""
+        return not self.enabled_levels or bool(
+            set(self.enabled_levels) & SECONDARY_SCHOOL_LEVELS
+        )
+
+    @property
+    def has_subject_departments(self):
+        """KG and Primary have class teachers, so they need no department heads."""
+        return self.has_secondary_levels or SchoolLevel.JHS in self.enabled_levels
+
+    @property
+    def form_master_label(self):
+        """What this school calls the teacher in charge of a class."""
+        if not self.has_secondary_levels:
+            return "Class Teacher"
+        if self.has_basic_levels:
+            return "Form Master / Class Teacher"
+        return "Form Master"
 
     @property
     def has_basic_levels(self):
@@ -5002,12 +5133,50 @@ class SchoolConfiguration(models.Model):
     def save(self, *args, **kwargs):
         self.pk = 1
         super().save(*args, **kwargs)
-        cache_delete_now_and_on_commit(SCHOOL_CONFIGURATION_CACHE_KEY)
+        cache_delete_now_and_on_commit(
+            SCHOOL_CONFIGURATION_CACHE_KEY, SCHOOL_LEVELS_CACHE_KEY
+        )
 
     def delete(self, *args, **kwargs):
         result = super().delete(*args, **kwargs)
-        cache_delete_now_and_on_commit(SCHOOL_CONFIGURATION_CACHE_KEY)
+        cache_delete_now_and_on_commit(
+            SCHOOL_CONFIGURATION_CACHE_KEY, SCHOOL_LEVELS_CACHE_KEY
+        )
         return result
+
+    @classmethod
+    def for_levels(cls):
+        """Return the school's levels only, for the level checks on every page.
+
+        Nothing but ``enabled_levels`` is filled in, so partial pages need not
+        load the rest of the school's settings.
+        """
+        held = _held_school_levels.get()
+        if held is not None:
+            return held
+        levels = cache.get(SCHOOL_LEVELS_CACHE_KEY)
+        if levels is None:
+            levels = (
+                cls.objects.filter(pk=1).values_list("enabled_levels", flat=True).first()
+            )
+            if levels is None:
+                return cls()
+            cache_set_on_commit(
+                SCHOOL_LEVELS_CACHE_KEY,
+                levels,
+                timeout=CONFIGURATION_CACHE_TTL_SECONDS,
+            )
+        return cls(enabled_levels=levels)
+
+    @staticmethod
+    @contextmanager
+    def hold_levels(configuration):
+        """Answer level checks from ``configuration`` while one page is prepared."""
+        token = _held_school_levels.set(configuration)
+        try:
+            yield configuration
+        finally:
+            _held_school_levels.reset(token)
 
     @classmethod
     def get_solo(cls):

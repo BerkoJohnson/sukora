@@ -12,13 +12,16 @@ from django.db.models import Q
 from django.http import HttpResponse
 from django.shortcuts import redirect
 from django.urls import reverse
-from tenancy.entitlements import feature_enabled
+from tenancy.entitlements import feature_enabled, feature_fits_school_level
 from core.models import (
+    BASIC_SCHOOL_LEVELS,
     Dormitory,
     Exeat,
+    SchoolConfiguration,
     StaffRole,
     UserProfile,
     get_user_profile,
+    staff_role_label,
 )
 
 
@@ -258,9 +261,41 @@ INSIGHTS_ONLY_REPORT_TYPES = frozenset(
 )
 
 
+# These reports are only about houses, roll call or exeats (D24).
+SECONDARY_ONLY_REPORT_TYPES = frozenset(
+    {
+        "housing",
+        "placement_exceptions",
+        "room_register",
+        "attendance",
+        "attendance_league",
+        "gate_conflicts",
+        "exeats",
+        "overdue_register",
+        "approval_turnaround",
+        "exeat_analytics",
+        "movement_concerns",
+        "conduct_normalized",
+        "boarding_kpi",
+        "demographics",
+    }
+)
+
+
+def default_report_type() -> str:
+    """The report to open when none is named."""
+    return (
+        "housing" if feature_fits_school_level("boarding_management") else "discipline"
+    )
+
+
 def can_access_report_type(user, report_type):
     """Return whether the user's role and plan tier may access a report type."""
     if not user or not user.is_authenticated:
+        return False
+    if report_type in SECONDARY_ONLY_REPORT_TYPES and not feature_fits_school_level(
+        "boarding_management"
+    ):
         return False
     if user.is_superuser:
         allowed = True
@@ -729,6 +764,41 @@ def role_required(*allowed_roles):
     return decorator
 
 
+def works_with_secondary_students(user) -> bool:
+    """Whether SHS-only pages such as exeats are for this member of staff.
+
+    In a combined school a teacher needs at least one SHS or SHTS class this
+    year, as a subject teacher or in charge of the class.
+    """
+    configuration = SchoolConfiguration.for_levels()
+    if not configuration.has_secondary_levels:
+        return False
+    if not configuration.has_basic_levels or getattr(user, "is_superuser", False):
+        return True
+    profile = get_user_profile(user)
+    if not profile or profile.role not in (
+        StaffRole.TEACHER,
+        StaffRole.FORM_MASTER,
+        StaffRole.HOD,
+    ):
+        return True
+    cached = getattr(user, "_works_with_secondary", None)
+    if cached is None:
+        # A class with no level recorded is an older SHS class.
+        cached = (
+            profile.teaching_classifications.filter(academic_year__is_current=True)
+            .exclude(class_group__school_level__in=BASIC_SCHOOL_LEVELS)
+            .exists()
+            or profile.form_master_assignments.filter(
+                academic_year__is_current=True, is_active=True
+            )
+            .exclude(class_group__school_level__in=BASIC_SCHOOL_LEVELS)
+            .exists()
+        )
+        user._works_with_secondary = cached
+    return cached
+
+
 def can_approve_exeat_check(user, exeat, profile=None) -> bool:
     """
     Checks if a user has jurisdictional authority to approve or reject a specific exeat.
@@ -921,6 +991,8 @@ def is_hod_user(user) -> bool:
         return False
     if is_academic_head_or_admin(user):
         return True
+    if not SchoolConfiguration.for_levels().has_subject_departments:
+        return False
     profile = get_user_profile(user)
     return bool(profile and profile.is_hod)
 
@@ -1100,7 +1172,12 @@ def get_available_workspaces(user):
         else False
     )
     has_acad_head = profile.is_academic_head if academic_enabled else False
-    has_hod = profile.is_hod if academic_enabled else False
+    has_hod = (
+        profile.is_hod
+        if academic_enabled
+        and SchoolConfiguration.for_levels().has_subject_departments
+        else False
+    )
     has_form_master = profile.is_form_master if academic_enabled else False
     has_teaching = profile.is_teaching_staff if academic_enabled else False
 
@@ -1142,7 +1219,10 @@ def get_available_workspaces(user):
     if has_hod:
         hat_specs["hod"] = ("HOD Department", "core:hod_dashboard")
     if has_form_master:
-        hat_specs["form_master"] = ("Form Master", "core:form_master_dashboard")
+        hat_specs["form_master"] = (
+            staff_role_label(StaffRole.FORM_MASTER),
+            "core:form_master_dashboard",
+        )
     if has_teaching:
         hat_specs["teaching"] = teaching_spec
 

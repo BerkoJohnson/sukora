@@ -6,7 +6,7 @@
 <div class="space-y-6">
   <div>
     <h1 class="text-2xl font-bold text-slate-900">System Configuration</h1>
-    <p class="mt-1 text-sm text-slate-500">Set up your school calendar, people, rooms, and day-to-day settings.</p>
+    <p class="mt-1 text-sm text-slate-500">Set up your school calendar, people, {% if school_has_secondary %}rooms, {% else %}classes, {% endif %}and day-to-day settings.</p>
   </div>
 
   <div>
@@ -112,6 +112,7 @@
         </div>
         {% include "core/partials/pagination_controls.html" with pagination_page=academic_periods pagination_parameter="periods_page" only %}
       </div>
+      {% if school_has_secondary %}
       <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
         <div class="flex items-center justify-between border-b border-slate-100 bg-slate-50 px-5 py-4">
           <div><h2 class="text-sm font-bold text-slate-800">Types of Leave</h2><p class="text-xs text-slate-500">Set reasons and rules for leaving school.</p></div>
@@ -133,28 +134,35 @@
         </div>
         {% include "core/partials/pagination_controls.html" with pagination_page=exeat_categories pagination_parameter="exeat_categories_page" only %}
       </div>
+      {% endif %}
     </section>
 
     <section id="configuration-panel-structure" role="tabpanel" aria-labelledby="configuration-tab-structure" tabindex="0" hidden class="hidden mt-6">
       <div class="grid gap-4 md:grid-cols-[180px_minmax(0,1fr)]">
         <div role="tablist" aria-label="School structure sections" aria-orientation="vertical" class="flex gap-2 overflow-x-auto rounded-xl border border-slate-200 bg-slate-50 p-2 md:flex-col md:overflow-visible">
+          {% if school_has_secondary %}
           <button type="button" role="tab" aria-selected="true" aria-controls="structure-panel-houses" data-structure-tab data-structure-section="houses" tabindex="0" class="min-h-11 rounded-lg bg-white px-3 py-2 text-left text-sm font-semibold text-emerald-700 shadow-sm ring-1 ring-slate-200">Houses</button>
-          <button type="button" role="tab" aria-selected="false" aria-controls="structure-panel-campuses" data-structure-tab data-structure-section="campuses" tabindex="-1" class="min-h-11 rounded-lg px-3 py-2 text-left text-sm font-medium text-slate-600 hover:bg-white hover:text-slate-900">Campuses</button>
+          {% endif %}
+          <button type="button" role="tab" aria-selected="{% if school_has_secondary %}false{% else %}true{% endif %}" aria-controls="structure-panel-campuses" data-structure-tab data-structure-section="campuses" tabindex="{% if school_has_secondary %}-1{% else %}0{% endif %}" class="min-h-11 rounded-lg px-3 py-2 text-left text-sm {% if school_has_secondary %}font-medium text-slate-600 hover:bg-white hover:text-slate-900{% else %}bg-white font-semibold text-emerald-700 shadow-sm ring-1 ring-slate-200{% endif %}">Campuses</button>
+          {% if school_has_secondary %}
           <button type="button" role="tab" aria-selected="false" aria-controls="structure-panel-dormitories" data-structure-tab data-structure-section="dormitories" tabindex="-1" class="min-h-11 rounded-lg px-3 py-2 text-left text-sm font-medium text-slate-600 hover:bg-white hover:text-slate-900">Dormitories</button>
           <button type="button" role="tab" aria-selected="false" aria-controls="structure-panel-rooms" data-structure-tab data-structure-section="rooms" tabindex="-1" class="min-h-11 rounded-lg px-3 py-2 text-left text-sm font-medium text-slate-600 hover:bg-white hover:text-slate-900">Rooms</button>
           <button type="button" role="tab" aria-selected="false" aria-controls="structure-panel-programmes" data-structure-tab data-structure-section="programmes" tabindex="-1" class="min-h-11 rounded-lg px-3 py-2 text-left text-sm font-medium text-slate-600 hover:bg-white hover:text-slate-900">Programmes</button>
+          {% endif %}
           <button type="button" role="tab" aria-selected="false" aria-controls="structure-panel-departments" data-structure-tab data-structure-section="departments" tabindex="-1" class="min-h-11 rounded-lg px-3 py-2 text-left text-sm font-medium text-slate-600 hover:bg-white hover:text-slate-900">Departments</button>
           <button type="button" role="tab" aria-selected="false" aria-controls="structure-panel-classgroups" data-structure-tab data-structure-section="classgroups" tabindex="-1" class="min-h-11 rounded-lg px-3 py-2 text-left text-sm font-medium text-slate-600 hover:bg-white hover:text-slate-900">Classgroups</button>
         </div>
         <div>
+          {% if school_has_secondary %}
           <div id="structure-panel-houses" role="tabpanel" class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
             <div class="flex items-center justify-between border-b border-slate-100 bg-slate-50 px-5 py-4"><div><h2 class="text-sm font-bold text-slate-800">Houses</h2><p class="text-xs text-slate-500">Names and order</p></div><button type="button" data-open-config-modal="house" aria-label="Add house" title="Add house" class="inline-flex w-9 h-9 items-center justify-center rounded-lg bg-emerald-600 text-white hover:bg-emerald-700"><svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-5 h-5"><path d="M12 5v14M5 12h14"/></svg></button></div>
             <div class="divide-y divide-slate-100">{% for item in houses %}<div class="flex items-center justify-between gap-3 px-5 py-3 text-sm"><div><span class="font-semibold">{{ item.name }}</span><span class="ml-2 text-xs text-slate-500">{{ item.motto|default:"No motto" }}{% if item.campus %} · {{ item.campus.name }}{% endif %}</span></div><div class="flex shrink-0 gap-1"><button type="button" data-edit-config-modal="house" data-id="{{ item.pk }}" data-name="{{ item.name }}" data-display_order="{{ item.display_order }}" data-motto="{{ item.motto|default:'' }}" data-campus="{{ item.campus_id|default:'' }}" aria-label="Edit {{ item.name }}" title="Edit" class="inline-flex w-9 h-9 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-emerald-50 hover:text-emerald-700"><svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button><button type="button" data-delete-config-modal="house" data-id="{{ item.pk }}" data-name="{{ item.name }}" aria-label="Remove {{ item.name }}" title="Remove" class="inline-flex w-9 h-9 items-center justify-center rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50"><svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v5M14 11v5"/></svg></button></div></div>{% empty %}<p class="px-5 py-6 text-center text-sm text-slate-500">No houses yet.</p>{% endfor %}</div>
             {% include "core/partials/pagination_controls.html" with pagination_page=houses pagination_parameter="houses_page" only %}
           </div>
-          <div id="structure-panel-campuses" role="tabpanel" hidden class="hidden overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+          {% endif %}
+          <div id="structure-panel-campuses" role="tabpanel" {% if school_has_secondary %}hidden class="hidden {% else %}class="{% endif %}overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
             <div class="flex items-center justify-between border-b border-slate-100 bg-slate-50 px-5 py-4">
-              <div><h2 class="text-sm font-bold text-slate-800">Campuses</h2><p class="text-xs text-slate-500">School locations and local residency settings</p></div>
+              <div><h2 class="text-sm font-bold text-slate-800">Campuses</h2><p class="text-xs text-slate-500">School locations{% if school_has_secondary %} and local residency settings{% endif %}</p></div>
               <button type="button" data-open-config-modal="campus" aria-label="Add campus" title="Add campus" class="inline-flex w-9 h-9 items-center justify-center rounded-lg bg-emerald-600 text-white hover:bg-emerald-700"><svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-5 h-5"><path d="M12 5v14M5 12h14"/></svg></button>
             </div>
             <div class="divide-y divide-slate-100">
@@ -170,6 +178,7 @@
             </div>
             {% include "core/partials/pagination_controls.html" with pagination_page=campuses pagination_parameter="campuses_page" only %}
           </div>
+          {% if school_has_secondary %}
           <div id="structure-panel-dormitories" role="tabpanel" hidden class="hidden overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
             <div class="flex items-center justify-between border-b border-slate-100 bg-slate-50 px-5 py-4">
               <div>
@@ -242,6 +251,8 @@
             </div>
             {% include "core/partials/pagination_controls.html" with pagination_page=dormitories pagination_parameter="dormitories_page" pagination_query=dormitories_pagination_query|default:"" only %}
           </div>
+          {% endif %}
+          {% if school_has_secondary %}
           <div id="structure-panel-rooms" role="tabpanel" hidden class="hidden overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
             <div class="flex items-center justify-between border-b border-slate-100 bg-slate-50 px-5 py-4">
               <div>
@@ -308,9 +319,10 @@
             {% include "core/partials/pagination_controls.html" with pagination_page=rooms pagination_parameter="rooms_page" pagination_query=rooms_pagination_query|default:"" only %}
           </div>
           <div id="structure-panel-programmes" role="tabpanel" hidden class="hidden overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm"><div class="flex items-center justify-between border-b border-slate-100 bg-slate-50 px-5 py-4"><div><h2 class="text-sm font-bold text-slate-800">Programmes</h2><p class="text-xs text-slate-500">Academic programmes</p></div><button type="button" data-open-config-modal="programme" aria-label="Add programme" title="Add programme" class="inline-flex w-9 h-9 items-center justify-center rounded-lg bg-emerald-600 text-white hover:bg-emerald-700"><svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-5 h-5"><path d="M12 5v14M5 12h14"/></svg></button></div><div class="divide-y divide-slate-100">{% for item in programmes %}<div class="flex items-center justify-between gap-3 px-5 py-3 text-sm"><span class="font-semibold">{{ item.name }}</span><div class="flex shrink-0 items-center gap-2"><span class="text-xs text-slate-500">{{ item.code|default:"No code" }}</span><button type="button" data-edit-config-modal="programme" data-id="{{ item.pk }}" data-name="{{ item.name }}" data-code="{{ item.code|default:'' }}" aria-label="Edit {{ item.name }}" title="Edit" class="inline-flex w-9 h-9 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-emerald-50 hover:text-emerald-700"><svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button><button type="button" data-delete-config-modal="programme" data-id="{{ item.pk }}" data-name="{{ item.name }}" aria-label="Remove {{ item.name }}" title="Remove" class="inline-flex w-9 h-9 items-center justify-center rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50"><svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v5M14 11v5"/></svg></button></div></div>{% empty %}<p class="px-5 py-4 text-center text-sm text-slate-500">No programmes yet.</p>{% endfor %}</div>{% include "core/partials/pagination_controls.html" with pagination_page=programmes pagination_parameter="programmes_page" only %}</div>
+          {% endif %}
           <div id="structure-panel-departments" role="tabpanel" hidden class="hidden overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
             <div class="flex items-center justify-between border-b border-slate-100 bg-slate-50 px-5 py-4">
-              <div><h2 class="text-sm font-bold text-slate-800">Departments</h2><p class="text-xs text-slate-500">Academic departments, HODs, and programmes</p></div>
+              <div><h2 class="text-sm font-bold text-slate-800">Departments</h2><p class="text-xs text-slate-500">{% if school_has_secondary %}Academic departments, HODs, and programmes{% elif school_has_departments %}Academic departments and their heads{% else %}Groups of related subjects{% endif %}</p></div>
               <button type="button" data-open-config-modal="department" aria-label="Add department" title="Add department" class="inline-flex w-9 h-9 items-center justify-center rounded-lg bg-emerald-600 text-white hover:bg-emerald-700">
                 <svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-5 h-5"><path d="M12 5v14M5 12h14"/></svg>
               </button>
@@ -321,7 +333,7 @@
                   <div class="min-w-0">
                     <span class="font-semibold">{{ item.name }}</span>
                     <span class="ml-2 text-xs text-slate-500">{{ item.code }}</span>
-                    {% if item.head %}<p class="mt-1 text-xs text-slate-500">Head: {{ item.head.user.get_full_name|default:item.head.user.username }}</p>{% endif %}
+                    {% if item.head and school_has_departments %}<p class="mt-1 text-xs text-slate-500">Head: {{ item.head.user.get_full_name|default:item.head.user.username }}</p>{% endif %}
                   </div>
                   <div class="flex shrink-0 items-center gap-1">
                     <button type="button" data-edit-config-modal="department" data-id="{{ item.pk }}" data-name="{{ item.name }}" data-code="{{ item.code }}" data-head="{{ item.head_id|default_if_none:'' }}" data-description="{{ item.description }}" data-programmes="{% for programme in item.programmes.all %}{{ programme.pk }}{% if not forloop.last %},{% endif %}{% endfor %}" aria-label="Edit {{ item.name }}" title="Edit" class="inline-flex w-9 h-9 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-emerald-50 hover:text-emerald-700">
@@ -348,7 +360,7 @@
           <div class="flex items-center justify-between border-b border-slate-100 bg-slate-50 px-5 py-4">
             <div><h2 class="text-sm font-bold text-slate-800">Staff Accounts</h2><p class="text-xs text-slate-500">Create and assign school roles</p></div>
             <div class="flex items-center gap-2">
-              <a href="{% url 'core:roll_call_staff_assignments' %}" class="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">Roll-call access</a>
+              {% if school_has_secondary %}<a href="{% url 'core:roll_call_staff_assignments' %}" class="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">Roll-call access</a>{% endif %}
               <button type="button" data-open-config-modal="staff" aria-label="Add staff member" title="Add staff member" class="inline-flex w-9 h-9 items-center justify-center rounded-lg bg-emerald-600 text-white hover:bg-emerald-700"><svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-5 h-5"><path d="M12 5v14M5 12h14"/></svg></button>
             </div>
           </div>
@@ -371,11 +383,13 @@
                   <span class="rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800">HOD: {{ hd.code }}</span>
                 {% endfor %}
                 {% for mc in staff.profile.managed_classes.all %}
-                  <span class="rounded-full bg-purple-50 px-2 py-0.5 text-[11px] font-semibold text-purple-700">FM: {{ mc.name }}</span>
+                  <span class="rounded-full bg-purple-50 px-2 py-0.5 text-[11px] font-semibold text-purple-700">{% if school_has_secondary %}FM{% else %}Class{% endif %}: {{ mc.name }}</span>
                 {% endfor %}
+                {% if school_has_secondary %}
                 <span class="rounded-full bg-sky-50 px-2 py-0.5 text-xs text-sky-700">
                   {% if staff.profile.is_admin or staff.profile.is_domestic_head or staff.profile.is_senior_housemaster %}All dormitories{% else %}{% for dormitory in staff.profile.roll_call_dormitories.all %}{% if not forloop.first %}, {% endif %}{{ dormitory.name }}{% empty %}No dormitory assigned{% endfor %}{% endif %}
                 </span>
+                {% endif %}
                 <form method="post" action="{% url 'core:send_staff_password_reset' staff.pk %}" class="inline-block" data-confirm-message="Send a secure password reset email to {{ staff.email|default:staff.username }}?" data-confirm-title="Send Password Reset" data-confirm-button="Send Email">
                   {% csrf_token %}
                   <button type="submit"
@@ -428,21 +442,28 @@
           <div class="grid grid-cols-1 gap-2 p-4 text-xs text-slate-600">
             <div class="rounded-lg border border-slate-200 px-3 py-2"><strong class="text-slate-800">Unassigned</strong><br>No primary school role has been assigned.</div>
             <div class="rounded-lg border border-slate-200 px-3 py-2"><strong class="text-slate-800">System Administrator</strong><br>Manages school settings, student registration, and full operational oversight.</div>
+            {% if school_has_secondary %}
             <div class="rounded-lg border border-slate-200 px-3 py-2"><strong class="text-slate-800">Assistant Headmaster (Domestic)</strong><br>Chief of boarding, domestic welfare, capacity exceptions, override reviews, and guardian outreach.</div>
-            <div class="rounded-lg border border-slate-200 px-3 py-2"><strong class="text-slate-800">Assistant Headmaster (Academics)</strong><br>Oversees academic programmes, timetable generation, and Form Master assignments.</div>
+            {% endif %}
+            <div class="rounded-lg border border-slate-200 px-3 py-2"><strong class="text-slate-800">Assistant Headmaster (Academics)</strong><br>Oversees {% if school_has_secondary %}academic programmes{% else %}teaching{% endif %}, timetable generation, and {{ form_master_label }} assignments.</div>
+            {% if school_has_departments %}
             <div class="rounded-lg border border-slate-200 px-3 py-2"><strong class="text-slate-800">Head of Department</strong><br>Leads an academic department and allocates subjects to teachers.</div>
-            <div class="rounded-lg border border-slate-200 px-3 py-2"><strong class="text-slate-800">Form Master</strong><br>Marks daily class attendance and manages class conduct (classes assigned now or later).</div>
+            {% endif %}
+            <div class="rounded-lg border border-slate-200 px-3 py-2"><strong class="text-slate-800">{{ form_master_label }}</strong><br>Marks daily class attendance and manages class conduct (classes assigned now or later).</div>
             <div class="rounded-lg border border-slate-200 px-3 py-2"><strong class="text-slate-800">Teacher</strong><br>Teaches assigned classes, marks lesson attendance, and records SBA/exam scores.</div>
+            {% if school_has_secondary %}
             <div class="rounded-lg border border-slate-200 px-3 py-2"><strong class="text-slate-800">Senior Housemaster</strong><br>Directs daily dormitory roll calls, bed placements, exeats, and house teams.</div>
             <div class="rounded-lg border border-slate-200 px-3 py-2"><strong class="text-slate-800">Housemaster / Housemistress</strong><br>Looks after a house and its students.</div>
             <div class="rounded-lg border border-slate-200 px-3 py-2"><strong class="text-slate-800">House Tutor</strong><br>Supports students assigned to a house or dormitory.</div>
             <div class="rounded-lg border border-slate-200 px-3 py-2"><strong class="text-slate-800">Security / Gate Officer</strong><br>Records and monitors student entry and departure.</div>
+            {% endif %}
             <div class="rounded-lg border border-slate-200 px-3 py-2"><strong class="text-slate-800">Medical / Infirmary Lead</strong><br>Coordinates student health and infirmary care.</div>
             <div class="rounded-lg border border-slate-200 px-3 py-2"><strong class="text-slate-800">School Counsellor</strong><br>Supports student wellbeing through counselling.</div>
             <div class="rounded-lg border border-slate-200 px-3 py-2"><strong class="text-slate-800">Bursar</strong><br>Bills students, records fee payments, and closes each day's cash. Sees the fees pages only.</div>
           </div>
         </div>
       </div>
+      {% if school_has_secondary %}
       <div class="mt-6 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
         <div class="flex items-center justify-between border-b border-slate-100 bg-slate-50 px-5 py-4">
           <div><h2 class="text-sm font-bold text-slate-800">Gate Duty</h2><p class="text-xs text-slate-500">Assign staff to gate shifts</p></div>
@@ -464,6 +485,7 @@
         </div>
         {% include "core/partials/pagination_controls.html" with pagination_page=gate_assignments pagination_parameter="gate_assignments_page" only %}
       </div>
+      {% endif %}
     </section>
 
     <section id="configuration-panel-system" role="tabpanel" aria-labelledby="configuration-tab-system" tabindex="0" hidden class="hidden mt-6 space-y-6">
@@ -472,7 +494,7 @@
           <div class="flex items-center justify-between gap-4 border-b border-slate-100 bg-slate-50 px-5 py-4">
             <div>
               <h2 class="text-sm font-bold text-slate-800">SMS Notifications</h2>
-              <p class="mt-0.5 text-xs text-slate-500">Control exeat updates and overdue reminders sent to guardians and housemasters.</p>
+              <p class="mt-0.5 text-xs text-slate-500">{% if school_has_secondary %}Control exeat updates and overdue reminders sent to guardians and housemasters.{% else %}Control text messages sent to parents and guardians.{% endif %}</p>
             </div>
             {% if sms_enabled %}
               <span class="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-700">ENABLED</span>
@@ -507,7 +529,7 @@
         <div class="flex items-center justify-between gap-4 border-b border-slate-100 bg-slate-50 px-5 py-4">
           <div>
             <h2 class="text-sm font-bold text-slate-800">WhatsApp Notifications &amp; Two-Way Help</h2>
-            <p class="mt-0.5 text-xs text-slate-500">Outbound exeat alerts, approved notice copies, automated parent help menus, and the parent help inbox.</p>
+            <p class="mt-0.5 text-xs text-slate-500">Outbound {% if school_has_secondary %}exeat alerts, {% endif %}approved notice copies, automated parent help menus, and the parent help inbox.</p>
           </div>
           <div class="flex items-center gap-2">
             <a href="{% url 'core:whatsapp_inbox' %}" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50">Open WhatsApp Help Inbox &rarr;</a>
@@ -563,7 +585,7 @@
         <div class="flex items-center justify-between border-b border-slate-100 bg-slate-50 px-5 py-4">
           <div>
             <h2 class="text-sm font-bold text-slate-800">Pre-Defined WhatsApp Help Questions</h2>
-            <p class="mt-0.5 text-xs text-slate-500">Menu topics shown to parents automatically alongside live Child Exeat Status and Housemaster Contacts.</p>
+            <p class="mt-0.5 text-xs text-slate-500">Menu topics shown to parents automatically{% if school_has_secondary %} alongside live Child Exeat Status and Housemaster Contacts{% endif %}.</p>
           </div>
           <button type="button" data-open-config-modal="whatsapp_help_topic" aria-label="Add WhatsApp help question" title="Add WhatsApp help question" class="inline-flex h-9 w-9 items-center justify-center rounded-lg bg-emerald-600 text-white hover:bg-emerald-700"><svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg></button>
         </div>
@@ -613,6 +635,7 @@
         {% include "core/partials/pagination_controls.html" with pagination_page=disciplinary_codes pagination_parameter="disciplinary_codes_page" only %}
       </div>
 
+      {% if school_has_secondary %}
       <button type="button" data-modal-open="config-capacity-modal"
         class="block w-full overflow-hidden rounded-xl border border-slate-200 bg-white text-left shadow-sm hover:border-emerald-300 hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600">
         <div class="border-b border-slate-100 bg-slate-50 px-5 py-4">
@@ -624,6 +647,7 @@
           <svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="text-slate-500"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
         </div>
       </button>
+      {% endif %}
 
       {% if can_view_config %}
         <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
@@ -635,13 +659,14 @@
             <div class="min-w-0">
               <p class="truncate text-sm font-semibold text-slate-800">{{ school_configuration.name }}</p>
               <p class="mt-1 truncate text-xs text-slate-500">{{ school_configuration.address|default:"No address set" }}</p>
-              <p class="mt-1 text-xs text-slate-500">Levels: {{ school_configuration.enabled_levels|join:", " }} · {{ school_configuration.residency_mode|title }} · {{ school_configuration.currency }} · {{ school_configuration.timezone }}</p>
+              <p class="mt-1 text-xs text-slate-500">Levels: {{ school_configuration.enabled_levels|join:", " }} {% if school_has_secondary %}· {{ school_configuration.residency_mode|title }} {% endif %}· {{ school_configuration.currency }} · {{ school_configuration.timezone }}</p>
             </div>
             <button type="button" data-modal-open="config-school-identity-modal" aria-label="Edit school identity" title="Edit school identity" class="inline-flex w-10 h-10 shrink-0 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-700">
               <svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-5 h-5"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
             </button>
           </div>
         </div>
+        {% if school_has_secondary %}
         <button type="button" data-modal-open="config-operational-modal"
           class="block w-full overflow-hidden rounded-xl border border-slate-200 bg-white text-left shadow-sm hover:border-emerald-300 hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600">
           <div class="border-b border-slate-100 bg-slate-50 px-5 py-4">
@@ -653,6 +678,7 @@
             <svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="text-slate-500"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
           </div>
         </button>
+        {% endif %}
       {% endif %}
     </section>
 
@@ -723,10 +749,12 @@
             <div class="grid grid-cols-2 gap-2 p-2 sm:grid-cols-3">
               <button type="button" data-open-config-modal="year" aria-label="Add academic year" title="Add academic year" class="inline-flex min-h-16 flex-col items-center justify-center gap-1 rounded-lg border border-slate-200 text-xs font-medium text-slate-700 hover:bg-slate-50"><svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-5 h-5 text-emerald-600"><path d="M12 5v14M5 12h14"/></svg><span>Academic year</span></button>
               <button type="button" data-open-config-modal="period" aria-label="Add calendar period" title="Add calendar period" class="inline-flex min-h-16 flex-col items-center justify-center gap-1 rounded-lg border border-slate-200 text-xs font-medium text-slate-700 hover:bg-slate-50"><svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-5 h-5 text-emerald-600"><path d="M12 5v14M5 12h14"/></svg><span>Calendar period</span></button>
+              {% if school_has_secondary %}
               <button type="button" data-open-config-modal="house" aria-label="Add house" title="Add house" class="inline-flex min-h-16 flex-col items-center justify-center gap-1 rounded-lg border border-slate-200 text-xs font-medium text-slate-700 hover:bg-slate-50"><svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-5 h-5 text-emerald-600"><path d="M12 5v14M5 12h14"/></svg><span>House</span></button>
               <button type="button" data-open-config-modal="dormitory" aria-label="Add dormitory" title="Add dormitory" class="inline-flex min-h-16 flex-col items-center justify-center gap-1 rounded-lg border border-slate-200 text-xs font-medium text-slate-700 hover:bg-slate-50"><svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-5 h-5 text-emerald-600"><path d="M12 5v14M5 12h14"/></svg><span>Dormitory</span></button>
               <button type="button" data-open-config-modal="room" aria-label="Add room" title="Add room" class="inline-flex min-h-16 flex-col items-center justify-center gap-1 rounded-lg border border-slate-200 text-xs font-medium text-slate-700 hover:bg-slate-50"><svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-5 h-5 text-emerald-600"><path d="M12 5v14M5 12h14"/></svg><span>Room</span></button>
               <button type="button" data-open-config-modal="programme" aria-label="Add programme" title="Add programme" class="inline-flex min-h-16 flex-col items-center justify-center gap-1 rounded-lg border border-slate-200 text-xs font-medium text-slate-700 hover:bg-slate-50"><svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-5 h-5 text-emerald-600"><path d="M12 5v14M5 12h14"/></svg><span>Programme</span></button>
+              {% endif %}
               <button type="button" data-open-config-modal="classgroup" aria-label="Add class group" title="Add class group" class="inline-flex min-h-16 flex-col items-center justify-center gap-1 rounded-lg border border-slate-200 text-xs font-medium text-slate-700 hover:bg-slate-50"><svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-5 h-5 text-emerald-600"><path d="M12 5v14M5 12h14"/></svg><span>Class group</span></button>
               <button type="button" data-open-config-modal="staff" aria-label="Add staff member" title="Add staff member" class="inline-flex min-h-16 flex-col items-center justify-center gap-1 rounded-lg border border-slate-200 text-xs font-medium text-slate-700 hover:bg-slate-50"><svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-5 h-5 text-emerald-600"><path d="M12 5v14M5 12h14"/></svg><span>Staff member</span></button>
             </div>
@@ -783,6 +811,7 @@
       <div class="flex justify-end items-center gap-2.5 border-t border-slate-800 px-6 py-4"><button type="button" data-close-config-modal class="px-4 py-2 border border-slate-700/80 bg-slate-800/60 hover:bg-slate-800 text-slate-300 hover:text-white rounded-xl text-xs font-medium transition">Cancel</button><button class="px-4 py-2 bg-sky-600 hover:bg-sky-500 text-white rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 shadow-sm transition"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg><span>Save period</span></button></div>
     </form>
   </dialog>
+  {% if school_has_secondary %}
   <dialog id="config-modal-house" data-modal-compact class="w-[calc(100%-2rem)] max-w-lg rounded-2xl border border-slate-700/80 bg-[#131b2e] p-0 text-white shadow-2xl backdrop:bg-slate-950/85 backdrop:backdrop-blur-md">
     <form method="post" action="{% url 'core:configuration_entity_create' 'house' %}" class="space-y-0">{% csrf_token %}
       <div class="flex items-center justify-between border-b border-slate-800 px-6 py-4">
@@ -793,6 +822,7 @@
       <div class="flex justify-end items-center gap-2.5 border-t border-slate-800 px-6 py-4"><button type="button" data-close-config-modal class="px-4 py-2 border border-slate-700/80 bg-slate-800/60 hover:bg-slate-800 text-slate-300 hover:text-white rounded-xl text-xs font-medium transition">Cancel</button><button class="px-4 py-2 bg-sky-600 hover:bg-sky-500 text-white rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 shadow-sm transition"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg><span>Save house</span></button></div>
     </form>
   </dialog>
+  {% endif %}
   <dialog id="config-modal-campus" data-modal-compact class="w-[calc(100%-2rem)] max-w-lg rounded-2xl border border-slate-700/80 bg-[#131b2e] p-0 text-white shadow-2xl backdrop:bg-slate-950/85 backdrop:backdrop-blur-md">
     <form method="post" action="{% url 'core:configuration_entity_create' 'campus' %}" class="space-y-0">{% csrf_token %}
       <div class="flex items-center justify-between border-b border-slate-800 px-6 py-4">
@@ -803,6 +833,7 @@
       <div class="flex justify-end items-center gap-2.5 border-t border-slate-800 px-6 py-4"><button type="button" data-close-config-modal class="px-4 py-2 border border-slate-700/80 bg-slate-800/60 hover:bg-slate-800 text-slate-300 hover:text-white rounded-xl text-xs font-medium transition">Cancel</button><button class="px-4 py-2 bg-sky-600 hover:bg-sky-500 text-white rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 shadow-sm transition"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg><span>Save campus</span></button></div>
     </form>
   </dialog>
+  {% if school_has_secondary %}
   <dialog id="config-modal-dormitory" class="w-[calc(100%-2rem)] max-w-lg rounded-2xl border border-slate-700/80 bg-[#131b2e] p-0 text-white shadow-2xl backdrop:bg-slate-950/85 backdrop:backdrop-blur-md">
     <form method="post" action="{% url 'core:configuration_entity_create' 'dormitory' %}" class="space-y-0">{% csrf_token %}
       <div class="flex items-center justify-between border-b border-slate-800 px-6 py-4">
@@ -833,19 +864,20 @@
       <div class="flex justify-end items-center gap-2.5 border-t border-slate-800 px-6 py-4"><button type="button" data-close-config-modal class="px-4 py-2 border border-slate-700/80 bg-slate-800/60 hover:bg-slate-800 text-slate-300 hover:text-white rounded-xl text-xs font-medium transition">Cancel</button><button class="px-4 py-2 bg-sky-600 hover:bg-sky-500 text-white rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 shadow-sm transition"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg><span>Save programme</span></button></div>
     </form>
   </dialog>
+  {% endif %}
   <dialog id="config-modal-classgroup" class="w-[calc(100%-2rem)] max-w-lg rounded-2xl border border-slate-700/80 bg-[#131b2e] p-0 text-white shadow-2xl backdrop:bg-slate-950/85 backdrop:backdrop-blur-md">
     <form method="post" action="{% url 'core:configuration_entity_create' 'classgroup' %}" class="space-y-0">{% csrf_token %}
       <div class="flex items-center justify-between border-b border-slate-800 px-6 py-4">
         <div>
           <h2 class="text-base font-bold text-white tracking-tight">Add class group</h2>
-          <p class="mt-0.5 text-[11px] text-slate-400">SHS keeps names such as 2VA3; basic classes use names such as KG1A, P4B, or JHS2A.</p>
+          <p class="mt-0.5 text-[11px] text-slate-400">{% if school_has_secondary %}SHS keeps names such as 2VA3; basic classes{% else %}Classes{% endif %} use names such as KG1A, P4B, or JHS2A.</p>
         </div>
         <button type="button" data-close-config-modal class="p-1 text-slate-400 hover:text-white rounded-lg transition" title="Close"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg></button>
       </div>
       <div class="space-y-3 px-6 py-4 text-xs text-slate-300 [&_label]:block [&_label]:text-xs [&_label]:font-semibold [&_label]:text-slate-300 [&_label]:mb-1.5 [&_input]:w-full [&_input]:rounded-xl [&_input]:border-slate-700/80 [&_input]:bg-[#0f172a]/60 [&_input]:px-3.5 [&_input]:py-2.5 [&_input]:text-xs [&_input]:text-white [&_input]:placeholder-slate-500 [&_input]:focus:border-sky-500 [&_input]:focus:outline-none [&_input]:focus:ring-1 [&_input]:focus:ring-sky-500 [&_input]:transition [&_input[type=checkbox]]:w-auto [&_input[type=checkbox]]:rounded [&_input[type=checkbox]]:border-slate-700 [&_input[type=checkbox]]:bg-slate-800 [&_input[type=checkbox]]:text-sky-500 [&_select]:w-full [&_select]:rounded-xl [&_select]:border-slate-700/80 [&_select]:bg-[#0f172a]/60 [&_select]:px-3.5 [&_select]:py-2.5 [&_select]:text-xs [&_select]:text-white [&_select]:focus:border-sky-500 [&_select]:focus:outline-none [&_select_option]:bg-slate-900 [&_select_option]:text-white [&_textarea]:w-full [&_textarea]:rounded-xl [&_textarea]:border-slate-700/80 [&_textarea]:bg-[#0f172a]/60 [&_textarea]:px-3.5 [&_textarea]:py-2.5 [&_textarea]:text-xs [&_textarea]:text-white [&_textarea]:placeholder-slate-500 [&_textarea]:focus:border-sky-500 [&_textarea]:focus:outline-none [&_p]:mb-3 [&_span.helptext]:text-[11px] [&_span.helptext]:text-slate-400">
         <p>{{ config_classgroup_form.school_level.label_tag }} {{ config_classgroup_form.school_level }}{{ config_classgroup_form.school_level.errors }}</p>
         <p>{{ config_classgroup_form.grade_number.label_tag }} {{ config_classgroup_form.grade_number }}{{ config_classgroup_form.grade_number.errors }}</p>
-        <p>{{ config_classgroup_form.programme.label_tag }} {{ config_classgroup_form.programme }}{{ config_classgroup_form.programme.errors }}</p>
+        {% if school_has_secondary %}<p>{{ config_classgroup_form.programme.label_tag }} {{ config_classgroup_form.programme }}{{ config_classgroup_form.programme.errors }}</p>{% endif %}
         <p>{{ config_classgroup_form.stream.label_tag }} {{ config_classgroup_form.stream }}{{ config_classgroup_form.stream.errors }}</p>
         <p>{{ config_classgroup_form.campus.label_tag }} {{ config_classgroup_form.campus }}{{ config_classgroup_form.campus.errors }}</p>
         <div class="flex items-center justify-between rounded-xl border border-slate-700/80 bg-[#0f172a]/70 px-3.5 py-2.5">
@@ -860,7 +892,7 @@
     <form method="post" action="{% url 'core:configuration_entity_create' 'department' %}" class="space-y-0">
       {% csrf_token %}
       <div class="flex items-center justify-between border-b border-slate-800 px-6 py-4">
-        <div><h2 class="text-base font-bold text-white tracking-tight">Add department</h2><p class="mt-0.5 text-xs text-slate-400">Assign programmes and an optional head of department.</p></div>
+        <div><h2 class="text-base font-bold text-white tracking-tight">Add department</h2><p class="mt-0.5 text-xs text-slate-400">{% if school_has_secondary %}Assign programmes and an optional head of department.{% elif school_has_departments %}Name it and choose an optional head.{% else %}Group related subjects together.{% endif %}</p></div>
         <button type="button" data-close-config-modal class="p-1 text-slate-400 hover:text-white rounded-lg transition" title="Close"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg></button>
       </div>
       <div class="max-h-[75vh] space-y-3 overflow-y-auto px-6 py-4 text-xs text-slate-300 [&_label]:mb-1.5 [&_label]:block [&_label]:text-xs [&_label]:font-semibold [&_label]:text-slate-300 [&_input]:w-full [&_input]:rounded-xl [&_input]:border-slate-700/80 [&_input]:bg-[#0f172a]/60 [&_input]:px-3.5 [&_input]:py-2.5 [&_input]:text-xs [&_input]:text-white [&_select]:w-full [&_select]:rounded-xl [&_select]:border-slate-700/80 [&_select]:bg-[#0f172a]/60 [&_select]:px-3.5 [&_select]:py-2.5 [&_select]:text-xs [&_select]:text-white [&_select_option]:bg-slate-900 [&_textarea]:w-full [&_textarea]:rounded-xl [&_textarea]:border-slate-700/80 [&_textarea]:bg-[#0f172a]/60 [&_textarea]:px-3.5 [&_textarea]:py-2.5 [&_textarea]:text-xs [&_textarea]:text-white [&_textarea]:placeholder-slate-500 [&_p]:mb-3 [&_span.helptext]:text-[11px] [&_span.helptext]:text-slate-400">
@@ -869,6 +901,7 @@
       <div class="flex justify-end items-center gap-2.5 border-t border-slate-800 px-6 py-4"><button type="button" data-close-config-modal class="rounded-xl border border-slate-700/80 bg-slate-800/60 px-4 py-2 text-xs font-medium text-slate-300 hover:bg-slate-800 hover:text-white">Cancel</button><button class="rounded-xl bg-sky-600 px-4 py-2 text-xs font-semibold text-white hover:bg-sky-500">Save department</button></div>
     </form>
   </dialog>
+  {% if school_has_secondary %}
   <dialog id="config-bulk-rooms-modal" class="w-[calc(100%-2rem)] max-w-lg rounded-2xl border border-slate-700/80 bg-[#131b2e] p-0 text-white shadow-2xl backdrop:bg-slate-950/85 backdrop:backdrop-blur-md">
     <form method="post" action="{% url 'core:configuration_rooms_bulk_create' %}" class="space-y-0">
       {% csrf_token %}
@@ -884,6 +917,7 @@
       <div class="flex justify-end items-center gap-2.5 border-t border-slate-800 px-6 py-4"><button type="button" data-close-config-modal class="rounded-xl border border-slate-700/80 bg-slate-800/60 px-4 py-2 text-xs font-medium text-slate-300 hover:bg-slate-800 hover:text-white">Cancel</button><button id="bulk-room-submit" class="rounded-xl bg-sky-600 px-4 py-2 text-xs font-semibold text-white hover:bg-sky-500 disabled:cursor-not-allowed disabled:opacity-50">Create rooms</button></div>
     </form>
   </dialog>
+  {% endif %}
   {{ houses_with_dormitories|json_script:"houses-dormitories-data" }}
   {{ room_names_by_dormitory|json_script:"dormitory-room-names-data" }}
   <template id="inactive-campus-options">
@@ -967,9 +1001,10 @@
                 <option value="{{ dept.pk }}" class="bg-slate-900 text-white">{{ dept.name }} ({{ dept.code }})</option>
               {% endfor %}
             </select>
-            <p class="text-[11px] text-slate-400 mt-1.5">Used to place teaching staff and HODs into their academic department.</p>
+            <p class="text-[11px] text-slate-400 mt-1.5">Used to place teaching staff{% if school_has_departments %} and HODs{% endif %} into their academic department.</p>
           </div>
 
+          {% if school_has_departments %}
           <div id="staff-headed-depts-container" class="hidden flex flex-col gap-2">
             <div class="flex items-center justify-between">
               <label class="block text-xs font-semibold text-slate-300">Head of Department (HOD) Assignment</label>
@@ -987,9 +1022,10 @@
             </div>
           </div>
 
+          {% endif %}
           <div id="staff-form-master-container" class="hidden flex flex-col gap-2">
             <div class="flex items-center justify-between">
-              <label class="block text-xs font-semibold text-slate-300">Form Master Class(es) (Optional)</label>
+              <label class="block text-xs font-semibold text-slate-300">{{ form_master_label }} Class(es) (Optional)</label>
               <span class="text-[10px] text-slate-400">{% if active_academic_year %}{{ active_academic_year.name }}{% else %}Current year{% endif %}</span>
             </div>
             <div id="staff-form-master-list" class="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-36 overflow-y-auto p-2 rounded-xl border border-slate-800 bg-[#0f172a]/40">
@@ -1021,6 +1057,7 @@
         {% endif %}
 
         <!-- Section: House & Dormitory Supervision (Boarding Roles Only) -->
+        {% if school_has_secondary %}
         <div id="staff-house-dorm-section" class="hidden rounded-xl border border-slate-700/60 bg-[#0b1120]/70 p-4 flex flex-col gap-4">
           <div class="flex items-center justify-between border-b border-slate-800 pb-2.5">
             <div>
@@ -1055,6 +1092,7 @@
           </div>
         </div>
 
+        {% endif %}
         <!-- Section: Initial Password (Add Mode Only) -->
         <div id="staff-password-section">
           <label for="staff-field-password" class="block text-xs font-semibold text-slate-300 mb-1.5">Starting password <span class="text-rose-400">*</span></label>
@@ -1122,6 +1160,7 @@
     </form>
   </dialog>
   {% endif %}
+  {% if school_has_secondary %}
   <dialog id="config-operational-modal" class="w-[calc(100%-2rem)] max-w-lg rounded-2xl border border-slate-700/80 bg-[#131b2e] p-0 text-white shadow-2xl backdrop:bg-slate-950/85 backdrop:backdrop-blur-md">
     <form method="post" action="{% url 'core:operational_settings' %}" class="space-y-0">
       {% csrf_token %}
@@ -1157,6 +1196,7 @@
       </div>
     </form>
   </dialog>
+  {% endif %}
   <dialog id="config-school-identity-modal" class="w-[calc(100%-2rem)] max-w-lg rounded-2xl border border-slate-700/80 bg-[#131b2e] p-0 text-white shadow-2xl backdrop:bg-slate-950/85 backdrop:backdrop-blur-md">
     <form method="post" action="{% url 'core:school_identity_settings' %}" enctype="multipart/form-data" class="space-y-0" data-confirm-message="Save these school-wide identity and contact changes?" data-confirm-title="Save School Identity">
       {% csrf_token %}
@@ -1174,6 +1214,7 @@
       </div>
     </form>
   </dialog>
+  {% if school_has_secondary %}
   <dialog id="config-modal-exeat_category" data-modal-compact class="w-[calc(100%-2rem)] max-w-lg rounded-2xl border border-slate-700/80 bg-[#131b2e] p-0 text-white shadow-2xl backdrop:bg-slate-950/85 backdrop:backdrop-blur-md">
     <form method="post" action="{% url 'core:configuration_entity_create' 'exeat_category' %}" class="space-y-0">{% csrf_token %}
       <div class="flex items-center justify-between border-b border-slate-800 px-6 py-4">
@@ -1194,6 +1235,7 @@
       <div class="flex justify-end items-center gap-2.5 border-t border-slate-800 px-6 py-4"><button type="button" data-close-config-modal class="px-4 py-2 border border-slate-700/80 bg-slate-800/60 hover:bg-slate-800 text-slate-300 hover:text-white rounded-xl text-xs font-medium transition">Cancel</button><button class="px-4 py-2 bg-sky-600 hover:bg-sky-500 text-white rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 shadow-sm transition"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg><span>Save assignment</span></button></div>
     </form>
   </dialog>
+  {% endif %}
   <dialog id="config-delete-modal" data-modal-compact class="w-[calc(100%-2rem)] max-w-md rounded-2xl border border-slate-700/80 bg-[#131b2e] p-0 text-white shadow-2xl backdrop:bg-slate-950/85 backdrop:backdrop-blur-md">
     <form id="config-delete-form" method="post" action="" class="space-y-0">
       {% csrf_token %}

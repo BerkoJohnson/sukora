@@ -22,6 +22,7 @@ from core.permissions import (
     STUDENT_RECORD_ROLES,
     STUDENT_REGISTRY_ROLES,
     has_entitled_role,
+    works_with_secondary_students,
 )
 
 FEATURE_KEYS = (
@@ -117,6 +118,7 @@ def capabilities(user):
     boarding_enabled = flags.get("boarding_management", True)
     movement_enabled = flags.get("movement_safety", True)
     welfare_enabled = flags.get("student_welfare", True)
+    exeats_enabled = movement_enabled and works_with_secondary_students(user)
 
     return {
         "role": role,
@@ -135,9 +137,9 @@ def capabilities(user):
         "students_view": is_admin or has_entitled_role(user, *STUDENT_RECORD_ROLES),
         "students_edit": is_admin or has_entitled_role(user, *STUDENT_REGISTRY_ROLES),
         "students_manage": is_admin or has_entitled_role(user, *STUDENT_MANAGEMENT_ROLES),
-        "exeats_view": movement_enabled and (is_admin or has_entitled_role(user, *EXEAT_ROLES, StaffRole.FORM_MASTER)),
-        "exeats_create": movement_enabled and (is_admin or has_entitled_role(user, *EXEAT_CREATE_ROLES)),
-        "exeats_approve": movement_enabled and (is_admin or has_entitled_role(user, *EXEAT_APPROVAL_ROLES)),
+        "exeats_view": exeats_enabled and (is_admin or has_entitled_role(user, *EXEAT_ROLES, StaffRole.FORM_MASTER)),
+        "exeats_create": exeats_enabled and (is_admin or has_entitled_role(user, *EXEAT_CREATE_ROLES)),
+        "exeats_approve": exeats_enabled and (is_admin or has_entitled_role(user, *EXEAT_APPROVAL_ROLES)),
         "gate_operate": movement_enabled and (is_admin or has_entitled_role(user, *GATE_ROLES)),
         "roll_call": boarding_enabled and (is_admin or has_entitled_role(user, *ROLL_CALL_ROLES)),
         "conduct": welfare_enabled and (is_admin or has_entitled_role(user, *CONDUCT_MANAGEMENT_ROLES)),

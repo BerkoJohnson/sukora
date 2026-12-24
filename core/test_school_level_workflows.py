@@ -1199,7 +1199,10 @@ class MixedCalendarTests(SchoolLevelFixture):
             house=self.house, name="Mixed Block", gender="M", capacity=10
         )
         placed = {"residency": "Boarding", "house": self.house, "dormitory": dormitory}
-        self.pupil = self.make_student(self.make_class("P4A", "PRIMARY", 4), **placed)
+        # Basic pupils cannot board (D24), so this is a placement from before that rule.
+        self.pupil = self.make_student(self.make_class("P4A", "PRIMARY", 4))
+        Student.objects.filter(pk=self.pupil.pk).update(**placed)
+        self.pupil.refresh_from_db()
         self.senior = self.make_student(self.make_class("1AT1", "SHS", 1), **placed)
         self.expected = {
             self.pupil: self.primary_term,
@@ -1440,16 +1443,19 @@ class MixedCalendarTests(SchoolLevelFixture):
 
     def test_a_past_pass_check_uses_each_students_own_term(self):
         at = timezone.now() - timedelta(days=4)
-        for student in self.expected:
+        for student, term in self.expected.items():
             exeat = Exeat.objects.create(
-                student=student,
+                student=self.senior,
                 exeat_type=Exeat.ExeatType.TOWN,
                 reason="Errand",
                 destination="Town",
                 expected_departure=timezone.now() + timedelta(hours=1),
                 expected_return=timezone.now() + timedelta(hours=3),
             )
+            # A Primary pass can only be one left from before the level rule.
             Exeat.objects.filter(pk=exeat.pk).update(
+                student=student,
+                academic_term=term,
                 status=Exeat.Status.APPROVED,
                 expected_departure=at - timedelta(hours=1),
                 expected_return=at + timedelta(hours=1),

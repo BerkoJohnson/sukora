@@ -39,6 +39,16 @@ Do not use this as a second task plan or copy unrelated task details into it.
 - Prices are not per campus. Fees are not in Django Admin or the mobile API.
 - Tests: `finance.tests`. `FinanceTenantIsolationTests` needs `schoolsystem.settings.tenancy_test`. `core.api.tests.factories.create_student` turns a boarder without a house into a day student.
 
+## What Each School Type Sees — `D24` (2026-12-24)
+- `SchoolConfiguration.has_secondary_levels`, `has_subject_departments`, and `form_master_label` are the only level checks. `tenancy.entitlements.feature_enabled` applies them to `SECONDARY_ONLY_FEATURES` for the current school; with `schema_name` it answers for the subscription alone. For a page tied to no feature, use `school_level_required`.
+- Read levels with `SchoolConfiguration.for_levels()`, not `get_solo()`: it fills in `enabled_levels` only and has its own cache key. `header_context` holds one copy per page with `hold_levels`, because the page tests cap the number of queries.
+- Combined schools: `core.permissions.works_with_secondary_students(user)` decides for teachers, and `Student.uses_secondary_records` for a student.
+- Templates must use `school_has_secondary`, `school_has_departments`, `staff_sees_secondary`, and `form_master_label` from the context processor. HTMX partial requests get a blank `SchoolConfiguration`, which looks like an SHS.
+- A form that hides an SHS-only field must keep the saved value (see `DepartmentForm`), so old records survive.
+- Roles come from `staff_role_choices()` and labels from `staff_role_label()`. An older housemaster or gate account in a basic school gets a "This role is not used here" page.
+- Not covered yet: `templates/core/operations/sick_bay.html` and its boarders-only student search, `templates/components/global_search.html` and `search_results.html`, `core/services/reports.py` columns, `core/timetable_views.py` print heading, `core/services/teaching_learning.py` notices, the WhatsApp inbox, `finance/forms.py` day-or-boarding choice, and `core/api/views/reports.py`, whose default report is housing. Seeded conduct categories and WhatsApp help topics mention house staff and exeats; schools can edit them.
+- Tests: `core.test_school_type_views` opens every page as each role and scans the words on it. Run it on a fresh database: `--keepdb` can lose the seeded categories. An SHS student taking a subject from another programme is a later stage.
+
 ## Platform Feature Catalog
 - The six consolidated feature keys are defined by `tenancy.entitlements.CANONICAL_FEATURE_GROUPS`; `tenancy.services.feature_catalog` supplies their catalog metadata and an owner-triggered, idempotent creator for missing `FeatureGroupDefinition` rows.
 - The Platform Console exposes this catalog at `/features/`; syncing creates only missing canonical definitions and records `feature_catalog_sync` in `PlatformAuditLog`. It does not change tenant entitlements or billing.

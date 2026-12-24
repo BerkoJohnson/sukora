@@ -42,6 +42,10 @@ CANONICAL_FEATURE_ALIASES = {
 
 CORE_INCLUDED_FEATURES = frozenset({"academic_features", "roster_import"})
 
+# Exeats, gate, houses and roll call belong to SHS and SHTS. A school without
+# those levels never sees them, whatever its subscription includes (D24).
+SECONDARY_ONLY_FEATURES = frozenset({"boarding_management", "movement_safety"})
+
 
 def subscription_cache_key(schema_name: str) -> str:
     """Return the cross-tenant platform cache key for a tenant subscription."""
@@ -223,7 +227,44 @@ def entitlement_value(key, *, schema_name=None):
     return None
 
 
+def feature_fits_school_level(key) -> bool:
+    """Return False for an SHS-only feature in a school with only basic levels."""
+    if CANONICAL_FEATURE_ALIASES.get(key, key) not in SECONDARY_ONLY_FEATURES:
+        return True
+    from core.models import SchoolConfiguration
+
+    return SchoolConfiguration.for_levels().has_secondary_levels
+
+
+def feature_fits_staff(key, user) -> bool:
+    """Keep teachers of basic classes only out of a combined school's SHS pages."""
+    if CANONICAL_FEATURE_ALIASES.get(key, key) not in SECONDARY_ONLY_FEATURES:
+        return True
+    from core.permissions import works_with_secondary_students
+
+    return works_with_secondary_students(user)
+
+
+def feature_unavailable_message(key) -> str:
+    """Say why the current school cannot use a feature."""
+    name = key.replace("_", " ")
+    if not feature_fits_school_level(key):
+        return f"This school has no SHS or SHTS level, so it does not use {name}."
+    return f"This tenant's subscription does not include {name}."
+
+
 def feature_enabled(key, *, schema_name=None):
+    """Return whether the school may use a feature.
+
+    With ``schema_name`` this answers only for that school's subscription. Without
+    it, the current school's levels are checked as well.
+    """
+    if not _subscription_enables(key, schema_name=schema_name):
+        return False
+    return schema_name is not None or feature_fits_school_level(key)
+
+
+def _subscription_enables(key, *, schema_name=None):
     if not settings.TENANCY_ENABLED:
         return True
     if not (schema_name or _current_schema_name()):
@@ -368,9 +409,26 @@ def tenant_feature_required(feature):
         @wraps(view)
         def wrapped(request, *args, **kwargs):
             if not feature_enabled(feature):
+                raise PermissionDenied(feature_unavailable_message(feature))
+            if not feature_fits_staff(feature, getattr(request, "user", None)):
                 raise PermissionDenied(
-                    f"This tenant's subscription does not include {feature.replace('_', ' ')}."
+                    "This page is only for staff of SHS and SHTS classes."
                 )
+            return view(request, *args, **kwargs)
+
+        return wrapped
+
+    return decorator
+
+
+def school_level_required(feature):
+    """Refuse a page that is about ``feature`` in a school without that level."""
+
+    def decorator(view):
+        @wraps(view)
+        def wrapped(request, *args, **kwargs):
+            if not feature_fits_school_level(feature):
+                raise PermissionDenied(feature_unavailable_message(feature))
             return view(request, *args, **kwargs)
 
         return wrapped

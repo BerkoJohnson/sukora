@@ -7,7 +7,7 @@
   <header class="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-xs sm:flex-row sm:items-center sm:justify-between dark:border-slate-700/80 dark:bg-[#131b2e]">
     <div>
       <h1 class="text-base font-bold text-slate-900 dark:text-white sm:text-lg">{{ class_group.name }} — {{ subject.name }} Lesson Attendance</h1>
-      <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">Students out on an approved Exeat, in Sick Bay, or on Official Activity are automatically pre-filled as Excused.</p>
+      <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">Students {% if class_uses_secondary %}out on an approved Exeat, {% endif %}in Sick Bay, or on Official Activity are automatically pre-filled as Excused.</p>
     </div>
     <div class="flex flex-wrap gap-2">
       <a href="{% url 'core:subject_assessment' class_group.pk subject.pk %}{% if selected_year %}?year={{ selected_year.pk }}{% endif %}" class="min-h-10 inline-flex items-center px-3 py-2 text-xs font-semibold rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50 dark:border-slate-700/80 dark:bg-slate-800/60 dark:text-slate-200 transition">SBA &amp; Exams &rarr;</a>
@@ -100,7 +100,7 @@
               <span class="inline-flex rounded-full bg-indigo-100 px-2 py-0.5 text-[10px] font-semibold text-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300">Official Activity</span>
               {% endif %}
             </div>
-            <div class="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">{{ row.student.admission_no }} · {{ row.student.get_residency_display }}</div>
+            <div class="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">{{ row.student.admission_no }}{% if row.student.uses_secondary_records %} · {{ row.student.get_residency_display }}{% endif %}</div>
           </div>
 
           <!-- Single-Row Status Buttons (icons + text desktop/tablets, icons-only mobile) -->

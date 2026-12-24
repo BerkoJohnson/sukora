@@ -9,7 +9,7 @@ from django.contrib.auth import get_user_model
 from django.db import models
 from django.db.models import Count, F, Q
 from django.utils import timezone
-from django.core.exceptions import ValidationError
+from django.core.exceptions import NON_FIELD_ERRORS, ValidationError
 from django.db import transaction
 from tenancy.entitlements import feature_enabled
 from .models import (
@@ -70,6 +70,8 @@ from .models import (
     ClassWork,
     Examination,
     get_user_profile,
+    staff_role_choices,
+    staff_role_label,
 )
 from .permissions import (
     NON_TEACHING_ROLES,
@@ -825,6 +827,16 @@ class DisciplinaryRecordForm(forms.ModelForm):
             ),
         }
 
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if not SchoolConfiguration.get_solo().has_secondary_levels:
+            self.fields["offense"].widget.attrs["placeholder"] = (
+                "e.g. Bullying, Fighting, Leaving class without permission"
+            )
+            self.fields["action_taken"].widget.attrs["placeholder"] = (
+                "e.g. Spoke with parent, warning letter, extra class duty"
+            )
+
     def clean(self):
         cleaned_data = super().clean()
         student = cleaned_data.get("student")
@@ -1046,6 +1058,13 @@ class StudentStatusRequestForm(forms.ModelForm):
             ("", "Choose a reason"),
             *(choice for choice in reason_choices.choices if choice[0] in reasons),
         ]
+        if not SchoolConfiguration.get_solo().has_secondary_levels:
+            self.fields["reason"].choices = [
+                (value, "Change of school")
+                if value == reason_choices.SCHOOL_CHANGE
+                else (value, label)
+                for value, label in self.fields["reason"].choices
+            ]
 
     def clean(self):
         cleaned_data = super().clean()
@@ -1127,9 +1146,16 @@ class ReadmissionPlacementForm(forms.Form):
         self.fields["room"].label_from_instance = lambda room: (
             f"{room.dormitory.house.name} / {room.dormitory.name} / {room.name}"
         )
+        if not SchoolConfiguration.get_solo().has_secondary_levels:
+            self.fields["residency"].required = False
+            self.fields["residency"].widget = forms.HiddenInput()
+            for name in ("dormitory", "room", "bed_number"):
+                del self.fields[name]
 
     def clean(self):
         cleaned_data = super().clean()
+        if "dormitory" not in self.fields:
+            cleaned_data["residency"] = Student.ResidencyStatus.DAY
         if cleaned_data.get("residency") != Student.ResidencyStatus.BOARDING:
             for name in ("dormitory", "room", "bed_number"):
                 cleaned_data[name] = None
@@ -1190,6 +1216,16 @@ class AdmissionDocumentRequirementForm(forms.ModelForm):
 
 
 class StudentRegistrationForm(CampusFieldMixin, forms.ModelForm):
+    # A school with only basic levels never sees these (D24).
+    SECONDARY_ONLY_FIELDS = (
+        "programme",
+        "residency",
+        "house",
+        "dormitory",
+        "room",
+        "bed_number",
+    )
+
     existing_guardian_id = forms.CharField(
         required=False,
         widget=forms.HiddenInput(),
@@ -1476,6 +1512,9 @@ class StudentRegistrationForm(CampusFieldMixin, forms.ModelForm):
         self.fields["bed_number"].choices = bed_choices
         if self.instance and self.instance.pk and self.instance.bed_number:
             self.initial.setdefault("bed_number", self.instance.bed_number)
+        self.uses_secondary_fields = configuration.has_secondary_levels
+        if not self.uses_secondary_fields and self.instance._state.adding:
+            self.instance.residency = Student.ResidencyStatus.DAY
 
         # Academic Heads can reassign existing students only when academic_features
         # is enabled on the tenant; other editors retain locked-class behavior.
@@ -1491,6 +1530,14 @@ class StudentRegistrationForm(CampusFieldMixin, forms.ModelForm):
         self.fields["dormitory"].required = False
         self.fields["room"].required = False
         self.fields["bed_number"].required = False
+        if not self.uses_secondary_fields:
+            for name in self.SECONDARY_ONLY_FIELDS:
+                del self.fields[name]
+            if self.instance._state.adding:
+                self.fields["class_group"].required = True
+                self.fields["class_group"].error_messages["required"] = (
+                    "Choose a class."
+                )
 
         if self.instance and self.instance.pk and self.instance.guardian_id:
             guardian = self.instance.guardian
@@ -1513,6 +1560,16 @@ class StudentRegistrationForm(CampusFieldMixin, forms.ModelForm):
                     ),
                 }
             )
+
+    def _update_errors(self, errors):
+        """Show a model error about a field this school does not see at the top."""
+        if hasattr(errors, "error_dict"):
+            moved = {}
+            for name, messages in errors.error_dict.items():
+                shown = name if name in self.fields else NON_FIELD_ERRORS
+                moved.setdefault(shown, []).extend(messages)
+            errors = ValidationError(moved)
+        super()._update_errors(errors)
 
     def clean(self):
         cleaned_data = super().clean()
@@ -2659,6 +2716,8 @@ class CampusForm(forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["residency_mode"].required = False
+        if not SchoolConfiguration.get_solo().has_secondary_levels:
+            self.fields["residency_mode"].widget = forms.HiddenInput()
 
 
 class DormitoryForm(forms.ModelForm):
@@ -3089,6 +3148,12 @@ class StaffAccountForm(forms.Form):
         self.fields["department"].queryset = Department.objects.order_by("name")
         self.fields["headed_departments"].queryset = Department.objects.order_by("name")
         self.fields["form_master_classes"].queryset = ClassGroup.objects.order_by("name")
+        form_master = staff_role_label(StaffRole.FORM_MASTER)
+        self.fields["form_master_classes"].label = f"{form_master} class(es) (Optional)"
+        self.fields["role"].choices = staff_role_choices()
+        self.fields["role"].error_messages["invalid_choice"] = (
+            "This school does not use that role. Choose another one."
+        )
         if is_edit:
             self.fields.pop("password", None)
         if roll_call_only:
@@ -3167,7 +3232,9 @@ class StaffAccountForm(forms.Form):
             if form_master_classes and role != StaffRole.FORM_MASTER:
                 self.add_error(
                     "form_master_classes",
-                    "Form Master class(es) can only be selected here when the Form Master role is chosen (otherwise Assistant Headmaster / Admin assigns them later).",
+                    "{0} class(es) can only be selected here when the {0} role is chosen (otherwise Assistant Headmaster / Admin assigns them later).".format(
+                        staff_role_label(StaffRole.FORM_MASTER)
+                    ),
                 )
 
             if role != StaffRole.HOD and not is_teacher:
@@ -3320,6 +3387,15 @@ class SchoolIdentityForm(forms.ModelForm):
         )
         for field_name in self.OPTIONAL_PROFILE_FIELDS:
             self.fields[field_name].required = False
+        if not self.instance.has_secondary_levels:
+            # Kept as they are, but a basic school has no use for them.
+            for field_name in (
+                "residency_mode",
+                "exeat_allowed_start_hour",
+                "exeat_allowed_end_hour",
+                "gate_departure_grace_minutes",
+            ):
+                self.fields[field_name].widget = forms.HiddenInput()
 
     def clean(self):
         cleaned_data = super().clean()
@@ -3724,6 +3800,12 @@ class GroupSMSForm(forms.Form):
         self.show_campus = bool(self.campuses)
         self.fields["house"].queryset = houses
         self.fields["form"].choices = _available_form_choices()
+        if not SchoolConfiguration.get_solo().has_secondary_levels:
+            self.fields["scope"].choices = [
+                choice
+                for choice in GroupSMSCampaign.Scope.choices
+                if choice[0] == GroupSMSCampaign.Scope.FORM
+            ]
         self.fields["scope"].widget.attrs["x-model"] = "scope"
         scope = self.initial_scope()
         for name, group_scopes in self.SCOPE_FIELDS.items():
@@ -4021,6 +4103,16 @@ class DepartmentForm(forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["head"].queryset = get_hod_eligible_profiles_queryset()
+        configuration = SchoolConfiguration.get_solo()
+        unused = []
+        if not configuration.has_secondary_levels:
+            unused.append("programmes")
+        if not configuration.has_subject_departments:
+            unused.append("head")
+        for name in unused:
+            # The setup page leaves these out, so keep what is saved already.
+            if self.is_bound and self.add_prefix(name) not in self.data:
+                self.fields[name].disabled = True
 
     def clean_code(self):
         code = (self.cleaned_data.get("code") or "").strip().upper()

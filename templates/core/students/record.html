@@ -41,11 +41,11 @@
         <h2 class="text-lg font-bold text-slate-900">{{ student.full_name }}</h2>
         <p class="mt-1 font-mono text-xs text-slate-500">Admission {{ student.admission_no }} · Index {{ student.index_number }}</p>
         <p class="mt-1 text-xs text-slate-600">
-          {{ student.get_residency_display }} · {{ student.programme.name }}
-          {% if student.class_group %} · {{ student.class_group.name }}{% endif %}
-          {% if student.house %} · {{ student.house.name }}{% endif %}
-          {% if student.dormitory %} / {{ student.dormitory.name }}{% endif %}
-          {% if student.room %} / {{ student.room.name }}{% endif %}
+          {% if student.uses_secondary_records %}{{ student.get_residency_display }} · {{ student.programme.name }}{% endif %}
+          {% if student.class_group %}{% if student.uses_secondary_records %} · {% endif %}{{ student.class_group.name }}{% endif %}
+          {% if student.house and student.uses_secondary_records %} · {{ student.house.name }}{% endif %}
+          {% if student.dormitory and student.uses_secondary_records %} / {{ student.dormitory.name }}{% endif %}
+          {% if student.room and student.uses_secondary_records %} / {{ student.room.name }}{% endif %}
         </p>
         <div class="mt-3 max-w-xs">
           <div class="mb-1 flex items-center justify-between gap-3">
@@ -62,14 +62,17 @@
     </div>
 
     <div class="grid grid-cols-2 gap-3 p-4 sm:grid-cols-4 sm:p-5">
+      {% if student.uses_secondary_records %}
       <div class="rounded-lg bg-slate-50 p-3">
         <p class="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Exeats</p>
         <p class="mt-1 text-xl font-bold text-slate-900">{{ exeat_count }}</p>
       </div>
+      {% endif %}
       <div class="rounded-lg bg-slate-50 p-3">
         <p class="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Infractions</p>
         <p class="mt-1 text-xl font-bold text-slate-900">{{ disciplinary_record_count }}</p>
       </div>
+      {% if student.uses_secondary_records %}
       <div class="rounded-lg bg-slate-50 p-3">
         <p class="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Roll-call records</p>
         <p class="mt-1 text-xl font-bold text-slate-900">{{ roll_call_entry_count }}</p>
@@ -79,6 +82,7 @@
         <p class="mt-1 text-xl font-bold {% if pending_absence_follow_up_count %}text-amber-700{% else %}text-slate-900{% endif %}">{{ pending_absence_follow_up_count }}</p>
       </div>
     </div>
+      {% endif %}
   </section>
 
   {% if pending_status_request and can_access_student_registry %}
@@ -97,7 +101,7 @@
         <div>
           <p class="font-semibold text-slate-800">{{ item.get_kind_display }}</p>
           <p class="mt-0.5 text-xs text-slate-600">
-            {{ item.placement.class_group|default:"No class" }}{% if item.placement.house %} · {{ item.placement.house }}{% endif %}{% if item.destination_school %} · to {{ item.destination_school }}{% endif %}
+            {{ item.placement.class_group|default:"No class" }}{% if item.placement.house and student.uses_secondary_records %} · {{ item.placement.house }}{% endif %}{% if item.destination_school %} · to {{ item.destination_school }}{% endif %}
           </p>
         </div>
         <div class="text-right text-xs text-slate-500">
@@ -137,7 +141,7 @@
     <summary class="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3.5 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-500 sm:px-5">
       <span>
         <span class="block text-sm font-bold text-slate-900">Full student record</span>
-        <span class="mt-0.5 block text-[11px] text-slate-500">Profile information, exeat history, infractions, and roll-call follow-ups</span>
+        <span class="mt-0.5 block text-[11px] text-slate-500">{% if student.uses_secondary_records %}Profile information, exeat history, infractions, and roll-call follow-ups{% else %}Profile information and conduct records{% endif %}</span>
       </span>
       <span class="shrink-0 rounded-lg bg-slate-900 px-3 py-2 text-[11px] font-semibold text-white group-open:hidden">View full record</span>
       <span class="hidden shrink-0 rounded-lg border border-slate-300 px-3 py-2 text-[11px] font-semibold text-slate-700 group-open:inline">Hide full record</span>
@@ -155,12 +159,12 @@
           <div><dt class="text-[10px] font-semibold uppercase text-slate-400">Enrollment status</dt><dd class="mt-0.5 text-xs text-slate-800">{{ student.get_status_display }}</dd></div>
           <div><dt class="text-[10px] font-semibold uppercase text-slate-400">Expected completion year</dt><dd class="mt-0.5 text-xs text-slate-800">{{ student.expected_completion_year.name|default:"Not assigned" }}</dd></div>
           {% if student.completed_on %}<div><dt class="text-[10px] font-semibold uppercase text-slate-400">Completed school</dt><dd class="mt-0.5 text-xs text-slate-800">{{ student.completed_on|date:"j M Y" }} · {{ student.completion_academic_year.name }}</dd></div>{% endif %}
-          <div><dt class="text-[10px] font-semibold uppercase text-slate-400">Residency</dt><dd class="mt-0.5 text-xs text-slate-800">{{ student.get_residency_display }}</dd></div>
-          <div><dt class="text-[10px] font-semibold uppercase text-slate-400">Programme</dt><dd class="mt-0.5 text-xs text-slate-800">{{ student.programme.name }}</dd></div>
+          {% if student.uses_secondary_records %}<div><dt class="text-[10px] font-semibold uppercase text-slate-400">Residency</dt><dd class="mt-0.5 text-xs text-slate-800">{{ student.get_residency_display }}</dd></div>{% endif %}
+          {% if student.uses_secondary_records %}<div><dt class="text-[10px] font-semibold uppercase text-slate-400">Programme</dt><dd class="mt-0.5 text-xs text-slate-800">{{ student.programme.name }}</dd></div>{% endif %}
           <div><dt class="text-[10px] font-semibold uppercase text-slate-400">Class</dt><dd class="mt-0.5 text-xs text-slate-800">{{ student.class_group.name|default:"Not assigned" }}</dd></div>
-          <div><dt class="text-[10px] font-semibold uppercase text-slate-400">House</dt><dd class="mt-0.5 text-xs text-slate-800">{{ student.house.name|default:"Not assigned" }}</dd></div>
-          <div><dt class="text-[10px] font-semibold uppercase text-slate-400">Dormitory</dt><dd class="mt-0.5 text-xs text-slate-800">{{ student.dormitory.name|default:"Not assigned" }}</dd></div>
-          <div><dt class="text-[10px] font-semibold uppercase text-slate-400">Room</dt><dd class="mt-0.5 text-xs text-slate-800">{{ student.room.name|default:"Not assigned" }}</dd></div>
+          {% if student.uses_secondary_records %}<div><dt class="text-[10px] font-semibold uppercase text-slate-400">House</dt><dd class="mt-0.5 text-xs text-slate-800">{{ student.house.name|default:"Not assigned" }}</dd></div>{% endif %}
+          {% if student.uses_secondary_records %}<div><dt class="text-[10px] font-semibold uppercase text-slate-400">Dormitory</dt><dd class="mt-0.5 text-xs text-slate-800">{{ student.dormitory.name|default:"Not assigned" }}</dd></div>{% endif %}
+          {% if student.uses_secondary_records %}<div><dt class="text-[10px] font-semibold uppercase text-slate-400">Room</dt><dd class="mt-0.5 text-xs text-slate-800">{{ student.room.name|default:"Not assigned" }}</dd></div>{% endif %}
           <div><dt class="text-[10px] font-semibold uppercase text-slate-400">Record created</dt><dd class="mt-0.5 text-xs text-slate-800">{{ student.created_at|date:"d M Y H:i" }}</dd></div>
           <div><dt class="text-[10px] font-semibold uppercase text-slate-400">Last updated</dt><dd class="mt-0.5 text-xs text-slate-800">{{ student.updated_at|date:"d M Y H:i" }}</dd></div>
         </dl>
@@ -183,6 +187,7 @@
         </div>
       </section>
 
+      {% if student.uses_secondary_records %}
       <section x-data="tablePagination({{ exeats|length }})">
         <div class="mb-3 flex items-center justify-between gap-2 border-b border-slate-100 pb-2">
           <h2 class="text-xs font-bold uppercase tracking-wide text-slate-600">Exeat history</h2>
@@ -234,6 +239,7 @@
         </div>
         {% include "core/partials/client_table_pagination.html" %}
       </section>
+      {% endif %}
 
       <section x-data="tablePagination({{ disciplinary_records|length }})">
         <div class="mb-3 flex items-center justify-between gap-2 border-b border-slate-100 pb-2">
@@ -265,6 +271,7 @@
         {% include "core/partials/client_table_pagination.html" %}
       </section>
 
+      {% if student.uses_secondary_records %}
       <section x-data="tablePagination({{ roll_call_entries|length }})">
         <div class="mb-3 flex items-center justify-between gap-2 border-b border-slate-100 pb-2">
           <h2 class="text-xs font-bold uppercase tracking-wide text-slate-600">Roll-call and absence follow-ups</h2>
@@ -302,6 +309,7 @@
         </div>
         {% include "core/partials/client_table_pagination.html" %}
       </section>
+      {% endif %}
     </div>
   </details>
 </div>

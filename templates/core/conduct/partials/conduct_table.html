@@ -9,7 +9,7 @@
     <table class="w-full min-w-[860px] table-fixed text-left border-collapse">
         <thead>
             <tr class="bg-slate-50/75 dark:bg-[#0f172a]/50 border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 font-semibold text-2xs uppercase tracking-wider select-none">
-                <th class="w-[24%] px-3 py-2.5">Student & House</th>
+                <th class="w-[24%] px-3 py-2.5">Student{% if school_has_secondary %} & House{% endif %}</th>
                 <th class="w-[22%] px-3 py-2.5">Offense & Source</th>
                 <th class="w-[10%] px-3 py-2.5">Severity</th>
                 <th class="w-[20%] px-3 py-2.5">Sanction</th>
@@ -48,6 +48,7 @@
                         <span class="shrink-0">•</span>
                         <span class="truncate">{{ record.student.class_group.name|default:"Unassigned" }}</span>
                     </div>
+                    {% if record.student.uses_secondary_records %}
                     <div class="text-2xs text-slate-400 flex items-center gap-1.5 mt-0.5">
                         <span class="w-2 h-2 rounded-full bg-slate-400 shrink-0"></span>
                         <span class="truncate">{{ record.student.house.name|default:"No House" }}</span>
@@ -56,6 +57,7 @@
                             {{ record.student.dormitory.name|default:"Day Student" }}
                         </span>
                     </div>
+                    {% endif %}
                 </td>
 
                 <!-- Offense & Source -->
@@ -213,6 +215,7 @@
                             </button>
 
                             <!-- New Exeat for student -->
+                            {% if record.student.uses_secondary_records and staff_sees_secondary %}
                             <a href="{% url 'core:exeat_create' %}?student_id={{ record.student.id }}" 
                                class="flex items-center gap-2 px-3 py-1.5 text-xs text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 hover:text-brand-600 dark:hover:text-sky-300 transition">
                                 <svg class="w-3.5 h-3.5 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -220,6 +223,7 @@
                                 </svg>
                                 <span>Issue Exeat Pass</span>
                             </a>
+                            {% endif %}
 
                             <!-- Record Another Incident -->
                             <a href="{% url 'core:incident_create' %}?student_id={{ record.student.id }}" 

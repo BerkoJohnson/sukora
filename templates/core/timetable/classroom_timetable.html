@@ -11,7 +11,7 @@
         {% if selected_year %}<span class="text-xs text-slate-500 dark:text-slate-400">{{ selected_year.name }}</span>{% endif %}
       </div>
       <h1 class="mt-1 text-base font-bold text-slate-900 dark:text-white sm:text-lg">{{ class_group.name }}{% if class_group.programme %} · {{ class_group.programme.name }}{% endif %}</h1>
-      {% if class_group.form_master %}<p class="text-xs text-slate-500 dark:text-slate-400">Form Master: {{ class_group.form_master.user.get_full_name|default:class_group.form_master.user.username }}</p>{% endif %}
+      {% if class_group.form_master %}<p class="text-xs text-slate-500 dark:text-slate-400">{{ form_master_label }}: {{ class_group.form_master.user.get_full_name|default:class_group.form_master.user.username }}</p>{% endif %}
     </div>
     <div class="flex flex-wrap items-center gap-2">
       {% if all_classes|length > 1 %}

@@ -214,7 +214,7 @@ treated as a completed requirement.
 | SCH-14 | Branding and document templates | Partial | Logo and ID-card layout/format only; no letterhead or document-template versioning. |
 | SCH-15 | Numbering and reference sequences | Partial | Invoice numbering in `tenancy/services/invoicing.py`; student admission/index numbers are manually entered (or copied from index); no school-configurable sequence engine. |
 | SCH-16 | Configurable notification templates | Missing | SMS copy is constructed in services; WhatsApp help topics are configurable, but there is no general message-template model with versions/languages. |
-| SCH-17 | Feature configuration by school type/need | Partial | `tenancy.entitlements` and `FeatureGroupDefinition`; configuration is commercial-group based, not school-type/level based. |
+| SCH-17 | Feature configuration by school type/need | Partial | Plans set the commercial groups, and the school's levels hide SHS-only features, roles, and fields (`D24`). A few shared pages still show SHS wording. |
 | SCH-18 | Change history and configuration audit | Implemented | `ConfigurationAuditLog`, `AuditEvent`, platform `PlatformAuditLog`; verified views record changes. |
 | SCH-19 | Grading scales, assessment categories, promotion rules | Partial | Grades follow the class's level, and schools can edit the KG, Primary, and SHS/SHTS scales in Django Admin (`D20`); promotion logic in `core/services/student_progression.py`; no configurable assessment-category or promotion-rule model. |
 

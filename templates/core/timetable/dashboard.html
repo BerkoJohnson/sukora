@@ -23,7 +23,7 @@
         {% if selected_year %}<span class="text-xs font-medium text-slate-500 dark:text-slate-400">{{ selected_year.name }}</span>{% endif %}
       </div>
       <h1 class="mt-1 text-base font-bold text-slate-900 dark:text-white sm:text-lg">Timetable Studio &amp; Generation Hub</h1>
-      <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">Central command centre for curriculum divisions, yearly bell schedules, HOD teacher allocations, advisory preferences, generation, and noticeboard printouts.</p>
+      <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">Central command centre for curriculum divisions, yearly bell schedules, {% if school_has_departments %}HOD {% endif %}teacher allocations, advisory preferences, generation, and noticeboard printouts.</p>
     </div>
     <div class="flex flex-wrap items-center gap-2">
       {% if academic_years|length > 1 %}
@@ -73,7 +73,7 @@
     {% if is_hod_user and active_workspace == 'hod' or is_hod_user and active_workspace == 'admin' %}
     <a href="{% url 'core:hod_dashboard' %}{% if selected_year %}?year={{ selected_year.pk }}{% endif %}" class="group flex items-start justify-between gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-xs transition hover:border-brand-400 hover:shadow-sm dark:border-slate-700/80 dark:bg-[#131b2e] dark:hover:border-sky-500">
       <div>
-        <div class="text-xs font-bold text-slate-900 group-hover:text-brand-600 dark:text-white dark:group-hover:text-sky-400">HOD Teacher Allocations</div>
+        <div class="text-xs font-bold text-slate-900 group-hover:text-brand-600 dark:text-white dark:group-hover:text-sky-400">{% if school_has_departments %}HOD {% endif %}Teacher Allocations</div>
         <p class="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">{{ allocation_count }} teacher assignment(s) · {{ unnotified_count }} pending notice</p>
       </div>
       <span class="rounded-lg bg-slate-100 px-2 py-1 text-[10px] font-bold text-slate-600 group-hover:bg-brand-50 group-hover:text-brand-700 dark:bg-slate-800 dark:text-slate-300 dark:group-hover:bg-sky-950/70 dark:group-hover:text-sky-300">Open &rarr;</span>
@@ -82,8 +82,8 @@
 
     <a href="{% url 'core:academic_head_dashboard' %}{% if selected_year %}?year={{ selected_year.pk }}{% endif %}" class="group flex items-start justify-between gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-xs transition hover:border-brand-400 hover:shadow-sm dark:border-slate-700/80 dark:bg-[#131b2e] dark:hover:border-sky-500">
       <div>
-        <div class="text-xs font-bold text-slate-900 group-hover:text-brand-600 dark:text-white dark:group-hover:text-sky-400">Academic Head &amp; Form Masters</div>
-        <p class="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">School-wide oversight &amp; yearly Form Master carry-over</p>
+        <div class="text-xs font-bold text-slate-900 group-hover:text-brand-600 dark:text-white dark:group-hover:text-sky-400">Academic Head &amp; {{ form_master_label }}s</div>
+        <p class="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">School-wide oversight &amp; yearly {{ form_master_label }} carry-over</p>
       </div>
       <span class="rounded-lg bg-slate-100 px-2 py-1 text-[10px] font-bold text-slate-600 group-hover:bg-brand-50 group-hover:text-brand-700 dark:bg-slate-800 dark:text-slate-300 dark:group-hover:bg-sky-950/70 dark:group-hover:text-sky-300">Open &rarr;</span>
     </a>
@@ -196,7 +196,7 @@
           </div>
         </div>
         {% empty %}
-        <p class="py-4 text-center text-xs text-slate-500 dark:text-slate-400">No teachers assigned yet. HODs assign teachers via <a href="{% url 'core:hod_dashboard' %}{% if selected_year %}?year={{ selected_year.pk }}{% endif %}" class="underline">HOD Allocations</a>.</p>
+        <p class="py-4 text-center text-xs text-slate-500 dark:text-slate-400">No teachers assigned yet. {% if school_has_departments %}HODs assign{% else %}Assign{% endif %} teachers via <a href="{% url 'core:hod_dashboard' %}{% if selected_year %}?year={{ selected_year.pk }}{% endif %}" class="underline">{% if school_has_departments %}HOD {% else %}Teacher {% endif %}Allocations</a>.</p>
         {% endfor %}
       </div>
     </section>

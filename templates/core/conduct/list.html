@@ -89,7 +89,7 @@
                 </span>
             </div>
             <p class="text-2xs text-slate-400 dark:text-slate-400 mt-0.5">
-                Audit trail of student conduct, sanctions, and housemaster disciplinary accountability
+                Audit trail of student conduct, sanctions{% if school_has_secondary %}, and housemaster disciplinary accountability{% else %} and actions taken{% endif %}
             </p>
         </div>
 
@@ -235,13 +235,14 @@
                 <select id="filter_source" name="source" 
                         class="w-full pl-2.5 pr-8 py-1.5 bg-white dark:bg-[#0f172a]/60 text-xs font-medium text-slate-700 dark:text-white rounded-lg border border-slate-200 dark:border-slate-700/80 focus:outline-none focus:ring-1 focus:ring-brand-500 cursor-pointer shadow-2xs">
                     <option value="">All Sources</option>
-                    <option value="roll_call" {% if selected_source == 'roll_call' %}selected{% endif %}>Roll Call Absence</option>
+                    {% if school_has_secondary %}<option value="roll_call" {% if selected_source == 'roll_call' %}selected{% endif %}>Roll Call Absence</option>{% endif %}
                     <option value="teacher" {% if selected_source == 'teacher' %}selected{% endif %}>Teacher Referral</option>
-                    <option value="direct" {% if selected_source == 'direct' %}selected{% endif %}>Direct Housemaster Log</option>
+                    <option value="direct" {% if selected_source == 'direct' %}selected{% endif %}>{% if school_has_secondary %}Direct Housemaster Log{% else %}Recorded directly{% endif %}</option>
                 </select>
             </div>
 
             <!-- Filter: House -->
+            {% if school_has_secondary %}
             <div>
                 <label for="filter_house" class="block text-[10px] font-semibold uppercase tracking-wider text-slate-400 mb-1">House</label>
                 <select id="filter_house" name="house" 
@@ -254,6 +255,7 @@
                     {% endfor %}
                 </select>
             </div>
+            {% endif %}
 
             <!-- Actions: Clear Filters -->
             <div class="flex items-end">

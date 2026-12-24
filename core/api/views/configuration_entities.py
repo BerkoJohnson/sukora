@@ -39,6 +39,7 @@ from core.models import (
     ExeatCategory,
     House,
     Programme,
+    SchoolConfiguration,
     StaffRole,
     Student,
 )
@@ -128,10 +129,26 @@ def _entity_config(entity):
         config = _ENTITY_FORMS[entity]
     except KeyError as error:
         raise NotFound("The requested configuration entity does not exist.") from error
+    if entity == "programme" and not SchoolConfiguration.get_solo().has_secondary_levels:
+        raise APIError(
+            "feature_unavailable",
+            "Only schools with an SHS or SHTS level use programmes.",
+            status=403,
+        )
     required_feature = _ENTITY_FEATURES.get(entity)
     if required_feature:
-        from tenancy.entitlements import feature_enabled
+        from tenancy.entitlements import (
+            feature_enabled,
+            feature_fits_school_level,
+            feature_unavailable_message,
+        )
 
+        if not feature_fits_school_level(required_feature):
+            raise APIError(
+                "feature_unavailable",
+                feature_unavailable_message(required_feature),
+                status=403,
+            )
         if not feature_enabled(required_feature):
             raise APIError(
                 "feature_unavailable",

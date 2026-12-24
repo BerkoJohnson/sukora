@@ -2,7 +2,7 @@
   {% if search_too_short %}
   <div class="px-4 py-10 text-center">
     <h2 class="text-sm font-semibold text-slate-800">Type at least 2 characters to search</h2>
-    <p class="mt-1 text-xs text-slate-500">Search by student name, admission/index number, programme, house, dormitory, room, or class.</p>
+    <p class="mt-1 text-xs text-slate-500">Search by student name, admission/index number{% if school_has_secondary %}, programme, house, dormitory, room,{% endif %} or class.</p>
   </div>
   {% elif students_page %}
   <table class="w-full min-w-[900px] border-collapse text-left">
@@ -10,8 +10,8 @@
       <tr>
         <th class="px-4 py-3">Student</th>
         <th class="px-4 py-3">Identifiers</th>
-        <th class="px-4 py-3">Residency</th>
-        <th class="px-4 py-3">Programme / Class</th>
+        {% if school_has_secondary %}<th class="px-4 py-3">Residency</th>{% endif %}
+        <th class="px-4 py-3">{% if school_has_secondary %}Programme / {% endif %}Class</th>
         <th scope="col" class="px-4 py-3">Info complete</th>
         <th class="px-4 py-3 text-right">Actions</th>
       </tr>
@@ -36,10 +36,14 @@
           <div class="font-mono text-[11px] text-slate-700">{{ student.admission_no }}</div>
           <div class="mt-1 font-mono text-[10px] text-slate-400">{{ student.index_number }}</div>
         </td>
-        <td class="px-4 py-3 text-slate-600">{{ student.get_residency_display }}</td>
+        {% if school_has_secondary %}<td class="px-4 py-3 text-slate-600">{% if student.uses_secondary_records %}{{ student.get_residency_display }}{% else %}—{% endif %}</td>{% endif %}
         <td class="px-4 py-3 text-slate-600">
+          {% if student.uses_secondary_records %}
           {{ student.programme.name }}
           <div class="mt-1 text-[10px] text-slate-400">{{ student.class_group.name|default:"No class assigned" }}</div>
+          {% else %}
+          {{ student.class_group.name|default:"No class assigned" }}
+          {% endif %}
         </td>
         <td class="px-4 py-3">
           <div class="flex items-center gap-2">

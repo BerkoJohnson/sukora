@@ -50,7 +50,7 @@
                 <span class="text-slate-600 font-medium">Record Incident</span>
             </div>
             <h1 class="text-lg font-bold text-slate-900 tracking-tight mt-0.5">Record Student Conduct Infraction</h1>
-            <p class="text-2xs text-slate-500">Log behavioral infractions, severity classification, and housemaster sanction actions</p>
+            <p class="text-2xs text-slate-500">Log behavioral infractions, severity{% if school_has_secondary %} classification, and housemaster sanction actions{% else %} and action taken{% endif %}</p>
         </div>
 
         <div class="flex items-center gap-2">
@@ -155,8 +155,10 @@
                                         <span class="font-mono" x-text="'No: ' + (selectedStudent ? selectedStudent.admission_no : '')"></span>
                                         <span>•</span>
                                         <span x-text="selectedStudent ? selectedStudent.classGroup : ''"></span>
+                                        {% if school_has_secondary %}
                                         <span>•</span>
                                         <span class="text-slate-700 font-medium" x-text="selectedStudent ? selectedStudent.house + ' · ' + selectedStudent.dorm : ''"></span>
+                                        {% endif %}
                                     </div>
                                 </div>
                             </div>
@@ -221,7 +223,7 @@
                                 Action Taken / Sanction Imposed <span class="text-rose-500">*</span>
                             </label>
                             {{ form.action_taken }}
-                            <span class="text-[10px] text-slate-400 mt-0.5 block">e.g. Gating for 1 weekend, compound clearing duty, caution letter</span>
+                            <span class="text-[10px] text-slate-400 mt-0.5 block">e.g. {% if school_has_secondary %}Gating for 1 weekend, compound clearing duty{% else %}Spoke with parent, extra class duty{% endif %}, caution letter</span>
                         </div>
 
                         <!-- Detailed Description / Incident Notes -->

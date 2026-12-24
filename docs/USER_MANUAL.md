@@ -14,6 +14,21 @@ decisions in `DECISIONS.md`.
 - SMS is disabled during the pilot. An action that shows “SMS queued” is not a
   guarantee that a guardian received a message.
 
+### 1.1 What your school sees
+
+SUKORA shows only what fits your school's levels (`D24`).
+
+- **KG, Primary and JHS:** no programmes, exeats, gate, houses, dormitories or roll call. The
+  person in charge of a class is the **Class Teacher**. Heads of department are for JHS only.
+- **SHS and SHTS:** everything in this guide. The person in charge of a class is the
+  **Form Master**.
+- **Schools with both:** administrators see everything. Only SHS and SHTS students can have a
+  programme, house or exeat. A teacher sees exeats only after being given an SHS or SHTS class.
+
+To add a student in a basic school, enter their details, choose the class, and add the parent or
+guardian. The levels are set in **System Configuration → System Settings**. Settle all open exeats
+before removing SHS or SHTS.
+
 ## 2. Common tasks
 
 ### 2.1 Approve or reject an exeat

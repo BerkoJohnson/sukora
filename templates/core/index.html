@@ -33,7 +33,7 @@
             {% if is_executive_admin %}
             <p class="text-[11px] font-semibold uppercase tracking-[0.18em] text-brand-700 dark:text-sky-300">Whole-School Executive Overview</p>
             <h1 class="mt-2 text-2xl font-bold tracking-tight text-slate-950 dark:text-white sm:text-3xl">School Administration Dashboard</h1>
-            <p class="mt-1.5 max-w-2xl text-sm text-slate-600 dark:text-slate-300">Executive visibility across student enrollment, academics, boarding, gate security, infirmary care, and staff operations.</p>
+            <p class="mt-1.5 max-w-2xl text-sm text-slate-600 dark:text-slate-300">Executive visibility across student enrollment, academics, {% if school_has_secondary %}boarding, gate security, {% endif %}infirmary care, and staff operations.</p>
             {% else %}
             <p class="text-[11px] font-semibold uppercase tracking-[0.18em] text-brand-700 dark:text-sky-300">Operations overview</p>
             <h1 class="mt-2 text-2xl font-bold tracking-tight text-slate-950 dark:text-white sm:text-3xl">Campus dashboard</h1>
@@ -78,11 +78,13 @@
             <span class="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300">Enabled</span>
             {% endif %}
         </div>
-        <div class="mt-2.5 grid grid-cols-3 gap-2">
+        <div class="mt-2.5 grid {% if school_has_secondary %}grid-cols-3{% else %}grid-cols-2{% endif %} gap-2">
+            {% if school_has_secondary %}
             <div>
                 <p class="text-lg font-bold text-slate-900 dark:text-white">{{ total_programmes_count }}</p>
                 <p class="text-xs text-slate-600 dark:text-slate-300">Programmes</p>
             </div>
+            {% endif %}
             <div>
                 <p class="text-lg font-bold text-slate-900 dark:text-white">{{ total_classes_count }}</p>
                 <p class="text-xs text-slate-600 dark:text-slate-300">Classes</p>
@@ -96,12 +98,14 @@
 
     <article class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-700 dark:bg-slate-800/90">
         <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Campus Operations Today</h2>
-        <div class="mt-2.5 grid grid-cols-2 gap-3">
+        <div class="mt-2.5 grid {% if school_has_secondary %}grid-cols-2{% else %}grid-cols-1{% endif %} gap-3">
+            {% if school_has_secondary %}
             <div>
                 <p class="text-lg font-bold text-sky-700 dark:text-sky-300">{{ gate_movements_today_count }}</p>
                 <p class="text-xs text-slate-600 dark:text-slate-300">Gate movements</p>
             </div>
-            <div class="border-l border-slate-100 pl-3 dark:border-slate-700">
+            {% endif %}
+            <div{% if school_has_secondary %} class="border-l border-slate-100 pl-3 dark:border-slate-700"{% endif %}>
                 <p class="text-lg font-bold {% if open_sick_bay_count %}text-rose-600 dark:text-rose-300{% else %}text-slate-900 dark:text-white{% endif %}">{{ open_sick_bay_count }}</p>
                 <a href="{% url 'core:sick_bay_visits' %}" class="text-xs text-slate-600 hover:underline dark:text-slate-300">Open sick bay</a>
             </div>
@@ -138,6 +142,7 @@
             <p class="text-2xl font-bold leading-none tracking-tight text-slate-900 dark:text-white">{{ total_students }}</p>
             <p class="pb-0.5 text-[11px] text-slate-500 dark:text-slate-300">students enrolled</p>
         </div>
+        {% if school_has_secondary %}
         <div class="mt-2.5 grid grid-cols-2 border-t border-slate-100 pt-2 dark:border-slate-700">
             <div>
                 <p class="text-sm font-semibold leading-none text-slate-800 dark:text-slate-100">{{ total_boarders }}</p>
@@ -148,8 +153,10 @@
                 <p class="mt-1 text-xs text-slate-600 dark:text-slate-300">Day students</p>
             </div>
         </div>
+        {% endif %}
     </article>
 
+    {% if school_has_secondary %}
     <article class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm shadow-slate-200/40 transition duration-200 hover:-translate-y-0.5 hover:shadow-md motion-reduce:transform-none motion-reduce:transition-none dark:border-slate-700 dark:bg-slate-800/90 dark:shadow-slate-950/20">
         <div class="flex items-center justify-between gap-2">
             <div class="flex items-center gap-2">
@@ -215,6 +222,7 @@
             <span>Weekend <strong class="text-slate-700 dark:text-slate-100">{{ weekend_exeats_count }}</strong></span>
         </div>
     </article>
+    {% endif %}
 
     <article class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm shadow-slate-200/40 transition duration-200 hover:-translate-y-0.5 hover:shadow-md motion-reduce:transform-none motion-reduce:transition-none dark:border-slate-700 dark:bg-slate-800/90 dark:shadow-slate-950/20">
         <div class="flex items-center justify-between gap-2">
@@ -227,12 +235,14 @@
                 <h2 class="text-sm font-semibold text-slate-800 dark:text-slate-100">Care & discipline</h2>
             </div>
         </div>
-        <div class="mt-3 grid grid-cols-2 gap-2">
+        <div class="mt-3 grid {% if school_has_secondary %}grid-cols-2{% else %}grid-cols-1{% endif %} gap-2">
+            {% if school_has_secondary %}
             <div class="flex items-center gap-2">
                 <p class="text-lg font-bold leading-none text-rose-600 dark:text-rose-300">{{ medical_exeats_count }}</p>
                 <p class="text-xs leading-tight text-slate-600 dark:text-slate-300">Medical leaves</p>
             </div>
-            <div class="flex items-center gap-2 border-l border-slate-100 pl-3 dark:border-slate-700">
+            {% endif %}
+            <div class="flex items-center gap-2{% if school_has_secondary %} border-l border-slate-100 pl-3 dark:border-slate-700{% endif %}">
                 <p class="text-lg font-bold leading-none text-amber-600 dark:text-amber-300">{{ active_disciplinary_count }}</p>
                 <p class="text-xs leading-tight text-slate-600 dark:text-slate-300">Active conduct records</p>
             </div>
@@ -240,6 +250,7 @@
     </article>
 </section>
 
+{% if school_has_secondary %}
 <!-- MASTER WORKSPACE CARD: STUDENT EXEATS & MOVEMENT REGISTER (MATCHING 'TRANSACTIONS' TABLE) -->
 <section aria-labelledby="dashboard-exeat-heading" class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm shadow-slate-200/40 ring-1 ring-slate-200/70 dark:border-slate-700 dark:bg-slate-800/90 dark:ring-slate-700"
          x-data="{ selectAll: false, liveOnly: false }">
@@ -341,5 +352,6 @@
     </div>
 
 </section>
+{% endif %}
 
 {% endblock %}

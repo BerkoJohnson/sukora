@@ -159,7 +159,7 @@
                 <strong>{{ item.label }}:</strong> {{ item.detail }}
                 {% if item.students %}
                   <ul>
-                    {% for student in item.students %}<li>{{ student.name }} · {{ student.house }} · {{ student.admission_no }}</li>{% endfor %}
+                    {% for student in item.students %}<li>{{ student.name }} {% if school_has_secondary %}· {{ student.house }} {% endif %}· {{ student.admission_no }}</li>{% endfor %}
                   </ul>
                 {% endif %}
               </li>

@@ -131,11 +131,13 @@
             {{ form.scope }}
             {% for error in form.scope.errors %}<p class="mt-1 text-xs text-rose-700">{{ error }}</p>{% endfor %}
           </div>
+          {% if school_has_secondary %}
           <div>
             <label for="{{ form.house.id_for_label }}" class="mb-1.5 block text-sm font-semibold text-slate-800">{{ form.house.label }}</label>
             {{ form.house }}
             {% for error in form.house.errors %}<p class="mt-1 text-xs text-rose-700">{{ error }}</p>{% endfor %}
           </div>
+          {% endif %}
           <div>
             <label for="{{ form.form.id_for_label }}" class="mb-1.5 block text-sm font-semibold text-slate-800">{{ form.form.label }}</label>
             {{ form.form }}
@@ -194,11 +196,13 @@
             {{ emergency_form.scope }}
             {% for error in emergency_form.scope.errors %}<p class="mt-1 text-xs text-rose-700">{{ error }}</p>{% endfor %}
           </div>
+          {% if school_has_secondary %}
           <div>
             <label for="{{ emergency_form.house.id_for_label }}" class="mb-1.5 block text-sm font-semibold text-slate-800">{{ emergency_form.house.label }}</label>
             {{ emergency_form.house }}
             {% for error in emergency_form.house.errors %}<p class="mt-1 text-xs text-rose-700">{{ error }}</p>{% endfor %}
           </div>
+          {% endif %}
           <div>
             <label for="{{ emergency_form.form.id_for_label }}" class="mb-1.5 block text-sm font-semibold text-slate-800">{{ emergency_form.form.label }}</label>
             {{ emergency_form.form }}

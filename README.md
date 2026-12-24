@@ -2891,6 +2891,10 @@ Roles are assigned through staff user profiles. The table describes the main sch
 permissions; a user's house assignment and the specific record also determine what they can see or
 change.
 
+Schools with only KG, Primary, or JHS levels cannot use the housemaster, house tutor, gate, or
+domestic-head roles, and see no programmes, exeats, houses, or roll call. See `D24` in
+`DECISIONS.md`.
+
 | Role | Scope | Can do | Cannot do / important limits |
 | :--- | :--- | :--- | :--- |
 | **Administrator (`ADMIN`)** | Whole school | Manage school configuration, academic setup, staff and student records, SMS settings and audit history; view reports; create and approve exeats; use roll call and gate operations. | Actions that require an enabled subscription feature are unavailable when that feature is disabled. |

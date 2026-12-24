@@ -70,7 +70,13 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.debug import sensitive_post_parameters
 from django.utils.http import url_has_allowed_host_and_scheme
-from tenancy.entitlements import feature_enabled, tenant_feature_required
+from tenancy.entitlements import (
+    feature_enabled,
+    feature_fits_school_level,
+    feature_unavailable_message,
+    school_level_required,
+    tenant_feature_required,
+)
 from .models import (
     AdmissionApplication,
     AdmissionApplicationDocument,
@@ -117,6 +123,7 @@ from .models import (
     RollCallNotification,
     RollCallCorrection,
     SickBayVisit,
+    SECONDARY_ONLY_ROLES,
     SECONDARY_SCHOOL_LEVELS,
     SchoolConfiguration,
     SchoolLevel,
@@ -219,6 +226,8 @@ from .permissions import (
     STUDENT_RECORD_ROLES,
     allowed_report_student_scopes,
     can_access_report_type,
+    default_report_type,
+    works_with_secondary_students,
     filter_queryset_by_campus,
     can_access_campus,
     filter_queryset_by_student_campus,
@@ -578,11 +587,40 @@ def dashboard_view(request):
         if effective_ws == "bursar":
             return redirect("finance:fees_dashboard")
 
+    if (
+        profile
+        and profile.role in SECONDARY_ONLY_ROLES
+        and not request.user.is_superuser
+        # Someone who also heads a department is told about paused academic
+        # features further down instead.
+        and (
+            academic_features_enabled
+            or not profile.is_hod
+            or getattr(request.user, "housemaster", None)
+        )
+        and not feature_fits_school_level("boarding_management")
+    ):
+        # A house or gate account left over from when the school had SHS.
+        return render(
+            request,
+            "core/access_pending.html",
+            {
+                "pending_title": "This role is not used here",
+                "pending_reason": (
+                    "This school has no SHS or SHTS level, so house and gate duties "
+                    "are not used. Please ask your administrator to change your role."
+                )
+            },
+        )
     if profile and profile.role == StaffRole.DOMESTIC_HEAD and not request.user.is_superuser and effective_ws not in ("teaching", "boarding"):
         return redirect("core:domestic_head_dashboard")
     if profile and profile.role == StaffRole.GATE_OFFICER:
         return redirect("core:gate_dashboard")
-    if profile and profile.role == StaffRole.MEDICAL:
+    if (
+        profile
+        and profile.role == StaffRole.MEDICAL
+        and feature_fits_school_level("movement_safety")
+    ):
         return redirect("core:exeat_list")
     if (
         academic_features_enabled
@@ -660,7 +698,8 @@ def dashboard_view(request):
             {
                 "teacher_exeats": teacher_exeats[:5],
                 "teacher_exeat_count": teacher_exeats.count(),
-                "exeat_feature_enabled": feature_enabled("exeat_gate"),
+                "exeat_feature_enabled": feature_enabled("exeat_gate")
+                and works_with_secondary_students(request.user),
                 "teacher_reports": teacher_reports.select_related("student").order_by("-created_at")[:5],
                 "teacher_report_count": teacher_reports.count(),
                 "teacher_pending_report_count": teacher_reports.filter(status="pending").count(),
@@ -977,6 +1016,12 @@ def _boarding_dashboard_context(request, house_scope, profile):
 
 def _finish_dashboard_context(request, house_scope, profile):
     now = timezone.now()
+    if (
+        request.htmx
+        and request.GET.get("table_only")
+        and not feature_fits_school_level("movement_safety")
+    ):
+        raise PermissionDenied(feature_unavailable_message("exeat_gate"))
     context = _boarding_dashboard_context(request, house_scope, profile)
     if request.htmx and request.GET.get("table_only"):
         return render(request, "core/partials/dashboard_table.html", context)
@@ -1084,6 +1129,7 @@ def _finish_dashboard_context(request, house_scope, profile):
 
 @never_cache
 @login_required
+@school_level_required("boarding_management")
 @role_required(StaffRole.DOMESTIC_HEAD, *ADMIN_ROLES)
 def domestic_head_dashboard_view(request):
     """Chief Domestic & Boarding Welfare dashboard for Assistant Headmaster (Domestic)."""
@@ -2070,9 +2116,12 @@ def student_registry_view(request):
         students.order_by("full_name", "admission_no"),
         request,
     )
+    uses_programmes = SchoolConfiguration.for_levels().has_secondary_levels
     for student in students_page:
         student.information_completeness_percentage = (
-            student_information_completeness_percentage(student)
+            student_information_completeness_percentage(
+                student, uses_programmes=uses_programmes
+            )
         )
     context = {
         "students_page": students_page,
@@ -4269,6 +4318,12 @@ def student_registration_options_view(request):
         options = filter_queryset_by_campus(
             request.user, ClassGroup.objects.filter(class_filter)
         ).order_by("name")
+    elif (
+        option_type in ("dormitories", "rooms", "beds")
+        and not SchoolConfiguration.get_solo().has_secondary_levels
+    ):
+        # Dormitories, rooms and beds are for SHS and SHTS schools.
+        return HttpResponseBadRequest("Unknown option type.")
     elif option_type == "dormitories":
         try:
             house_id = uuid.UUID(request.GET.get("house_id", ""))
@@ -4509,10 +4564,30 @@ def student_roster_import_view(request):
 @role_required(*STUDENT_MANAGEMENT_ROLES)
 @tenant_feature_required("roster_import")
 def student_import_template_view(request):
+    columns = [
+        "Admission No.",
+        "Index Number",
+        "Full Name",
+        "Gender",
+        "Date of Birth",
+        "Programme",
+        "Class",
+        "Residency",
+        "House",
+        "Dormitory",
+        "Room",
+        "Status",
+        "Guardian Name",
+        "Guardian Contact",
+        "Guardian Alt Contact",
+        "Second Parent Name",
+        "Second Parent Contact",
+    ]
+    if not SchoolConfiguration.get_solo().has_secondary_levels:
+        secondary_only = {"Programme", "Residency", "House", "Dormitory", "Room"}
+        columns = [name for name in columns if name not in secondary_only]
     response = HttpResponse(
-        "Admission No.,Index Number,Full Name,Gender,Date of Birth,Programme,"
-        "Class,Residency,House,Dormitory,Room,Status,Guardian Name,Guardian Contact,"
-        "Guardian Alt Contact,Second Parent Name,Second Parent Contact\r\n",
+        ",".join(columns) + "\r\n",
         content_type="text/csv; charset=utf-8",
     )
     response["Content-Disposition"] = (
@@ -4592,7 +4667,10 @@ def student_record_view(request, student_pk):
         ).first(),
         "status_request_kinds": allowed_kinds(student),
         "student_information_completeness_percentage": (
-            student_information_completeness_percentage(student)
+            student_information_completeness_percentage(
+                student,
+                uses_programmes=SchoolConfiguration.for_levels().has_secondary_levels,
+            )
         ),
         "exeats": exeats,
         "disciplinary_records": disciplinary_records,
@@ -4819,6 +4897,8 @@ def public_student_exeat_view(request, token):
     )
     if student.public_token_expired:
         raise Http404("This student ID link has expired.")
+    if not student.uses_secondary_records:
+        raise Http404("This student does not use exeats.")
     pass_state = public_student_pass_state(student)
     report_form = MovementConcernReportForm()
     report_submitted = False
@@ -4979,6 +5059,9 @@ def permission_denied_view(request, exception=None):
             f"This school’s current plan does not include {feature}. "
             "Please contact a school administrator to enable access."
         )
+    elif "SHS" in exception_message:
+        # Pages hidden by school level say so themselves.
+        explanation = exception_message
     else:
         explanation = (
             "Your account is not allowed to open this page. "
@@ -8791,8 +8874,8 @@ def _reports_context(request, paginate=True):
     filter_data = request.GET.copy()
     filter_data.pop("print", None)
     if not filter_data.get("report"):
-        filter_data["report"] = "housing"
-    selected_report_type = filter_data.get("report") or "housing"
+        filter_data["report"] = default_report_type()
+    selected_report_type = filter_data["report"]
     if not can_access_report_type(request.user, selected_report_type):
         raise PermissionDenied("This report is not available to your staff role.")
     report_filters = ReportFilterForm(
@@ -8806,7 +8889,7 @@ def _reports_context(request, paginate=True):
     )
     report_filters_valid = report_filters.is_valid()
     cleaned_data = report_filters.cleaned_data
-    report_type = cleaned_data.get("report") or "housing"
+    report_type = cleaned_data.get("report") or default_report_type()
     term = cleaned_data.get("term")
     date_from = cleaned_data.get("date_from")
     date_to = cleaned_data.get("date_to")
@@ -8946,6 +9029,7 @@ def _reports_context(request, paginate=True):
         "report_filter_fields": (
             ("report", "date_from", "date_to", "term", "student_scope")
             if report_type in REPORTS_WITH_STUDENT_SCOPE
+            and feature_fits_school_level("boarding_management")
             else ("report", "date_from", "date_to", "term")
         ),
         "report_filters_valid": report_filters_valid,
@@ -8979,10 +9063,8 @@ def report_export_view(request):
     filter_data.pop("print", None)
     _drop_pagination_params(filter_data)
     if not filter_data.get("report"):
-        filter_data["report"] = "housing"
-    if not can_access_report_type(
-        request.user, filter_data.get("report") or "housing"
-    ):
+        filter_data["report"] = default_report_type()
+    if not can_access_report_type(request.user, filter_data["report"]):
         raise PermissionDenied("This report is not available to your staff role.")
     report_filters = ReportFilterForm(filter_data, user=request.user)
     if not report_filters.is_valid():
@@ -8992,7 +9074,7 @@ def report_export_view(request):
         )
     cleaned_data = report_filters.cleaned_data
     term = cleaned_data.get("term")
-    report_type = cleaned_data.get("report") or "housing"
+    report_type = cleaned_data.get("report") or default_report_type()
     allowed_scopes = allowed_report_student_scopes(request.user)
     student_scope = cleaned_data.get("student_scope") or allowed_scopes[0]
     if report_type not in REPORTS_WITH_STUDENT_SCOPE:
@@ -10043,6 +10125,11 @@ def configuration_hub_view(request):
     )
 
     school_config = SchoolConfiguration.get_solo()
+    config_department_form = DepartmentForm()
+    if not school_config.has_secondary_levels:
+        del config_department_form.fields["programmes"]
+    if not school_config.has_subject_departments:
+        del config_department_form.fields["head"]
     context = {
         "academic_terms": academic_terms,
         "academic_years": academic_years,
@@ -10069,7 +10156,7 @@ def configuration_hub_view(request):
         "config_disciplinary_code_form": DisciplinaryCodeForm(),
         "config_whatsapp_help_topic_form": WhatsAppHelpTopicForm(),
         "config_programme_form": ProgrammeForm(),
-        "config_department_form": DepartmentForm(),
+        "config_department_form": config_department_form,
         "config_house_form": HouseForm(),
         "config_campus_form": CampusForm(),
         "config_dormitory_form": config_dormitory_form,
@@ -10480,9 +10567,9 @@ _CONFIG_ENTITY_FEATURES = {
 def _require_configuration_entity_feature(entity: str) -> None:
     feature_name = _CONFIG_ENTITY_FEATURES.get(entity)
     if feature_name and not feature_enabled(feature_name):
-        raise PermissionDenied(
-            f"This tenant's subscription does not include {feature_name.replace('_', ' ')}."
-        )
+        raise PermissionDenied(feature_unavailable_message(feature_name))
+    if entity == "programme" and not SchoolConfiguration.get_solo().has_secondary_levels:
+        raise PermissionDenied("Only schools with an SHS or SHTS level use programmes.")
 
 
 @login_required
@@ -12334,6 +12421,7 @@ def school_identity_settings_view(request):
 
 @login_required
 @role_required(StaffRole.ADMIN)
+@school_level_required("movement_safety")
 @require_http_methods(["GET", "POST"])
 def operational_settings_view(request):
     settings_instance = get_operational_settings()

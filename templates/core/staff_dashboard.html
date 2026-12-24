@@ -37,7 +37,7 @@
           <svg class="h-4 w-4 text-slate-400 dark:text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/>
           </svg>
-          <span>Read-only active student lookup · House leadership decides reviews</span>
+          <span>Read-only active student lookup · {% if school_has_secondary %}House leadership decides reviews{% else %}School leadership decides reviews{% endif %}</span>
         </div>
       </div>
     </div>
@@ -76,7 +76,7 @@
         <span class="text-2xl font-bold tracking-tight text-amber-600 dark:text-amber-400">{{ teacher_pending_report_count }}</span>
         <span class="text-[11px] text-slate-500 dark:text-slate-400">pending</span>
       </div>
-      <p class="mt-2 border-t border-slate-100 pt-1.5 text-[11px] text-slate-500 dark:border-slate-700 dark:text-slate-400">Awaiting house audit</p>
+      <p class="mt-2 border-t border-slate-100 pt-1.5 text-[11px] text-slate-500 dark:border-slate-700 dark:text-slate-400">{% if school_has_secondary %}Awaiting house audit{% else %}Awaiting school review{% endif %}</p>
     </div>
 
     <!-- Recorded & Logged -->
@@ -96,6 +96,7 @@
       <p class="mt-2 border-t border-slate-100 pt-1.5 text-[11px] text-slate-500 dark:border-slate-700 dark:text-slate-400">Enforced on record</p>
     </div>
 
+    {% if staff_sees_secondary %}
     <!-- Active Exeats -->
     <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm transition duration-200 hover:-translate-y-0.5 hover:shadow-md dark:border-slate-700 dark:bg-slate-800">
       <div class="flex items-center justify-between text-brand-700 dark:text-sky-300">
@@ -112,6 +113,7 @@
       </div>
       <p class="mt-2 border-t border-slate-100 pt-1.5 text-[11px] text-slate-500 dark:border-slate-700 dark:text-slate-400">Under confirmation</p>
     </div>
+    {% endif %}
   </section>
 
   <!-- Quick Action Navigation Cards (Stitch Tactile Blueprint) -->
@@ -127,7 +129,7 @@
         </div>
         <div class="min-w-0">
           <h2 class="text-sm font-bold text-slate-900 dark:text-white">Find student</h2>
-          <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400 truncate">Check pass status & house contacts</p>
+          <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400 truncate">{% if exeat_feature_enabled %}Check pass status & house contacts{% else %}Check class and parent contacts{% endif %}</p>
         </div>
       </div>
       <svg class="h-4 w-4 shrink-0 text-slate-400 transition group-hover:translate-x-0.5 group-hover:text-brand-600 dark:text-slate-500 dark:group-hover:text-sky-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -185,7 +187,7 @@
         </div>
         <div class="min-w-0">
           <h2 class="text-sm font-bold text-slate-900 dark:text-white">Teaching &amp; Timetable Hub</h2>
-          <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400 truncate">{{ teaching_assignments_count|default:0 }} subject(s) · {{ managed_classes_count|default:0 }} Form Master class(es)</p>
+          <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400 truncate">{{ teaching_assignments_count|default:0 }} subject(s) · {{ managed_classes_count|default:0 }} {{ form_master_label }} class(es)</p>
         </div>
       </div>
       <svg class="h-4 w-4 shrink-0 text-slate-400 transition group-hover:translate-x-0.5 group-hover:text-brand-600 dark:text-slate-500 dark:group-hover:text-sky-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -226,7 +228,7 @@
             </svg>
           </div>
           <div class="min-w-0">
-            <h2 class="text-sm font-bold text-slate-900 dark:text-white">Form Master Register</h2>
+            <h2 class="text-sm font-bold text-slate-900 dark:text-white">{{ form_master_label }} Register</h2>
             <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400 truncate">Daily attendance &amp; class conduct ({{ managed_classes_count }})</p>
           </div>
         </div>
@@ -268,7 +270,7 @@
               {{ report.student.admission_no }}
             </span>
             <span class="text-xs text-slate-500 dark:text-slate-400">
-              {{ report.student.house.name|default:"Unassigned House" }}
+              {% if school_has_secondary %}{{ report.student.house.name|default:"Unassigned House" }}{% else %}{{ report.student.class_group.name|default:"No class" }}{% endif %}
             </span>
           </div>
           <p class="mt-1 text-xs text-slate-600 dark:text-slate-300">
@@ -291,6 +293,7 @@
     {% endif %}
   </section>
 
+  {% if staff_sees_secondary %}
   <!-- Exeat & Leave Confirmation Card (Stitch Pattern) -->
   <section aria-labelledby="teacher-exeats-heading" class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-700 dark:bg-slate-800">
     <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3 dark:border-slate-700">
@@ -343,12 +346,13 @@
       {% endif %}
     {% endif %}
   </section>
+  {% endif %}
   {% elif is_counsellor %}
   <header class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-700 dark:bg-slate-800">
     <p class="text-xs font-semibold uppercase tracking-wide text-brand-700 dark:text-sky-300">Guidance &amp; Counselling Workspace</p>
     <h1 class="mt-2 text-2xl font-bold text-slate-900 dark:text-white">School Counsellor Dashboard</h1>
     <p class="mt-2 text-sm text-slate-600 dark:text-slate-300">
-      Welcome, {{ request.user.get_full_name|default:request.user.username }}. Support student welfare, follow up on referred conduct cases, and oversee any assigned Form Master classes.
+      Welcome, {{ request.user.get_full_name|default:request.user.username }}. Support student welfare, follow up on referred conduct cases, and oversee any assigned {{ form_master_label }} classes.
     </p>
   </header>
 
@@ -358,7 +362,7 @@
       {% csrf_token %}
       <input type="hidden" name="workspace" value="form_master">
       <button type="submit" class="w-full rounded-xl border border-slate-200 bg-white p-5 text-left shadow-sm transition hover:border-brand-300 hover:shadow-md dark:border-slate-700 dark:bg-slate-800 dark:hover:border-sky-500">
-        <h2 class="font-semibold text-slate-900 dark:text-white">Form Master Classes ({{ managed_classes_count }})</h2>
+        <h2 class="font-semibold text-slate-900 dark:text-white">{{ form_master_label }} Classes ({{ managed_classes_count }})</h2>
         <p class="mt-2 text-sm text-slate-600 dark:text-slate-300">Open daily class attendance registers and student welfare oversight.</p>
       </button>
     </form>
@@ -366,7 +370,7 @@
     {% if can_lookup_teacher_students %}
     <a href="{% url 'core:teacher_student_lookup' %}" class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm transition hover:border-brand-300 hover:shadow-md dark:border-slate-700 dark:bg-slate-800 dark:hover:border-sky-500">
       <h2 class="font-semibold text-slate-900 dark:text-white">Find Student</h2>
-      <p class="mt-2 text-sm text-slate-600 dark:text-slate-300">Look up active students and house contact details.</p>
+      <p class="mt-2 text-sm text-slate-600 dark:text-slate-300">Look up active students and {% if school_has_secondary %}house{% else %}parent{% endif %} contact details.</p>
     </a>
     {% endif %}
     {% if can_submit_teacher_incident %}
