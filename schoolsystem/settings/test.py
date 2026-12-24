@@ -27,3 +27,6 @@ CACHES = {
     }
 }
 SESSION_ENGINE = "django.contrib.sessions.backends.db"
+
+# Never hand tasks queued by tests to a local development worker.
+CELERY_TASK_DEFAULT_QUEUE = "sukora-tests"

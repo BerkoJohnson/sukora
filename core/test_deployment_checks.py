@@ -153,6 +153,38 @@ class BackgroundJobsCheckTests(SimpleTestCase):
         self.assertEqual(errors, [])
 
 
+class CeleryQueueIsolationTests(SimpleTestCase):
+    def _default_queue(self, settings_name, tenancy_enabled):
+        result = subprocess.run(
+            [
+                sys.executable,
+                "-c",
+                "from schoolsystem.celery import app; "
+                "print(app.conf.task_default_queue)",
+            ],
+            cwd=settings.BASE_DIR,
+            env={
+                **os.environ,
+                "DJANGO_SETTINGS_MODULE": f"schoolsystem.settings.{settings_name}",
+                "TENANCY_ENABLED": tenancy_enabled,
+            },
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        return result.stdout.strip()
+
+    def test_development_modes_use_separate_queues(self):
+        self.assertEqual(self._default_queue("development", "true"), "celery")
+        self.assertEqual(
+            self._default_queue("development", "false"), "celery-single-school"
+        )
+
+    def test_test_settings_never_use_a_development_queue(self):
+        self.assertEqual(self._default_queue("test", "true"), "sukora-tests")
+        self.assertEqual(self._default_queue("tenancy_test", "false"), "sukora-tests")
+
+
 class ReadinessViewTests(TestCase):
     def test_healthz_returns_ready_after_a_successful_database_query(self):
         response = self.client.get("/healthz")
