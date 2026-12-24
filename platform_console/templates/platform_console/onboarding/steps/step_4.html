@@ -1,39 +1,36 @@
-<h2 id="onboarding-step-heading" class="text-sm font-bold text-slate-900 dark:text-white">Workflow entitlements, capacity &amp; Enterprise terms</h2>
-<p class="mt-1 text-xs text-slate-500 dark:text-slate-400">All software module groups are included in every student-count package at no extra module fee; uncheck workflows this school does not operate{% if profile.has_secondary %} (for example Boarding Management for a day school){% else %}. Boarding and exeats are for SHS and SHTS students, so they are not listed here. They stay in the plan in case the school adds SHS later{% endif %}. SMS/WhatsApp usage remains cleanly separated from operational setup. {% if quote_preview.taxable %}Applicable statutory taxes are applied.{% else %}Taxes are currently disabled (<code class="rounded bg-slate-100 px-1 dark:bg-slate-900">TAXABLE=False</code>).{% endif %}</p>
+<h2 id="onboarding-step-heading" class="text-sm font-bold text-slate-900 dark:text-white">Features and limits</h2>
+{% if not profile.has_secondary %}<p class="mt-1 text-xs text-slate-500 dark:text-slate-400">Boarding and exeats are for SHS and SHTS students, so they are not listed here. They stay in the plan in case the school adds SHS later.</p>{% endif %}
 <div class="mt-4 grid gap-4 sm:grid-cols-2">
   {% for field in step_form %}
-    <div {% if field.name == "addon_features" %}class="sm:col-span-2"{% endif %}>
-      <label for="{{ field.id_for_label }}" class="block text-xs font-semibold text-slate-700 dark:text-slate-200">{{ field.label }}</label>
-      {% if field.name == "addon_features" %}
+    {% if field.name == "addon_features" %}
+      <fieldset class="min-w-0 sm:col-span-2">
+        <legend class="text-xs font-semibold text-slate-700 dark:text-slate-200">{{ field.label }}</legend>
+        <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">{{ field.help_text }}</p>
         <div class="mt-2 grid gap-2 sm:grid-cols-2">
           {% for checkbox in field %}
-            <label class="flex items-start gap-2 rounded-lg border border-slate-200 p-2.5 text-xs text-slate-700 dark:border-slate-700 dark:text-slate-200">
-              {{ checkbox.tag }} <span>{{ checkbox.choice_label }}</span>
-            </label>
+            <label for="{{ checkbox.id_for_label }}" class="flex min-h-11 items-center gap-3 rounded-lg border border-slate-300 px-3 text-sm text-slate-700 dark:border-slate-600 dark:text-slate-200">{{ checkbox.tag }}<span>{{ checkbox.choice_label }}</span></label>
           {% endfor %}
         </div>
-      {% else %}
-        {{ field }}
-      {% endif %}
-      {% if field.help_text %}<p class="mt-1 text-[11px] text-slate-500 dark:text-slate-400">{{ field.help_text }}</p>{% endif %}
-      {% if field.errors %}<p class="mt-1 text-xs font-medium text-rose-600 dark:text-rose-300">{{ field.errors|join:" " }}</p>{% endif %}
-    </div>
+        {% if field.errors %}<p class="mt-1 text-xs font-medium text-rose-600 dark:text-rose-300">{{ field.errors|join:" " }}</p>{% endif %}
+      </fieldset>
+    {% else %}{% include "platform_console/operators/field.html" %}{% endif %}
   {% endfor %}
 </div>
 {% if quote_preview %}
   <div class="mt-5 rounded-xl border border-violet-200 bg-violet-50/60 p-4 text-xs dark:border-violet-800 dark:bg-violet-950/20">
-    <h3 class="font-bold uppercase tracking-wider text-violet-900 dark:text-violet-200">Estimated Commercial Quote ({{ quote_preview.billing_cycle|title }})</h3>
+    <h3 class="text-sm font-bold text-violet-900 dark:text-violet-200">What the school will pay{% if quote_preview.billing_cycle == "monthly" %} each month{% elif quote_preview.billing_cycle == "annual" %} each year{% else %} each term{% endif %}</h3>
     <ul class="mt-2 space-y-1 text-slate-700 dark:text-slate-200">
       {% for line in quote_preview.lines %}
-        <li class="flex justify-between"><span>{{ line.label }}</span><span>{{ quote_preview.currency }} {{ line.amount|floatformat:2 }}</span></li>
+        <li class="flex justify-between gap-3"><span>{{ line.label }}</span><span>{{ quote_preview.currency }} {{ line.amount|floatformat:2 }}</span></li>
       {% endfor %}
     </ul>
     {% if quote_preview.discount_amount > 0 %}
-      <p class="mt-2 flex justify-between text-emerald-700 dark:text-emerald-300"><span>Annual 5% discount</span><span>-{{ quote_preview.currency }} {{ quote_preview.discount_amount|floatformat:2 }}</span></p>
+      <p class="mt-2 flex justify-between text-emerald-700 dark:text-emerald-300"><span>5% off for paying by the year</span><span>-{{ quote_preview.currency }} {{ quote_preview.discount_amount|floatformat:2 }}</span></p>
     {% endif %}
     <p class="mt-2 flex justify-between border-t border-violet-200 pt-2 text-sm font-bold text-slate-900 dark:border-violet-800 dark:text-white">
-      <span>Estimated Net Total</span>
+      <span>Estimated total</span>
       <span>{{ quote_preview.currency }} {{ quote_preview.net_total|floatformat:2 }}</span>
     </p>
+    <p class="mt-2 text-slate-600 dark:text-slate-300">{% if quote_preview.taxable %}Tax is added to the invoice.{% else %}Tax is off, so none is added.{% endif %} SMS and WhatsApp messages are charged apart.</p>
   </div>
 {% endif %}

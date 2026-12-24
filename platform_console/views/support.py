@@ -1,10 +1,14 @@
 from django.contrib import messages
+from django.core.paginator import Paginator
+from django.db.models import Count, F, Q
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 
 from platform_console.decorators import (
     is_platform_support,
     platform_required,
     platform_support_write_required,
+    refuse_platform_request,
 )
 from platform_console.forms.support import (
     HelpArticleForm,
@@ -13,6 +17,7 @@ from platform_console.forms.support import (
     SupportTicketMessageForm,
     SupportTicketUpdateForm,
 )
+from platform_console.views.activity import filter_query, show_first_error
 from tenancy.models import (
     HelpArticle,
     SupportTicket,
@@ -31,19 +36,19 @@ from tenancy.services.tickets import (
 )
 
 
+TICKETS_PAGE_SIZE = 50
+TOKENS_PAGE_SIZE = 50
+UNFINISHED = "unfinished"
+FINISHED_STATUSES = (SupportTicket.Status.RESOLVED, SupportTicket.Status.CLOSED)
+
+
 @platform_support_write_required
 def support_tickets(request):
-    status = request.GET.get("status", "all")
-    if status not in {"all", *SupportTicket.Status.values}:
-        status = "all"
-    tickets = SupportTicket.objects.select_related("tenant", "assigned_to")
-    if status != "all":
-        tickets = tickets.filter(status=status)
-
+    form = SupportTicketForm()
     if request.method == "POST":
         form = SupportTicketForm(request.POST)
         if form.is_valid():
-            create_support_ticket(
+            ticket = create_support_ticket(
                 form.cleaned_data["tenant"],
                 subject=form.cleaned_data["subject"],
                 category=form.cleaned_data["category"],
@@ -53,26 +58,58 @@ def support_tickets(request):
                 requester_phone=form.cleaned_data["requester_phone"],
                 operator=request.user.get_username(),
             )
-            messages.success(request, "Support ticket created.")
-            return redirect("platform_console:support_tickets")
-        for errors in form.errors.values():
-            for error in errors:
-                messages.error(request, error)
-    else:
-        form = SupportTicketForm()
+            messages.success(request, "Ticket created.")
+            return redirect(
+                "platform_console:support_ticket_detail", ticket_id=ticket.pk
+            )
+        show_first_error(form)
 
-    context = {
-        "tickets": tickets[:200],
-        "ticket_form": form,
-        "status_choices": SupportTicket.Status.choices,
-        "selected_status": status,
-        "platform_page_heading": "Support",
-        "show_console_shell": True,
-    }
+    status = request.GET.get("status", "")
+    if status not in {UNFINISHED, *SupportTicket.Status.values}:
+        status = ""
+    query = request.GET.get("q", "").strip()[:200]
+    tickets = SupportTicket.objects.select_related("tenant", "assigned_to")
+    if status == UNFINISHED:
+        tickets = tickets.exclude(status__in=FINISHED_STATUSES)
+    elif status:
+        tickets = tickets.filter(status=status)
+    if query:
+        tickets = tickets.filter(
+            Q(subject__icontains=query)
+            | Q(tenant__name__icontains=query)
+            | Q(requester_name__icontains=query)
+            | Q(requester_email__icontains=query)
+        )
+    counts = dict(
+        SupportTicket.objects.order_by().values_list("status").annotate(Count("pk"))
+    )
+    total = sum(counts.values())
     return render(
         request,
         "platform_console/support/tickets.html",
-        context,
+        {
+            "page": Paginator(tickets, TICKETS_PAGE_SIZE).get_page(
+                request.GET.get("page")
+            ),
+            "ticket_form": form,
+            "query": query,
+            "selected_status": status,
+            "filter_query": filter_query(request),
+            "status_filters": [
+                ("", "All", total),
+                (
+                    UNFINISHED,
+                    "Not finished",
+                    total - sum(counts.get(value, 0) for value in FINISHED_STATUSES),
+                ),
+            ]
+            + [
+                (value, label, counts.get(value, 0))
+                for value, label in SupportTicket.Status.choices
+            ],
+            "platform_page_heading": "Support",
+            "show_console_shell": True,
+        },
     )
 
 
@@ -92,6 +129,7 @@ def support_ticket_detail(request, ticket_id):
     message_form = SupportTicketMessageForm()
     if request.method == "POST":
         action = request.POST.get("action")
+        saved = ""
         if action == "update":
             update_form = SupportTicketUpdateForm(request.POST)
             if update_form.is_valid():
@@ -102,53 +140,46 @@ def support_ticket_detail(request, ticket_id):
                     assigned_to=update_form.cleaned_data["assigned_to"],
                     operator=request.user.get_username(),
                 )
-                messages.success(request, "Ticket updated.")
-                return redirect(
-                    "platform_console:support_ticket_detail",
-                    ticket_id=ticket.pk,
-                )
+                saved = "Ticket saved."
+            else:
+                show_first_error(update_form)
         elif action == "message":
             message_form = SupportTicketMessageForm(request.POST)
             if message_form.is_valid():
+                is_private = message_form.cleaned_data["is_internal"]
                 add_support_ticket_message(
                     ticket,
                     body=message_form.cleaned_data["body"],
                     author=request.user,
-                    is_internal=message_form.cleaned_data["is_internal"],
+                    is_internal=is_private,
                     operator=request.user.get_username(),
                 )
-                messages.success(request, "Ticket response added.")
-                return redirect(
-                    "platform_console:support_ticket_detail",
-                    ticket_id=ticket.pk,
-                )
+                saved = "Private note added." if is_private else "Reply added."
+            else:
+                show_first_error(message_form)
         else:
-            messages.error(request, "Unknown support ticket action.")
-        if request.POST.get("action") == "update" and not update_form.is_valid():
-            for errors in update_form.errors.values():
-                for error in errors:
-                    messages.error(request, error)
-        if request.POST.get("action") == "message" and not message_form.is_valid():
-            for errors in message_form.errors.values():
-                for error in errors:
-                    messages.error(request, error)
+            messages.error(request, "That button is not known. Try again.")
+        if saved:
+            messages.success(request, saved)
+            return redirect(
+                "platform_console:support_ticket_detail", ticket_id=ticket.pk
+            )
 
     messages_list = ticket.messages.select_related("author")
     if not is_platform_support(request.user):
         messages_list = messages_list.filter(is_internal=False)
 
-    context = {
-        "ticket": ticket,
-        "messages_list": messages_list,
-        "update_form": update_form,
-        "message_form": message_form,
-        "platform_page_heading": ticket.subject,
-        "show_console_shell": True,
-    }
     return render(
         request,
         "platform_console/support/ticket_detail.html",
-        context,
+        {
+            "ticket": ticket,
+            "messages_list": messages_list,
+            "update_form": update_form,
+            "message_form": message_form,
+            "platform_page_heading": ticket.subject,
+            "show_console_shell": True,
+        },
     )
 
 
@@ -161,82 +192,90 @@ def support_access_tokens(request):
         if action == "generate":
             form = SupportAccessTokenForm(request.POST)
             if form.is_valid():
-                result = generate_support_token(
-                    form.cleaned_data["tenant"],
-                    ttl_hours=form.cleaned_data["ttl_hours"],
-                    reason=form.cleaned_data["reason"],
-                    operator=request.user.get_username(),
-                )
-                generated_token = result
-                messages.warning(
-                    request,
-                    "Copy this token now. It will not be shown again.",
-                )
+                tenant = form.cleaned_data["tenant"]
+                generated_token = {
+                    **generate_support_token(
+                        tenant,
+                        ttl_hours=form.cleaned_data["ttl_hours"],
+                        reason=form.cleaned_data["reason"],
+                        operator=request.user.get_username(),
+                    ),
+                    "school_name": tenant.name,
+                }
+                form = SupportAccessTokenForm()
             else:
-                for errors in form.errors.values():
-                    for error in errors:
-                        messages.error(request, error)
+                show_first_error(form)
         elif action == "revoke":
-            tenant = get_object_or_404(
-                Tenant,
-                pk=request.POST.get("tenant"),
+            tenant_id = request.POST.get("tenant", "")
+            reason = request.POST.get("reason", "").strip()[:300]
+            tenant = (
+                Tenant.objects.filter(pk=tenant_id).first()
+                if tenant_id.isdecimal()
+                else None
             )
-            try:
-                revoke_support_token(
-                    tenant,
-                    reason=request.POST.get("reason", "").strip(),
-                    operator=request.user.get_username(),
-                )
-                messages.success(request, "Support token revoked.")
-            except ValueError as error:
-                messages.error(request, str(error))
+            if tenant is None:
+                messages.error(request, "That school was not found.")
+            elif not reason:
+                messages.error(request, "Enter a reason for revoking the token.")
+            else:
+                try:
+                    revoke_support_token(
+                        tenant, reason=reason, operator=request.user.get_username()
+                    )
+                    messages.success(request, f"Revoked the token for {tenant.name}.")
+                except ValueError:
+                    messages.error(
+                        request, f"{tenant.name} has no token to revoke."
+                    )
+            return redirect("platform_console:support_access_tokens")
         else:
-            messages.error(request, "Unknown support access action.")
+            messages.error(request, "That button is not known. Try again.")
 
-    tenants = Tenant.objects.select_related("subscription").order_by("name")
-    token_statuses = [
-        {
-            "tenant": tenant,
-            **support_token_status(tenant),
-        }
-        for tenant in tenants
-    ]
-    context = {
-        "tenants": tenants,
-        "token_form": form,
-        "token_statuses": token_statuses,
-        "generated_token": generated_token,
-        "platform_page_heading": "Support access",
-        "show_console_shell": True,
-    }
+    # Schools whose token runs longest come first.
+    page = Paginator(
+        Tenant.objects.select_related("subscription").order_by(
+            F("subscription__support_token_expires_at").desc(nulls_last=True), "name"
+        ),
+        TOKENS_PAGE_SIZE,
+    ).get_page(request.GET.get("page"))
     return render(
         request,
         "platform_console/support/access_tokens.html",
-        context,
+        {
+            "page": page,
+            "token_form": form,
+            # The status names its school by schema, so the school goes in last.
+            "token_statuses": [
+                {**support_token_status(tenant), "tenant": tenant} for tenant in page
+            ],
+            "generated_token": generated_token,
+            "platform_page_heading": "Support access",
+            "show_console_shell": True,
+        },
     )
 
 
 @platform_required
 def support_articles(request):
-    context = {
-        "articles": HelpArticle.objects.all(),
-        "platform_page_heading": "Help articles",
-        "show_console_shell": True,
-    }
     return render(
         request,
         "platform_console/support/articles.html",
-        context,
+        {
+            "articles": HelpArticle.objects.all(),
+            "platform_page_heading": "Help articles",
+            "show_console_shell": True,
+        },
     )
 
 
 @platform_support_write_required
 def support_article_form(request, article_id=None):
-    article = (
-        get_object_or_404(HelpArticle, pk=article_id)
-        if article_id
-        else None
-    )
+    article = get_object_or_404(HelpArticle, pk=article_id) if article_id else None
+    can_edit = is_platform_support(request.user)
+    if article is None and not can_edit:
+        return refuse_platform_request(
+            request, "Only a platform owner or the support team can do this."
+        )
     if request.method == "POST":
         form = HelpArticleForm(request.POST, instance=article)
         if form.is_valid():
@@ -251,24 +290,37 @@ def support_article_form(request, article_id=None):
                 author=request.user,
                 operator=request.user.get_username(),
             )
-            messages.success(request, "Help article saved.")
+            messages.success(
+                request,
+                "Article saved. Schools can read it."
+                if saved.is_published
+                else "Article saved as a draft.",
+            )
             return redirect(
                 "platform_console:support_article_edit",
                 article_id=saved.pk,
             )
+        show_first_error(form)
+        # Checking the form also fills in the article; show the saved title.
+        if article is not None:
+            article.refresh_from_db()
     else:
         form = HelpArticleForm(instance=article)
 
-    context = {
-        "article": article,
-        "article_form": form,
-        "platform_page_heading": (
-            "Edit help article" if article else "New help article"
-        ),
-        "show_console_shell": True,
-    }
+    if article is None:
+        heading = "New article"
+    else:
+        heading = "Edit article" if can_edit else article.title
     return render(
         request,
         "platform_console/support/article_form.html",
-        context,
+        {
+            "article": article,
+            "article_form": form,
+            "platform_parents": [
+                ("Help articles", reverse("platform_console:support_articles"))
+            ],
+            "platform_page_heading": heading,
+            "show_console_shell": True,
+        },
     )

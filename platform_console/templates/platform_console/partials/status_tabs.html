@@ -1,0 +1,5 @@
+<nav class="mb-4 flex flex-wrap gap-1" aria-label="{{ tabs_label }}">
+  {% for value, name, total in status_filters %}
+    <a href="{{ list_url }}?status={{ value }}{% if query %}&amp;q={{ query|urlencode }}{% endif %}" {% if selected_status == value %}aria-current="page"{% endif %} class="inline-flex min-h-11 items-center whitespace-nowrap rounded-lg px-3 text-sm font-semibold {% if selected_status == value %}bg-violet-50 text-violet-700 dark:bg-violet-500/10 dark:text-violet-300{% else %}text-slate-600 hover:text-violet-700 dark:text-slate-300 dark:hover:text-violet-300{% endif %}">{{ name }}&nbsp;<span class="font-normal">{{ total }}</span></a>
+  {% endfor %}
+</nav>

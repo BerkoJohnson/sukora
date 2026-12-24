@@ -79,7 +79,7 @@ Do not use this as a second task plan or copy unrelated task details into it.
 
 ## Platform Console Audit, Stage 1 — `D28` (2026-12-24)
 
-- Stage 1 fixed console bugs only. Stage 2, onboarding by school level, is `D29`. Stage 3, the missing pages, is `D30`. Still open: Stage 4, the UI pass, including the Features tab and catalog, which still show buttons to roles that cannot use them.
+- Stage 1 fixed console bugs only. Stage 2, onboarding by school level, is `D29`. Stage 3, the missing pages, is `D30`. Stage 4, the UI pass, has its own section below.
 - `queue_onboarding_provision` in `tenancy/services/jobs.py` is the only way to queue a school's setup; the console and the platform API both use it. A failed job still marks its session `CANCELLED`, which the board shows as "Setup failed".
 - `record_payment` returns the payment with `activation_error`: why an inactive school stayed inactive, or an empty string.
 - `SELECTABLE_FEATURES` is what the console shows. `BOOLEAN_FEATURES` also accepts the old names, for the CLI and API.
@@ -99,6 +99,28 @@ Do not use this as a second task plan or copy unrelated task details into it.
 - Known gap: `Student.index_number` is required and unique, so KG and Primary pupils need one too. Step 9 tells the operator to repeat the admission number.
 - `platform_console/tests/test_onboarding_levels.py` takes five kinds of school from step 1 to activation in one real schema (tenancy settings).
 
+## Platform Console Pages — `D30` (2026-12-24)
+
+- Decorators: `platform_billing_write_required` for routine billing, `platform_owner_required` for owner-only pages. The API uses `permission="billing"`. Refunds are checked again inside the payment views, because they share an address with payments.
+- Templates use `platform_is_owner`, `platform_can_manage_billing` and `platform_can_manage_support` to hide buttons. The decorators do the real check.
+- `edit_subscription` is what the console form saves with. It passes on only the values that changed, because naming the plan again resets its rates. In `update_subscription`, `None` means unchanged; use `clear_fields` to empty a value.
+- `subscription_lifecycle` starts a grace period when a suspended school's end date passes. `change_subscription_state` prevents that by setting `grace_ends_at` when it suspends (`_grace_end_while_suspended`), and `edit_subscription` does the same when the end date changes. Suspend a school through it, not by writing `lifecycle_status`.
+- `process_platform_jobs` handles `onboarding.provision` and `tenant.backup`. A backup counts as interrupted after two hours, a setup after 15 minutes. The Backups tab lists files on the web server only, so it stays empty when jobs run on another machine.
+- `tenancy/services/operators.py` treats a superuser as an owner, but the console cannot change one.
+- "Forgot password" emails leave on a separate thread, so the reply takes equally long for unknown accounts.
+- The activity history names the enquiry and school, never contact details, and says an email address changed without showing it.
+- `csv_download` in `platform_console/views/activity.py` is for every console download. It stops spreadsheet formulas.
+
+## Platform Console UI, Stage 4 (2026-12-24)
+
+- `platform_console/tests/test_console_ui.py` opens every page and presses every button as each role. A new page fails it if it shows a button that role cannot use, or lacks a heading or form labels.
+- A refused page goes through `refuse_platform_request` in `decorators.py` and shows `denied.html`, which says who can do it. `opens_page` sends a visit to a form-only address back to the page that holds the form.
+- A failed form is drawn again with what was typed, not redirected. A form inside a dialog reopens it (`failed_window` in `render_tenant`, `data-modal-auto-open`). Errors go beside the field through `partials/form_errors.html`, not in a toast.
+- Every POST form has `data-lock-submit`, the double-click guard in `static/js/action_feedback.js`.
+- Lists use `stack-table` with a `data-label` on each cell. Below 1100px each row becomes a card. The styles are in the console's `base.html`.
+- `static/src/input.css` forces a faint grey on dark pages. The console's `base.html` has a stronger rule that lightens it; keep both in mind when changing grey text.
+- Rate cards only show a school's plan. The plan is changed on the school's Plan tab. Plan prices below zero are refused.
+
 ## Staff Role Flows, Stage 1 (2026-12-24)
 
 - `core/test_role_flows.py` checks that what each role's screens offer opens and works.
@@ -114,18 +136,6 @@ Do not use this as a second task plan or copy unrelated task details into it.
 - `core/services/guidance.py` holds every guidance rule: who may refer whom (`referable_students`), who may read (`is_counsellor`, `cases_for_counsellor`), and what a referrer is shown (`describe_referrals`).
 - `role_required` lets superusers through, so each case view also calls `_require_counsellor`. Do not register the guidance models in Django admin, and never put a reason or note in a notification, the audit log or an export.
 - A student has at most one unfinished case (`one_active_guidance_case`). A later referral joins it and stays "Waiting for the Counsellor" to the person who sent it until the Counsellor marks it read.
-
-## Platform Console Pages — `D30` (2026-12-24)
-
-- Decorators: `platform_billing_write_required` for routine billing, `platform_owner_required` for owner-only pages. The API uses `permission="billing"`. Refunds are checked again inside the payment views, because they share an address with payments.
-- Templates use `platform_is_owner`, `platform_can_manage_billing` and `platform_can_manage_support` to hide buttons. The decorators do the real check.
-- `edit_subscription` is what the console form saves with. It passes on only the values that changed, because naming the plan again resets its rates. In `update_subscription`, `None` means unchanged; use `clear_fields` to empty a value.
-- `subscription_lifecycle` starts a grace period when a suspended school's end date passes. `change_subscription_state` prevents that by setting `grace_ends_at` when it suspends (`_grace_end_while_suspended`), and `edit_subscription` does the same when the end date changes. Suspend a school through it, not by writing `lifecycle_status`.
-- `process_platform_jobs` handles `onboarding.provision` and `tenant.backup`. A backup counts as interrupted after two hours, a setup after 15 minutes. The Backups tab lists files on the web server only, so it stays empty when jobs run on another machine.
-- `tenancy/services/operators.py` treats a superuser as an owner, but the console cannot change one.
-- "Forgot password" emails leave on a separate thread, so the reply takes equally long for unknown accounts.
-- The activity history names the enquiry and school, never contact details, and says an email address changed without showing it.
-- `csv_download` in `platform_console/views/activity.py` is for every console download. It stops spreadsheet formulas.
 
 ## Platform Feature Catalog
 - The six consolidated feature keys are defined by `tenancy.entitlements.CANONICAL_FEATURE_GROUPS`; `tenancy.services.feature_catalog` supplies their catalog metadata and an owner-triggered, idempotent creator for missing `FeatureGroupDefinition` rows.

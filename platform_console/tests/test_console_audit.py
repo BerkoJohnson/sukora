@@ -160,7 +160,13 @@ class PlanAndFeatureTests(ConsoleAuditTestCase):
         )
         self.assertEqual(quota_limit("max_students", schema_name=SCHEMA), 500)
 
-        self.post("/billing/rates/", tenant=self.tenant.pk, plan_tier="premium")
+        page = self.get(f"{SCHOOL_URL}?tab=plan").context["subscription_form"]
+        values = {name: page[name].value() for name in page.fields}
+        self.post(
+            f"{SCHOOL_URL}subscription/",
+            **{name: value for name, value in values.items() if value is not None}
+            | {"plan_tier": "premium"},
+        )
 
         cache.clear()
         self.assertEqual(quota_limit("max_students", schema_name=SCHEMA), 2500)
@@ -271,7 +277,7 @@ class BillingTests(ConsoleAuditTestCase):
         second = self.post(f"{SCHOOL_URL}sms-topup/", amount="50", reference=" momo-1 ")
 
         self.assertIn("Credited", self.messages_from(first))
-        self.assertIn("already been credited", self.messages_from(second))
+        self.assertContains(second, "already been credited")
         wallet = TenantSMSWallet.objects.get(tenant=self.tenant)
         self.assertEqual(wallet.balance_amount, Decimal("50.00"))
 
@@ -305,7 +311,7 @@ class BillingTests(ConsoleAuditTestCase):
         }
 
         response = self.post(url, unit_price="299.99", **service)
-        self.assertIn("starts from GH₵300.00", self.messages_from(response))
+        self.assertContains(response, "starts from GH₵300.00")
         self.assertFalse(ProfessionalServiceItem.objects.exists())
 
         self.post(url, unit_price="300", **service)
@@ -321,14 +327,14 @@ class BillingTests(ConsoleAuditTestCase):
             billing_end="2026-12-20",
         )
 
-        self.assertRedirects(response, "/billing/", fetch_redirect_response=False)
-        self.assertIn("Choose a school", self.messages_from(response))
+        self.assertContains(response, "Choose a school to invoice.")
+        self.assertContains(response, 'value="2026-12-20"')
 
     def test_missing_capacity_exception_is_explained(self):
         response = self.post(f"{SCHOOL_URL}capacity-exception/9999/revoke/")
 
         self.assertEqual(response.status_code, 302)
-        self.assertIn("no longer exists", self.messages_from(response))
+        self.assertIn("no longer exist", self.messages_from(response))
 
     def test_print_button_works_with_the_content_security_policy(self):
         page = self.get(f"/billing/invoices/{self.invoice().invoice_number}/")
@@ -488,11 +494,11 @@ class SchoolPageTests(ConsoleAuditTestCase):
             usage = self.get(f"{SCHOOL_URL}?tab=usage")
             plan = self.get(f"{SCHOOL_URL}?tab=plan")
 
-        self.assertContains(usage, "of 550 (Base 500 + 50 extra/exception)")
-        self.assertContains(usage, "GH₵ 75.00")
-        self.assertContains(usage, "GH₵ 4.20")
-        self.assertContains(usage, "1 pending pricing")
-        self.assertContains(plan, "Base: 500 · Additional: +50 · Total: 550")
+        self.assertContains(usage, "of 550 (500 in the plan + 50 extra)")
+        self.assertContains(usage, "GHS 75.00")
+        self.assertContains(usage, "GHS 4.20")
+        self.assertContains(usage, "1 waiting for a price")
+        self.assertContains(plan, "550 (500 in the plan + 50 extra)")
 
     def test_only_current_capacity_exceptions_are_listed_as_active(self):
         today = timezone.localdate()

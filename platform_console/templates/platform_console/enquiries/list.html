@@ -6,38 +6,27 @@
   <section class="mb-4 flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-700 dark:bg-slate-800 sm:flex-row sm:items-end sm:justify-between">
     <div class="min-w-0">
       <p class="text-[11px] font-semibold uppercase tracking-[0.18em] text-violet-700 dark:text-violet-300">New schools</p>
-      <h1 class="mt-2 break-words text-2xl font-bold text-slate-950 dark:text-white">Demo enquiries</h1>
+      <h1 class="mt-2 break-words text-2xl font-bold text-slate-950 dark:text-white">Enquiries</h1>
       <p class="mt-1 text-sm text-slate-600 dark:text-slate-300">Schools that asked for a demonstration on the website.</p>
     </div>
   </section>
-  <nav class="mb-4 flex gap-2 overflow-x-auto" aria-label="Enquiry status filters">
-    {% for value, name, total in status_filters %}
-      <a href="{% url 'platform_console:enquiry_list' %}?status={{ value }}{% if query %}&amp;q={{ query|urlencode }}{% endif %}" {% if selected_status == value %}aria-current="page"{% endif %} class="min-h-10 whitespace-nowrap rounded-lg px-3 py-2 text-sm font-semibold {% if selected_status == value %}bg-violet-50 text-violet-700 dark:bg-violet-500/10 dark:text-violet-300{% else %}text-slate-600 dark:text-slate-300{% endif %}">{{ name }} <span class="font-normal">{{ total }}</span></a>
-    {% endfor %}
-  </nav>
-
-  <form method="get" class="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center" role="search">
-    {% if selected_status %}<input type="hidden" name="status" value="{{ selected_status }}">{% endif %}
-    <label class="block min-w-0 flex-1"><span class="sr-only">Search enquiries</span>
-      <input type="search" name="q" value="{{ query }}" placeholder="Search school, contact, email or phone" class="min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 dark:border-slate-600 dark:bg-slate-900 dark:text-white">
-    </label>
-    <button type="submit" class="min-h-11 rounded-lg bg-violet-600 px-4 text-sm font-semibold text-white hover:bg-violet-500">Search</button>
-  </form>
+  {% include "platform_console/partials/status_tabs.html" with tabs_label="Enquiry status" %}
+  {% include "platform_console/partials/search.html" with search_label="Search school, contact, email or phone" %}
 
   <section class="overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-800" aria-label="Demo enquiries">
     {% if page.object_list %}
       <div class="overflow-x-auto">
-        <table class="min-w-full text-left text-sm">
+        <table class="stack-table min-w-full text-left text-sm">
           <caption class="sr-only">Demo enquiries</caption>
           <thead class="bg-slate-50 text-[11px] uppercase tracking-wider text-slate-500 dark:bg-slate-900/50 dark:text-slate-400"><tr><th scope="col" class="px-4 py-3">School</th><th scope="col" class="px-4 py-3">Contact</th><th scope="col" class="px-4 py-3">Region</th><th scope="col" class="px-4 py-3">Received</th><th scope="col" class="px-4 py-3">Status</th></tr></thead>
           <tbody class="divide-y divide-slate-100 dark:divide-slate-700">
             {% for enquiry in page.object_list %}
               <tr class="hover:bg-slate-50 dark:hover:bg-slate-700/40">
                 <th scope="row" class="px-4 py-3"><a href="{% url 'platform_console:enquiry_detail' enquiry.pk %}" class="font-semibold text-violet-700 dark:text-violet-300">{{ enquiry.school_name }}</a></th>
-                <td class="px-4 py-3 text-slate-700 dark:text-slate-200">{{ enquiry.contact_name }}<span class="mt-1 block text-[11px] text-slate-500 dark:text-slate-400">{{ enquiry.role }}</span></td>
-                <td class="px-4 py-3 text-slate-600 dark:text-slate-300">{{ enquiry.get_region_display }}</td>
-                <td class="whitespace-nowrap px-4 py-3 text-slate-600 dark:text-slate-300">{{ enquiry.created_at|date:"M j, Y" }}</td>
-                <td class="px-4 py-3"><span class="whitespace-nowrap rounded-full px-2 py-1 text-[11px] font-semibold {% if enquiry.status == 'new' %}bg-amber-50 text-amber-800 dark:bg-amber-950/40 dark:text-amber-200{% elif enquiry.status == 'onboarding' %}bg-emerald-50 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300{% else %}bg-slate-100 text-slate-600 dark:bg-slate-700 dark:text-slate-300{% endif %}">{{ enquiry.get_status_display }}</span></td>
+                <td data-label="Contact" class="px-4 py-3 text-slate-700 dark:text-slate-200">{{ enquiry.contact_name }}<span class="mt-1 block text-[11px] text-slate-500 dark:text-slate-400">{{ enquiry.role }}</span></td>
+                <td data-label="Region" class="px-4 py-3 text-slate-600 dark:text-slate-300">{{ enquiry.get_region_display }}</td>
+                <td data-label="Received" class="whitespace-nowrap px-4 py-3 text-slate-600 dark:text-slate-300">{{ enquiry.created_at|date:"M j, Y" }}</td>
+                <td data-label="Status" class="px-4 py-3"><span class="whitespace-nowrap rounded-full px-2 py-1 text-[11px] font-semibold {% if enquiry.status == 'new' %}bg-amber-50 text-amber-800 dark:bg-amber-950/40 dark:text-amber-200{% elif enquiry.status == 'onboarding' %}bg-emerald-50 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300{% else %}bg-slate-100 text-slate-600 dark:bg-slate-700 dark:text-slate-300{% endif %}">{{ enquiry.get_status_display }}</span></td>
               </tr>
             {% endfor %}
           </tbody>

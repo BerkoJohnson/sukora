@@ -62,7 +62,7 @@ class PlatformOnboardingWizardTests(TestCase):
             HTTP_HOST="platform.example.test",
         )
         self.assertEqual(pipeline.status_code, 200)
-        self.assertContains(pipeline, "Onboarding pipeline")
+        self.assertContains(pipeline, "Schools being added to Eden.")
 
         wizard = self.client.get(
             "/onboarding/new/",
@@ -86,7 +86,7 @@ class PlatformOnboardingWizardTests(TestCase):
             HTTP_HOST="platform.example.test",
         )
 
-        self.assertContains(response, "5 / 10 steps complete")
+        self.assertContains(response, "5 of 10 steps complete")
         self.assertContains(response, "Next: step 6")
 
     def test_wizard_does_not_allow_skipping_to_a_future_step(self):
@@ -243,7 +243,7 @@ class PlatformOnboardingWizardTests(TestCase):
             HTTP_HOST="platform.example.test",
         )
         self.assertEqual(get_response.status_code, 200)
-        self.assertContains(get_response, "All software module groups are included")
+        self.assertContains(get_response, "All of these are in every plan.")
 
         selected_without_boarding = [
             "student_identity",
@@ -341,13 +341,16 @@ class PlatformOnboardingWizardTests(TestCase):
         )
 
     def test_wizard_shows_progress_while_a_job_is_waiting_or_running(self):
-        for status in (PlatformJobStatus.QUEUED, PlatformJobStatus.RUNNING):
+        for status, text in (
+            (PlatformJobStatus.QUEUED, "Waiting to start."),
+            (PlatformJobStatus.RUNNING, "Creating the school."),
+        ):
             with self.subTest(status=status):
                 session = self._session_with_job(status)
                 page = self._provisioning_page(session)
-                self.assertContains(page, f"Job is {status}.")
+                self.assertContains(page, text)
                 self.assertContains(page, 'hx-trigger="every 3s"')
-                self.assertNotContains(page, "Queue provisioning")
+                self.assertNotContains(page, ">Create school</button>")
 
                 # Each refresh must keep polling until the job finishes.
                 refresh = self.client.get(
@@ -379,7 +382,7 @@ class PlatformOnboardingWizardTests(TestCase):
         for session in (failed, interrupted):
             with self.subTest(session=session.pk):
                 page = self._provisioning_page(session)
-                self.assertContains(page, "Queue again")
+                self.assertContains(page, "Try again</button>")
                 self.assertNotContains(page, 'hx-trigger="every 3s"')
 
     @patch("platform_console.views.onboarding.apply_onboarding_step")
@@ -946,7 +949,7 @@ class PlatformOnboardingWizardTests(TestCase):
         )
 
         self.assertEqual(preview.status_code, 200)
-        self.assertContains(preview, "Confirm and import roster")
+        self.assertContains(preview, "Import these students")
         session.refresh_from_db()
         self.assertEqual(session.current_step, 9)
 
@@ -1075,9 +1078,9 @@ class PlatformOnboardingWizardTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(
             response,
-            "Preview this exact roster file before confirming its import.",
+            "Check this file first, then confirm the import.",
         )
-        self.assertContains(response, "Confirm and import roster")
+        self.assertContains(response, "Import these students")
         process_roster.assert_called_once_with(
             session,
             process_roster.call_args.args[1],

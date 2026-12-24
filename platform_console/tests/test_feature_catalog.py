@@ -1,10 +1,12 @@
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
 from django.test import TestCase, override_settings
+from django.utils.html import escape
 from django_pgschemas.schema import activate_public
 
 from tenancy.entitlements import CANONICAL_FEATURE_GROUPS
 from tenancy.models import FeatureGroupDefinition, PlatformAuditLog
+from tenancy.services.feature_catalog import CANONICAL_FEATURE_CATALOG
 
 
 class PlatformRequestMarkerMiddleware:
@@ -52,16 +54,15 @@ class PlatformFeatureCatalogTests(TestCase):
         )
 
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "Feature catalog")
-        self.assertContains(response, "Features")
+        self.assertContains(response, "6 features are not on the system")
         self.assertFalse(
             FeatureGroupDefinition.objects.filter(
                 key__in=CANONICAL_FEATURE_GROUPS
             ).exists()
         )
-        for key in CANONICAL_FEATURE_GROUPS:
-            self.assertContains(response, key)
-        self.assertContains(response, "Ensure catalog definitions")
+        for _key, name, _description, _order in CANONICAL_FEATURE_CATALOG:
+            self.assertContains(response, escape(name))
+        self.assertContains(response, "Add missing features")
 
     def test_sync_creates_missing_definitions_and_audits_creation(self):
         response = self.client.post(

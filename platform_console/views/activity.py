@@ -50,6 +50,15 @@ def filter_query(request):
     return query.urlencode()
 
 
+def show_first_error(form):
+    """Put the cursor in the first wrong box, which also scrolls to it."""
+    for name in form.fields:
+        if name in form.errors:
+            form.fields[name].widget.attrs["autofocus"] = True
+            break
+    return form
+
+
 def action_label(action):
     return action.replace("_", " ").capitalize()
 

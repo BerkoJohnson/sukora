@@ -172,8 +172,6 @@ class RoleTests(ConsolePageTestCase):
 
     def test_changing_pages_refuse_to_open_by_link(self):
         for path in (
-            f"{SCHOOL_URL}subscription/state/",
-            f"{SCHOOL_URL}domains/remove/",
             f"{SCHOOL_URL}backups/new/",
             f"/operators/{self.support.pk}/status/",
             f"/enquiries/{self.enquiry.pk}/status/",
@@ -191,17 +189,17 @@ class RoleTests(ConsolePageTestCase):
         invoice = self.invoice()
         cases = [
             (f"{SCHOOL_URL}?tab=plan", "Edit subscription", {"owner"}),
-            (f"{SCHOOL_URL}?tab=plan", "Credit SMS balance", {"owner", "billing"}),
-            (f"{SCHOOL_URL}?tab=plan", "Grant exception", {"owner"}),
-            (f"{SCHOOL_URL}?tab=domains", "Set primary</button>", {"owner"}),
+            (f"{SCHOOL_URL}?tab=plan", "Add SMS balance", {"owner", "billing"}),
+            (f"{SCHOOL_URL}?tab=plan", "Give extra places", {"owner"}),
+            (f"{SCHOOL_URL}?tab=domains", "Make main domain</button>", {"owner"}),
             (f"{SCHOOL_URL}?tab=backups", "Back up now", {"owner"}),
-            ("/billing/", "Generate invoice", {"owner", "billing"}),
+            ("/billing/", "New invoice", {"owner", "billing"}),
             ("/billing/tax/", "Save tax settings", {"owner"}),
             (f"/enquiries/{self.enquiry.pk}/", "Save status", {"owner", "support"}),
             (f"/enquiries/{self.enquiry.pk}/", "Start school setup", {"owner"}),
             (
                 f"/billing/invoices/{invoice.invoice_number}/",
-                "Record as refund",
+                "This is a refund",
                 {"owner"},
             ),
             (
@@ -726,7 +724,7 @@ class SubscriptionTests(ConsolePageTestCase):
 
     def test_reason_is_required(self):
         response = self.state("suspend")
-        self.assertIn("Enter a reason", self.messages_from(response))
+        self.assertContains(response, "Enter a reason")
         self.assertEqual(self.reload().lifecycle_status, "active")
 
     def test_restart_needs_an_end_date_that_has_not_passed(self):
@@ -735,7 +733,7 @@ class SubscriptionTests(ConsolePageTestCase):
         self.assertEqual(self.reload().lifecycle_status, "cancelled")
         for end in ("", (today - timedelta(days=1)).isoformat()):
             response = self.state("restart", end_date=end)
-            self.assertIn("has not passed", self.messages_from(response))
+            self.assertContains(response, "has not passed")
             self.assertEqual(self.reload().lifecycle_status, "cancelled")
 
         self.state("restart", end_date=today.isoformat())
@@ -789,10 +787,7 @@ class DomainTests(ConsolePageTestCase):
         )
 
     def test_remove_a_domain_after_typing_its_name(self):
-        self.assertIn(
-            "exact domain name",
-            self.messages_from(self.remove(self.extra.pk, "extra")),
-        )
+        self.assertContains(self.remove(self.extra.pk, "extra"), "exact domain name")
         self.assertTrue(Domain.objects.filter(pk=self.extra.pk).exists())
         self.remove(self.extra.pk, " Extra.example.test ")
         self.assertFalse(Domain.objects.filter(pk=self.extra.pk).exists())

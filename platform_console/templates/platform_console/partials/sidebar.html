@@ -33,7 +33,6 @@
 
   <nav aria-label="Platform navigation" class="flex-1 space-y-1 overflow-y-auto px-2 py-4" @click="if ($event.target.closest('a')) mobileNavOpen = false">
     {% for item in platform_navigation %}
-      {% if item.url %}
         {% url item.url as item_url %}
         <a
           href="{{ item_url }}"
@@ -64,7 +63,7 @@
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M12 3v2m0 14v2M3 12h2m14 0h2m-2.64-6.36l-1.42 1.42M7.06 16.94l-1.42 1.42m12.72 0l-1.42-1.42M7.06 7.06L5.64 5.64M12 8a4 4 0 100 8 4 4 0 000-8z"/>
             {% endif %}
           </svg>
-          <span x-show="!sidebarCollapsed" class="truncate">{{ item.label }}</span>
+          <span :class="sidebarCollapsed && 'sr-only'" class="truncate">{{ item.label }}</span>
           {% if item.label == "Billing" and platform_overdue_invoice_count %}
             <span x-show="!sidebarCollapsed" class="ml-auto rounded-full bg-rose-500/15 px-2 py-0.5 text-[10px] font-bold text-rose-300">{{ platform_overdue_invoice_count }}</span>
           {% endif %}
@@ -72,64 +71,6 @@
             <span x-show="!sidebarCollapsed" class="ml-auto rounded-full bg-violet-500/15 px-2 py-0.5 text-[10px] font-bold text-violet-300">{{ platform_open_ticket_count }}</span>
           {% endif %}
         </a>
-      {% else %}
-        <span
-          title="{{ item.label }} · Coming soon"
-          aria-disabled="true"
-          class="flex min-h-11 items-center gap-3 rounded-lg px-2.5 text-sm text-slate-600">
-          <svg class="h-4 w-4 shrink-0 text-slate-600" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-            {% if item.icon == "schools" %}
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M3 21h18M5 21V7l7-4 7 4v14M9 9h1m4 0h1m-6 4h1m4 0h1m-5 8v-5h4v5"/>
-            {% elif item.icon == "onboarding" %}
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M16 21v-2a4 4 0 00-4-4H6a4 4 0 00-4 4v2m7-10a4 4 0 100-8 4 4 0 000 8zm9-1v6m3-3h-6"/>
-            {% elif item.icon == "billing" %}
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M4 5h16v14H4zM8 9h8m-8 4h5m5 5v-2"/>
-            {% elif item.icon == "support" %}
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M18 10a6 6 0 00-12 0v5a2 2 0 002 2h1v-5H6m12 0h-3v5h1a2 2 0 002-2m0-3h1a2 2 0 012 2v1a2 2 0 01-2 2h-1m-6 3h3"/>
-            {% else %}
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M12 3v2m0 14v2M3 12h2m14 0h2m-2.64-6.36l-1.42 1.42M7.06 16.94l-1.42 1.42m12.72 0l-1.42-1.42M7.06 7.06L5.64 5.64M12 8a4 4 0 100 8 4 4 0 000-8z"/>
-            {% endif %}
-          </svg>
-          <span x-show="!sidebarCollapsed" class="truncate">{{ item.label }}</span>
-          <span x-show="!sidebarCollapsed" class="ml-auto text-[9px] uppercase tracking-wider text-slate-600">Soon</span>
-        </span>
-      {% endif %}
     {% endfor %}
   </nav>
-
-  <div class="mt-auto shrink-0 border-t border-slate-800/80 bg-[#090d1a] p-3">
-    <div class="mb-3 rounded-lg border border-slate-800 bg-slate-900/70 p-3" x-show="!sidebarCollapsed">
-      <p class="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Billing attention</p>
-      <p class="mt-1 text-xs text-slate-300">
-        <span class="{% if platform_overdue_invoice_count %}text-rose-300{% else %}text-emerald-300{% endif %}">{{ platform_overdue_invoice_count }}</span>
-        overdue invoice{{ platform_overdue_invoice_count|pluralize }}
-      </p>
-    </div>
-    <div class="relative" x-data="{ profileMenuOpen: false }">
-      <button
-        type="button"
-        @click="profileMenuOpen = !profileMenuOpen"
-        @keydown.escape="profileMenuOpen = false"
-        :aria-expanded="profileMenuOpen.toString()"
-        class="flex min-h-11 w-full items-center gap-2.5 rounded-lg px-1.5 text-left hover:bg-slate-800/70">
-        <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-violet-500/20 text-xs font-bold text-violet-200 ring-1 ring-violet-400/20">{{ platform_operator_initials }}</span>
-        <span x-show="!sidebarCollapsed" class="min-w-0 flex-1">
-          <span class="block truncate text-xs font-semibold text-slate-100">{{ platform_operator_name }}</span>
-          <span class="block truncate text-[10px] text-slate-500">{{ platform_operator_role }}</span>
-        </span>
-        <svg x-show="!sidebarCollapsed" class="h-4 w-4 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 9l6 6 6-6"/></svg>
-      </button>
-      <div x-cloak x-show="profileMenuOpen" @click.outside="profileMenuOpen = false" x-transition class="absolute bottom-12 left-0 z-30 w-56 rounded-xl border border-slate-700 bg-[#131b2e] p-3 shadow-xl md:left-full md:ml-2">
-        <p class="truncate text-xs font-semibold text-white">{{ platform_operator_name }}</p>
-        <p class="mt-1 text-[10px] text-slate-400">{{ platform_operator_role }}</p>
-        <form method="post" action="{% url 'platform_console:logout' %}" class="mt-3 border-t border-slate-700 pt-3">
-          {% csrf_token %}
-          <button type="submit" class="flex min-h-10 w-full items-center gap-2 rounded-lg px-2 text-left text-xs font-semibold text-rose-300 hover:bg-rose-500/10">
-            <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M10 17l5-5-5-5m5 5H3m9-9h6a2 2 0 012 2v14a2 2 0 01-2 2h-6"/></svg>
-            Sign Out
-          </button>
-        </form>
-      </div>
-    </div>
-  </div>
 </aside>

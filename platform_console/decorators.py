@@ -2,7 +2,7 @@ from functools import wraps
 
 from django.contrib.auth.views import redirect_to_login
 from django.core.exceptions import PermissionDenied
-from django.http import HttpResponseForbidden
+from django.shortcuts import redirect, render
 from django.urls import reverse
 from django_pgschemas.schema import get_current_schema
 
@@ -62,6 +62,23 @@ def _is_platform_billing(user):
     )
 
 
+def refuse_platform_request(request, message):
+    """Say who can do this and offer a way back, instead of a bare message."""
+    return render(
+        request,
+        "platform_console/denied.html",
+        {
+            "message": message,
+            "platform_page_heading": "Not allowed",
+            "show_console_shell": _is_platform_operator(request.user),
+        },
+        status=403,
+    )
+
+
+OWNERS_ONLY = "Only a platform owner can do this."
+
+
 def platform_required(view_func):
     @wraps(view_func)
     def wrapped(request, *args, **kwargs):
@@ -72,7 +89,9 @@ def platform_required(view_func):
                 request.get_full_path(), reverse("platform_console:login")
             )
         if not _is_platform_operator(user):
-            return HttpResponseForbidden("Platform operator access required.")
+            return refuse_platform_request(
+                request, "This account has not been given access to the console."
+            )
         return view_func(request, *args, **kwargs)
 
     return wrapped
@@ -84,7 +103,7 @@ def platform_owner_write_required(view_func):
         if request.method not in {"GET", "HEAD", "OPTIONS"} and not _is_platform_owner(
             request.user
         ):
-            return HttpResponseForbidden("Platform owner access required.")
+            return refuse_platform_request(request, OWNERS_ONLY)
         return view_func(request, *args, **kwargs)
 
     return platform_required(owner_write)
@@ -96,7 +115,9 @@ def platform_support_write_required(view_func):
         if request.method not in {"GET", "HEAD", "OPTIONS"} and not _is_platform_support(
             request.user
         ):
-            return HttpResponseForbidden("Platform support access required.")
+            return refuse_platform_request(
+                request, "Only a platform owner or the support team can do this."
+            )
         return view_func(request, *args, **kwargs)
 
     return platform_required(support_write)
@@ -110,7 +131,9 @@ def platform_billing_write_required(view_func):
         if request.method not in {"GET", "HEAD", "OPTIONS"} and not _is_platform_billing(
             request.user
         ):
-            return HttpResponseForbidden("Platform billing access required.")
+            return refuse_platform_request(
+                request, "Only a platform owner or the billing team can do this."
+            )
         return view_func(request, *args, **kwargs)
 
     return platform_required(billing_write)
@@ -122,10 +145,29 @@ def platform_owner_required(view_func):
     @wraps(view_func)
     def owner_only(request, *args, **kwargs):
         if not _is_platform_owner(request.user):
-            return HttpResponseForbidden("Platform owner access required.")
+            return refuse_platform_request(request, OWNERS_ONLY)
         return view_func(request, *args, **kwargs)
 
     return platform_required(owner_only)
+
+
+def opens_page(page_url):
+    """For addresses that only receive a form.
+
+    A form with a mistake is shown again at the address it was sent to, so
+    opening that address must lead somewhere: ``page_url`` gives the page.
+    """
+
+    def decorate(view_func):
+        @wraps(view_func)
+        def wrapped(request, *args, **kwargs):
+            if request.method in {"GET", "HEAD"}:
+                return redirect(page_url(**kwargs))
+            return view_func(request, *args, **kwargs)
+
+        return wrapped
+
+    return decorate
 
 
 def is_platform_operator(user):

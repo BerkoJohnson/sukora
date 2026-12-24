@@ -2,18 +2,64 @@ from collections import defaultdict
 from decimal import Decimal
 
 from django.shortcuts import render
+from django.urls import reverse
 
 from platform_console.decorators import platform_required
+from platform_console.views.support import FINISHED_STATUSES, UNFINISHED
 from tenancy.models import (
     Domain,
     InvoiceStatus,
+    OnboardingSession,
+    OnboardingStatus,
     PlanTier,
     PlatformAuditLog,
+    PlatformJob,
+    PlatformJobStatus,
+    SupportTicket,
     Tenant,
     TenantInvoice,
     TenantSubscription,
 )
 from website.models import DemoRequest, DemoRequestStatus
+
+
+def _needs_attention():
+    """What is waiting for someone, each with the list that shows it."""
+    counts = [
+        (
+            TenantInvoice.objects.filter(status=InvoiceStatus.OVERDUE).count(),
+            ("overdue invoice", "overdue invoices"),
+            "billing",
+            InvoiceStatus.OVERDUE,
+        ),
+        (
+            PlatformJob.objects.filter(status=PlatformJobStatus.FAILED).count(),
+            ("failed job", "failed jobs"),
+            "job_list",
+            PlatformJobStatus.FAILED,
+        ),
+        (
+            SupportTicket.objects.exclude(status__in=FINISHED_STATUSES).count(),
+            ("open ticket", "open tickets"),
+            "support_tickets",
+            UNFINISHED,
+        ),
+        (
+            DemoRequest.objects.filter(status=DemoRequestStatus.NEW).count(),
+            ("new enquiry", "new enquiries"),
+            "enquiry_list",
+            DemoRequestStatus.NEW,
+        ),
+    ]
+    return [
+        {
+            "count": count,
+            "label": labels[count != 1],
+            "url": f"{reverse(f'platform_console:{page}')}?status={status}",
+        }
+        for count, labels, page, status in counts
+        if count
+    ]
 
 
 @platform_required
@@ -51,14 +97,12 @@ def dashboard_view(request):
         for currency, total in sorted(balances.items())
     ]
     context = {
+        "needs_attention": _needs_attention(),
         "active_tenant_count": Tenant.objects.filter(is_active=True).count(),
         "inactive_tenant_count": Tenant.objects.filter(is_active=False).count(),
         "total_tenant_count": Tenant.objects.count(),
-        "verified_domain_count": Domain.objects.filter(
-            is_verified=True
-        ).count(),
-        "unverified_domain_count": Domain.objects.filter(
-            is_verified=False
+        "unfinished_setup_count": OnboardingSession.objects.exclude(
+            status=OnboardingStatus.COMPLETED
         ).count(),
         "paid_subscription_count": TenantSubscription.objects.exclude(
             plan_tier=PlanTier.FREE

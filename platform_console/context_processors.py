@@ -1,7 +1,22 @@
 from django.conf import settings
+from django.contrib import messages
+from django.contrib.messages import get_messages
 
 from platform_console.decorators import PLATFORM_ROLES
 from tenancy.models import InvoiceStatus, SupportTicket, TenantInvoice
+
+
+def _message_groups(request):
+    """Problems stay on the page; good news may pass by in a corner."""
+
+    def select(keep):
+        return [item for item in get_messages(request) if keep(item.level)]
+
+    # Read only when a page shows them, so nothing is lost elsewhere.
+    return {
+        "platform_problems": lambda: select(lambda level: level >= messages.WARNING),
+        "platform_toasts": lambda: select(lambda level: level < messages.WARNING),
+    }
 
 
 def platform_navigation(request):
@@ -9,6 +24,8 @@ def platform_navigation(request):
         return {}
 
     context = {
+        **_message_groups(request),
+        "platform_section": None,
         "platform_environment": (
             "Development" if settings.DEBUG else "Production"
         ),
@@ -65,7 +82,7 @@ def platform_navigation(request):
                     },
                 },
                 {
-                    "label": "Onboarding",
+                    "label": "School setup",
                     "icon": "onboarding",
                     "url": "platform_console:onboarding_pipeline",
                     "active": route_name in {
@@ -166,6 +183,10 @@ def platform_navigation(request):
             ),
             "platform_is_owner": is_owner,
         }
+    )
+
+    context["platform_section"] = next(
+        (item for item in context["platform_navigation"] if item["active"]), None
     )
 
     role_labels = {

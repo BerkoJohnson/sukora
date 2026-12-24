@@ -129,7 +129,9 @@ class PlatformSupportTests(TestCase):
             },
             HTTP_HOST="platform.example.test",
         )
-        self.assertEqual(response.status_code, 200)
+        self.assertRedirects(
+            response, "/support/access/", fetch_redirect_response=False
+        )
         subscription.refresh_from_db()
         self.assertEqual(subscription.support_token_hash, "")
 

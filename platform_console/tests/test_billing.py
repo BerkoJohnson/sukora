@@ -16,7 +16,7 @@ from tenancy.models import (
     TenantInvoice,
     TenantSubscription,
 )
-from tenancy.services.subscriptions import get_package_price
+from tenancy.services.subscriptions import get_package_price, update_subscription
 from tenancy.testing import create_public_tenant
 
 
@@ -88,7 +88,7 @@ class PlatformBillingTests(TestCase):
             HTTP_HOST="platform.example.test",
         )
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "Mark paid")
+        self.assertContains(response, "Record payment")
 
     def test_invoice_generate_form_rejects_reversed_period(self):
         form = InvoiceGenerateForm(
@@ -144,21 +144,14 @@ class PlatformBillingTests(TestCase):
             HTTP_HOST="platform.example.test",
         )
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "Subscription rate cards")
-        self.assertContains(response, "Plan for North Senior High")
+        self.assertContains(response, "Plan prices")
+        self.assertContains(
+            response, "/schools/north_senior_high/?tab=plan&amp;edit=1#edit-subscription"
+        )
         self.assertContains(response, 'data-modal-open="sms-pricing-dialog"')
         self.assertContains(response, 'id="sms-pricing-dialog"')
         self.assertContains(response, 'data-modal-open="whatsapp-rates-dialog"')
         self.assertContains(response, 'id="whatsapp-rates-dialog"')
-        self.assertLess(
-            response.content.index(b'data-modal-open="sms-pricing-dialog"'),
-            response.content.index(b"Published Package Tiers"),
-        )
-        self.assertLess(
-            response.content.index(b'data-modal-open="whatsapp-rates-dialog"'),
-            response.content.index(b"Published Package Tiers"),
-        )
-        self.assertContains(response, '<section class="mb-6">')
         self.assertContains(
             response,
             'action="/billing/sms-pricing/"',
@@ -166,28 +159,24 @@ class PlatformBillingTests(TestCase):
         self.assertContains(response, 'action="/billing/fx-rate/"')
         self.assertContains(response, 'action="/billing/whatsapp-config/"')
 
-    def test_rate_cards_plan_select_updates_subscription(self):
-        response = self.client.post(
-            "/billing/rates/",
-            {"tenant": self.tenant.pk, "plan_tier": PlanTier.STARTER},
-            HTTP_HOST="platform.example.test",
-        )
-
-        self.assertRedirects(
-            response,
-            "/billing/rates/",
-            fetch_redirect_response=False,
-        )
-        subscription = TenantSubscription.objects.get(tenant=self.tenant)
-        self.assertEqual(subscription.plan_tier, PlanTier.STARTER)
-        self.assertEqual(subscription.base_fee, Decimal("900.00"))
-
-    def test_rate_cards_plan_history_shows_each_tier_change(self):
-        for plan_tier in (PlanTier.STARTER, PlanTier.STANDARD):
-            self.client.post(
+    def test_rate_cards_page_cannot_change_a_schools_plan(self):
+        for plan_tier in (PlanTier.STARTER, "not-a-plan"):
+            response = self.client.post(
                 "/billing/rates/",
                 {"tenant": self.tenant.pk, "plan_tier": plan_tier},
                 HTTP_HOST="platform.example.test",
+            )
+            self.assertEqual(response.status_code, 404)
+        self.assertFalse(
+            TenantSubscription.objects.filter(tenant=self.tenant)
+            .exclude(plan_tier=PlanTier.FREE)
+            .exists()
+        )
+
+    def test_rate_cards_plan_history_shows_each_tier_change(self):
+        for plan_tier in (PlanTier.STARTER, PlanTier.STANDARD):
+            update_subscription(
+                self.tenant, operator="billing-owner", plan_tier=plan_tier
             )
 
         response = self.client.get(
@@ -196,7 +185,7 @@ class PlatformBillingTests(TestCase):
         )
 
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "Recent school plan changes")
+        self.assertContains(response, "Recent plan changes")
         self.assertContains(response, "billing-owner")
         events = PlatformAuditLog.objects.filter(
             tenant_schema=self.tenant.schema_name,
@@ -274,27 +263,6 @@ class PlatformBillingTests(TestCase):
         )
         pricing = SMSPlatformPricing.objects.get(is_active=True)
         self.assertEqual(pricing.selling_price_per_segment, Decimal("0.0600"))
-
-    def test_rate_cards_rejects_invalid_plan(self):
-        response = self.client.post(
-            "/billing/rates/",
-            {"tenant": self.tenant.pk, "plan_tier": "unknown"},
-            HTTP_HOST="platform.example.test",
-        )
-
-        self.assertRedirects(
-            response,
-            "/billing/rates/",
-            fetch_redirect_response=False,
-        )
-        self.assertFalse(TenantSubscription.objects.filter(tenant=self.tenant).exists())
-        messages = list(response.wsgi_request._messages)
-        self.assertTrue(
-            any(
-                "Select a valid subscription plan." in message.message
-                for message in messages
-            )
-        )
 
     def test_billing_operator_can_read_but_cannot_change_a_plan(self):
         operator = get_user_model().objects.create_user(

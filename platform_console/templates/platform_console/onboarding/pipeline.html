@@ -1,25 +1,25 @@
 {% extends "platform_console/base.html" %}
 
-{% block title %}Onboarding · Platform Console{% endblock %}
+{% block title %}School setup · Platform Console{% endblock %}
 
 {% block content %}
-  <section class="mb-4 flex items-end justify-between rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-700 dark:bg-slate-800">
-    <div>
-      <p class="text-[11px] font-semibold uppercase tracking-[0.18em] text-violet-700 dark:text-violet-300">School setup</p>
-      <h1 class="mt-2 text-2xl font-bold text-slate-950 dark:text-white">Onboarding pipeline</h1>
-      <p class="mt-1 text-sm text-slate-600 dark:text-slate-300">Drafts, provisioning, failed, and completed school setups.</p>
+  <section class="mb-4 flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-700 dark:bg-slate-800 sm:flex-row sm:items-end sm:justify-between">
+    <div class="min-w-0">
+      <p class="text-[11px] font-semibold uppercase tracking-[0.18em] text-violet-700 dark:text-violet-300">New schools</p>
+      <h1 class="mt-2 text-2xl font-bold text-slate-950 dark:text-white">School setup</h1>
+      <p class="mt-1 text-sm text-slate-600 dark:text-slate-300">Schools being added to Eden. Open one to carry on where it stopped.</p>
     </div>
-    <a href="{% url 'platform_console:onboarding_new' %}" class="min-h-11 rounded-lg bg-violet-600 px-4 py-3 text-sm font-semibold text-white hover:bg-violet-500">New school</a>
+    {% if platform_is_owner %}<a href="{% url 'platform_console:onboarding_new' %}" class="inline-flex min-h-11 items-center justify-center rounded-lg bg-violet-600 px-4 text-sm font-semibold text-white hover:bg-violet-500">New school</a>{% endif %}
   </section>
 
-  <section class="grid gap-4 md:grid-cols-2 {% if has_failed_setups %}xl:grid-cols-3{% else %}xl:grid-cols-5{% endif %}" aria-label="Onboarding sessions">
-    {% if has_failed_setups %}
-      {% include "platform_console/onboarding/partials/pipeline_column.html" with status="cancelled" status_label="Setup failed – open to try again" %}
-    {% endif %}
-    {% include "platform_console/onboarding/partials/pipeline_column.html" with status="draft" status_label="Draft" %}
-    {% include "platform_console/onboarding/partials/pipeline_column.html" with status="ready" status_label="Ready to provision" %}
-    {% include "platform_console/onboarding/partials/pipeline_column.html" with status="provisioning" status_label="Provisioning" %}
-    {% include "platform_console/onboarding/partials/pipeline_column.html" with status="in_progress" status_label="In progress" %}
-    {% include "platform_console/onboarding/partials/pipeline_column.html" with status="completed" status_label="Completed" %}
+  <section class="grid gap-4 md:grid-cols-2 {% if columns|length > 4 %}xl:grid-cols-5{% else %}xl:grid-cols-4{% endif %}" aria-label="Setups not finished">
+    {% for column in columns %}
+      {% include "platform_console/onboarding/partials/pipeline_column.html" with status_label=column.label sessions=column.sessions total=column.sessions|length %}
+    {% endfor %}
+  </section>
+
+  <section class="mt-4" aria-label="Finished setups">
+    {% include "platform_console/onboarding/partials/pipeline_column.html" with status_label="Finished" sessions=finished_sessions total=finished_total in_rows=True %}
+    {% if more_finished %}<div class="mt-3 flex justify-center"><a href="{% url 'platform_console:onboarding_pipeline' %}?finished=all" class="inline-flex min-h-11 items-center justify-center rounded-lg border border-slate-300 px-4 text-sm font-semibold text-slate-700 hover:border-violet-400 hover:text-violet-700 dark:border-slate-600 dark:text-slate-200">Show all {{ finished_total }}</a></div>{% endif %}
   </section>
 {% endblock %}

@@ -61,6 +61,7 @@ def job_list(request):
         "platform_console/jobs/list.html",
         {
             "page": page,
+            "list_url": reverse("platform_console:job_list"),
             "jobs": describe_jobs(page.object_list),
             "selected_status": status,
             "filter_query": filter_query(request),
@@ -80,7 +81,7 @@ def job_list(request):
                 counts.get(PlatformJobStatus.QUEUED)
                 or counts.get(PlatformJobStatus.RUNNING)
             ),
-            "platform_page_heading": "Background jobs",
+            "platform_page_heading": "Jobs",
             "show_console_shell": True,
         },
     )

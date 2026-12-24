@@ -29,16 +29,16 @@
   <section class="overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-800" aria-label="Activity history">
     {% if page.object_list %}
       <div class="overflow-x-auto">
-        <table class="min-w-full text-left text-sm">
+        <table class="stack-table min-w-full text-left text-sm">
           <caption class="sr-only">Activity history, newest first</caption>
           <thead class="bg-slate-50 text-[11px] uppercase tracking-wider text-slate-500 dark:bg-slate-900/50 dark:text-slate-400"><tr><th scope="col" class="px-4 py-3">When</th><th scope="col" class="px-4 py-3">What happened</th><th scope="col" class="px-4 py-3">School</th><th scope="col" class="px-4 py-3">By</th></tr></thead>
           <tbody class="divide-y divide-slate-100 dark:divide-slate-700">
             {% for event in page.object_list %}
               <tr>
-                <td class="whitespace-nowrap px-4 py-3 align-top text-slate-600 dark:text-slate-300"><time datetime="{{ event.timestamp|date:'c' }}">{{ event.timestamp|date:"M j, Y H:i" }}</time></td>
-                <td class="min-w-64 break-words px-4 py-3 align-top text-slate-800 dark:text-slate-100">{{ event.detail }}<span class="mt-1 block text-[11px] text-slate-500 dark:text-slate-400">{{ event.action_label }}</span></td>
-                <td class="px-4 py-3 align-top text-slate-600 dark:text-slate-300">{% if event.has_school_page %}<a href="{% url 'platform_console:tenant_detail' event.tenant_schema %}" class="font-semibold text-violet-700 dark:text-violet-300">{{ event.school_name }}</a>{% else %}{{ event.school_name }}{% endif %}</td>
-                <td class="px-4 py-3 align-top text-slate-600 dark:text-slate-300">{{ event.operator }}</td>
+                <td data-label="When" class="whitespace-nowrap px-4 py-3 align-top text-slate-600 dark:text-slate-300"><time datetime="{{ event.timestamp|date:'c' }}">{{ event.timestamp|date:"M j, Y H:i" }}</time></td>
+                <td data-label="What happened" class="min-w-64 break-words px-4 py-3 align-top text-slate-800 dark:text-slate-100">{{ event.detail }}<span class="mt-1 block text-[11px] text-slate-500 dark:text-slate-400">{{ event.action_label }}</span></td>
+                <td data-label="School" class="px-4 py-3 align-top text-slate-600 dark:text-slate-300">{% if event.has_school_page %}<a href="{% url 'platform_console:tenant_detail' event.tenant_schema %}" class="font-semibold text-violet-700 dark:text-violet-300">{{ event.school_name }}</a>{% else %}{{ event.school_name }}{% endif %}</td>
+                <td data-label="By" class="px-4 py-3 align-top text-slate-600 dark:text-slate-300">{{ event.operator }}</td>
               </tr>
             {% endfor %}
           </tbody>

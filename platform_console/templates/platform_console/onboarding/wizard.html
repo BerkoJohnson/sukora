@@ -1,33 +1,38 @@
 {% extends "platform_console/base.html" %}
 
-{% block title %}Onboarding · Platform Console{% endblock %}
+{% block title %}{{ session.step_data.school_name|default:"New school" }} · School setup · Platform Console{% endblock %}
 
 {% block content %}
   <section class="mb-4 rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-700 dark:bg-slate-800">
     <div class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
       <div>
-        <a href="{% url 'platform_console:onboarding_pipeline' %}" class="text-xs font-semibold text-violet-700 dark:text-violet-300">← Onboarding pipeline</a>
-        <h1 class="mt-2 text-2xl font-bold text-slate-950 dark:text-white">{{ session.step_data.school_name|default:"New school" }}</h1>
+        <h1 class="break-words text-2xl font-bold text-slate-950 dark:text-white">{{ session.step_data.school_name|default:"New school" }}</h1>
         {% if session.lead %}<p class="mt-1 text-xs text-slate-500 dark:text-slate-400">From the <a href="{% url 'platform_console:enquiry_detail' session.lead.pk %}" class="font-semibold text-violet-700 dark:text-violet-300">enquiry by {{ session.lead.contact_name }}</a></p>{% endif %}
       </div>
       <div class="w-full sm:w-64">
-        <p class="text-xs font-semibold text-slate-500">Step {{ step }} of 10 · {{ session.completed_step }} complete</p>
-        <progress class="mt-2 h-2 w-full accent-violet-600" value="{{ session.completed_step }}" max="10" aria-label="Onboarding progress: {{ session.completed_step }} of 10 steps complete"></progress>
+        <p class="text-xs font-semibold text-slate-500 dark:text-slate-400">Step {{ step }} of 10 · {{ session.completed_step }} complete</p>
+        <progress class="mt-2 h-2 w-full accent-violet-600" value="{{ session.completed_step }}" max="10" aria-label="Setup progress: {{ session.completed_step }} of 10 steps complete"></progress>
       </div>
     </div>
   </section>
 
+  {% if not can_edit_setup %}
+    <p role="status" class="mb-4 rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-800 dark:border-sky-800 dark:bg-sky-950/40 dark:text-sky-200">You can look at this setup. Only a platform owner can change it.</p>
+  {% endif %}
+
   {% if step == 5 %}
     {% include "platform_console/onboarding/partials/job_progress.html" %}
+    <div class="mt-4"><a href="{% url 'platform_console:onboarding_wizard' session.pk %}?step=4" class="inline-flex min-h-11 items-center justify-center rounded-lg border border-slate-300 px-4 text-sm font-semibold text-slate-700 hover:border-violet-400 hover:text-violet-700 dark:border-slate-600 dark:text-slate-200">Back</a></div>
   {% else %}
     <section class="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-700 dark:bg-slate-800">
-      <form method="post" enctype="multipart/form-data" aria-labelledby="onboarding-step-heading">
+      <form method="post" data-lock-submit enctype="multipart/form-data" aria-labelledby="onboarding-step-heading">
         {% csrf_token %}
         <input type="hidden" name="step" value="{{ step }}">
         {% if step_is_locked %}
           <p role="status" class="mb-4 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200">{% if school_is_created %}The school has been created, so this step can no longer be changed here. <a href="{% url 'platform_console:tenant_detail' session.tenant.schema_name %}" class="font-semibold underline">Open the school's page</a> to change it.{% else %}The school is being created, so this step cannot be changed.{% endif %}</p>
         {% endif %}
-        <fieldset class="min-w-0"{% if step_is_locked %} disabled{% endif %}>
+        {% include "platform_console/partials/form_errors.html" with form=step_form %}
+        <fieldset class="min-w-0"{% if step_is_locked or not can_edit_setup %} disabled{% endif %}>
         {% if step == 1 %}{% include "platform_console/onboarding/steps/step_1.html" %}
         {% elif step == 2 %}{% include "platform_console/onboarding/steps/step_2.html" %}
         {% elif step == 3 %}{% include "platform_console/onboarding/steps/step_3.html" %}
@@ -38,9 +43,10 @@
         {% elif step == 9 %}{% include "platform_console/onboarding/steps/step_9.html" %}
         {% elif step == 10 %}{% include "platform_console/onboarding/steps/step_10.html" %}{% endif %}
         </fieldset>
-        <div class="mt-5 flex justify-between border-t border-slate-200 pt-4 dark:border-slate-700">
-          {% if step > 1 %}<a href="{% url 'platform_console:onboarding_wizard' session.pk %}?step={{ step|add:-1 }}" class="min-h-11 rounded-lg border border-slate-300 px-4 py-3 text-sm font-semibold dark:border-slate-600">Back</a>{% else %}<span></span>{% endif %}
-          {% if step_is_locked %}<a href="{% url 'platform_console:onboarding_wizard' session.pk %}?step={{ step|add:1 }}" class="min-h-11 rounded-lg bg-violet-600 px-4 py-3 text-sm font-semibold text-white hover:bg-violet-500">Continue</a>{% else %}<button type="submit" class="min-h-11 rounded-lg bg-violet-600 px-4 text-sm font-semibold text-white hover:bg-violet-500">{% if step == 10 %}Complete setup{% else %}Save and continue{% endif %}</button>{% endif %}
+        <div class="mt-5 flex justify-between gap-2 border-t border-slate-200 pt-4 dark:border-slate-700">
+          {% if step > 1 %}<a href="{% url 'platform_console:onboarding_wizard' session.pk %}?step={{ step|add:-1 }}" class="inline-flex min-h-11 items-center justify-center rounded-lg border border-slate-300 px-4 text-sm font-semibold text-slate-700 hover:border-violet-400 hover:text-violet-700 dark:border-slate-600 dark:text-slate-200">Back</a>{% else %}<span></span>{% endif %}
+          {% if can_edit_setup and not step_is_locked %}<button type="submit" class="inline-flex min-h-11 items-center justify-center rounded-lg bg-violet-600 px-4 text-sm font-semibold text-white hover:bg-violet-500">{% if step == 10 %}Complete setup{% else %}Save and continue{% endif %}</button>
+          {% elif step < session.current_step %}<a href="{% url 'platform_console:onboarding_wizard' session.pk %}?step={{ step|add:1 }}" class="inline-flex min-h-11 items-center justify-center rounded-lg bg-violet-600 px-4 text-sm font-semibold text-white hover:bg-violet-500">Continue</a>{% endif %}
         </div>
       </form>
     </section>

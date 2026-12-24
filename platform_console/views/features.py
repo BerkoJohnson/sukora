@@ -49,7 +49,7 @@ def feature_catalog(request):
             "feature_groups": rows,
             "missing_count": sum(not row["exists"] for row in rows),
             "can_sync_feature_catalog": is_platform_owner(request.user),
-            "platform_page_heading": "Feature catalog",
+            "platform_page_heading": "Features",
             "show_console_shell": True,
         },
     )
@@ -64,8 +64,9 @@ def feature_catalog_sync(request):
     if created_keys:
         messages.success(
             request,
-            f"Created {len(created_keys)} missing canonical feature definition(s).",
+            f"Added {len(created_keys)} missing "
+            f"feature{'' if len(created_keys) == 1 else 's'}.",
         )
     else:
-        messages.success(request, "The canonical feature catalog is up to date.")
+        messages.success(request, "No features were missing.")
     return redirect("platform_console:feature_catalog")

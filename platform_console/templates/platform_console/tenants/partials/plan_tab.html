@@ -1,72 +1,75 @@
-<section class="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-700 dark:bg-slate-800" aria-label="Tenant plan">
+<section class="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-700 dark:bg-slate-800" aria-label="School plan">
   <div class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
     <div>
       <h2 class="text-sm font-bold text-slate-900 dark:text-white">Subscription</h2>
       <p class="mt-2 text-xl font-bold text-violet-700 dark:text-violet-300">{{ subscription.get_plan_tier_display|default:"Free / Trial" }}</p>
     </div>
     <div class="flex flex-wrap gap-2">
-      <a href="{% url 'platform_console:billing_rate_cards' %}" class="min-h-10 rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-700 dark:border-slate-600 dark:text-slate-200">View rate cards</a>
+      <a href="{% url 'platform_console:billing_rate_cards' %}" class="inline-flex min-h-11 items-center justify-center rounded-lg border border-slate-300 px-4 text-sm font-semibold text-slate-700 hover:border-violet-400 hover:text-violet-700 dark:border-slate-600 dark:text-slate-200">View rate cards</a>
       {% if platform_is_owner %}
-        {% if "restart" in state_changes %}<button type="button" data-modal-open="subscription-restart-dialog" class="min-h-10 rounded-lg border border-slate-300 px-3 text-xs font-semibold text-slate-700 dark:border-slate-600 dark:text-slate-200">{% if subscription.lifecycle_status in "trial pending_activation grace" %}Make active{% else %}Restart{% endif %}</button>{% endif %}
-        {% if "suspend" in state_changes %}<button type="button" data-modal-open="subscription-suspend-dialog" class="min-h-10 rounded-lg border border-rose-300 px-3 text-xs font-semibold text-rose-700 dark:border-rose-700 dark:text-rose-300">Suspend</button>{% endif %}
-        {% if "cancel" in state_changes %}<button type="button" data-modal-open="subscription-cancel-dialog" class="min-h-10 rounded-lg border border-rose-300 px-3 text-xs font-semibold text-rose-700 dark:border-rose-700 dark:text-rose-300">Cancel subscription</button>{% endif %}
+        {% if "restart" in state_changes %}<button type="button" data-modal-open="subscription-restart-dialog" class="inline-flex min-h-11 items-center justify-center rounded-lg border border-slate-300 px-4 text-sm font-semibold text-slate-700 hover:border-violet-400 hover:text-violet-700 dark:border-slate-600 dark:text-slate-200">{% if subscription.lifecycle_status in "trial pending_activation grace" %}Make active{% else %}Restart{% endif %}</button>{% endif %}
+        {% if "suspend" in state_changes %}<button type="button" data-modal-open="subscription-suspend-dialog" class="inline-flex min-h-11 items-center justify-center rounded-lg border border-rose-300 px-4 text-sm font-semibold text-rose-700 hover:bg-rose-50 dark:border-rose-700 dark:text-rose-300 dark:hover:bg-rose-950/40">Suspend</button>{% endif %}
+        {% if "cancel" in state_changes %}<button type="button" data-modal-open="subscription-cancel-dialog" class="inline-flex min-h-11 items-center justify-center rounded-lg border border-rose-300 px-4 text-sm font-semibold text-rose-700 hover:bg-rose-50 dark:border-rose-700 dark:text-rose-300 dark:hover:bg-rose-950/40">Cancel subscription</button>{% endif %}
       {% endif %}
     </div>
   </div>
   {% if subscription %}
     <dl class="mt-5 grid gap-3 sm:grid-cols-3">
-      <div class="rounded-lg border border-slate-200 p-3 dark:border-slate-700"><dt class="text-[11px] uppercase tracking-wider text-slate-500">Billing cycle</dt><dd class="mt-1 text-sm font-semibold text-slate-800 dark:text-slate-100">{{ subscription.get_billing_cycle_display }}</dd></div>
-      <div class="rounded-lg border border-slate-200 p-3 dark:border-slate-700"><dt class="text-[11px] uppercase tracking-wider text-slate-500">Lifecycle</dt><dd class="mt-1 text-sm font-semibold text-slate-800 dark:text-slate-100">{{ subscription.get_lifecycle_status_display }}</dd></div>
-      <div class="rounded-lg border border-slate-200 p-3 dark:border-slate-700"><dt class="text-[11px] uppercase tracking-wider text-slate-500">Term dates</dt><dd class="mt-1 text-sm font-semibold text-slate-800 dark:text-slate-100">{{ subscription.subscription_start|date:"M j, Y"|default:"—" }} – {{ subscription.subscription_end|date:"M j, Y"|default:"—" }}</dd></div>
-      <div class="rounded-lg border border-slate-200 p-3 dark:border-slate-700"><dt class="text-[11px] uppercase tracking-wider text-slate-500">Extra +100 student blocks</dt><dd class="mt-1 text-sm font-semibold text-slate-800 dark:text-slate-100">{{ subscription.extra_student_blocks }}</dd></div>
-      <div class="rounded-lg border border-slate-200 p-3 dark:border-slate-700"><dt class="text-[11px] uppercase tracking-wider text-slate-500">Priority support</dt><dd class="mt-1 text-sm font-semibold text-slate-800 dark:text-slate-100">{% if subscription.priority_support_enabled or subscription.plan_tier == 'premium' %}Active{% else %}Standard{% endif %}</dd></div>
-      <div class="rounded-lg border border-slate-200 p-3 dark:border-slate-700"><dt class="text-[11px] uppercase tracking-wider text-slate-500">SMS prepaid wallet</dt><dd class="mt-1 text-sm font-semibold text-slate-800 dark:text-slate-100">{% if sms_wallet %}GH₵ {{ sms_wallet.balance_amount|floatformat:2 }} ({{ sms_wallet.balance_segments }} segs){% else %}GH₵ 0.00{% endif %}</dd></div>
-      <div class="rounded-lg border border-slate-200 p-3 dark:border-slate-700"><dt class="text-[11px] uppercase tracking-wider text-slate-500">Student capacity breakdown</dt><dd class="mt-1 text-xs font-semibold text-slate-800 dark:text-slate-100">{% if usage.students.limit is None %}Unlimited{% else %}Base: {{ usage.students.base_limit }} · Additional: +{{ usage.students.additional_limit }} · Total: {{ usage.students.limit }}{% endif %}</dd></div>
-      <div class="rounded-lg border border-slate-200 p-3 dark:border-slate-700 sm:col-span-2"><dt class="text-[11px] uppercase tracking-wider text-slate-500">Staff capacity breakdown</dt><dd class="mt-1 text-xs font-semibold text-slate-800 dark:text-slate-100">{% if usage.staff.limit is None %}Unlimited{% else %}Base: {{ usage.staff.base_limit }} · Additional: +{{ usage.staff.additional_limit }} · Total: {{ usage.staff.limit }}{% endif %}</dd></div>
+      <div class="rounded-lg border border-slate-200 p-3 dark:border-slate-700"><dt class="text-xs text-slate-500 dark:text-slate-400">Billing cycle</dt><dd class="mt-1 text-sm font-semibold text-slate-800 dark:text-slate-100">{{ subscription.get_billing_cycle_display }}</dd></div>
+      <div class="rounded-lg border border-slate-200 p-3 dark:border-slate-700"><dt class="text-xs text-slate-500 dark:text-slate-400">State</dt><dd class="mt-1 text-sm font-semibold text-slate-800 dark:text-slate-100">{{ subscription.get_lifecycle_status_display }}</dd></div>
+      <div class="rounded-lg border border-slate-200 p-3 dark:border-slate-700"><dt class="text-xs text-slate-500 dark:text-slate-400">Dates</dt><dd class="mt-1 text-sm font-semibold text-slate-800 dark:text-slate-100">{{ subscription.subscription_start|date:"M j, Y"|default:"—" }} – {{ subscription.subscription_end|date:"M j, Y"|default:"—" }}</dd></div>
+      <div class="rounded-lg border border-slate-200 p-3 dark:border-slate-700"><dt class="text-xs text-slate-500 dark:text-slate-400">Extra student blocks (100 each)</dt><dd class="mt-1 text-sm font-semibold text-slate-800 dark:text-slate-100">{{ subscription.extra_student_blocks }}</dd></div>
+      <div class="rounded-lg border border-slate-200 p-3 dark:border-slate-700"><dt class="text-xs text-slate-500 dark:text-slate-400">Priority support</dt><dd class="mt-1 text-sm font-semibold text-slate-800 dark:text-slate-100">{% if subscription.priority_support_enabled or subscription.plan_tier == 'premium' %}Yes{% else %}No{% endif %}</dd></div>
+      <div class="rounded-lg border border-slate-200 p-3 dark:border-slate-700"><dt class="text-xs text-slate-500 dark:text-slate-400">Prepaid SMS balance</dt><dd class="mt-1 text-sm font-semibold text-slate-800 dark:text-slate-100">{% if sms_wallet %}GHS {{ sms_wallet.balance_amount|floatformat:2 }} ({{ sms_wallet.balance_segments }} segments){% else %}GHS 0.00{% endif %}</dd></div>
+      <div class="rounded-lg border border-slate-200 p-3 dark:border-slate-700"><dt class="text-xs text-slate-500 dark:text-slate-400">Student places</dt><dd class="mt-1 text-xs font-semibold text-slate-800 dark:text-slate-100">{% if usage.students.limit is None %}No limit{% else %}{{ usage.students.limit }} ({{ usage.students.base_limit }} in the plan + {{ usage.students.additional_limit }} extra){% endif %}</dd></div>
+      <div class="rounded-lg border border-slate-200 p-3 dark:border-slate-700 sm:col-span-2"><dt class="text-xs text-slate-500 dark:text-slate-400">Staff places</dt><dd class="mt-1 text-xs font-semibold text-slate-800 dark:text-slate-100">{% if usage.staff.limit is None %}No limit{% else %}{{ usage.staff.limit }} ({{ usage.staff.base_limit }} in the plan + {{ usage.staff.additional_limit }} extra){% endif %}</dd></div>
     </dl>
   {% endif %}
 
   {% if platform_is_owner %}
-    <details class="mt-5 rounded-lg border border-slate-200 dark:border-slate-700" {% if subscription_form.is_bound %}open{% endif %}>
-      <summary class="cursor-pointer px-4 py-3 text-sm font-semibold text-violet-700 dark:text-violet-300">Edit subscription</summary>
-      <form method="post" action="{% url 'platform_console:tenant_edit_subscription' tenant.schema_name %}" class="border-t border-slate-200 p-4 dark:border-slate-700">
+    <details id="edit-subscription" class="mt-5 rounded-lg border border-slate-200 dark:border-slate-700"{% if edit_subscription %} open{% endif %}>
+      <summary class="cursor-pointer px-4 py-3 text-sm font-semibold text-violet-700 dark:text-violet-300 min-h-11">Edit subscription</summary>
+      <form method="post" data-lock-submit action="{% url 'platform_console:tenant_edit_subscription' tenant.schema_name %}" class="border-t border-slate-200 p-4 dark:border-slate-700">
         {% csrf_token %}
         <p class="mb-4 text-xs text-slate-500 dark:text-slate-400">Changing the plan switches to that plan's limits and rates, and clears agreed limits unless you enter new ones. Invoices already created do not change.</p>
-        {% if subscription_form.errors %}<p role="alert" class="mb-4 rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-200">Nothing was saved. {{ subscription_form.non_field_errors|join:" " }}</p>{% endif %}
+        {% include "platform_console/partials/form_errors.html" with form=subscription_form %}
         <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{% for field in subscription_form %}{% include "platform_console/operators/field.html" %}{% endfor %}</div>
-        <div class="mt-5 flex justify-end"><button type="submit" class="min-h-11 rounded-lg bg-violet-600 px-4 text-sm font-semibold text-white hover:bg-violet-500">Save subscription</button></div>
+        <div class="mt-5 flex justify-end"><button type="submit" class="inline-flex min-h-11 items-center justify-center rounded-lg bg-violet-600 px-4 text-sm font-semibold text-white hover:bg-violet-500">Save subscription</button></div>
       </form>
     </details>
   {% if "suspend" in state_changes %}
-    <dialog id="subscription-suspend-dialog" class="w-[calc(100%-2rem)] max-w-md rounded-2xl border border-slate-700 bg-[#131b2e] p-6 text-slate-100 shadow-2xl backdrop:bg-slate-950/70">
-      <form method="post" action="{% url 'platform_console:tenant_subscription_state' tenant.schema_name %}">
+    <dialog id="subscription-suspend-dialog" aria-labelledby="subscription-suspend-title" {% if failed_window.name == "suspend" %}data-modal-auto-open {% endif %}class="dark max-h-[90vh] w-[calc(100%-2rem)] overflow-y-auto rounded-2xl border border-slate-700 bg-[#131b2e] p-6 text-slate-100 shadow-2xl backdrop:bg-slate-950/70 max-w-md">
+      <form method="post" data-lock-submit action="{% url 'platform_console:tenant_subscription_state' tenant.schema_name %}">
         {% csrf_token %}<input type="hidden" name="change" value="suspend">
-        <h2 class="text-base font-bold text-white">Suspend this subscription?</h2>
+        <h2 id="subscription-suspend-title" class="text-base font-bold text-white">Suspend {{ tenant.name }}?</h2>
         <p class="mt-3 text-sm leading-6 text-slate-300">Staff can still sign in and look things up, but nothing can be changed. Optional features are switched off. It stays suspended until you restart it or an invoice is fully paid.</p>
-        <label class="mt-4 block text-xs font-semibold text-slate-300">Reason<input type="text" name="reason" required maxlength="300" class="mt-2 min-h-11 w-full rounded-lg border border-slate-600 bg-slate-900 px-3 text-sm text-white"></label>
-        <div class="mt-5 flex justify-end gap-2"><button type="button" data-modal-close class="min-h-11 rounded-lg border border-slate-700 px-4 text-sm">Keep as it is</button><button type="submit" class="min-h-11 rounded-lg bg-rose-600 px-4 text-sm font-semibold text-white">Suspend</button></div>
+        {% if failed_window.name == "suspend" %}<p role="alert" class="mt-4 rounded-lg border border-rose-800 bg-rose-950/40 px-4 py-3 text-sm text-rose-200">Nothing was changed. {{ failed_window.error }}</p>{% endif %}
+        <label for="suspend-reason" class="mt-4 block text-xs font-semibold text-slate-300">Reason</label><input type="text" name="reason" id="suspend-reason" required maxlength="300" value="{% if failed_window.name == "suspend" %}{{ failed_window.typed.reason }}{% endif %}" class="mt-2 min-h-11 w-full rounded-lg border border-slate-600 bg-slate-900 px-3 text-sm text-white">
+        <div class="mt-5 flex justify-end gap-2"><button type="button" data-modal-close class="inline-flex min-h-11 items-center justify-center rounded-lg border border-slate-300 px-4 text-sm font-semibold text-slate-700 hover:border-violet-400 hover:text-violet-700 dark:border-slate-600 dark:text-slate-200">Keep as it is</button><button type="submit" class="inline-flex min-h-11 items-center justify-center rounded-lg bg-rose-600 px-4 text-sm font-semibold text-white hover:bg-rose-500">Suspend school</button></div>
       </form>
     </dialog>
   {% endif %}
   {% if "cancel" in state_changes %}
-    <dialog id="subscription-cancel-dialog" class="w-[calc(100%-2rem)] max-w-md rounded-2xl border border-slate-700 bg-[#131b2e] p-6 text-slate-100 shadow-2xl backdrop:bg-slate-950/70">
-      <form method="post" action="{% url 'platform_console:tenant_subscription_state' tenant.schema_name %}">
+    <dialog id="subscription-cancel-dialog" aria-labelledby="subscription-cancel-title" {% if failed_window.name == "cancel" %}data-modal-auto-open {% endif %}class="dark max-h-[90vh] w-[calc(100%-2rem)] overflow-y-auto rounded-2xl border border-slate-700 bg-[#131b2e] p-6 text-slate-100 shadow-2xl backdrop:bg-slate-950/70 max-w-md">
+      <form method="post" data-lock-submit action="{% url 'platform_console:tenant_subscription_state' tenant.schema_name %}">
         {% csrf_token %}<input type="hidden" name="change" value="cancel">
-        <h2 class="text-base font-bold text-white">Cancel this subscription?</h2>
+        <h2 id="subscription-cancel-title" class="text-base font-bold text-white">Cancel the subscription for {{ tenant.name }}?</h2>
         <p class="mt-3 text-sm leading-6 text-slate-300">The school becomes read-only and optional features are switched off. Its records are kept. You can restart it later.</p>
-        <label class="mt-4 block text-xs font-semibold text-slate-300">Reason<input type="text" name="reason" required maxlength="300" class="mt-2 min-h-11 w-full rounded-lg border border-slate-600 bg-slate-900 px-3 text-sm text-white"></label>
-        <div class="mt-5 flex justify-end gap-2"><button type="button" data-modal-close class="min-h-11 rounded-lg border border-slate-700 px-4 text-sm">Keep as it is</button><button type="submit" class="min-h-11 rounded-lg bg-rose-600 px-4 text-sm font-semibold text-white">Cancel subscription</button></div>
+        {% if failed_window.name == "cancel" %}<p role="alert" class="mt-4 rounded-lg border border-rose-800 bg-rose-950/40 px-4 py-3 text-sm text-rose-200">Nothing was changed. {{ failed_window.error }}</p>{% endif %}
+        <label for="cancel-reason" class="mt-4 block text-xs font-semibold text-slate-300">Reason</label><input type="text" name="reason" id="cancel-reason" required maxlength="300" value="{% if failed_window.name == "cancel" %}{{ failed_window.typed.reason }}{% endif %}" class="mt-2 min-h-11 w-full rounded-lg border border-slate-600 bg-slate-900 px-3 text-sm text-white">
+        <div class="mt-5 flex justify-end gap-2"><button type="button" data-modal-close class="inline-flex min-h-11 items-center justify-center rounded-lg border border-slate-300 px-4 text-sm font-semibold text-slate-700 hover:border-violet-400 hover:text-violet-700 dark:border-slate-600 dark:text-slate-200">Keep as it is</button><button type="submit" class="inline-flex min-h-11 items-center justify-center rounded-lg bg-rose-600 px-4 text-sm font-semibold text-white hover:bg-rose-500">Cancel subscription</button></div>
       </form>
     </dialog>
   {% endif %}
   {% if "restart" in state_changes %}
-    <dialog id="subscription-restart-dialog" class="w-[calc(100%-2rem)] max-w-md rounded-2xl border border-slate-700 bg-[#131b2e] p-6 text-slate-100 shadow-2xl backdrop:bg-slate-950/70">
-      <form method="post" action="{% url 'platform_console:tenant_subscription_state' tenant.schema_name %}">
+    <dialog id="subscription-restart-dialog" aria-labelledby="subscription-restart-title" {% if failed_window.name == "restart" %}data-modal-auto-open {% endif %}class="dark max-h-[90vh] w-[calc(100%-2rem)] overflow-y-auto rounded-2xl border border-slate-700 bg-[#131b2e] p-6 text-slate-100 shadow-2xl backdrop:bg-slate-950/70 max-w-md">
+      <form method="post" data-lock-submit action="{% url 'platform_console:tenant_subscription_state' tenant.schema_name %}">
         {% csrf_token %}<input type="hidden" name="change" value="restart">
-        <h2 class="text-base font-bold text-white">{% if subscription.lifecycle_status in 'trial pending_activation grace' %}Make this subscription active?{% else %}Restart this subscription?{% endif %}</h2>
+        <h2 id="subscription-restart-title" class="text-base font-bold text-white">{% if subscription.lifecycle_status in 'trial pending_activation grace' %}Make the subscription for {{ tenant.name }} active?{% else %}Restart the subscription for {{ tenant.name }}?{% endif %}</h2>
         <p class="mt-3 text-sm leading-6 text-slate-300">The school can make changes again, and its plan's features come back. After the end date it has 14 more days before it is suspended.</p>
-        <label class="mt-4 block text-xs font-semibold text-slate-300">End date<input type="date" name="end_date" required value="{{ restart_end_date|date:'Y-m-d' }}" class="mt-2 min-h-11 w-full rounded-lg border border-slate-600 bg-slate-900 px-3 text-sm text-white"></label>
-        <div class="mt-5 flex justify-end gap-2"><button type="button" data-modal-close class="min-h-11 rounded-lg border border-slate-700 px-4 text-sm">Keep as it is</button><button type="submit" class="min-h-11 rounded-lg bg-violet-600 px-4 text-sm font-semibold text-white">{% if subscription.lifecycle_status in 'trial pending_activation grace' %}Make active{% else %}Restart{% endif %}</button></div>
+        {% if failed_window.name == "restart" %}<p role="alert" class="mt-4 rounded-lg border border-rose-800 bg-rose-950/40 px-4 py-3 text-sm text-rose-200">Nothing was changed. {{ failed_window.error }}</p>{% endif %}
+        <label for="restart-end-date" class="mt-4 block text-xs font-semibold text-slate-300">End date</label><input type="date" name="end_date" id="restart-end-date" required value="{% if failed_window.name == "restart" %}{{ failed_window.typed.end_date }}{% else %}{{ restart_end_date|date:'Y-m-d' }}{% endif %}" class="mt-2 min-h-11 w-full rounded-lg border border-slate-600 bg-slate-900 px-3 text-sm text-white">
+        <div class="mt-5 flex justify-end gap-2"><button type="button" data-modal-close class="inline-flex min-h-11 items-center justify-center rounded-lg border border-slate-300 px-4 text-sm font-semibold text-slate-700 hover:border-violet-400 hover:text-violet-700 dark:border-slate-600 dark:text-slate-200">Keep as it is</button><button type="submit" class="inline-flex min-h-11 items-center justify-center rounded-lg bg-violet-600 px-4 text-sm font-semibold text-white hover:bg-violet-500">{% if subscription.lifecycle_status in 'trial pending_activation grace' %}Make active{% else %}Restart{% endif %}</button></div>
       </form>
     </dialog>
   {% endif %}
@@ -74,15 +77,15 @@
 
   {% if capacity_exceptions %}
     <div class="mt-5 rounded-lg border border-amber-200 bg-amber-50 p-4 dark:border-amber-800 dark:bg-amber-950/30">
-      <h3 class="text-xs font-bold uppercase tracking-wider text-amber-900 dark:text-amber-200">Active Capacity Exceptions</h3>
-      <ul class="mt-2 space-y-2 text-xs">
+      <h3 class="text-sm font-bold text-amber-900 dark:text-amber-200">Extra places for a while</h3>
+      <ul class="mt-2 space-y-2 text-sm">
         {% for exc in capacity_exceptions %}
           <li class="flex flex-wrap items-center justify-between gap-2 text-amber-900 dark:text-amber-100">
-            <span>+{{ exc.extra_allowance }} {{ exc.get_dimension_display }} until {{ exc.ends_at|date:"M j, Y" }} — {{ exc.reason }}</span>
+            <span>{{ exc.extra_allowance }} more {% if exc.dimension == "students" %}students{% else %}staff{% endif %} until {{ exc.ends_at|date:"M j, Y" }} — {{ exc.reason }}</span>
             {% if platform_is_owner %}
-              <form method="post" action="{% url 'platform_console:tenant_revoke_capacity_exception' tenant.schema_name exc.pk %}">
+              <form method="post" data-lock-submit action="{% url 'platform_console:tenant_revoke_capacity_exception' tenant.schema_name exc.pk %}" data-confirm-title="End these extra places?" data-confirm-message="{{ tenant.name }} loses {{ exc.extra_allowance }} extra places at once." data-confirm-button="End now">
                 {% csrf_token %}
-                <button type="submit" class="rounded border border-rose-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-rose-700 hover:bg-rose-50 dark:border-rose-700 dark:bg-slate-900 dark:text-rose-300">Revoke</button>
+                <button type="submit" class="inline-flex min-h-11 items-center justify-center rounded-lg border border-rose-300 px-4 text-sm font-semibold text-rose-700 hover:bg-rose-50 dark:border-rose-700 dark:text-rose-300 dark:hover:bg-rose-950/40">End now</button>
               </form>
             {% endif %}
           </li>
@@ -92,33 +95,31 @@
   {% endif %}
 
   {% if platform_can_manage_billing %}
-  <div class="mt-6 grid gap-6 border-t border-slate-200 pt-5 dark:border-slate-700 lg:grid-cols-3">
-    <form method="post" action="{% url 'platform_console:tenant_sms_topup' tenant.schema_name %}" class="space-y-2 rounded-lg border border-slate-200 p-4 dark:border-slate-700">
+  <div class="mt-6 grid gap-4 border-t border-slate-200 pt-5 dark:border-slate-700 lg:grid-cols-3">
+    <form method="post" data-lock-submit action="{% url 'platform_console:tenant_sms_topup' tenant.schema_name %}" class="flex flex-col rounded-lg border border-slate-200 p-4 dark:border-slate-700">
       {% csrf_token %}
-      <h3 class="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-200">Credit Prepaid SMS Wallet</h3>
-      {% for field in sms_topup_form %}
-        <label class="block text-[11px] font-semibold text-slate-600 dark:text-slate-300">{{ field.label }}{{ field }}</label>
-      {% endfor %}
-      <button type="submit" class="mt-2 min-h-10 w-full rounded-lg bg-violet-600 px-3 text-xs font-semibold text-white">Credit SMS balance</button>
+      <h3 class="text-sm font-bold text-slate-900 dark:text-white">Add SMS balance</h3>
+      <p class="mb-3 mt-1 text-xs text-slate-500 dark:text-slate-400">Use this after the school has paid for SMS.</p>
+      {% include "platform_console/partials/form_errors.html" with form=sms_topup_form %}
+      <div class="mb-4 space-y-3">{% for field in sms_topup_form %}{% include "platform_console/operators/field.html" %}{% endfor %}</div>
+      <button type="submit" class="inline-flex min-h-11 items-center justify-center rounded-lg border border-slate-300 px-4 text-sm font-semibold text-slate-700 hover:border-violet-400 hover:text-violet-700 dark:border-slate-600 dark:text-slate-200 mt-auto w-full">Add SMS balance</button>
     </form>
-
     {% if platform_is_owner %}
-    <form method="post" action="{% url 'platform_console:tenant_grant_capacity_exception' tenant.schema_name %}" class="space-y-2 rounded-lg border border-slate-200 p-4 dark:border-slate-700">
+    <form method="post" data-lock-submit action="{% url 'platform_console:tenant_grant_capacity_exception' tenant.schema_name %}" class="flex flex-col rounded-lg border border-slate-200 p-4 dark:border-slate-700">
       {% csrf_token %}
-      <h3 class="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-200">Grant Capacity Exception</h3>
-      {% for field in capacity_form %}
-        <label class="block text-[11px] font-semibold text-slate-600 dark:text-slate-300">{{ field.label }}{{ field }}</label>
-      {% endfor %}
-      <button type="submit" class="mt-2 min-h-10 w-full rounded-lg border border-slate-300 px-3 text-xs font-semibold text-slate-700 dark:border-slate-600 dark:text-slate-200">Grant exception</button>
+      <h3 class="text-sm font-bold text-slate-900 dark:text-white">Give extra places for a while</h3>
+      <p class="mb-3 mt-1 text-xs text-slate-500 dark:text-slate-400">Lets the school go over its limit until a date.</p>
+      {% include "platform_console/partials/form_errors.html" with form=capacity_form %}
+      <div class="mb-4 space-y-3">{% for field in capacity_form %}{% include "platform_console/operators/field.html" %}{% endfor %}</div>
+      <button type="submit" class="inline-flex min-h-11 items-center justify-center rounded-lg border border-slate-300 px-4 text-sm font-semibold text-slate-700 hover:border-violet-400 hover:text-violet-700 dark:border-slate-600 dark:text-slate-200 mt-auto w-full">Give extra places</button>
     </form>
-
-    <form method="post" action="{% url 'platform_console:tenant_add_professional_service' tenant.schema_name %}" class="space-y-2 rounded-lg border border-slate-200 p-4 dark:border-slate-700">
+    <form method="post" data-lock-submit action="{% url 'platform_console:tenant_add_professional_service' tenant.schema_name %}" class="flex flex-col rounded-lg border border-slate-200 p-4 dark:border-slate-700">
       {% csrf_token %}
-      <h3 class="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-200">Add Professional Service</h3>
-      {% for field in service_form %}
-        <label class="block text-[11px] font-semibold text-slate-600 dark:text-slate-300">{{ field.label }}{{ field }}</label>
-      {% endfor %}
-      <button type="submit" class="mt-2 min-h-10 w-full rounded-lg border border-slate-300 px-3 text-xs font-semibold text-slate-700 dark:border-slate-600 dark:text-slate-200">Add billable service</button>
+      <h3 class="text-sm font-bold text-slate-900 dark:text-white">Charge for extra work</h3>
+      <p class="mb-3 mt-1 text-xs text-slate-500 dark:text-slate-400">Goes on the school's next invoice.</p>
+      {% include "platform_console/partials/form_errors.html" with form=service_form %}
+      <div class="mb-4 space-y-3">{% for field in service_form %}{% include "platform_console/operators/field.html" %}{% endfor %}</div>
+      <button type="submit" class="inline-flex min-h-11 items-center justify-center rounded-lg border border-slate-300 px-4 text-sm font-semibold text-slate-700 hover:border-violet-400 hover:text-violet-700 dark:border-slate-600 dark:text-slate-200 mt-auto w-full">Add to next invoice</button>
     </form>
     {% endif %}
   </div>

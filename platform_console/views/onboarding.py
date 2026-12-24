@@ -5,15 +5,16 @@ from django.contrib import messages
 from django.core.exceptions import ValidationError
 from django.core.management import CommandError
 from django.db import transaction
-from django.http import HttpResponseForbidden
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_POST
 
 from platform_console.decorators import (
+    OWNERS_ONLY,
     is_platform_owner,
     platform_owner_write_required,
     platform_required,
+    refuse_platform_request,
 )
 from core.models import SECONDARY_SCHOOL_LEVELS
 from platform_console.forms.onboarding import (
@@ -32,6 +33,7 @@ from platform_console.forms.onboarding import (
     build_onboarding_structure_formsets,
     structure_sections,
 )
+from platform_console.views.activity import show_first_error
 from tenancy.models import OnboardingSession, OnboardingStatus, PlatformJobStatus
 from tenancy.services.enquiries import enquiry_setup, link_enquiry_to_setup
 from tenancy.services.jobs import (
@@ -61,6 +63,13 @@ _ROSTER_ROW_ERROR = re.compile(
 )
 _ROSTER_ERROR_PREVIEW_LIMIT = 5
 
+
+_FIELD_NAMES = {
+    "school_name": "school name",
+    "schema_name": "school ID",
+    "domain": "domain",
+    "enabled_levels": "school levels",
+}
 
 # Steps up to here describe the school before it is created.
 _LAST_DRAFT_STEP = 4
@@ -120,25 +129,63 @@ def _summarize_roster_errors(errors):
     }
 
 
-@platform_required
-def onboarding_pipeline(request):
-    sessions = OnboardingSession.objects.all()[:100]
+FINISHED_PREVIEW = 10
+PIPELINE_COLUMNS = (
+    (OnboardingStatus.DRAFT, "Filling in details"),
+    (OnboardingStatus.READY, "Ready to create"),
+    (OnboardingStatus.PROVISIONING, "Being created"),
+    (OnboardingStatus.IN_PROGRESS, "Created, still being set up"),
+)
+
+
+def _describe_setups(sessions):
+    sessions = list(sessions)
     for session in sessions:
         levels = (session.step_data or {}).get("enabled_levels") or ()
         session.level_labels = SetupProfile(tuple(levels)).labels
-    context = {
-        "sessions": sessions,
-        # A failed setup job marks its session cancelled.
-        "has_failed_setups": any(
-            session.status == OnboardingStatus.CANCELLED for session in sessions
-        ),
-        "platform_page_heading": "Onboarding",
-        "show_console_shell": True,
-    }
+    return sessions
+
+
+@platform_required
+def onboarding_pipeline(request):
+    unfinished = _describe_setups(
+        OnboardingSession.objects.exclude(status=OnboardingStatus.COMPLETED)
+    )
+    finished = OnboardingSession.objects.filter(
+        status=OnboardingStatus.COMPLETED
+    ).select_related("tenant")
+    finished_total = finished.count()
+    show_all = request.GET.get("finished") == "all"
+    # A failed setup job marks its session cancelled.
+    failed = [
+        session
+        for session in unfinished
+        if session.status == OnboardingStatus.CANCELLED
+    ]
+    columns = [
+        {
+            "label": label,
+            "sessions": [session for session in unfinished if session.status == status],
+        }
+        for status, label in PIPELINE_COLUMNS
+    ]
+    if failed:
+        columns.insert(
+            0, {"label": "Setup failed – open to try again", "sessions": failed}
+        )
     return render(
         request,
         "platform_console/onboarding/pipeline.html",
-        context,
+        {
+            "columns": columns,
+            "finished_sessions": _describe_setups(
+                finished if show_all else finished[:FINISHED_PREVIEW]
+            ),
+            "finished_total": finished_total,
+            "more_finished": not show_all and finished_total > FINISHED_PREVIEW,
+            "platform_page_heading": "School setup",
+            "show_console_shell": True,
+        },
     )
 
 
@@ -148,7 +195,7 @@ def onboarding_wizard(request, session_id=None):
         session = get_object_or_404(OnboardingSession, pk=session_id)
     else:
         if not is_platform_owner(request.user):
-            return HttpResponseForbidden("Platform owner access required.")
+            return refuse_platform_request(request, OWNERS_ONLY)
         # Saved with the first step, so opening the page leaves no empty draft.
         session = OnboardingSession(operator=request.user.get_username())
         lead_id = request.GET.get("lead") or ""
@@ -312,10 +359,9 @@ def onboarding_wizard(request, session_id=None):
                     step_form.add_error(
                         "roster_file",
                         (
-                            "Re-select the roster file you previewed to confirm "
-                            "the import."
+                            "Choose the same file again to confirm the import."
                             if intent == "import"
-                            else "Upload a roster file or choose Skip roster."
+                            else "Choose a file, or tick the box to skip this step."
                         ),
                     )
                 elif intent not in {"preview", "import"}:
@@ -359,7 +405,8 @@ def onboarding_wizard(request, session_id=None):
                                     if _save_step(request, session, step, values):
                                         messages.success(
                                             request,
-                                            f"Imported {imported_count} student record(s).",
+                                            f"Imported {imported_count} "
+                                            f"student{'' if imported_count == 1 else 's'}.",
                                         )
                                         return redirect(
                                             "platform_console:onboarding_wizard",
@@ -372,7 +419,7 @@ def onboarding_wizard(request, session_id=None):
                                 ):
                                     messages.error(
                                         request,
-                                        "Preview this exact roster file before confirming its import.",
+                                        "Check this file first, then confirm the import.",
                                     )
                                 preview_values = {
                                     "roster_preview_sha256": (
@@ -389,8 +436,6 @@ def onboarding_wizard(request, session_id=None):
                                 )
                     except (ValidationError, CommandError) as error:
                         _show_step_error(request, step_form, error)
-            else:
-                _show_form_errors(request, step_form)
         elif step_form and step_form.is_valid():
             values = dict(step_form.cleaned_data)
             starts_from_enquiry = session.pk is None and session.lead is not None
@@ -405,8 +450,9 @@ def onboarding_wizard(request, session_id=None):
                     "platform_console:onboarding_wizard",
                     session_id=session.pk,
                 )
-        elif step_form:
-            _show_form_errors(request, step_form)
+
+        if step_form is not None and step_form.errors:
+            show_first_error(step_form)
 
     context = {
         **_job_progress_context(session),
@@ -457,7 +503,9 @@ def onboarding_wizard(request, session_id=None):
             if step == 4
             else None
         ),
-        "platform_page_heading": "Onboarding",
+        "can_edit_setup": is_platform_owner(request.user),
+        "platform_page_heading": (session.step_data or {}).get("school_name")
+        or "New school",
         "show_console_shell": True,
     }
     return render(
@@ -707,11 +755,11 @@ def _save_step(request, session, step, values):
     messages.success(
         request,
         (
-            "Onboarding complete. Once the school is active, send the "
+            "Setup complete. Once the school is active, send the "
             "administrator a sign-in link from the school's page."
         )
         if step == 10
-        else f"Onboarding step {step} saved.",
+        else f"Step {step} saved.",
     )
     return True
 
@@ -745,18 +793,13 @@ def _uploaded_file_digest(uploaded_file):
     return digest.hexdigest()
 
 
-def _show_form_errors(request, form):
-    for errors in form.errors.values():
-        for error in errors:
-            messages.error(request, error)
-
-
 def _show_step_error(request, form, error):
     errors = error.messages if isinstance(error, ValidationError) else [str(error)]
     for message in errors:
-        messages.error(request, message)
         if form is not None:
             form.add_error(None, message)
+        else:
+            messages.error(request, message)
 
 
 @require_POST
@@ -766,7 +809,7 @@ def onboarding_start_provision(request, session_id):
     if session.completed_step < 4:
         messages.error(
             request,
-            "Complete steps 1-4 before queuing provisioning.",
+            "Complete steps 1 to 4 before creating the school.",
         )
         return redirect(
             "platform_console:onboarding_wizard",
@@ -781,15 +824,15 @@ def onboarding_start_provision(request, session_id):
             request,
             "Choose the school's levels before creating it."
             if missing == ["enabled_levels"]
-            else "Missing required setup fields: "
-            + ", ".join(name.replace("_", " ") for name in missing),
+            else "Some details are missing: "
+            + ", ".join(_FIELD_NAMES.get(name, name) for name in missing),
         )
         return redirect(
             reverse("platform_console:onboarding_wizard", args=[session.pk]) + "?step=1"
         )
     try:
         queue_onboarding_provision(session, operator=request.user.get_username())
-        messages.success(request, "Provisioning job queued.")
+        messages.success(request, "The school is being created. This can take a few minutes.")
     except ValueError as error:
         messages.info(request, str(error))
     return redirect("platform_console:onboarding_wizard", session_id=session.pk)

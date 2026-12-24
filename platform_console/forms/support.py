@@ -15,16 +15,22 @@ TEXT_CONTROL_CLASS = (
 
 
 class SupportTicketForm(forms.Form):
-    tenant = forms.ModelChoiceField(queryset=None)
-    subject = forms.CharField(max_length=200)
-    category = forms.ChoiceField(choices=SupportTicket.Category.choices)
+    tenant = forms.ModelChoiceField(
+        queryset=None, label="School", empty_label="Choose a school"
+    )
+    subject = forms.CharField(max_length=200, label="What is the problem?")
+    category = forms.ChoiceField(
+        choices=SupportTicket.Category.choices, label="Type of problem"
+    )
     priority = forms.ChoiceField(
         choices=SupportTicket.Priority.choices,
         initial=SupportTicket.Priority.NORMAL,
     )
-    requester_name = forms.CharField(max_length=150)
-    requester_email = forms.EmailField(required=False)
-    requester_phone = forms.CharField(max_length=30, required=False)
+    requester_name = forms.CharField(max_length=150, label="Who asked")
+    requester_email = forms.EmailField(required=False, label="Their email")
+    requester_phone = forms.CharField(
+        max_length=30, required=False, label="Their phone"
+    )
 
     def __init__(self, *args, **kwargs):
         from tenancy.models import Tenant
@@ -46,6 +52,8 @@ class SupportTicketUpdateForm(forms.Form):
         .distinct()
         .order_by("username"),
         required=False,
+        label="Handled by",
+        empty_label="No one yet",
     )
 
     def __init__(self, *args, **kwargs):
@@ -55,8 +63,12 @@ class SupportTicketUpdateForm(forms.Form):
 
 
 class SupportTicketMessageForm(forms.Form):
-    body = forms.CharField(widget=forms.Textarea(attrs={"rows": 5}))
-    is_internal = forms.BooleanField(required=False)
+    body = forms.CharField(label="Reply", widget=forms.Textarea(attrs={"rows": 5}))
+    is_internal = forms.BooleanField(
+        required=False,
+        label="Private note",
+        help_text="Only owners and the support team see it. The school does not.",
+    )
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -67,8 +79,16 @@ class SupportTicketMessageForm(forms.Form):
 
 
 class SupportAccessTokenForm(forms.Form):
-    tenant = forms.ModelChoiceField(queryset=None)
-    ttl_hours = forms.IntegerField(min_value=1, max_value=168, initial=4)
+    tenant = forms.ModelChoiceField(
+        queryset=None, label="School", empty_label="Choose a school"
+    )
+    ttl_hours = forms.IntegerField(
+        min_value=1,
+        max_value=168,
+        initial=4,
+        label="Hours it works for",
+        help_text="Up to 168 (7 days).",
+    )
     reason = forms.CharField(max_length=300)
 
     def __init__(self, *args, **kwargs):
@@ -85,6 +105,16 @@ class HelpArticleForm(forms.ModelForm):
         model = HelpArticle
         fields = ("title", "slug", "category", "summary", "body", "is_published")
         widgets = {"body": forms.Textarea(attrs={"rows": 12})}
+        labels = {
+            "slug": "Name in the web address",
+            "summary": "Short summary",
+            "body": "Article",
+            "is_published": "Schools can read it",
+        }
+        help_texts = {
+            "slug": "Letters, numbers and dashes only, such as reset-a-password.",
+            "category": "Articles are grouped under this, such as Accounts.",
+        }
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)

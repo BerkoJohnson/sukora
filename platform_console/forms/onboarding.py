@@ -37,6 +37,13 @@ FILE_CONTROL_CLASS = (
 )
 
 
+DOMAIN_HELP = "The web address people will use, such as school.example.org."
+DOMAIN_CHECKED = "I have checked that the school or Eden owns this domain"
+DOMAIN_CHECKED_ERRORS = {
+    "required": "Check who owns the domain, then tick this box."
+}
+
+
 class StyledOnboardingForm(forms.Form):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -100,9 +107,16 @@ class OnboardingLevelsForm(StyledOnboardingForm):
 
 class OnboardingIdentityForm(OnboardingLevelsForm):
     school_name = forms.CharField(max_length=150)
-    schema_name = forms.SlugField(max_length=63)
-    domain = forms.CharField(max_length=253)
-    confirmed = forms.BooleanField(required=True)
+    schema_name = forms.SlugField(
+        max_length=63,
+        label="School ID",
+        help_text="A short name in small letters, such as north_senior. "
+        "It cannot change later.",
+    )
+    domain = forms.CharField(max_length=253, help_text=DOMAIN_HELP)
+    confirmed = forms.BooleanField(
+        required=True, label=DOMAIN_CHECKED, error_messages=DOMAIN_CHECKED_ERRORS
+    )
 
     field_order = (
         "school_name",
@@ -118,34 +132,40 @@ class OnboardingIdentityForm(OnboardingLevelsForm):
 
 
 class OnboardingDomainForm(StyledOnboardingForm):
-    domain = forms.CharField(max_length=253)
-    confirmed = forms.BooleanField(required=True)
+    domain = forms.CharField(max_length=253, help_text=DOMAIN_HELP)
+    confirmed = forms.BooleanField(
+        required=True, label=DOMAIN_CHECKED, error_messages=DOMAIN_CHECKED_ERRORS
+    )
 
     def clean_domain(self):
         return normalize_domain(self.cleaned_data["domain"])
 
 
 class OnboardingPlanForm(StyledOnboardingForm):
-    plan_tier = forms.ChoiceField(choices=PlanTier.choices)
-    billing_cycle = forms.ChoiceField(choices=BillingCycle.choices)
+    plan_tier = forms.ChoiceField(choices=PlanTier.choices, label="Plan")
+    billing_cycle = forms.ChoiceField(choices=BillingCycle.choices, label="Pays")
     currency = forms.CharField(max_length=3, initial="GHS")
     subscription_start = forms.DateField(
         required=False,
+        label="First day",
         widget=forms.DateInput(attrs={"type": "date"}),
     )
     subscription_end = forms.DateField(
         required=False,
+        label="Last day",
         widget=forms.DateInput(attrs={"type": "date"}),
     )
     extra_student_blocks = forms.IntegerField(
         min_value=0,
         required=False,
         initial=0,
-        help_text="Extra +100 student blocks @ GH₵200/term (Termly or Annual only).",
+        help_text="Each adds 100 students for GHS 200 a term. "
+        "Not for schools that pay monthly.",
     )
     priority_support_enabled = forms.BooleanField(
         required=False,
-        help_text="GH₵300/term on Starter/Standard; Included on Premium.",
+        label="Priority support",
+        help_text="GHS 300 a term on Starter and Standard. Included in Premium.",
     )
 
     def clean(self):
@@ -157,58 +177,72 @@ class OnboardingPlanForm(StyledOnboardingForm):
         start = cleaned.get("subscription_start")
         end = cleaned.get("subscription_end")
         if start and end and end < start:
-            self.add_error("subscription_end", "Subscription end date cannot precede start date.")
+            self.add_error("subscription_end", "The last day must be on or after the first day.")
         if cycle == BillingCycle.MONTHLY:
             if blocks > 0:
                 self.add_error(
                     "extra_student_blocks",
-                    "Additional student capacity blocks are termly or annual only.",
+                    "Extra student blocks are for schools that pay by term or year.",
                 )
             if support and tier in {PlanTier.STARTER, PlanTier.STANDARD}:
                 self.add_error(
                     "priority_support_enabled",
-                    "Recurring priority support is billed termly or annually.",
+                    "Priority support is for schools that pay by term or year.",
                 )
         return cleaned
 
 
 class OnboardingFeaturesForm(StyledOnboardingForm):
     ADDON_CHOICES = (
-        ("student_identity", "Student Identity (Included in all plans)"),
-        ("boarding_management", "Boarding Management (Included — uncheck for pure day schools)"),
-        ("movement_safety", "Movement & Safety (Included in all plans)"),
-        ("student_welfare", "Student Welfare / Sick Bay (Included in all plans)"),
-        ("guardian_communication", "Guardian Communication (Included; SMS/WhatsApp usage billed separately)"),
-        ("insights_reporting", "Insights & Reporting incl. Daily Digest (Included in all plans)"),
+        ("student_identity", "Student ID cards and QR codes"),
+        ("boarding_management", "Boarding (untick for a day school)"),
+        ("movement_safety", "Exeats and gate records"),
+        ("student_welfare", "Sick bay, conduct and welfare"),
+        ("guardian_communication", "SMS, WhatsApp and guardian help"),
+        ("insights_reporting", "Reports and the daily digest"),
     )
     addon_features = forms.MultipleChoiceField(
         choices=ADDON_CHOICES,
         required=False,
         widget=forms.CheckboxSelectMultiple,
-        label="Enabled software module groups (all included)",
-        help_text="All module groups are included in every subscription band at no extra software fee. Uncheck any workflow this school does not operate.",
+        label="Features this school will use",
+        help_text="All of these are in every plan. Untick what the school does not need.",
     )
-    max_students = forms.IntegerField(min_value=0, required=False)
-    max_staff = forms.IntegerField(min_value=0, required=False)
+    max_students = forms.IntegerField(
+        min_value=0,
+        required=False,
+        label="Most students allowed",
+        help_text="Leave empty to use the plan's limit.",
+    )
+    max_staff = forms.IntegerField(
+        min_value=0,
+        required=False,
+        label="Most staff who can sign in",
+        help_text="Leave empty to use the plan's limit.",
+    )
     custom_base_price = forms.DecimalField(
         min_value=0,
         required=False,
-        label="Enterprise custom fee (if negotiated)",
+        label="Agreed price (GHS)",
+        help_text="Enterprise plan only.",
     )
     custom_student_capacity = forms.IntegerField(
         min_value=0,
         required=False,
-        label="Enterprise custom student capacity",
+        label="Agreed number of students",
+        help_text="Enterprise plan only.",
     )
     custom_staff_capacity = forms.IntegerField(
         min_value=0,
         required=False,
-        label="Enterprise custom active staff capacity",
+        label="Agreed number of staff",
+        help_text="Enterprise plan only.",
     )
     enterprise_contract_ref = forms.CharField(
         max_length=100,
         required=False,
-        label="Enterprise contract reference",
+        label="Contract number",
+        help_text="Enterprise plan only.",
     )
 
     def __init__(
@@ -250,10 +284,17 @@ class OnboardingFeaturesForm(StyledOnboardingForm):
 
 class OnboardingAdminForm(StyledOnboardingForm):
     username = forms.CharField(max_length=150, required=False)
-    email = forms.EmailField(required=False)
+    email = forms.EmailField(
+        required=False, help_text="The sign-in link is sent here."
+    )
     first_name = forms.CharField(max_length=150, required=False)
     last_name = forms.CharField(max_length=150, required=False)
-    create_admin = forms.BooleanField(required=False, initial=True)
+    create_admin = forms.BooleanField(
+        required=False,
+        initial=True,
+        label="Add this administrator now",
+        help_text="A school cannot open until it has an administrator.",
+    )
 
     def clean(self):
         cleaned_data = super().clean()
@@ -437,21 +478,26 @@ class OnboardingStructureForm(StyledOnboardingForm):
 class OnboardingRosterForm(StyledOnboardingForm):
     roster_file = forms.FileField(
         required=False,
+        label="Student list file",
         widget=forms.ClearableFileInput(attrs={"accept": ".csv,.xlsx"}),
     )
-    skip_roster = forms.BooleanField(required=False)
+    skip_roster = forms.BooleanField(
+        required=False, label="Skip this, the school will add students later"
+    )
 
     def clean(self):
         cleaned_data = super().clean()
         if cleaned_data.get("skip_roster") and cleaned_data.get("roster_file"):
             raise forms.ValidationError(
-                "Choose either a roster file or Skip roster, not both."
+                "Choose a file or skip this step, not both."
             )
         return cleaned_data
 
 
 class OnboardingReadinessForm(StyledOnboardingForm):
-    activate_after_ready = forms.BooleanField(required=False)
+    activate_after_ready = forms.BooleanField(
+        required=False, label="Open the school as soon as setup is complete"
+    )
 
 
 class InlineStructureForm(StyledOnboardingForm):

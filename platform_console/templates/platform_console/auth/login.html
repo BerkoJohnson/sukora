@@ -13,7 +13,7 @@
       <h1 class="mt-2 text-2xl font-bold tracking-tight text-white">Platform Console</h1>
       <p class="mt-2 text-sm leading-6 text-slate-400">Sign in with an authorized platform operator account.</p>
     </div>
-    <form method="post" class="space-y-5">
+    <form method="post" data-lock-submit class="space-y-5">
       {% csrf_token %}
       <div>
         <label for="username" class="mb-2 block text-sm font-medium text-slate-300">Username</label>
@@ -28,6 +28,6 @@
       </button>
     </form>
     <p class="mt-5 text-center text-sm"><a href="{% url 'platform_console:password_forgot' %}" class="font-semibold text-violet-300 hover:text-violet-200">Forgot password?</a></p>
-    <p class="mt-6 text-center text-xs text-slate-500">Access is restricted to provisioned Platform Console operators.</p>
+    <p class="mt-6 text-center text-xs text-slate-500">Only people who have been added to this console can sign in.</p>
   </section>
 {% endblock %}

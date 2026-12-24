@@ -1,26 +1,22 @@
 {% extends "platform_console/base.html" %}
 
-{% block title %}Background jobs · Platform Console{% endblock %}
+{% block title %}Jobs · Platform Console{% endblock %}
 
 {% block content %}
   <section class="mb-4 flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-700 dark:bg-slate-800 sm:flex-row sm:items-end sm:justify-between">
     <div class="min-w-0">
       <p class="text-[11px] font-semibold uppercase tracking-[0.18em] text-violet-700 dark:text-violet-300">System</p>
-      <h1 class="mt-2 break-words text-2xl font-bold text-slate-950 dark:text-white">Background jobs</h1>
+      <h1 class="mt-2 break-words text-2xl font-bold text-slate-950 dark:text-white">Jobs</h1>
       <p class="mt-1 text-sm text-slate-600 dark:text-slate-300">School setups and backups that run on their own.</p>
     </div>
   </section>
-  <nav class="mb-4 flex gap-2 overflow-x-auto" aria-label="Job status filters">
-    {% for value, name, total in status_filters %}
-      <a href="{% url 'platform_console:job_list' %}?status={{ value }}" {% if selected_status == value %}aria-current="page"{% endif %} class="min-h-10 whitespace-nowrap rounded-lg px-3 py-2 text-sm font-semibold {% if selected_status == value %}bg-violet-50 text-violet-700 dark:bg-violet-500/10 dark:text-violet-300{% else %}text-slate-600 dark:text-slate-300{% endif %}">{{ name }} <span class="font-normal">{{ total }}</span></a>
-    {% endfor %}
-  </nav>
+  {% include "platform_console/partials/status_tabs.html" with tabs_label="Job status" %}
 
   {% if runner_looks_stopped %}
     <p role="status" class="mb-4 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200">Jobs are waiting but none is running. The program that runs jobs on the server may have stopped. Ask whoever looks after the server to check it.</p>
   {% endif %}
 
-  <section id="job-list" class="overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-800" aria-label="Background jobs" {% if jobs_are_moving and not runner_looks_stopped %}hx-get="{{ request.get_full_path }}" hx-trigger="every 5s" hx-select="#job-list" hx-swap="outerHTML"{% endif %}>
+  <section id="job-list" class="overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-800" aria-label="Jobs" {% if jobs_are_moving and not runner_looks_stopped %}hx-get="{{ request.get_full_path }}" hx-trigger="every 5s" hx-select="#job-list" hx-swap="outerHTML"{% endif %}>
     {% if jobs %}
       <ul class="divide-y divide-slate-100 dark:divide-slate-700">
         {% for job in jobs %}{% include "platform_console/jobs/row.html" with show_school=True %}{% endfor %}

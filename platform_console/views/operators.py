@@ -6,6 +6,7 @@ from django.views.decorators.http import require_POST
 
 from platform_console.decorators import platform_owner_required
 from platform_console.forms.operators import OperatorCreateForm, OperatorEditForm
+from platform_console.views.activity import show_first_error
 from platform_console.views.auth import console_base_url
 from tenancy.services.operators import (
     ROLE_LABELS,
@@ -88,8 +89,8 @@ def operator_new(request):
         request,
         "platform_console/operators/form.html",
         {
-            "form": form,
-            "platform_page_heading": "Operators",
+            "form": show_first_error(form),
+            "platform_page_heading": "Add operator",
             "show_console_shell": True,
         },
     )
@@ -126,8 +127,8 @@ def operator_detail(request, user_id):
             ),
             "is_self": user.pk == request.user.pk,
             "has_password": user.has_usable_password(),
-            "form": form,
-            "platform_page_heading": "Operators",
+            "form": show_first_error(form),
+            "platform_page_heading": user.get_full_name() or user.get_username(),
             "show_console_shell": True,
         },
     )
