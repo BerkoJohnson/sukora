@@ -158,7 +158,7 @@
           <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
             {% for row in student_rows %}
             <tr data-table-pagination-index="{{ forloop.counter0 }}" x-show="rowIsVisible({{ forloop.counter0 }})">
-              <td class="px-3 py-2 font-bold text-slate-900 dark:text-white whitespace-nowrap">{{ row.student.full_name }}</td>
+              <td class="px-3 py-2 font-bold text-slate-900 dark:text-white whitespace-nowrap">{{ row.student.full_name }}{% if row.student.class_group_id != class_group.pk %} <span class="font-normal text-slate-500 dark:text-slate-400">({{ row.student.class_group.name|default:"No class" }})</span>{% endif %}</td>
               {% for cell in row.cw_cells %}
               <td class="px-3 py-2">
                 {% if can_edit_gradebook %}

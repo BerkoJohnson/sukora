@@ -188,6 +188,29 @@ your statement, then print the receipt.
 total. Add a note if it does not match. No more cash can be added to that day afterwards, so
 close only when you have finished.
 
+### 2.12 Choose subjects for SHS students
+
+Students take every subject taught to their class until you change it. The Academic Head and
+administrators can make changes. Form Masters can view their own class.
+
+Open **Subject choices** beside the class on the **Academic Head** page, or from its broadsheet.
+
+**Leave out a subject.** Untick it beside the student's name, then choose **Save choices**. Core
+subjects are listed at the top of the page and cannot be left out.
+
+**Add a subject from another class.** Under **Add a subject from another class**, choose the
+student, then the subject and class. Choose **Add subject**. The student now appears on that
+class's lesson register and mark sheet. To undo it, choose **Remove** beside the subject.
+
+**Read the warnings.** The **To check** column shows lesson clashes, too few or too many subjects,
+and Form 3 students with more than 9 examined subjects. Warnings do not stop you saving.
+
+**Start a new school year.** Choose **Use last year's choices**. SUKORA lists any subject whose
+class it cannot match, so that you can add it with another class or choose **Leave out**.
+
+You cannot drop or move a subject once the student has marks in it this term. Clear those marks
+first or wait until next term. Results from earlier terms are kept.
+
 ## 3. Capacity exceptions
 
 Dormitory capacity is blocked by default. Only the Headmaster/ADMIN or Senior

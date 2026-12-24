@@ -4436,6 +4436,39 @@ class ParallelSubjectGroupForm(forms.ModelForm):
         return cleaned_data
 
 
+class OtherClassSubjectForm(forms.Form):
+    """Add a subject a student takes with another class."""
+
+    student = forms.ModelChoiceField(
+        queryset=Student.objects.none(),
+        empty_label="Choose a student",
+        widget=forms.Select(attrs={"class": _INPUT_CLASS}),
+    )
+    offer = forms.ModelChoiceField(
+        label="Subject and class",
+        queryset=TeacherClassification.objects.none(),
+        empty_label="Choose a subject",
+        widget=forms.Select(attrs={"class": _INPUT_CLASS}),
+    )
+
+    def __init__(self, *args, students=(), offers=(), **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["student"].queryset = Student.objects.filter(
+            pk__in=[student.pk for student in students]
+        ).order_by("full_name")
+        self.fields["student"].label_from_instance = lambda student: (
+            f"{student.full_name} ({student.admission_no})"
+        )
+        self.fields["offer"].queryset = (
+            TeacherClassification.objects.filter(pk__in=[offer.pk for offer in offers])
+            .select_related("subject", "class_group")
+            .order_by("subject__name", "class_group__name")
+        )
+        self.fields["offer"].label_from_instance = lambda offer: (
+            f"{offer.subject.name} with {offer.class_group.name}"
+        )
+
+
 class TeacherClassificationForm(forms.ModelForm):
     class Meta:
         model = TeacherClassification

@@ -440,6 +440,21 @@ class IncidentReferralApiTests(AcademicsApiTestCase):
             **auth(issue_token(self.teacher)),
         )
 
+    def test_the_lesson_register_follows_subject_choices(self):
+        from core.models import StudentSubjectChoice
+
+        StudentSubjectChoice.objects.create(
+            academic_year=self.year, student=self.other, subject=self.subject
+        )
+        path = f"academics/classes/{self.class_a.pk}/subjects/{self.subject.pk}/attendance/"
+        response = self.client.get(
+            f"/api/v1/{path}", **auth(issue_token(self.teacher))
+        )
+        self.assertEqual(response.status_code, 200, response.content)
+        names = {row["full_name"] for row in response.json()["data"]["rows"]}
+        self.assertIn(self.present.full_name, names)
+        self.assertNotIn(self.other.full_name, names)
+
     def test_referral_errors_are_reported_clearly(self):
         Student.objects.filter(pk=self.other.pk).update(
             status=Student.EnrollmentStatus.WITHDRAWN

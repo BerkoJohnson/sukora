@@ -566,6 +566,11 @@ urlpatterns = [
         name="class_broadsheet",
     ),
     path(
+        "teaching/classes/<uuid:class_pk>/subjects/",
+        teacher_views.subject_choices_view,
+        name="subject_choices",
+    ),
+    path(
         "teaching/students/<uuid:student_pk>/report-card/",
         teacher_views.student_report_card_view,
         name="student_report_card",

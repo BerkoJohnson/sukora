@@ -49,7 +49,15 @@ Do not use this as a second task plan or copy unrelated task details into it.
 - `ClassGroup.uses_secondary_records` and `ClassGroup.form_master_label` answer for one class, `SchoolConfiguration` for the school. In `core/services/reports.py`, `_groups_by_class()` swaps house and dormitory columns for the class, and a basic school's welfare report is `_sick_bay_visits_report`. Combined schools keep the house columns.
 - WhatsApp: only parents with an SHS or SHTS child get the exeat and housemaster options; menu numbers shift to match. `GroupSMSCampaign.Scope.ALL_STUDENTS` is offered only to schools with basic levels.
 - Left as it is on purpose: house and exeat fields in mobile API responses, "Day" on ID cards, and seeded conduct categories and WhatsApp help topics that mention house staff or exeats, which schools can edit.
-- Tests: `core.test_school_type_views` opens every page as each role and scans the words on it. Run it on a fresh database: `--keepdb` can lose the seeded categories. An SHS student taking a subject from another programme is a later stage.
+- Tests: `core.test_school_type_views` opens every page as each role and scans the words on it. Run it on a fresh database: `--keepdb` can lose the seeded categories.
+
+## SHS Subject Choices — `D25` (2026-12-24)
+- `StudentSubjectChoice` stores only differences from the class. No row means the student takes the subject with their own class, a blank `class_group` means not taken, and a set one means taken with that class.
+- Never build a subject register from `class_group` alone. Use `students_taking` or `taking_q` in `core/services/subject_choices.py`. `class_work_q` finds a class's results and lesson records, including subjects its students take elsewhere. `register_changes` corrects per-class counts.
+- `ranked_q` decides who has a position. A student who dropped a subject keeps the position they earned; one who only moved class still loses it, as before.
+- Write choices only through `core/services/subject_choices.py`, which applies the rules and writes the audit event. Django Admin is read-only.
+- Daily class attendance still lists the whole class. The timetable generator does not know about choices.
+- Tests: `core.test_subject_choices`.
 
 ## Platform Feature Catalog
 - The six consolidated feature keys are defined by `tenancy.entitlements.CANONICAL_FEATURE_GROUPS`; `tenancy.services.feature_catalog` supplies their catalog metadata and an owner-triggered, idempotent creator for missing `FeatureGroupDefinition` rows.

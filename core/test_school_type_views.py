@@ -69,6 +69,7 @@ SECONDARY_PAGES = (
     "exeat_list", "exeat_create", "house_list", "roll_call_sessions", "gate_security",
     "boarding_kpi", "boarding_demographics", "domestic_head_dashboard",
     "gate_dashboard", "gate_visitors", "late_return_incidents", "exeat_approvals",
+    "subject_choices",
 )
 BASIC_ROLES = (
     StaffRole.ADMIN, StaffRole.ACADEMIC_HEAD, StaffRole.HOD, StaffRole.FORM_MASTER,
@@ -449,8 +450,14 @@ class CombinedPageTests(PageSweep):
             self.assertNotRegex(
                 visible_text(response), r"(?i)exeat|dormitor|pass check"
             )
+        # The pages above opened the Primary class, which has no subject choices.
+        self.assertFalse([role for name, role in opened if name == "subject_choices"])
+        admin = self.client_for(self.staff[StaffRole.ADMIN])
+        shs = reverse("core:subject_choices", args=[self.classes["SHS"].pk])
+        self.assertEqual(admin.get(shs).status_code, 200)
         for name in SECONDARY_PAGES:
-            self.assertIn((name, StaffRole.ADMIN), opened)
+            if name != "subject_choices":
+                self.assertIn((name, StaffRole.ADMIN), opened)
             for role in class_staff:
                 self.assertNotIn((name, role), opened)
 

@@ -18,7 +18,11 @@ from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
-from core.forms import TeacherIncidentReportForm, TeacherIncidentReviewForm
+from core.forms import (
+    OtherClassSubjectForm,
+    TeacherIncidentReportForm,
+    TeacherIncidentReviewForm,
+)
 from core.models import (
     AcademicTerm,
     AcademicYear,
@@ -69,9 +73,22 @@ from core.permissions import (
     get_teaching_eligible_profiles_queryset,
     is_academic_head_or_admin,
     is_active_workspace,
+    is_form_master_for_class,
     is_form_master_user,
     resolve_active_workspace,
     role_required,
+)
+from core.services.subject_choices import (
+    MAXIMUM_EXAMINED,
+    MAXIMUM_SUBJECTS,
+    MINIMUM_SUBJECTS,
+    ClassChoices,
+    copy_last_years_choices,
+    last_years_choices,
+    leave_other_class,
+    save_class_choices,
+    students_taking,
+    take_in_other_class,
 )
 from core.services.teacher_conduct import (
     review_teacher_incident,
@@ -1834,11 +1851,7 @@ def lesson_attendance_view(request, class_pk, subject_pk):
     ):
         raise PermissionDenied("You are not assigned to record attendance for this class and subject.")
 
-    students = list(
-        Student.objects.filter(
-            class_group=class_group, status=Student.EnrollmentStatus.ENROLLED
-        ).order_by("full_name")
-    )
+    students = list(students_taking(class_group, subject, selected_year))
 
     target_date = _parse_iso_date(
         request.GET.get("attendance_date") or request.POST.get("attendance_date")
@@ -2069,11 +2082,7 @@ def subject_assessment_view(request, class_pk, subject_pk):
         },
     )
 
-    students = list(
-        Student.objects.filter(
-            class_group=class_group, status=Student.EnrollmentStatus.ENROLLED
-        ).order_by("full_name")
-    )
+    students = list(students_taking(class_group, subject, selected_year))
     classworks = list(assessment.classworks.order_by("date_conducted", "created_at"))
 
     if request.method == "POST":
@@ -2529,6 +2538,162 @@ def class_broadsheet_view(request, class_pk):
     )
 
 
+def _subject_choice_target(choices, raw_value):
+    """Read the ``student:subject`` value sent by a row's button."""
+    student_id, _, subject_id = (raw_value or "").partition(":")
+    student_id = _uuid_or_none(student_id)
+    student = next((s for s in choices.students if s.pk == student_id), None)
+    subject = Subject.objects.filter(pk=_uuid_or_none(subject_id)).first()
+    if student is None or subject is None:
+        raise ValidationError("Choose an enrolled student in this class and a subject.")
+    return student, subject
+
+
+def _save_subject_choices(request, choices):
+    """Apply one change from the subject choices page and report the outcome."""
+    action = request.POST.get("action", "")
+    if action == "save":
+        taken = {
+            pk: set()
+            for pk in map(_uuid_or_none, request.POST.getlist("student"))
+            if pk
+        }
+        for value in request.POST.getlist("take"):
+            student_id, _, subject_id = value.partition(":")
+            taken.get(_uuid_or_none(student_id), set()).add(_uuid_or_none(subject_id))
+        shown = set(map(_uuid_or_none, request.POST.getlist("subject")))
+        changed, problems = save_class_choices(choices, taken, shown, request.user)
+        done = f"Saved subject choices for {changed} student(s)." if changed else ""
+    elif action == "copy":
+        changed, problems = copy_last_years_choices(choices, request.user)
+        done = f"Copied {changed} choice(s) from last year." if changed else ""
+    elif action == "add":
+        form = OtherClassSubjectForm(
+            request.POST, students=choices.students, offers=choices.offers()
+        )
+        if not form.is_valid():
+            raise ValidationError("Choose a student, and a subject with its class.")
+        student, offer = form.cleaned_data["student"], form.cleaned_data["offer"]
+        take_in_other_class(
+            choices, student, offer.class_group, offer.subject, request.user
+        )
+        problems = choices.clashes().get(student.pk, [])
+        done = (
+            f"{student.full_name} now takes {offer.subject.name} with "
+            f"{offer.class_group.name}."
+        )
+    elif action == "leave":
+        student, subject = _subject_choice_target(choices, request.POST.get("choice"))
+        leave_other_class(choices, student, subject, request.user)
+        problems = []
+        done = f"{student.full_name} no longer takes {subject.name} with another class."
+    else:
+        raise ValidationError("Choose what to change.")
+    if done:
+        messages.success(request, done)
+    elif not problems:
+        messages.info(request, "Nothing was changed.")
+    for problem in problems:
+        messages.warning(request, problem)
+
+
+@never_cache
+@login_required
+@tenant_feature_required("academic_features")
+@require_http_methods(["GET", "POST"])
+def subject_choices_view(request, class_pk):
+    """Which subjects each student in an SHS or SHTS class takes."""
+    class_group = get_object_or_404(
+        ClassGroup.objects.select_related("programme", "campus"), pk=class_pk
+    )
+    selected_year, _term = _resolve_active_year_and_term(
+        request, class_group=class_group
+    )
+    if not class_group.uses_secondary_records or not can_access_class_group(
+        request.user, class_group, academic_year=selected_year
+    ):
+        raise Http404("No class group matches the given query.")
+    can_edit = request.user.is_superuser or is_academic_head_or_admin(request.user)
+    if not (
+        can_edit
+        or is_form_master_for_class(
+            request.user, class_group, academic_year=selected_year
+        )
+    ):
+        raise PermissionDenied(
+            f"Only {staff_role_label(StaffRole.FORM_MASTER)}s and Academic Leadership may view subject choices."
+        )
+    if selected_year is None:
+        messages.error(request, "Set up an active Academic Year first.")
+        return redirect("core:teaching_hub")
+
+    choices = ClassChoices(class_group, selected_year)
+    if request.method == "POST":
+        if not can_edit:
+            raise PermissionDenied(
+                "Only the Academic Head or an administrator may change subject choices."
+            )
+        try:
+            _save_subject_choices(request, choices)
+        except ValidationError as error:
+            messages.error(request, " ".join(error.messages))
+        return _redirect_with_year(
+            request, "core:subject_choices", selected_year, class_pk=class_group.pk
+        )
+
+    can_edit = can_edit and selected_year.is_current
+    clashes = choices.clashes()
+    rows = []
+    for student in choices.students:
+        recorded = choices.choices.get(student.pk, {})
+        total, examined = choices.counts(student)
+        cells = []
+        for subject in choices.electives:
+            choice = recorded.get(subject.pk)
+            cells.append(
+                {
+                    "subject": subject,
+                    "taken": choice is None,
+                    "elsewhere": choice.class_group if choice else None,
+                }
+            )
+        rows.append(
+            {
+                "student": student,
+                "cells": cells,
+                "elsewhere": choices.taken_elsewhere(student),
+                "total": total,
+                "examined": examined,
+                "warnings": choices.warnings(student) + clashes.get(student.pk, []),
+            }
+        )
+    ready, unplaced = last_years_choices(choices) if can_edit else ([], [])
+    return render(
+        request,
+        "core/teachers/subject_choices.html",
+        {
+            "class_group": class_group,
+            "selected_year": selected_year,
+            "can_edit": can_edit,
+            "choices": choices,
+            "rows": rows,
+            "to_check": sum(1 for row in rows if row["warnings"]),
+            "form": (
+                OtherClassSubjectForm(
+                    students=choices.students, offers=choices.offers()
+                )
+                if can_edit
+                else None
+            ),
+            "last_year_ready": len(ready),
+            "last_year_unplaced": unplaced,
+            "minimum_subjects": MINIMUM_SUBJECTS,
+            "maximum_subjects": MAXIMUM_SUBJECTS,
+            "maximum_examined": MAXIMUM_EXAMINED,
+        },
+    )
+
+
 @never_cache
 @login_required
 @tenant_feature_required("academic_features")
@@ -2633,7 +2798,8 @@ def student_report_card_view(request, student_pk):
         rows = []
         for row in report_card["subjects"]:
             cells = [
-                row["subject"].display_label,
+                row["subject"].display_label
+                + (f" (with {row['taken_with'].name})" if row["taken_with"] else ""),
                 str(row["scaled_classwork"]),
                 str(row["scaled_exam"]),
                 str(row["total_score"]),

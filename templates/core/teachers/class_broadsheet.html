@@ -6,6 +6,7 @@
 <div class="mx-auto max-w-7xl rounded-xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-700 dark:bg-slate-900">
   <header class="border-b border-slate-200 pb-4 dark:border-slate-700">
     <div class="mb-3 text-right print:hidden">
+      {% if class_group.uses_secondary_records %}<a href="{% url 'core:subject_choices' class_group.pk %}" class="mr-2 inline-flex rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700 dark:border-slate-700 dark:text-slate-200">Subject choices</a>{% endif %}
       <a href="?format=pdf" class="inline-flex rounded-lg bg-slate-900 px-3 py-2 text-sm font-semibold text-white">Download PDF</a>
     </div>
     <h1 class="text-xl font-bold text-slate-900 dark:text-white">Terminal Assessment Broadsheet</h1>

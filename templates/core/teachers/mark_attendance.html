@@ -100,7 +100,7 @@
               <span class="inline-flex rounded-full bg-indigo-100 px-2 py-0.5 text-[10px] font-semibold text-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300">Official Activity</span>
               {% endif %}
             </div>
-            <div class="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">{{ row.student.admission_no }}{% if row.student.uses_secondary_records %} · {{ row.student.get_residency_display }}{% endif %}</div>
+            <div class="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">{{ row.student.admission_no }}{% if row.student.class_group_id != class_group.pk %} · {{ row.student.class_group.name|default:"No class" }}{% endif %}{% if row.student.uses_secondary_records %} · {{ row.student.get_residency_display }}{% endif %}</div>
           </div>
 
           <!-- Single-Row Status Buttons (icons + text desktop/tablets, icons-only mobile) -->

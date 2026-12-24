@@ -37,7 +37,7 @@
       <tbody>
         {% for row in report_card.subjects %}
         <tr class="border-b border-slate-100 dark:border-slate-800">
-          <td class="px-2 py-2">{{ row.subject.display_label }}</td>
+          <td class="px-2 py-2">{{ row.subject.display_label }}{% if row.taken_with %} <span class="text-xs text-slate-500 dark:text-slate-400">(with {{ row.taken_with.name }})</span>{% endif %}</td>
           <td class="px-2 py-2 text-center">{{ row.scaled_classwork }}</td>
           <td class="px-2 py-2 text-center">{{ row.scaled_exam }}</td>
           <td class="px-2 py-2 text-center font-semibold">{{ row.total_score }}</td>

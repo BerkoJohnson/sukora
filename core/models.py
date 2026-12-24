@@ -8021,6 +8021,59 @@ class TeacherClassification(BaseModel):
         return f"{self.teacher} -> {self.subject.display_label} ({self.class_group.name}){joint_suffix}"
 
 
+class StudentSubjectChoice(BaseModel):
+    """Where a student's subject differs from their class's (D25).
+
+    With no row, a student takes the subject with their own class.
+    """
+
+    academic_year = models.ForeignKey(
+        AcademicYear,
+        on_delete=models.CASCADE,
+        related_name="student_subject_choices",
+    )
+    student = models.ForeignKey(
+        Student,
+        on_delete=models.CASCADE,
+        related_name="subject_choices",
+    )
+    subject = models.ForeignKey(
+        Subject,
+        on_delete=models.CASCADE,
+        related_name="student_choices",
+    )
+    class_group = models.ForeignKey(
+        ClassGroup,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="student_subject_choices",
+        help_text="The other class the student joins. Blank means not taken.",
+    )
+    recorded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="recorded_subject_choices",
+    )
+
+    class Meta:
+        ordering = ["student__full_name", "subject__name"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["academic_year", "student", "subject"],
+                name="unique_subject_choice_per_student_year",
+            )
+        ]
+        verbose_name = "Student Subject Choice"
+        verbose_name_plural = "Student Subject Choices"
+
+    def __str__(self):
+        where = f"with {self.class_group.name}" if self.class_group_id else "not taken"
+        return f"{self.student.full_name} - {self.subject.display_label}: {where}"
+
+
 class TeacherPreference(BaseModel):
     """Advisory teaching slot preferences submitted by an assigned teacher before timetable generation."""
 

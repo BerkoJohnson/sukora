@@ -63,6 +63,7 @@ from .models import (
     SubjectAllocation,
     ParallelSubjectGroup,
     TeacherClassification,
+    StudentSubjectChoice,
     TeacherPreference,
     ReservedPeriod,
     Schedule,
@@ -1360,6 +1361,22 @@ class ParallelSubjectGroupAdmin(admin.ModelAdmin):
     list_display = ("academic_year", "class_group", "name")
     list_filter = ("academic_year",)
     filter_horizontal = ("subjects",)
+
+
+@admin.register(StudentSubjectChoice)
+class StudentSubjectChoiceAdmin(admin.ModelAdmin):
+    """Read-only: the subject choices page applies the rules and keeps the history."""
+
+    list_display = ("academic_year", "student", "subject", "class_group", "recorded_by")
+    list_filter = ("academic_year", "subject")
+    list_select_related = ("academic_year", "student", "subject", "class_group", "recorded_by")
+    search_fields = ("student__full_name", "student__admission_no", "subject__name")
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
 
 
 @admin.register(TeacherClassification)

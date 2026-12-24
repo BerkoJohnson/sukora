@@ -48,6 +48,7 @@ from core.models import (
     StaffNotification,
     StaffRole,
     Student,
+    StudentSubjectChoice,
     Subject,
     TeacherAttendance,
     TeacherClassification,
@@ -65,6 +66,13 @@ from core.permissions import (
     is_hod_user,
 )
 from core.services.school_levels import level_is_certain
+from core.services.subject_choices import (
+    class_work_q,
+    ranked_q,
+    register_changes,
+    students_taking,
+    taking_q,
+)
 from tenancy.entitlements import feature_enabled
 
 TWOPLACES = Decimal("0.01")
@@ -659,6 +667,7 @@ def get_academic_head_overview(
         .values("class_group_id", "subject_id")
         .annotate(locked_cnt=Count("id", filter=Q(is_locked=True)))
     }
+    changes = register_changes(academic_year)
     teacher_classgroup_rows: List[Dict[str, Any]] = []
     for tc in tc_list:
         triple = (tc.teacher_id, tc.class_group_id, tc.subject_id)
@@ -671,7 +680,8 @@ def get_academic_head_overview(
                 "teacher": tc.teacher,
                 "class_group": tc.class_group,
                 "subject": tc.subject,
-                "enrolled_count": enrolled_by_class.get(tc.class_group_id, 0),
+                "enrolled_count": enrolled_by_class.get(tc.class_group_id, 0)
+                + changes[(tc.class_group_id, tc.subject_id)],
                 "lessons_logged": lesson_sessions_by_pair.get(triple, 0),
                 "lesson_attendance_rate": (
                     round((l_att / l_tot) * 100.0, 1) if l_tot > 0 else None
@@ -769,8 +779,8 @@ def get_form_master_class_overview(
 
     records = list(
         LessonAttendanceRecord.objects.filter(
+            class_work_q(class_group, academic_year, "attendance"),
             attendance__academic_year=academic_year,
-            attendance__class_group=class_group,
         ).select_related("student")
     )
     att_by_student: Dict[Any, Dict[str, int]] = defaultdict(
@@ -804,8 +814,8 @@ def get_form_master_class_overview(
         cbucket["total"] += 1
 
     totals_qs = TotalAssessment.objects.filter(
+        class_work_q(class_group, academic_year, "assessment"),
         assessment__academic_year=academic_year,
-        assessment__class_group=class_group,
     )
     if active_term is not None:
         totals_qs = totals_qs.filter(
@@ -1024,12 +1034,7 @@ def record_lesson_attendance(
         },
     )
 
-    enrolled_students = list(
-        Student.objects.filter(
-            class_group=class_group,
-            status=Student.EnrollmentStatus.ENROLLED,
-        ).order_by("full_name")
-    )
+    enrolled_students = list(students_taking(class_group, subject, academic_year))
     student_ids = [s.pk for s in enrolled_students]
     exceptions = get_student_live_exceptions(student_ids, target_date=att_date)
     exeat_ids = exceptions["exeat_ids"]
@@ -1083,12 +1088,7 @@ def get_lesson_attendance_sheet(
     Official Activity exceptions as `Excused`.
     """
     day = target_date or timezone.localdate()
-    students = list(
-        Student.objects.filter(
-            class_group=class_group,
-            status=Student.EnrollmentStatus.ENROLLED,
-        ).order_by("full_name")
-    )
+    students = list(students_taking(class_group, subject, academic_year))
     student_ids = [s.pk for s in students]
     exceptions = get_student_live_exceptions(student_ids, target_date=day)
     exeat_ids = exceptions["exeat_ids"]
@@ -1260,7 +1260,11 @@ def record_classwork_marks(
     students_by_id = {
         str(s.pk): s
         for s in Student.objects.filter(
-            class_group=classwork.assessment.class_group
+            taking_q(
+                classwork.assessment.class_group,
+                classwork.assessment.subject,
+                classwork.assessment.academic_year,
+            )
         )
     }
 
@@ -1308,7 +1312,11 @@ def record_exam_marks(
     students_by_id = {
         str(s.pk): s
         for s in Student.objects.filter(
-            class_group=examination.assessment.class_group
+            taking_q(
+                examination.assessment.class_group,
+                examination.assessment.subject,
+                examination.assessment.academic_year,
+            )
         )
     }
 
@@ -1343,7 +1351,8 @@ def recalculate_total_assessments(
     assessment: Assessment,
 ) -> List[TotalAssessment]:
     """
-    Recompute `TotalAssessment` rows for all enrolled students in `assessment.class_group`:
+    Recompute `TotalAssessment` rows for the enrolled students who take the subject with
+    `assessment.class_group`:
     - Sums raw `ClassWorkMark` scores across all `ClassWork` exercises under `assessment`
       and scales them to `assessment.classwork_percentage` (e.g. 30%).
     - Scales `ExamMark` under `assessment.examination` to `assessment.exam_percentage`
@@ -1357,12 +1366,6 @@ def recalculate_total_assessments(
     # Read the lock afresh: the caller may hold a copy from before it was set.
     if Assessment.objects.filter(pk=assessment.pk, is_locked=True).exists():
         return list(assessment.total_assessments.select_related("student"))
-    students = list(
-        Student.objects.filter(
-            class_group=assessment.class_group,
-            status=Student.EnrollmentStatus.ENROLLED,
-        ).order_by("full_name")
-    )
 
     classworks = list(assessment.classworks.all())
     total_cw_max = sum(
@@ -1402,6 +1405,10 @@ def recalculate_total_assessments(
         else assessment.exam_percentage
     )
 
+    students = Student.objects.filter(
+        ranked_q(assessment, assessed_student_ids),
+        status=Student.EnrollmentStatus.ENROLLED,
+    ).order_by("full_name")
     bands = grading_bands(assessment.class_group)
     upserted: List[TotalAssessment] = []
     for student in students:
@@ -2529,9 +2536,13 @@ def get_teacher_workspace_overview(
         .annotate(cnt=Count("id"))
     } if assess_ids else {}
 
+    changes = register_changes(academic_year) if assignments else {}
     assignment_cards: List[Dict[str, Any]] = []
     for tc in assignments:
-        enrolled = enrolled_by_class.get(tc.class_group_id, 0)
+        enrolled = (
+            enrolled_by_class.get(tc.class_group_id, 0)
+            + changes[(tc.class_group_id, tc.subject_id)]
+        )
         ass = assessments_by_pair.get((tc.class_group_id, tc.subject_id))
         exercises_count = cw_counts.get(ass.pk, 0) if ass else 0
         cw_marks = cw_mark_counts.get(ass.pk, 0) if ass else 0
@@ -2724,6 +2735,14 @@ def get_student_terminal_report_card(
             assessment__academic_term=academic_term
         )
 
+    # Subjects taken with another class, whose position is among that class.
+    elsewhere = dict(
+        StudentSubjectChoice.objects.filter(
+            student=student,
+            academic_year=academic_year,
+            class_group__isnull=False,
+        ).values_list("subject_id", "class_group_id")
+    )
     subjects_rows = []
     # The class each result was earned in, which may not be the current class.
     result_class = student.class_group
@@ -2734,6 +2753,12 @@ def get_student_terminal_report_card(
         subjects_rows.append(
             {
                 "subject": total.assessment.subject,
+                "taken_with": (
+                    total.assessment.class_group
+                    if elsewhere.get(total.assessment.subject_id)
+                    == total.assessment.class_group_id
+                    else None
+                ),
                 "scaled_classwork": total.scaled_classwork_score,
                 "scaled_exam": total.scaled_exam_score,
                 "total_score": total.total_score,
@@ -2809,8 +2834,9 @@ def get_class_terminal_broadsheet(
         ).order_by("full_name")
     )
     totals_qs = TotalAssessment.objects.filter(
+        class_work_q(class_group, academic_year, "assessment"),
         assessment__academic_year=academic_year,
-        assessment__class_group=class_group,
+        student__in=students,
     ).select_related("assessment__subject", "student")
     if academic_term is not None:
         totals_qs = totals_qs.filter(

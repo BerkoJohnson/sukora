@@ -666,6 +666,48 @@ student ID cards. Schools edit their own starting conduct categories and WhatsAp
 
 ---
 
+## D25 — SHS students can take subjects from other programmes
+
+- **Status:** Implemented
+- **Approved by:** Project owner (2026-12-24)
+- **Date:** 2026-12-24
+- **References:** `core/services/subject_choices.py`, `StudentSubjectChoice` in `core/models.py`, `core/test_subject_choices.py`
+
+**Old rule:** Every student took every subject taught to their class, and nothing else.
+
+**New rule:** SHS and SHTS students stay in one class, grouped by programme, and take all its
+subjects until staff record a difference. KG, Primary and JHS are unchanged, and so is an SHS that
+records nothing.
+
+| | Rule |
+| --- | --- |
+| Who records choices | Academic Head and administrators, for the current year. Form Masters can view their class. |
+| Core subjects | Cannot be left out |
+| Subject from another class | The class must be in the same year and campus, with a teacher for the subject. SHS and SHTS classes can mix. |
+| Subjects that share a period | One only |
+| Marks already entered this term | Block the change |
+| Registers and mark sheets | List only the students who take the subject with that class |
+| Results | Outside subjects appear on the student's report card and on their own class's broadsheet. Position is among everyone taught together. |
+| Lesson clash | Warning only |
+| Fewer than 7 or more than 12 subjects | Warning only |
+| More than 9 examined subjects in Form 3 | Warning only |
+| Dropped subject | Earlier results stay |
+| New school year | Staff can copy last year's choices. If the other class has no match, staff choose one. |
+
+Every change is kept in the audit log with who made it and when.
+
+**Reason:** The new curriculum lets SHS students take subjects from other learning areas.
+
+**Sources (read 2026-12-24):** NaCCA's
+[subject combination guidelines](https://nacca.gov.gh/subject-combination-guidelines-secondary-education/)
+allow 7 to 9 subjects at WASSCE and let schools adapt the combinations to their resources. The
+[Student Transcript Portal](https://stpshs.waecgh.org/index.html) registers 7 to 12 subjects.
+
+**Not covered:** SUKORA does not check NaCCA's lists of allowed combinations. The timetable
+generator does not avoid clashes for students who attend another class.
+
+---
+
 ## Role model
 
 The following role mapping is approved:
