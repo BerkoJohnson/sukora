@@ -348,6 +348,8 @@ class OnboardingFlowTests(ConsoleAuditTestCase):
                 "school_name": "Queue High",
                 "schema_name": "queue_high",
                 "domain": "queue.example.test",
+                "enabled_levels": ["SHS"],
+                "residency_mode": "mixed",
             },
         }
         return OnboardingSession.objects.create(**{**defaults, **values})
@@ -371,6 +373,8 @@ class OnboardingFlowTests(ConsoleAuditTestCase):
             school_name="New High",
             schema_name="new_high",
             domain="new-high.example.test",
+            enabled_levels=["SHS"],
+            residency_mode="mixed",
             confirmed="on",
         )
 

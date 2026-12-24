@@ -13,7 +13,10 @@ def provision_tenant(
     schema_name: str,
     domain_name: str,
     operator: str = "cli",
+    enabled_levels: list[str] | None = None,
+    residency_mode: str = "",
 ) -> Tenant:
+    """Create an inactive school. Without levels it starts as an SHS school."""
     school_name = name.strip()
     schema_name = schema_name.strip().lower()
     if not school_name:
@@ -89,6 +92,14 @@ def provision_tenant(
             f"Schema '{schema_name}' was created but migrations failed: {error}"
         ) from error
 
+    if enabled_levels:
+        from tenancy.services.school_setup import set_school_levels
+
+        with tenant:
+            set_school_levels(
+                enabled_levels=enabled_levels, residency_mode=residency_mode
+            )
+
     record_platform_event(
         action="tenant_provision",
         tenant_schema=schema_name,
@@ -98,6 +109,7 @@ def provision_tenant(
             "school_name": school_name,
             "domain": normalized_domain,
             "tenant_status": "inactive",
+            "enabled_levels": list(enabled_levels or ()),
         },
     )
     return tenant

@@ -79,7 +79,7 @@ Do not use this as a second task plan or copy unrelated task details into it.
 
 ## Platform Console Audit, Stage 1 — `D28` (2026-12-24)
 
-- Stage 1 fixed console bugs only. Still open: onboarding by school level (the wizard never asks, so basic schools start as SHS), missing pages (demo enquiries, operator accounts, full subscription editing, activity history, jobs, payments, tax, backups, domain removal), and the UI pass, including buttons shown to roles that cannot use them.
+- Stage 1 fixed console bugs only. Stage 2, onboarding by school level, is `D29`. Still open: missing pages (demo enquiries, operator accounts, full subscription editing, activity history, jobs, payments, tax, backups, domain removal), and the UI pass, including buttons shown to roles that cannot use them.
 - `queue_onboarding_provision` in `tenancy/services/jobs.py` is the only way to queue a school's setup; the console and the platform API both use it. A failed job still marks its session `CANCELLED`, which the board shows as "Setup failed".
 - `record_payment` returns the payment with `activation_error`: why an inactive school stayed inactive, or an empty string.
 - `SELECTABLE_FEATURES` is what the console shows. `BOOLEAN_FEATURES` also accepts the old names, for the CLI and API.
@@ -87,6 +87,17 @@ Do not use this as a second task plan or copy unrelated task details into it.
 - `add_support_ticket_message` stores `author` only for messages written in the public schema. School user ids are not platform user ids.
 - A new console page must be added to `_LANDING_PAGES` in `platform_console/views/auth.py`, or signing in will open the overview instead of it.
 - Regression tests: `platform_console/tests/test_console_audit.py` (tenancy settings).
+
+## School Setup By Level — `D29` (2026-12-24)
+
+- Setup screens decide what to show from `SetupProfile` (`tenancy/services/onboarding.py`). `onboarding_profile(session)` reads the levels from the school once it exists, and from `step_data` before that. A setup with no levels counts as SHS.
+- `set_school_levels` in `tenancy/services/school_setup.py` is how setup writes `enabled_levels`. It refuses to drop a level that has classes. The school's own settings page does not use it.
+- `structure_sections(profile)` lists the record types step 8 accepts. Anything else that is posted is ignored.
+- `create_basic_classes` only adds classes. Going from one class to more renames `P4` to `P4A`, so its students stay in it.
+- `save_onboarding_calendar` saves one `ALL` term, or one term per level when a combined school sends `secondary_term`. It replaces the active terms.
+- `missing_setup_fields` guards the console and the platform API. The job itself does not check, so a setup queued without levels becomes an SHS.
+- Known gap: `Student.index_number` is required and unique, so KG and Primary pupils need one too. Step 9 tells the operator to repeat the admission number.
+- `platform_console/tests/test_onboarding_levels.py` takes five kinds of school from step 1 to activation in one real schema (tenancy settings).
 
 ## Platform Feature Catalog
 - The six consolidated feature keys are defined by `tenancy.entitlements.CANONICAL_FEATURE_GROUPS`; `tenancy.services.feature_catalog` supplies their catalog metadata and an owner-triggered, idempotent creator for missing `FeatureGroupDefinition` rows.
@@ -1650,7 +1661,7 @@ core.test_htmx_event_contract` → `Ran 77 tests — OK`. `manage.py check` clea
   readiness whether or not activation is requested; only then is the session
   marked complete. Migration `0010_onboarding_progress` reopens inactive legacy
   sessions at the first verifiable incomplete step.
-- Structure entry supports up to 20 records per type, with parent names
+- Structure entry supports up to 20 records per type (60 for class groups), with parent names
   resolved case-insensitively. Roster confirmation re-uploads the file and
   requires a matching SHA-256 preview fingerprint; the uploaded file itself is
   not persisted in the onboarding session. Preview data does not mark the roster

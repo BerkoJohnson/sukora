@@ -46,6 +46,7 @@ from tenancy.services.features import (
 )
 from tenancy.services.status import set_tenant_status
 from tenancy.services.tenants import get_tenant_directory
+from tenancy.services.onboarding import tenant_level_labels
 from tenancy.services.usage import (
     audit_usage_report,
     collect_tenant_usage,
@@ -115,6 +116,11 @@ def tenant_detail_view(request, schema_name):
         "active_tab": tab,
         "awaiting_administrators": (
             list_administrators_awaiting_sign_in(tenant)
+            if tab == "overview" and not usage.get("error")
+            else []
+        ),
+        "school_levels": (
+            tenant_level_labels(tenant)
             if tab == "overview" and not usage.get("error")
             else []
         ),

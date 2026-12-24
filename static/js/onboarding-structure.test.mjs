@@ -48,6 +48,54 @@ describe("onboarding structure helpers", () => {
     );
   });
 
+  it("puts SHTS class groups apart from SHS ones", () => {
+    const structure = loadScript();
+    const programmes = [{ name: "Technical Studies", code: "TS" }];
+    const names = (divisions) =>
+      plain(
+        structure.generatedNames(
+          "2",
+          "Technical Studies",
+          divisions,
+          programmes,
+          "SHTS",
+        ),
+      );
+
+    assert.deepEqual(names("1"), ["SHTS2TS"]);
+    assert.deepEqual(names("2"), ["SHTS2TS-1", "SHTS2TS-2"]);
+
+    const rows = [
+      { school_level: "SHS", form_level: "1", programme_name: "Business" },
+      { school_level: "SHTS", form_level: "1", programme_name: "Business" },
+    ];
+    assert.equal(structure.findDuplicateGroups("class_groups", rows).length, 0);
+    rows[1].school_level = "SHS";
+    assert.equal(structure.findDuplicateGroups("class_groups", rows).length, 1);
+  });
+
+  it("letters basic classes only when a year has more than one", () => {
+    const structure = loadScript();
+
+    assert.deepEqual(plain(structure.basicClassNames("P4", "1")), ["P4"]);
+    assert.deepEqual(plain(structure.basicClassNames("JHS1", "3")), [
+      "JHS1A",
+      "JHS1B",
+      "JHS1C",
+    ]);
+    for (const value of ["", "0", "21", "1.5"]) {
+      assert.deepEqual(plain(structure.basicClassNames("P4", value)), []);
+    }
+  });
+
+  it("asks about boarding only for SHS and SHTS", () => {
+    const structure = loadScript();
+
+    assert.equal(structure.hasSecondaryLevel(["KG", "JHS"]), false);
+    assert.equal(structure.hasSecondaryLevel(["JHS", "SHTS"]), true);
+    assert.equal(structure.hasSecondaryLevel([]), false);
+  });
+
   it("marks a row for deletion instead of dropping its formset index", () => {
     const structure = loadScript();
     const deletion = { value: "" };

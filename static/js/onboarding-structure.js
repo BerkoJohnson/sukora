@@ -1,7 +1,13 @@
 (function (global) {
   "use strict";
 
-  function generatedNames(formLevel, programmeName, divisions, programmes) {
+  function generatedNames(
+    formLevel,
+    programmeName,
+    divisions,
+    programmes,
+    schoolLevel = "SHS",
+  ) {
     const programme = programmes.find((item) => item.name === programmeName);
     const count = Number.parseInt(divisions, 10);
     if (!["1", "2", "3"].includes(String(formLevel)) || !programme?.code) {
@@ -10,10 +16,63 @@
     if (!Number.isInteger(count) || count < 1 || count > 20) {
       return [];
     }
-    const base = `${formLevel}${programme.code.toUpperCase()}`;
+    const isTechnical = schoolLevel === "SHTS";
+    const base = `${isTechnical ? "SHTS" : ""}${formLevel}${programme.code.toUpperCase()}`;
+    const separator = isTechnical ? "-" : "";
     return count === 1
       ? [base]
-      : Array.from({ length: count }, (_, index) => `${base}${index + 1}`);
+      : Array.from(
+          { length: count },
+          (_, index) => `${base}${separator}${index + 1}`,
+        );
+  }
+
+  function basicClassNames(year, value) {
+    const count = Number(value);
+    if (!Number.isInteger(count) || count < 1 || count > 20) {
+      return [];
+    }
+    return count === 1
+      ? [year]
+      : Array.from(
+          { length: count },
+          (_, index) => `${year}${String.fromCharCode(65 + index)}`,
+        );
+  }
+
+  function initializeClassCounts(root) {
+    root?.querySelectorAll("[data-class-year]").forEach((input) => {
+      const output = input.parentElement.querySelector("[data-class-names]");
+      const show = () => {
+        const names = basicClassNames(input.dataset.classYear, input.value);
+        output.textContent =
+          names.length > 3
+            ? `${names[0]} to ${names[names.length - 1]}`
+            : names.join(", ");
+      };
+      input.addEventListener("input", show);
+      show();
+    });
+  }
+
+  function hasSecondaryLevel(levels) {
+    return levels.some((level) => level === "SHS" || level === "SHTS");
+  }
+
+  // Day or boarding is asked only when SHS or SHTS is ticked.
+  function initializeLevels(root) {
+    const section = root?.querySelector("[data-secondary-only]");
+    if (!section) {
+      return;
+    }
+    const boxes = Array.from(root.querySelectorAll('input[name="enabled_levels"]'));
+    const show = () => {
+      section.hidden = !hasSecondaryLevel(
+        boxes.filter((box) => box.checked).map((box) => box.value),
+      );
+    };
+    root.addEventListener("change", show);
+    show();
   }
 
   function uniqueBy(values, key) {
@@ -98,7 +157,7 @@
     ],
     class_groups: [
       {
-        fields: ["form_level", "programme_name"],
+        fields: ["school_level", "form_level", "programme_name"],
         field: "programme_name",
         label: "Class-group form and programme",
       },
@@ -110,7 +169,9 @@
     (duplicateRules[sectionKey] || []).forEach((rule) => {
       entries.forEach((entry, index) => {
         const values = rule.fields.map((field) =>
-          String(entry[field] || "").trim().toLocaleLowerCase(),
+          String(entry[field] || (field === "school_level" ? "SHS" : ""))
+            .trim()
+            .toLocaleLowerCase(),
         );
         if (values.some((value) => !value)) {
           return;
@@ -139,6 +200,7 @@
     const baseHouses = saved.houses || [];
     const baseDormitories = saved.dormitories || [];
     const baseProgrammes = saved.programmes || [];
+    const onlyClassLevel = root.dataset.classLevel || "SHS";
     const sections = new Map(
       Array.from(root.querySelectorAll("[data-structure-section]")).map(
         (section) => [section.dataset.structureSection, section],
@@ -158,6 +220,10 @@
     function fieldValue(row, suffix) {
       const field = row.querySelector(`[name$="-${suffix}"]`);
       return field ? field.value.trim() : "";
+    }
+
+    function classLevel(row) {
+      return fieldValue(row, "school_level") || onlyClassLevel;
     }
 
     function houses() {
@@ -239,7 +305,8 @@
           const entry = {};
           duplicateRules[key].forEach((rule) => {
             rule.fields.forEach((field) => {
-              entry[field] = fieldValue(row, field);
+              entry[field] =
+                field === "school_level" ? classLevel(row) : fieldValue(row, field);
             });
           });
           return entry;
@@ -342,6 +409,7 @@
             fieldValue(row, "programme_name"),
             fieldValue(row, "divisions"),
             programmeValues,
+            classLevel(row),
           );
           const output = row.querySelector("[data-generated-class-groups]");
           if (output) {
@@ -376,10 +444,12 @@
       const template = root.querySelector(`template[data-empty-form="${key}"]`);
       const list = root.querySelector(`[data-entry-list="${key}"]`);
       const total = root.querySelector(`#id_${key}-TOTAL_FORMS`);
-      if (!template || !list || !total || Number(total.value) >= 20) {
+      const limit =
+        Number(root.querySelector(`#id_${key}-MAX_NUM_FORMS`)?.value) || 20;
+      if (!template || !list || !total || Number(total.value) >= limit) {
         const feedback = root.querySelector("[data-structure-feedback]");
-        if (feedback && total && Number(total.value) >= 20) {
-          feedback.textContent = "The maximum is 20 entries for each structure type.";
+        if (feedback && total && Number(total.value) >= limit) {
+          feedback.textContent = `The maximum is ${limit} entries here.`;
         }
         return false;
       }
@@ -445,7 +515,9 @@
   }
 
   global.OnboardingStructure = {
+    basicClassNames,
     generatedNames,
+    hasSecondaryLevel,
     findDuplicateGroups,
     hasLinkedValues,
     initialize,
@@ -453,8 +525,11 @@
     structureAvailability,
     uniqueBy,
   };
-  const start = () =>
+  const start = () => {
+    initializeLevels(document.querySelector("[data-school-levels]"));
+    initializeClassCounts(document.querySelector("[data-class-counts]"));
     initialize(document.querySelector("[data-structure-builder]"));
+  };
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", start, { once: true });
   } else {

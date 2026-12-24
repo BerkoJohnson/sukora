@@ -5,6 +5,7 @@
       {% if session.status == status %}
         <a href="{% url 'platform_console:onboarding_wizard' session.pk %}" class="block rounded-lg border border-slate-200 p-3 text-xs hover:border-violet-400 dark:border-slate-700">
           <strong class="block text-slate-800 dark:text-slate-100">{{ session.step_data.school_name|default:"New school" }}</strong>
+          {% if session.level_labels %}<span class="mt-1 block text-slate-600 dark:text-slate-300">{{ session.level_labels|join:" · " }}</span>{% endif %}
           <span class="mt-1 block text-slate-500">{{ session.completed_step }} / 10 steps complete</span>
           {% if session.status != "completed" %}<span class="mt-1 block text-slate-500">Next: step {{ session.current_step }}</span>{% endif %}
         </a>

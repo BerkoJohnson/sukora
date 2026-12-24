@@ -3,25 +3,166 @@ from datetime import date
 
 from django.core.exceptions import ValidationError
 from django.db import transaction
+from django.db.models import Count
 
 from core.models import (
     AcademicTerm,
     AcademicYear,
+    BASIC_SCHOOL_LEVELS,
     Campus,
     ClassGroup,
+    ClassYear,
     Dormitory,
     DormitoryRoom,
     House,
     Programme,
+    SchoolConfiguration,
     SchoolLevel,
     SCHOOL_LEVEL_GRADE_BOUNDS,
     SECONDARY_SCHOOL_LEVELS,
+    Student,
+    format_level_cohort_code,
+    normalize_enabled_school_levels,
 )
+from core.services.calendar_guard import active_academic_terms
 from core.services.student_import import (
     commit_student_roster,
     summarize_roster_validation,
     validate_student_roster,
 )
+
+
+# Basic classes of one year are lettered, so P4 can have classes P4A to P4T.
+MAX_CLASSES_PER_YEAR = 20
+
+
+def set_school_levels(*, enabled_levels, residency_mode=None) -> SchoolConfiguration:
+    """Set the levels a school runs. A level that already has classes must stay."""
+    levels = normalize_enabled_school_levels(enabled_levels)
+    with transaction.atomic():
+        configuration = SchoolConfiguration.objects.select_for_update().get(pk=1)
+        used_levels = {
+            # Older classes without a level are SHS classes.
+            level or SchoolLevel.SHS.value
+            for level in ClassGroup.objects.values_list(
+                "school_level", flat=True
+            ).distinct()
+        }
+        dropped = [
+            str(SchoolLevel(level).label)
+            for level in configuration.enabled_levels
+            if level not in levels and level in used_levels
+        ]
+        if dropped:
+            raise ValidationError(
+                f"{' and '.join(dropped)} already has classes, so it cannot be removed."
+            )
+        configuration.enabled_levels = levels
+        if residency_mode:
+            configuration.residency_mode = residency_mode
+        configuration.full_clean()
+        configuration.save()
+    return configuration
+
+
+def count_basic_classes() -> dict[str, int]:
+    """Count the classes of each basic year, keyed like ``P4``."""
+    return {
+        format_level_cohort_code(row["school_level"], row["grade_number"]): row["total"]
+        for row in ClassGroup.objects.filter(
+            school_level__in=BASIC_SCHOOL_LEVELS, grade_number__isnull=False
+        )
+        .order_by()
+        .values("school_level", "grade_number")
+        .annotate(total=Count("pk"))
+    }
+
+
+def create_basic_classes(counts: dict[str, int]) -> None:
+    """Bring each basic year up to its number of classes, such as ``{"P4": 2}``.
+
+    One class is named after its year (P4). Two or more are lettered (P4A, P4B).
+    Existing classes are kept.
+    """
+    with transaction.atomic():
+        for code, count in counts.items():
+            year = ClassYear.parse(code)
+            if year is None or year.cohort[0] not in BASIC_SCHOOL_LEVELS:
+                raise ValidationError(f"'{code}' is not a KG, Primary or JHS year.")
+            if not 0 <= count <= MAX_CLASSES_PER_YEAR:
+                raise ValidationError(
+                    f"{year.label} can have up to {MAX_CLASSES_PER_YEAR} classes."
+                )
+            level, grade = year.cohort
+            existing = list(
+                ClassGroup.objects.select_for_update().filter(
+                    school_level=level, grade_number=grade
+                )
+            )
+            if count < len(existing):
+                raise ValidationError(
+                    f"{year.label} already has {len(existing)} "
+                    f"class{'' if len(existing) == 1 else 'es'}. Setup can add "
+                    "classes but not remove them."
+                )
+            if count == len(existing):
+                continue
+            if count > 1:
+                for class_group in existing:
+                    if class_group.name == year.value:
+                        class_group.name = f"{year.value}A"
+                        class_group.stream = "A"
+                        class_group.full_clean()
+                        class_group.save()
+            taken = {
+                name.upper() for name in ClassGroup.objects.values_list("name", flat=True)
+            }
+            streams = [""] if count == 1 else [chr(65 + index) for index in range(26)]
+            free = [
+                stream for stream in streams if f"{year.value}{stream}" not in taken
+            ]
+            missing = count - len(existing)
+            if len(free) < missing:
+                raise ValidationError(
+                    f"{year.label} class names are already used by other classes."
+                )
+            for stream in free[:missing]:
+                class_group = ClassGroup(
+                    name=f"{year.value}{stream}",
+                    school_level=level,
+                    grade_number=grade,
+                    stream=stream,
+                )
+                class_group.full_clean()
+                class_group.save()
+
+
+def describe_school_setup() -> dict:
+    """Summarise the current school's setup for the final check."""
+    configuration = SchoolConfiguration.objects.get(pk=1)
+    classes = {
+        row["school_level"] or SchoolLevel.SHS.value: row["total"]
+        for row in ClassGroup.objects.order_by()
+        .values("school_level")
+        .annotate(total=Count("pk"))
+    }
+    levels = [
+        {"label": SchoolLevel(level).label, "classes": classes.get(level, 0)}
+        for level in configuration.enabled_levels
+    ]
+    return {
+        "levels": levels,
+        "levels_without_classes": [
+            level["label"] for level in levels if not level["classes"]
+        ],
+        "residency": (
+            configuration.get_residency_mode_display()
+            if configuration.has_secondary_levels
+            else ""
+        ),
+        "terms": active_academic_terms(),
+        "student_count": Student.objects.count(),
+    }
 
 
 def _required_name(value, label):
@@ -128,8 +269,11 @@ def create_onboarding_structure(
     rooms=(),
     programmes=(),
     class_groups=(),
+    basic_classes=None,
 ):
     with transaction.atomic():
+        create_basic_classes(basic_classes or {})
+
         campus_by_code = {}
         for values in campuses:
             name = _required_name(values.get("name"), "Campus name")
@@ -280,7 +424,7 @@ def create_onboarding_structure(
                 grade_number = int(form_level)
                 school_level = SchoolLevel.SHS
             else:
-                grade_number = values.get("grade_number")
+                grade_number = values.get("grade_number") or values.get("form_level")
             names = _generated_class_group_names(
                 form_level=values.get("form_level"),
                 programme_code=programme.code if programme else "",
@@ -369,37 +513,72 @@ def save_onboarding_calendar(
     term: str,
     term_start: date,
     term_end: date,
-) -> tuple[AcademicYear, AcademicTerm]:
+    secondary_term: str = "",
+    secondary_term_start: date | None = None,
+    secondary_term_end: date | None = None,
+) -> tuple[AcademicYear, list[AcademicTerm]]:
+    """Save the current school year and its active term.
+
+    A school with basic and SHS levels sends a second term. The first then covers
+    KG, Primary and JHS, and the second covers SHS and SHTS. Saving again replaces
+    the active terms, so a mistake can be corrected.
+    """
     if end_date <= start_date:
         raise ValidationError("End date must be after start date.")
-    if term_end <= term_start:
-        raise ValidationError("Term end date must be after start date.")
+    calendars = [(term, term_start, term_end, [AcademicTerm.LevelChoice.ALL.value])]
+    if secondary_term:
+        levels = SchoolConfiguration.objects.get(pk=1).enabled_levels
+        calendars = [
+            (
+                term,
+                term_start,
+                term_end,
+                [level for level in levels if level in BASIC_SCHOOL_LEVELS],
+            ),
+            (
+                secondary_term,
+                secondary_term_start,
+                secondary_term_end,
+                [level for level in levels if level in SECONDARY_SCHOOL_LEVELS],
+            ),
+        ]
+    for _term, starts, ends, _levels in calendars:
+        if ends <= starts:
+            raise ValidationError("Term end date must be after start date.")
+        if starts < start_date or ends > end_date:
+            raise ValidationError("Term dates must fall inside the academic year.")
 
-    academic_year = AcademicYear.objects.filter(
-        start_date=start_date,
-        end_date=end_date,
-    ).first()
-    if academic_year is None:
-        academic_year = AcademicYear(start_date=start_date, end_date=end_date)
-    academic_year.is_current = True
-    academic_year.save()
-
-    academic_term = AcademicTerm.objects.filter(
-        academic_year=academic_year,
-        term=term,
-        level="ALL",
-    ).first()
-    if academic_term is None:
-        academic_term = AcademicTerm(
-            academic_year=academic_year,
-            term=term,
-            level="ALL",
+    with transaction.atomic():
+        # A year is named after its two calendar years, so a corrected date must
+        # find the same row rather than add a second year with the same name.
+        academic_year = (
+            AcademicYear.objects.filter(
+                start_date__year=start_date.year, end_date__year=end_date.year
+            ).first()
+            or AcademicYear()
         )
-    academic_term.start_date = term_start
-    academic_term.end_date = term_end
-    academic_term.is_current = True
-    academic_term.save()
-    return academic_year, academic_term
+        academic_year.start_date = start_date
+        academic_year.end_date = end_date
+        academic_year.is_current = True
+        academic_year.save()
+
+        saved = []
+        for term_choice, starts, ends, term_levels in calendars:
+            for level in term_levels:
+                academic_term = AcademicTerm.objects.filter(
+                    academic_year=academic_year, term=term_choice, level=level
+                ).first() or AcademicTerm(
+                    academic_year=academic_year, term=term_choice, level=level
+                )
+                academic_term.start_date = starts
+                academic_term.end_date = ends
+                academic_term.is_current = True
+                academic_term.save()
+                saved.append(academic_term)
+        AcademicTerm.objects.filter(is_current=True).exclude(
+            pk__in=[academic_term.pk for academic_term in saved]
+        ).update(is_current=False)
+    return academic_year, saved
 
 
 def preview_tenant_roster(

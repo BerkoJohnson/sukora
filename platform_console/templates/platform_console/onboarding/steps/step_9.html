@@ -1,5 +1,11 @@
 <h2 id="onboarding-step-heading" class="text-sm font-bold text-slate-900 dark:text-white">Roster import</h2>
 <p class="mt-2 text-sm text-slate-500">Preview a CSV or XLSX roster before importing it. You will need to select the file again to confirm the import.</p>
+<div class="mt-3 rounded-lg bg-slate-50 p-3 text-xs text-slate-600 dark:bg-slate-900 dark:text-slate-300">
+  <p><strong class="text-slate-800 dark:text-slate-100">Columns the file must have:</strong> Admission No, Index Number, Full Name, Gender{% if profile.has_secondary %}, Programme{% endif %}.</p>
+  <p class="mt-1">Every student needs their own Index Number.{% if profile.has_basic %} Repeat the Admission No there for students who have none, such as KG and Primary pupils.{% endif %}{% if profile.is_combined %} Leave Programme empty for KG, Primary and JHS students.{% endif %}</p>
+  <p class="mt-1"><strong class="text-slate-800 dark:text-slate-100">Also useful:</strong> Class (as named in the School structure step), Date of Birth, Guardian Name, Guardian Phone{% if profile.has_secondary %}, Residency, House{% endif %}.</p>
+  {% if not profile.has_secondary %}<p class="mt-1">Do not fill in a programme, house or boarding status. KG, Primary and JHS students do not have them.</p>{% endif %}
+</div>
 {% if step_form.non_field_errors %}<div role="alert" class="mt-3 rounded-lg border border-rose-300 bg-rose-50 p-3 text-sm text-rose-800 dark:border-rose-800 dark:bg-rose-950/30 dark:text-rose-200">{% for error in step_form.non_field_errors %}<p>{{ error }}</p>{% endfor %}</div>{% endif %}
 <div class="mt-4 grid gap-3">
   <div>

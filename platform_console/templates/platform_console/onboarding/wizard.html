@@ -23,6 +23,10 @@
       <form method="post" enctype="multipart/form-data" aria-labelledby="onboarding-step-heading">
         {% csrf_token %}
         <input type="hidden" name="step" value="{{ step }}">
+        {% if step_is_locked %}
+          <p role="status" class="mb-4 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200">{% if school_is_created %}The school has been created, so this step can no longer be changed here. <a href="{% url 'platform_console:tenant_detail' session.tenant.schema_name %}" class="font-semibold underline">Open the school's page</a> to change it.{% else %}The school is being created, so this step cannot be changed.{% endif %}</p>
+        {% endif %}
+        <fieldset class="min-w-0"{% if step_is_locked %} disabled{% endif %}>
         {% if step == 1 %}{% include "platform_console/onboarding/steps/step_1.html" %}
         {% elif step == 2 %}{% include "platform_console/onboarding/steps/step_2.html" %}
         {% elif step == 3 %}{% include "platform_console/onboarding/steps/step_3.html" %}
@@ -32,9 +36,10 @@
         {% elif step == 8 %}{% include "platform_console/onboarding/steps/step_8.html" %}
         {% elif step == 9 %}{% include "platform_console/onboarding/steps/step_9.html" %}
         {% elif step == 10 %}{% include "platform_console/onboarding/steps/step_10.html" %}{% endif %}
+        </fieldset>
         <div class="mt-5 flex justify-between border-t border-slate-200 pt-4 dark:border-slate-700">
           {% if step > 1 %}<a href="{% url 'platform_console:onboarding_wizard' session.pk %}?step={{ step|add:-1 }}" class="min-h-11 rounded-lg border border-slate-300 px-4 py-3 text-sm font-semibold dark:border-slate-600">Back</a>{% else %}<span></span>{% endif %}
-          <button type="submit" class="min-h-11 rounded-lg bg-violet-600 px-4 text-sm font-semibold text-white hover:bg-violet-500">{% if step == 10 %}Complete setup{% else %}Save and continue{% endif %}</button>
+          {% if step_is_locked %}<a href="{% url 'platform_console:onboarding_wizard' session.pk %}?step={{ step|add:1 }}" class="min-h-11 rounded-lg bg-violet-600 px-4 py-3 text-sm font-semibold text-white hover:bg-violet-500">Continue</a>{% else %}<button type="submit" class="min-h-11 rounded-lg bg-violet-600 px-4 text-sm font-semibold text-white hover:bg-violet-500">{% if step == 10 %}Complete setup{% else %}Save and continue{% endif %}</button>{% endif %}
         </div>
       </form>
     </section>

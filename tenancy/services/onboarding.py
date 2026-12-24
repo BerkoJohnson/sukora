@@ -1,9 +1,16 @@
 from decimal import Decimal, ROUND_HALF_UP
+from typing import NamedTuple
 
 from django.core.exceptions import ValidationError
 from django.utils.dateparse import parse_date
 
-from tenancy.entitlements import CANONICAL_FEATURE_GROUPS
+from core.models import (
+    BASIC_SCHOOL_LEVELS,
+    SECONDARY_SCHOOL_LEVELS,
+    SchoolConfiguration,
+    SchoolLevel,
+)
+from tenancy.entitlements import CANONICAL_FEATURE_GROUPS, SECONDARY_ONLY_FEATURES
 from tenancy.feature_defaults import PLAN_DEFAULTS
 from tenancy.models import (
     BillingCycle,
@@ -25,6 +32,7 @@ from tenancy.services.school_setup import (
     create_onboarding_structure,
     preview_tenant_roster,
     save_onboarding_calendar,
+    set_school_levels,
 )
 from tenancy.services.status import set_tenant_status, validate_tenant_activation
 from tenancy.services.subscriptions import (
@@ -35,6 +43,76 @@ from tenancy.services.subscriptions import (
     update_subscription,
 )
 from tenancy.services.tax import tax_is_enabled
+
+REQUIRED_SETUP_FIELDS = ("school_name", "schema_name", "domain", "enabled_levels")
+
+
+class SetupProfile(NamedTuple):
+    """The levels a school in setup runs, and whether its students board."""
+
+    levels: tuple[str, ...] = ()
+    residency_mode: str = ""
+
+    @property
+    def has_basic(self) -> bool:
+        return bool(BASIC_SCHOOL_LEVELS.intersection(self.levels))
+
+    @property
+    def has_secondary(self) -> bool:
+        """Setups started before levels were asked for are SHS schools."""
+        return not self.levels or bool(
+            SECONDARY_SCHOOL_LEVELS.intersection(self.levels)
+        )
+
+    @property
+    def is_combined(self) -> bool:
+        return self.has_basic and self.has_secondary
+
+    @property
+    def is_day_only(self) -> bool:
+        return self.residency_mode == "day" or not self.has_secondary
+
+    @property
+    def labels(self) -> list[str]:
+        return [str(SchoolLevel(level).label) for level in self.levels]
+
+
+def _saved_profile(tenant) -> SetupProfile | None:
+    with tenant:
+        configuration = SchoolConfiguration.objects.filter(pk=1).first()
+    if configuration is None:
+        return None
+    return SetupProfile(
+        tuple(configuration.enabled_levels), configuration.residency_mode
+    )
+
+
+def tenant_level_labels(tenant) -> list[str]:
+    """Name the levels a school runs, such as Primary and Junior High School."""
+    profile = _saved_profile(tenant)
+    return profile.labels if profile else []
+
+
+def onboarding_profile(session: OnboardingSession) -> SetupProfile:
+    """Read a school's levels: from the school once it exists, else from step 1."""
+    if session.tenant_id:
+        profile = _saved_profile(session.tenant)
+        if profile is not None:
+            return profile
+    data = session.step_data or {}
+    return SetupProfile(
+        tuple(data.get("enabled_levels") or ()), data.get("residency_mode") or ""
+    )
+
+
+def missing_setup_fields(session: OnboardingSession) -> list[str]:
+    """List the step 1 answers that a school cannot be created without."""
+    data = session.step_data or {}
+    return [
+        key
+        for key in REQUIRED_SETUP_FIELDS
+        if not data.get(key) or not str(data[key]).strip()
+    ]
 
 
 def save_onboarding_step(
@@ -90,6 +168,8 @@ def provision_onboarding_session(
         schema_name=data["schema_name"],
         domain_name=data["domain"],
         operator=operator,
+        enabled_levels=data.get("enabled_levels"),
+        residency_mode=data.get("residency_mode") or "",
     )
     plan_tier = data.get("plan_tier", "free")
     raw_custom_price = data.get("custom_base_price")
@@ -126,6 +206,10 @@ def provision_onboarding_session(
     defaults = PLAN_DEFAULTS.get(plan_tier, PLAN_DEFAULTS["free"])
     selected_addons = set(data.get("addon_features") or [])
     addons_submitted = "addon_features" in data
+    if not onboarding_profile(session).has_secondary:
+        # Basic schools are never asked about these, so they stay in the plan and
+        # start working if the school adds SHS later.
+        selected_addons |= SECONDARY_ONLY_FEATURES
     for group_key in CANONICAL_FEATURE_GROUPS:
         if group_key in selected_addons and (
             defaults.get(group_key) is not True or plan_tier == PlanTier.ENTERPRISE
@@ -179,7 +263,13 @@ def apply_onboarding_step(
     if tenant is None:
         raise ValidationError("Provision the tenant before continuing onboarding.")
 
-    if step == 6:
+    if step == 1:
+        with tenant:
+            set_school_levels(
+                enabled_levels=values.get("enabled_levels"),
+                residency_mode=values.get("residency_mode"),
+            )
+    elif step == 6:
         if values.get("create_admin"):
             username = str(values.get("username") or "").strip()
             if not username:
@@ -201,6 +291,19 @@ def apply_onboarding_step(
                 term=str(values.get("term", "")),
                 term_start=_date_value(values.get("term_start")),
                 term_end=_date_value(values.get("term_end")),
+                **(
+                    {
+                        "secondary_term": values["secondary_term"],
+                        "secondary_term_start": _date_value(
+                            values.get("secondary_term_start")
+                        ),
+                        "secondary_term_end": _date_value(
+                            values.get("secondary_term_end")
+                        ),
+                    }
+                    if values.get("secondary_term")
+                    else {}
+                ),
             )
     elif step == 8:
         if not values.get("skip_structure"):

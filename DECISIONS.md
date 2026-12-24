@@ -805,6 +805,38 @@ school status.
 
 ---
 
+## D29 — School setup follows the school's levels
+
+- **Status:** Implemented
+- **Approved by:** Project owner (2026-12-24)
+- **Date:** 2026-12-24
+- **References:** `tenancy/services/onboarding.py` (`SetupProfile`), `tenancy/services/school_setup.py`, `platform_console/tests/test_onboarding_levels.py`
+
+**Old rule:** Every school set up in the console started as an SHS. A basic school could not add its
+classes or import its students, and every school got one calendar of three terms.
+
+**New rule:**
+
+| | KG, Primary and JHS | SHS and SHTS |
+| --- | --- | --- |
+| Levels | Required in step 1, before the school can be created | Same |
+| Day or boarding | Not asked | Required |
+| Boarding and exeat features | Not asked, but kept in the plan in case the school adds SHS | Asked. Boarding starts switched off for a day school. |
+| Calendar | Terms 1 to 3 | Semesters or terms |
+| Classes | A number for each year. Two or more are lettered, such as P4A and P4B. | Made from programmes, such as 1AS1. SHTS classes start with SHTS. |
+| Houses and programmes | Not asked | Asked. Dormitories and rooms are left out for a day school. |
+
+- A school with basic and SHS levels sets both calendars. Term dates must fall inside the school year.
+- Levels can be corrected until setup is complete, but a level that has classes cannot be removed.
+- The other answers in steps 1 to 4 are locked once the school is being created. They are changed on
+  the school's own page.
+- The final check warns about a level without classes, but does not stop activation.
+- Schools created with the command line still start as SHS.
+
+**Reason:** Basic schools could not be set up correctly, and staff saw the wrong pages from day one.
+
+---
+
 ## Role model
 
 The following role mapping is approved:

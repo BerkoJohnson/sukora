@@ -209,6 +209,8 @@ class PlatformOnboardingWizardTests(TestCase):
                 "school_name": "North Senior High",
                 "schema_name": "north_senior_high",
                 "domain": "north.example.test",
+                "enabled_levels": ["SHS"],
+                "residency_mode": "mixed",
                 "confirmed": "1",
             },
             HTTP_HOST="platform.example.test",
@@ -217,6 +219,7 @@ class PlatformOnboardingWizardTests(TestCase):
         session.refresh_from_db()
         self.assertEqual(session.step_data["school_name"], "North Senior High")
         self.assertEqual(session.step_data["schema_name"], "north_senior_high")
+        self.assertEqual(session.step_data["enabled_levels"], ["SHS"])
         self.assertEqual(session.current_step, 2)
 
     def test_features_step_defaults_all_modules_and_allows_monthly_day_school_opt_out(self):

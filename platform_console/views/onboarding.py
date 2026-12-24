@@ -7,6 +7,7 @@ from django.core.management import CommandError
 from django.db import transaction
 from django.http import HttpResponseForbidden
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.views.decorators.http import require_POST
 
 from platform_console.decorators import (
@@ -14,18 +15,22 @@ from platform_console.decorators import (
     platform_owner_write_required,
     platform_required,
 )
+from core.models import SECONDARY_SCHOOL_LEVELS
 from platform_console.forms.onboarding import (
+    ONBOARDING_STRUCTURE_FORMSETS,
     SHS_PROGRAMME_PRESETS,
     OnboardingAdminForm,
     OnboardingCalendarForm,
     OnboardingDomainForm,
     OnboardingFeaturesForm,
     OnboardingIdentityForm,
+    OnboardingLevelsForm,
     OnboardingPlanForm,
     OnboardingReadinessForm,
     OnboardingRosterForm,
     OnboardingStructureForm,
     build_onboarding_structure_formsets,
+    structure_sections,
 )
 from tenancy.models import OnboardingSession, OnboardingStatus, PlatformJobStatus
 from tenancy.services.jobs import (
@@ -35,17 +40,43 @@ from tenancy.services.jobs import (
     queue_onboarding_provision,
 )
 from tenancy.services.onboarding import (
+    SetupProfile,
     apply_onboarding_step,
+    missing_setup_fields,
+    onboarding_profile,
     process_onboarding_roster,
     save_onboarding_step,
 )
-from tenancy.services.school_setup import summarize_tenant_roster
+from tenancy.services.school_setup import (
+    count_basic_classes,
+    describe_school_setup,
+    summarize_tenant_roster,
+)
 
 
 _ROSTER_ROW_ERROR = re.compile(
     r"^(?P<sheet>.+?), row \d+: (?P<message>.+)$"
 )
 _ROSTER_ERROR_PREVIEW_LIMIT = 5
+
+
+# Steps up to here describe the school before it is created.
+_LAST_DRAFT_STEP = 4
+
+
+def _school_is_created(session):
+    return bool(session.tenant_id) and session.completed_step >= PROVISIONING_STEP
+
+
+def _step_is_locked(session, step):
+    """Answers used to create a school cannot change once that has started.
+
+    The levels in step 1 are the exception: a mistake can still be corrected
+    until setup is complete.
+    """
+    if step > _LAST_DRAFT_STEP or can_queue_provisioning(session):
+        return False
+    return not (step == 1 and _school_is_created(session))
 
 
 def _job_progress_context(session):
@@ -90,6 +121,9 @@ def _summarize_roster_errors(errors):
 @platform_required
 def onboarding_pipeline(request):
     sessions = OnboardingSession.objects.all()[:100]
+    for session in sessions:
+        levels = (session.step_data or {}).get("enabled_levels") or ()
+        session.level_labels = SetupProfile(tuple(levels)).labels
     context = {
         "sessions": sessions,
         # A failed setup job marks its session cancelled.
@@ -124,13 +158,17 @@ def onboarding_wizard(request, session_id=None):
     except (TypeError, ValueError):
         requested_step = session.current_step
     step = min(10, max(1, min(requested_step, session.current_step)))
-    initial = session.step_data if step <= 4 else None
-    step_form = _step_form(
-        step,
-        initial=initial,
-        plan_tier=session.step_data.get("plan_tier", "free"),
-        billing_cycle=session.step_data.get("billing_cycle", "termly"),
-    )
+    profile = onboarding_profile(session)
+    sections = structure_sections(profile)
+    class_levels = [
+        level for level in profile.levels if level in SECONDARY_SCHOOL_LEVELS
+    ]
+    initial = dict(session.step_data) if step <= 4 or step == 7 else {}
+    if step == 1 and _school_is_created(session):
+        initial.update(
+            enabled_levels=profile.levels, residency_mode=profile.residency_mode
+        )
+    step_form = _step_form(session, step, profile, initial=initial)
     structure_choices = (
         _onboarding_structure_choices(
             session,
@@ -145,6 +183,8 @@ def onboarding_wizard(request, session_id=None):
         dormitory_choices=structure_choices["dormitory_choices"],
         programme_choices=structure_choices["programme_choices"],
         class_programme_choices=structure_choices["class_programme_choices"],
+        class_levels=class_levels,
+        sections=sections,
     )
     roster_preview = None
 
@@ -165,13 +205,17 @@ def onboarding_wizard(request, session_id=None):
                 session_id=session.pk,
             )
         step = max(1, min(10, submitted_step))
-        step_form = _step_form(
-            step,
-            request.POST,
-            request.FILES,
-            plan_tier=session.step_data.get("plan_tier", "free"),
-            billing_cycle=session.step_data.get("billing_cycle", "termly"),
-        )
+        if _step_is_locked(session, step):
+            messages.error(
+                request,
+                "The school's setup has started, so this step can no longer be "
+                "changed here.",
+            )
+            return redirect(
+                "platform_console:onboarding_wizard",
+                session_id=session.pk,
+            )
+        step_form = _step_form(session, step, profile, request.POST, request.FILES)
 
         if step == 8:
             structure_choices = _onboarding_structure_choices(
@@ -188,6 +232,8 @@ def onboarding_wizard(request, session_id=None):
                 class_programme_choices=structure_choices[
                     "class_programme_choices"
                 ],
+                class_levels=class_levels,
+                sections=sections,
             )
             form_valid = step_form.is_valid()
             formsets_valid = [
@@ -195,15 +241,11 @@ def onboarding_wizard(request, session_id=None):
                 for formset in structure_formsets.values()
             ]
             if form_valid and all(formsets_valid):
-                structure = {}
-                structure_keys = {
-                    "houses": "create_houses",
-                    "dormitories": "create_dormitories",
-                    "rooms": "create_rooms",
-                    "programmes": "create_programmes",
-                    "class_groups": "create_class_groups",
-                }
-                for key, selected_field in structure_keys.items():
+                structure = {key: [] for key in ONBOARDING_STRUCTURE_FORMSETS}
+                if profile.has_basic:
+                    structure["basic_classes"] = step_form.class_counts()
+                for key in sections:
+                    selected_field = f"create_{key}"
                     entries = [
                         {
                             field: value
@@ -349,6 +391,11 @@ def onboarding_wizard(request, session_id=None):
         **_job_progress_context(session),
         "step": step,
         "step_form": step_form,
+        "profile": profile,
+        "school_is_created": _school_is_created(session),
+        "step_is_locked": _step_is_locked(session, step),
+        "class_level": class_levels[0] if len(class_levels) == 1 else "",
+        "setup_summary": _setup_summary(session) if step == 10 else None,
         "structure_formsets": structure_formsets,
         "structure_groups": (
             _structure_groups(
@@ -399,6 +446,13 @@ def onboarding_wizard(request, session_id=None):
     )
 
 
+def _setup_summary(session):
+    if not _school_is_created(session):
+        return None
+    with session.tenant:
+        return describe_school_setup()
+
+
 def _structure_groups(step_form, formsets, choices):
     definitions = (
         ("houses", "Houses", "House", "create_houses", None),
@@ -430,6 +484,7 @@ def _structure_groups(step_form, formsets, choices):
             ),
         }
         for key, label, singular, flag_name, parent_key in definitions
+        if key in formsets
     ]
 
 
@@ -571,9 +626,10 @@ def _unique_dormitory_values(values):
     return list(found.values())
 
 
-def _step_form(step, *args, **kwargs):
+def _step_form(session, step, profile, *args, **kwargs):
+    created = _school_is_created(session)
     forms = {
-        1: OnboardingIdentityForm,
+        1: OnboardingLevelsForm if created else OnboardingIdentityForm,
         2: OnboardingDomainForm,
         3: OnboardingPlanForm,
         4: OnboardingFeaturesForm,
@@ -586,18 +642,21 @@ def _step_form(step, *args, **kwargs):
     form_class = forms.get(step)
     if form_class is None:
         return None
-    plan_tier = kwargs.pop("plan_tier", "free")
-    billing_cycle = kwargs.pop("billing_cycle", "termly")
     if step == 4:
-        kwargs["plan_tier"] = plan_tier
-        kwargs["billing_cycle"] = billing_cycle
+        kwargs["plan_tier"] = session.step_data.get("plan_tier", "free")
+        kwargs["billing_cycle"] = session.step_data.get("billing_cycle", "termly")
+    if step in {4, 7, 8}:
+        kwargs["profile"] = profile
+    if step == 8 and created and profile.has_basic:
+        with session.tenant:
+            kwargs["class_counts"] = count_basic_classes()
     return form_class(*args, **kwargs)
 
 
 def _save_step(request, session, step, values):
     try:
         with transaction.atomic():
-            if step in {6, 7, 8, 10}:
+            if step in {6, 7, 8, 10} or (step == 1 and _school_is_created(session)):
                 apply_onboarding_step(
                     session,
                     step=step,
@@ -692,18 +751,21 @@ def onboarding_start_provision(request, session_id):
             "platform_console:onboarding_wizard",
             session_id=session.pk,
         )
-    required = ("school_name", "schema_name", "domain")
-    missing = [key for key in required if not str(session.step_data.get(key, "")).strip()]
-    if missing:
-        messages.error(
-            request,
-            "Missing required setup fields: " + ", ".join(missing),
-        )
-        return redirect("platform_console:onboarding_wizard", session_id=session.pk)
-
     if session.completed_step >= PROVISIONING_STEP:
         messages.info(request, "This school has already been set up.")
         return redirect("platform_console:onboarding_wizard", session_id=session.pk)
+    missing = missing_setup_fields(session)
+    if missing:
+        messages.error(
+            request,
+            "Choose the school's levels before creating it."
+            if missing == ["enabled_levels"]
+            else "Missing required setup fields: "
+            + ", ".join(name.replace("_", " ") for name in missing),
+        )
+        return redirect(
+            reverse("platform_console:onboarding_wizard", args=[session.pk]) + "?step=1"
+        )
     try:
         queue_onboarding_provision(session, operator=request.user.get_username())
         messages.success(request, "Provisioning job queued.")

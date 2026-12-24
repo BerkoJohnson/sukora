@@ -67,7 +67,8 @@ from tenancy.services.features import (
     update_feature_entitlements,
 )
 from tenancy.services.invoicing import cancel_invoice, generate_invoice, issue_invoice
-from tenancy.services.jobs import queue_onboarding_provision
+from tenancy.services.jobs import PROVISIONING_STEP, queue_onboarding_provision
+from tenancy.services.onboarding import missing_setup_fields
 from tenancy.services.payments import record_payment
 from tenancy.services.sms_billing import top_up as sms_top_up
 from tenancy.services.status import set_tenant_status
@@ -576,6 +577,7 @@ def onboarding_pipeline(request):
                     "tenant_schema": session.tenant.schema_name if session.tenant else None,
                     "current_step": session.current_step,
                     "completed_step": session.completed_step,
+                    "enabled_levels": (session.step_data or {}).get("enabled_levels") or [],
                     "status": session.status,
                     "job_id": session.job_id,
                     "updated_at": session.updated_at.isoformat(),
@@ -591,11 +593,8 @@ def onboarding_start(request, session_id):
     session = get_object_or_404(OnboardingSession, pk=session_id)
     if session.completed_step < 4:
         raise APIError("onboarding_incomplete", "Complete steps 1-4 before queuing provisioning.")
-    required = ("school_name", "schema_name", "domain")
-    missing = [
-        key for key in required if not str((session.step_data or {}).get(key, "")).strip()
-    ]
-    if missing:
+    missing = missing_setup_fields(session)
+    if missing and session.completed_step < PROVISIONING_STEP:
         raise APIError(
             "onboarding_incomplete",
             "Missing required setup fields: " + ", ".join(missing),
