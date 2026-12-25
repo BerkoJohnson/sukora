@@ -5,6 +5,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 from django.contrib.auth import get_user_model
+from django.core.cache import cache
 from django.test import Client, RequestFactory, SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
@@ -553,6 +554,9 @@ class WhatsAppCloudAPITests(SimpleTestCase):
 )
 class WhatsAppTwoWayHelpAndInboxTests(TestCase):
     def setUp(self):
+        # captureOnCommitCallbacks(execute=True) really fills the cache, and the
+        # test rollback does not empty it again.
+        self.addCleanup(cache.clear)
         create_active_calendar()
         self.house = House.objects.create(name="Pioneer House")
         self.dormitory = Dormitory.objects.create(
