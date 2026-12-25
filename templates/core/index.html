@@ -69,6 +69,21 @@
     </div>
 </section>
 
+{% if sick_bay_gap %}
+<div role="status" class="mb-5 flex flex-col justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 p-4 shadow-sm sm:flex-row sm:items-center dark:border-amber-800 dark:bg-amber-950/40">
+    <p class="text-sm font-medium text-amber-950 dark:text-amber-100">
+        {% if sick_bay_gap.no_lead %}
+        <strong>No Medical Lead:</strong> this school has no active Medical Lead to run the sick bay.{% if sick_bay_gap.students %} {{ sick_bay_gap.students }} student{{ sick_bay_gap.students|pluralize:" is,s are" }} still checked in.{% endif %}
+        {% else %}
+        <strong>No Medical Lead for some students:</strong> {{ sick_bay_gap.students }} student{{ sick_bay_gap.students|pluralize:" is,s are" }} checked in to the sick bay with no Medical Lead for their campus.
+        {% endif %}
+    </p>
+    <a href="{% url 'core:configuration' %}?configuration_tab=people" class="shrink-0 self-start rounded-lg bg-amber-800 px-3 py-2 text-xs font-bold text-white transition hover:bg-amber-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-800 sm:self-auto dark:bg-amber-700 dark:hover:bg-amber-600">
+        Manage staff
+    </a>
+</div>
+{% endif %}
+
 {% include "components/waiting_work.html" with spacing="mb-5" %}
 
 {% if is_executive_admin %}

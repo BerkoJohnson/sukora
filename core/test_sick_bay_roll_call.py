@@ -1,6 +1,8 @@
 import json
 from datetime import datetime, time, timedelta
+from unittest.mock import patch
 
+from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
@@ -16,6 +18,7 @@ from core.api.tests.factories import (
 )
 from core.models import (
     AuditEvent,
+    Campus,
     Exeat,
     ExeatMovement,
     RollCallCorrection,
@@ -24,7 +27,9 @@ from core.models import (
     SickBayVisit,
     StaffRole,
     Student,
+    UserProfile,
 )
+from core.permissions import sick_bay_cover_gap
 from core.services.roll_call import (
     complete_roll_call_session,
     create_roll_call_session,
@@ -34,6 +39,85 @@ from core.services.roll_call_corrections import (
     request_roll_call_correction,
     review_roll_call_correction,
 )
+
+
+class MedicalLeadWarningTests(TestCase):
+    """Administrators learn when nobody can look after the sick bay (D35)."""
+
+    NO_LEAD = "No Medical Lead:"
+    CAMPUS_GAP = "No Medical Lead for some students:"
+
+    def setUp(self):
+        create_school()
+        self.north = Campus.objects.create(name="North", code="N")
+        self.south = Campus.objects.create(name="South", code="S")
+        self.admin = create_staff("warning-admin", role=StaffRole.ADMIN)
+        self.student = create_student("WARN-1", house=create_house("Warning House"))
+
+    def check_in(self, campus=None, house_campus=None):
+        Student.objects.filter(pk=self.student.pk).update(campus=campus)
+        type(self.student.house).objects.filter(pk=self.student.house_id).update(
+            campus=house_campus
+        )
+        SickBayVisit.objects.create(student=self.student)
+
+    def lead(self, name="lead", campus=None, **fields):
+        user = create_staff(name, role=StaffRole.MEDICAL, **fields)
+        UserProfile.objects.filter(user=user).update(campus=campus)
+        return user
+
+    def home(self):
+        self.client.force_login(self.admin)
+        response = self.client.get(reverse("core:dashboard"))
+        self.assertEqual(response.status_code, 200)
+        return response
+
+    def assertNoWarning(self):
+        response = self.home()
+        self.assertNotContains(response, self.NO_LEAD)
+        self.assertNotContains(response, self.CAMPUS_GAP)
+
+    def test_warning_counts_students_and_goes_once_a_lead_is_added(self):
+        self.assertContains(self.home(), self.NO_LEAD)
+        self.assertNotContains(self.home(), "still checked in")
+        self.check_in()
+        self.assertContains(self.home(), "1 student is still checked in.")
+        self.lead()
+        self.assertNoWarning()
+
+    def test_inactive_and_owner_accounts_are_not_medical_leads(self):
+        self.lead("left-school", is_active=False)
+        owner = self.lead("owner")
+        get_user_model().objects.filter(pk=owner.pk).update(is_superuser=True)
+        self.assertContains(self.home(), self.NO_LEAD)
+
+    def test_a_lead_for_another_campus_does_not_cover_the_student(self):
+        self.lead(campus=self.north)
+        self.assertNoWarning()
+        self.check_in(campus=self.south)
+        response = self.home()
+        self.assertContains(response, self.CAMPUS_GAP)
+        self.assertContains(response, "1 student is checked in")
+        self.assertNotContains(response, self.NO_LEAD)
+        self.lead("south-lead", campus=self.south)
+        self.assertNoWarning()
+
+    def test_a_student_takes_the_campus_of_their_house(self):
+        self.lead(campus=self.north)
+        self.check_in(house_campus=self.north)
+        self.assertNoWarning()
+        type(self.student.house).objects.update(campus=None)
+        self.assertContains(self.home(), self.CAMPUS_GAP)
+
+    def test_no_warning_without_the_sick_bay_feature(self):
+        with patch("core.permissions.feature_enabled", return_value=False):
+            self.assertIsNone(sick_bay_cover_gap(1))
+
+    def test_other_staff_do_not_see_the_warning(self):
+        user = create_staff("warning-senior", role=StaffRole.SENIOR_HOUSEMASTER, senior=True)
+        self.client.force_login(user)
+        response = self.client.get(reverse("core:dashboard"), follow=True)
+        self.assertNotContains(response, self.NO_LEAD)
 
 
 class SickBayRollCallTests(TestCase):

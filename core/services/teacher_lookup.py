@@ -1,6 +1,7 @@
 """Minimal, tenant-local student information for the teacher workspace.
 
 Return explicit display dictionaries, never unrestricted student/pass objects.
+Results name the house but never the dormitory (D35).
 Movement evidence and permission to leave are separate facts.
 """
 from collections import defaultdict
@@ -142,7 +143,7 @@ def lookup_teacher_students(user, query, *, include_passes=True, limit=20, at=No
     students = list(
         queryset.filter(
             Q(full_name__icontains=query) | Q(admission_no__icontains=query) | Q(index_number__icontains=query)
-        ).select_related("house", "dormitory", "class_group", "programme")
+        ).select_related("house", "class_group", "programme")
         .prefetch_related(Prefetch("house__housemasters", queryset=housemasters, to_attr="lookup_housemasters"))
         .order_by("full_name", "pk")[:min(max(limit, 1), 20)]
     )
@@ -197,7 +198,6 @@ def lookup_teacher_students(user, query, *, include_passes=True, limit=20, at=No
             "photo_url": reverse("core:student_photo", args=[student.pk]) if student.photo else "",
             "residency": student.get_residency_display(),
             "house": student.house.name if student.house else "Unassigned",
-            "dormitory": student.dormitory.name if student.dormitory else "Unassigned",
             "class_group": student.class_group.name if student.class_group else "Unassigned",
             "programme": student.programme.name if student.programme else "Unassigned",
             "housemaster_name": housemaster.full_name if housemaster else "",

@@ -18,6 +18,7 @@ from core.models import (
     Dormitory,
     Exeat,
     SchoolConfiguration,
+    SickBayVisit,
     StaffRole,
     UserProfile,
     get_user_profile,
@@ -438,6 +439,40 @@ def filter_queryset_by_student_campus(user, queryset, student_lookup=""):
         f"{prefix}campus_id",
         fallback_campus_lookups=(f"{prefix}house__campus_id",),
     )
+
+
+def sick_bay_cover_gap(open_visits):
+    """Say what is missing when no Medical Lead can look after the sick bay (D35).
+
+    Returns None when all is well. Otherwise ``no_lead`` says whether the school
+    has no active Medical Lead at all, and ``students`` counts the students still
+    checked in whom no Medical Lead can reach. A Medical Lead with a campus only
+    reaches students of that campus. Owner (superuser) accounts do not count.
+    ``open_visits`` is the school's open sick bay count, which the caller has.
+    """
+    if not feature_enabled("student_welfare"):
+        return None
+    lead_campuses = set(
+        UserProfile.objects.filter(
+            role=StaffRole.MEDICAL, user__is_active=True, user__is_superuser=False
+        ).values_list("campus_id", flat=True)
+    )
+    if None in lead_campuses:
+        return None
+    if not lead_campuses:
+        return {"no_lead": True, "students": open_visits}
+    if not open_visits:
+        return None
+    reached = SickBayVisit.objects.filter(
+        Q(checked_out_at__isnull=True),
+        Q(student__campus_id__in=lead_campuses)
+        | Q(
+            student__campus_id__isnull=True,
+            student__house__campus_id__in=lead_campuses,
+        ),
+    ).count()
+    students = open_visits - reached
+    return {"no_lead": False, "students": students} if students else None
 
 
 def filter_whatsapp_conversations_by_campus(user, queryset):

@@ -6,7 +6,7 @@ commands. Before exploring a related task, check this file and `git status`; rer
 only where the code changed, an anchor is stale, or the task needs new evidence.
 Do not use this as a second task plan or copy unrelated task details into it.
 
-**Last updated:** 2026-12-24
+**Last updated:** 2026-12-25
 
 ## Option A Commercial & Entitlement Baseline — Decision D10 / P0.3 (2026-12-15)
 - **All Software Modules Included (`DECISIONS.md` `D10`, `tenancy/feature_defaults.py`, `tenancy/migrations/0019_option_a_commercial_catalog.py`):** Core workflows (`academic_features`, `roster_import`) and all six canonical software module groups (`student_identity`, `boarding_management`, `movement_safety`, `student_welfare`, `guardian_communication`, `insights_reporting`, plus legacy aliases) default to `True` at GH₵0 module add-on cost across every tier (`Free`, `Starter`, `Standard`, `Premium`, `Pilot`, `Enterprise`). Individual schools (e.g. pure day schools) may still opt out of unused modules via `revoke_feature_entitlement` or Step 4 onboarding deselection without changing billing rates.
@@ -136,6 +136,12 @@ Do not use this as a second task plan or copy unrelated task details into it.
 - `core/services/guidance.py` holds every guidance rule: who may refer whom (`referable_students`), who may read (`is_counsellor`, `cases_for_counsellor`), and what a referrer is shown (`describe_referrals`).
 - `role_required` lets superusers through, so each case view also calls `_require_counsellor`. Do not register the guidance models in Django admin, and never put a reason or note in a notification, the audit log or an export.
 - A student has at most one unfinished case (`one_active_guidance_case`). A later referral joins it and stays "Waiting for the Counsellor" to the person who sent it until the Counsellor marks it read.
+
+## Teacher Search and the Medical Lead Warning — `D35` (2026-12-25)
+
+- `lookup_teacher_students` rows have no `dormitory` key. Do not add it back: Student Lookup, quick search and the incident form all use these rows.
+- `core/permissions.py:sick_bay_cover_gap` decides whether the administrator's dashboard warns about a missing Medical Lead, for the school or for one student's campus.
+- Tests: `core.test_teacher_workspace`, `core.test_sick_bay_roll_call.MedicalLeadWarningTests`.
 
 ## Public Concerns, Parent Contacts, Activity History and Grading Scales — `D34` (2026-12-25)
 

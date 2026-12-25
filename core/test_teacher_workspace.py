@@ -290,6 +290,26 @@ class TeacherLookupTests(TeacherLookupWorkspaceFixtures, TestCase):
         self.assertNotContains(response, 'href="/students/"')
         self.assertIn("no-store", response["Cache-Control"])
 
+    def test_teacher_search_names_the_house_but_never_the_dormitory(self):
+        pages = {
+            "lookup": reverse("core:teacher_student_lookup"),
+            "quick search": reverse("core:global_search"),
+            "incident form": reverse("core:teacher_incident_create"),
+        }
+        for name, url in pages.items():
+            with self.subTest(name):
+                response = self.client.get(url, {"q": "LK-001"})
+                self.assertContains(response, "Lookup Student")
+                self.assertContains(response, "Lookup House")
+                self.assertNotContains(response, "Lookup Dormitory")
+        self.assertNotIn("dormitory", self.lookup().context["students"][0])
+
+    def test_a_housemaster_still_sees_the_dormitory(self):
+        self.client.force_login(self.housemaster.user)
+        self.assertContains(
+            self.client.get(reverse("core:house_student_roster")), "Lookup Dormitory"
+        )
+
     def test_search_by_index_and_short_query_does_not_browse_roster(self):
         self.assertContains(self.lookup("LK-IDX-001"), "Lookup Student")
         response = self.lookup("L")

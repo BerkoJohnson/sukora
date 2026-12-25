@@ -1004,6 +1004,33 @@ mobile app. Nothing recorded who dealt with a public concern.
 
 ---
 
+## D35 — Teacher search without dormitories, and a warning when there is no Medical Lead
+
+- **Status:** Implemented
+- **Approved by:** Project owner (2026-12-25)
+- **Date:** 2026-12-25
+- **References:** `core/services/teacher_lookup.py`, `core/permissions.py` (`sick_bay_cover_gap`), `templates/core/index.html`, `core/test_teacher_workspace.py`, `core/test_sick_bay_roll_call.py`
+
+**Old rule:** Teacher search showed a student's house and dormitory. Nothing told an administrator that
+the school had no Medical Lead.
+
+**New rule:**
+
+- Student Lookup, the quick search box and the search on the incident form show teachers the house only.
+  Housemasters and other boarding staff still see dormitories on their own pages.
+- The administrator's dashboard shows a warning when the school has the sick bay feature but no active
+  Medical Lead, with the number of students still checked in.
+- It also shows one when a student is checked in and no Medical Lead covers that student's campus.
+- Owner accounts are not counted as Medical Leads.
+
+**Not covered yet:** Exeat pages still show the dormitory to teachers. That is a separate change, because
+boarding staff use the same pages.
+
+**Reason:** A teacher does not need to know where a student sleeps. Schools must name a Medical Lead
+before the sick bay is limited to that role.
+
+---
+
 ## Role model
 
 The following role mapping is approved:

@@ -114,7 +114,6 @@
               <div class="text-[11px] text-slate-500 truncate mt-0.5">
                 {% if student.uses_secondary_records %}
                 <span>{{ student.house }}</span>
-                {% if student.dormitory and student.dormitory != 'Unassigned' %} · <span>{{ student.dormitory }}</span>{% endif %}
                 {% if student.class_group and student.class_group != 'Unassigned' %} · <span>{{ student.class_group }}</span>{% endif %}
                 {% else %}
                 <span>{{ student.class_group }}</span>

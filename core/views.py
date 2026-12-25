@@ -235,6 +235,7 @@ from .permissions import (
     filter_queryset_by_campus,
     can_access_campus,
     filter_queryset_by_student_campus,
+    sick_bay_cover_gap,
     filter_whatsapp_conversations_by_campus,
     filter_queryset_by_house,
     filter_queryset_by_roll_call_dormitory,
@@ -1048,6 +1049,7 @@ def _finish_dashboard_context(request, house_scope, profile):
                 ),
             }
         )
+        context["sick_bay_gap"] = sick_bay_cover_gap(context["open_sick_bay_count"])
         return render(request, "core/index.html", context)
 
     if profile and profile.role == StaffRole.SENIOR_HOUSEMASTER:
