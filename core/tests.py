@@ -2517,12 +2517,14 @@ class RollCallAndGateTests(TestCase):
             self.assertIn("/login/", response.url)
         self.assertEqual(self.client.get("/operations/").status_code, 404)
 
-    def test_roll_call_corrections_link_is_in_header_for_admin_and_senior_only(self):
+    def test_roll_call_corrections_link_is_in_header_for_correction_roles(self):
         corrections_url = 'href="/operations/roll-call/corrections/"'
 
         self.client.force_login(self.user_hm)
         regular_housemaster_response = self.client.get("/operations/roll-call/")
-        self.assertNotContains(regular_housemaster_response, corrections_url)
+        self.assertEqual(
+            regular_housemaster_response.content.count(corrections_url.encode()), 1
+        )
         self.assertNotContains(self.client.get("/"), corrections_url)
 
         self.hm.is_senior_housemaster = True
