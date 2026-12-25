@@ -1075,7 +1075,7 @@ def backup_active_tenants() -> dict:
     def _notify_admins(scope_label: str, err_msg: str) -> None:
         admin_profiles = UserProfile.objects.filter(
             user__is_active=True,
-            role=StaffRole.ADMIN,
+            role__in=(StaffRole.HEADMASTER, StaffRole.ADMIN),
         ).select_related("user")
         for profile in admin_profiles:
             StaffNotification.objects.create(

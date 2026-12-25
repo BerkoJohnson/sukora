@@ -783,7 +783,7 @@ class ExeatSMSTests(TestCase):
             message="School closes at 3 pm today.",
         )
 
-        with self.assertRaisesMessage(ValidationError, "different administrator"):
+        with self.assertRaisesMessage(ValidationError, "different person"):
             decide_group_sms_campaign(
                 campaign_id=campaign.pk,
                 actor=requester,

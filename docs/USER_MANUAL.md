@@ -34,6 +34,29 @@ To add a student in a basic school, enter their details, choose the class, and a
 guardian. The levels are set in **System Configuration → System Settings**. Settle all open exeats
 before removing SHS or SHTS.
 
+### 1.2 Headmaster and System Administrator
+
+The Headmaster makes the final decisions. The System Administrator runs the system.
+
+| Task | Headmaster | System Administrator |
+|---|---|---|
+| Accounts, settings, imports, student records, admissions | Yes | Yes |
+| Record a payment, ask for a refund or discount | Yes | Yes |
+| Approve refunds, discounts, reversals and cancelled bills; set fee prices | Yes | No |
+| Finalise transfers, withdrawals and re-admissions | Yes | No |
+| Approve exeats, emergency overrides and extra beds | Yes | No |
+| Approve group messages and results | Yes | No |
+| Block a person from collecting a child | Yes | Yes |
+| Remove that block | Yes | No |
+
+- **Until your school has an active Headmaster account, the System Administrator makes these decisions.**
+- To add the first Headmaster, a System Administrator opens **Configuration → Staff** and chooses the
+  **Headmaster** role. After that, only a Headmaster can add, change or remove a Headmaster account.
+- Add a second Headmaster account for the person who acts when the Headmaster is away.
+- If the only Headmaster leaves, ask Eden Sys to add the next one.
+- Nobody approves their own message or override. When the Headmaster starts one, a System Administrator
+  can be the second person.
+
 ## 2. Common tasks
 
 ### 2.1 Approve or reject an exeat
@@ -46,7 +69,7 @@ before removing SHS or SHTS.
 
 A medical/infirmary lead may approve only **Medical** passes. A Housemaster
 initiates but does not authorize a general **Emergency** movement; the
-Headmaster/ADMIN or Senior Housemaster authorizes it and records the reason.
+Headmaster or Senior Housemaster authorizes it and records the reason.
 The authorizer must not complete their own 24-hour review.
 
 ### 2.2 Change an exeat time
@@ -267,8 +290,8 @@ Open **History of changes** at the bottom of the contacts page to see who change
 
 ## 3. Capacity exceptions
 
-Dormitory capacity is blocked by default. Only the Headmaster/ADMIN or Senior
-Housemaster may approve a written, time-bound exception, for no more than seven
+Dormitory capacity is blocked by default. Only the Headmaster or Assistant
+Head (Domestic) may approve a written, time-bound exception, for no more than seven
 days at a time. Record the reason and review the exception weekly. Overcapacity
 must not become permanent.
 

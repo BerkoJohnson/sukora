@@ -85,6 +85,7 @@ from .models import (
     ClassAttendanceRecord,
     AssessmentReminder,
 )
+from .services.headmaster import can_change_account, require_account_change
 from .widgets import PrivateStudentPhotoInput
 
 
@@ -142,6 +143,17 @@ class TenantUserAdmin(AuthUserAdmin):
     form = TenantUserChangeForm
     add_form = TenantUserCreationForm
 
+    # The password page and bulk delete ask these about each account too.
+    def has_change_permission(self, request, obj=None):
+        return super().has_change_permission(request, obj) and (
+            obj is None or can_change_account(request.user, obj)
+        )
+
+    def has_delete_permission(self, request, obj=None):
+        return super().has_delete_permission(request, obj) and (
+            obj is None or can_change_account(request.user, obj)
+        )
+
 
 user_model = get_user_model()
 if admin.site.is_registered(user_model):
@@ -170,7 +182,18 @@ class UserProfileAdmin(admin.ModelAdmin):
         "phone_number",
     )
 
+    def has_change_permission(self, request, obj=None):
+        return super().has_change_permission(request, obj) and (
+            obj is None or can_change_account(request.user, obj.user)
+        )
+
+    def has_delete_permission(self, request, obj=None):
+        return super().has_delete_permission(request, obj) and (
+            obj is None or can_change_account(request.user, obj.user)
+        )
+
     def save_model(self, request, obj, form, change):
+        require_account_change(request.user, target=obj.user, new_role=obj.role)
         previous_role = None
         if change:
             previous_role = UserProfile.objects.get(pk=obj.pk).role
@@ -1033,7 +1056,7 @@ class ConfigurationAuditLogAdmin(admin.ModelAdmin):
             and request.user.is_staff
             and (
                 request.user.is_superuser
-                or (profile and profile.role == StaffRole.ADMIN)
+                or (profile and profile.has_role(StaffRole.ADMIN))
             )
         )
 

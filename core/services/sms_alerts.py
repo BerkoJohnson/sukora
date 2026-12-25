@@ -13,7 +13,7 @@ def _notify_sms_administrators(key, title, message, *, url=None):
     user_model = get_user_model()
     recipients = user_model.objects.filter(is_active=True).filter(
         Q(is_superuser=True)
-        | Q(profile__role=StaffRole.ADMIN)
+        | Q(profile__role__in=(StaffRole.HEADMASTER, StaffRole.ADMIN))
     )
     legacy_url = f"/reports/sms-usage/?alert={key}"
     notification_url = url or legacy_url

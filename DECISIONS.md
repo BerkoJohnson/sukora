@@ -1031,13 +1031,53 @@ before the sick bay is limited to that role.
 
 ---
 
+## D36 — The Headmaster has a separate role
+
+- **Status:** Implemented
+- **Approved by:** Project owner (2026-12-25)
+- **Date:** 2026-12-25
+- **References:** `core/services/headmaster.py`, `core/test_headmaster_role.py`, migration `core/0116_headmaster_role`
+
+**Old rule:** The Headmaster used a named `ADMIN` account, so the IT administrator could make the same
+final decisions.
+
+**New rule:** `HEADMASTER` is its own role. It can do everything `ADMIN` can, and it makes the final decisions.
+
+| Decision | Headmaster | Administrator |
+| --- | --- | --- |
+| Approve refunds, discounts, reversals and cancelled bills; set fee prices | Yes | No |
+| Finalise or reject transfers, withdrawals and re-admissions | Yes | No |
+| Decide exeats and emergency overrides, and review overrides | Yes | No |
+| Approve group SMS; send or review emergency SMS | Yes | No |
+| Approve results and extra beds | Yes | No |
+| Remove a block on collecting a child (either may add one) | Yes | No |
+
+- Other roles keep the approvals they had.
+- While a school has no **active** Headmaster, its administrators keep every decision above.
+- An administrator can name the first Headmaster. While **any** Headmaster account exists, even one that is
+  switched off, only a Headmaster can give the role or change, reset, switch off or delete that account. This
+  holds on the web, in the app, for invitations and in Django Admin. An administrator who is not a superuser
+  also cannot change a superuser account.
+- A Headmaster can name another. If the only one leaves, Eden Sys names the next with
+  `create_school_user --role=headmaster`.
+- Nobody is the second person on their own work. An administrator may be the second person only on a group
+  message, emergency message or override that a Headmaster started, so a school with one Headmaster is not stuck.
+- A pass or extra-bed approval that an administrator gave earlier stays valid.
+- Known limit: a superuser account bypasses these rules.
+- The migration changes no accounts. Each school names its own Headmaster.
+
+**Reason:** An IT person should not be able to approve refunds, transfers or a child leaving school.
+
+---
+
 ## Role model
 
 The following role mapping is approved:
 
 | Person / function | Pilot mapping | Target |
 | --- | --- | --- |
-| Headmaster | Named `ADMIN` account | Dedicated `HEADMASTER` role before scale-up |
+| Headmaster | Own `HEADMASTER` role; makes the final decisions (`D36`) | Keep |
+| System administrator | `ADMIN` role; runs the system, no final decisions once a Headmaster is named (`D36`) | Keep |
 | Assistant head | `SENIOR_HOUSEMASTER` for boarding operations | Confirm whether school-wide `ADMIN` is also required |
 | Medical / infirmary lead | No system access until a scoped medical permission exists | Scoped medical role; never `ADMIN` by default |
 | Bursar | Own `BURSAR` role; fees pages only (`D23`) | Keep; no price changes or approvals |

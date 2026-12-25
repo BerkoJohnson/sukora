@@ -51,7 +51,7 @@ def _notify_tenant_admins_capacity(tenant: Tenant, *, dimension_label: str, perc
             admin_users = [
                 p.user
                 for p in UserProfile.objects.filter(
-                    role=StaffRole.ADMIN,
+                    role__in=(StaffRole.HEADMASTER, StaffRole.ADMIN),
                     user__is_active=True,
                 ).select_related("user")
             ]

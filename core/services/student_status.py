@@ -1,6 +1,6 @@
 """Students leaving the school and coming back.
 
-Staff record a request, and an administrator finalises it. A student's status
+Staff record a request, and the Headmaster finalises it. A student's status
 becomes Transferred or Withdrawn, or returns to Enrolled, only through here, so
 every change keeps its date, reason and people.
 """
@@ -26,11 +26,11 @@ from core.models import (
     RollCallAbsenceFollowUp,
     SickBayVisit,
     StaffNotification,
-    StaffRole,
     Student,
     StudentStatusRequest,
     UserProfile,
 )
+from core.services.headmaster import final_approver_role
 
 Kind = StudentStatusRequest.Kind
 Status = StudentStatusRequest.Status
@@ -227,7 +227,7 @@ def open_status_request(
         )
     if student.status_requests.filter(status=Status.PENDING).exists():
         raise ValidationError(
-            "This student already has a request waiting for an administrator."
+            "This student already has a request waiting for approval."
         )
     destination_school = (destination_school or "").strip()
     if kind == Kind.TRANSFER_OUT and not destination_school:
@@ -258,7 +258,7 @@ def open_status_request(
         [
             profile.user
             for profile in UserProfile.objects.filter(
-                role=StaffRole.ADMIN
+                role=final_approver_role()
             ).select_related("user")
         ],
         actor=actor,

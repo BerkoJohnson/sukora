@@ -41,7 +41,7 @@ class SecondaryGradingTests(GradingFixture):
 
     def test_only_administrators_may_open_it(self):
         for role in StaffRole.values:
-            if role == StaffRole.ADMIN:
+            if role in (StaffRole.HEADMASTER, StaffRole.ADMIN):
                 continue
             with self.subTest(role):
                 client = self.signed_in(self.staff(f"x-{role.lower()}", role))

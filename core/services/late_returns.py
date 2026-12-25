@@ -19,6 +19,7 @@ from core.models import (
     UserProfile,
 )
 from core.permissions import can_access_campus
+from core.services.headmaster import final_approver_role
 from core.services.operational import late_return_thresholds
 
 logger = logging.getLogger(__name__)
@@ -70,7 +71,7 @@ def _fallback_users(exeat):
     return users or [
         profile.user
         for profile in UserProfile.objects.filter(
-            role=StaffRole.ADMIN, user__is_active=True
+            role__in=(StaffRole.HEADMASTER, StaffRole.ADMIN), user__is_active=True
         ).select_related("user")
     ]
 
@@ -134,7 +135,7 @@ def _notification_users_for_level(exeat, level):
         users.extend(
             profile.user
             for profile in UserProfile.objects.filter(
-                role=StaffRole.ADMIN,
+                role=final_approver_role(),
                 user__is_active=True,
             ).select_related("user")
             if profile.user is not None

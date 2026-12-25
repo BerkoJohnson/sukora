@@ -287,7 +287,7 @@
                             <!-- Housemaster Status Actions -->
                             {% if exeat.user_can_approve_exeat and exeat.status == 'Pending' %}
                                 {% if exeat.exeat_type == 'Emergency' %}
-                                    {% if user_profile.role == 'ADMIN' or user_profile.role == 'DOMESTIC_HEAD' or user_profile.role == 'SENIOR_HOUSEMASTER' %}
+                                    {% if user_profile.has_final_say or user_profile.role == 'DOMESTIC_HEAD' or user_profile.role == 'SENIOR_HOUSEMASTER' %}
                                     <a href="{% url 'core:exeat_override' exeat.pk %}" class="flex items-center gap-2 px-3 py-1.5 text-xs text-rose-700 dark:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition font-medium">
                                         <svg class="w-3.5 h-3.5 text-rose-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a1 1 0 00.86 1.5h18.64a1 1 0 00.86-1.5L12.71 3.86a1 1 0 00-2.42 0z"/>

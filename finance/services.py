@@ -19,11 +19,11 @@ from core.models import (
     AcademicTerm,
     AuditEvent,
     StaffNotification,
-    StaffRole,
     Student,
     UserProfile,
 )
 from core.permissions import get_campus_scope
+from core.services.headmaster import final_approver_role
 from core.services.school_levels import class_cohort
 
 from .models import (
@@ -508,7 +508,7 @@ def close_cash(day, *, counted, actor, note=""):
     return closing
 
 
-# --- Requests for an administrator ------------------------------------------
+# --- Requests for the Headmaster --------------------------------------------
 
 
 def _check_request(fee_request):
@@ -567,7 +567,7 @@ def open_request(
     refund_method="",
     refund_reference="",
 ):
-    """Ask an administrator to approve a correction. No money moves yet."""
+    """Ask the Headmaster to approve a correction. No money moves yet."""
     student = _lock_student(student.pk)
     reason = (reason or "").strip()
     if not reason:
@@ -620,7 +620,7 @@ def open_request(
         [
             profile.user
             for profile in UserProfile.objects.filter(
-                role=StaffRole.ADMIN
+                role=final_approver_role()
             ).select_related("user")
         ],
         actor=actor,

@@ -78,7 +78,7 @@
     </div>
   </form>
   {% elif is_pending %}
-  <p class="rounded-xl border border-slate-200 bg-white p-4 text-sm text-slate-600">An administrator will finalise or reject this request.</p>
+  <p class="rounded-xl border border-slate-200 bg-white p-4 text-sm text-slate-600">{{ final_approver|capfirst }} will finalise or reject this request.</p>
   {% endif %}
 
   {% if can_cancel %}

@@ -1959,7 +1959,10 @@ def subject_assessment_view(request, class_pk, subject_pk):
             ).exists()
         )
     )
-    can_lock = can_lock_subject_assessment(request.user, subject)
+    # An administrator still reads the marks when only the Headmaster approves.
+    can_oversee = is_academic_head_or_admin(
+        request.user
+    ) or can_lock_subject_assessment(request.user, subject)
     is_class_form_master = bool(
         selected_year
         and profile
@@ -1974,10 +1977,10 @@ def subject_assessment_view(request, class_pk, subject_pk):
         )
     )
     has_gradebook_view_access = (
-        is_assigned_teacher or can_lock or is_class_form_master
+        is_assigned_teacher or can_oversee or is_class_form_master
     )
     if not (
-        can_access_teaching_workspace(request.user) or can_lock
+        can_access_teaching_workspace(request.user) or can_oversee
     ):
         messages.error(
             request,

@@ -33,13 +33,14 @@ from core.models import (
 # functional area. Active-workspace routing separately scopes multi-role users.
 
 # Administration: System config, whole-school reports, academic term & staff management
-ADMIN_ROLES = (StaffRole.ADMIN,)
+ADMIN_ROLES = (StaffRole.HEADMASTER, StaffRole.ADMIN,)
 
 # Domestic Department Leadership: Chief Domestic Officer (Assistant Headmaster, Domestic) + System Admin
-DOMESTIC_LEADERSHIP_ROLES = (StaffRole.ADMIN, StaffRole.DOMESTIC_HEAD)
+DOMESTIC_LEADERSHIP_ROLES = (StaffRole.HEADMASTER, StaffRole.ADMIN, StaffRole.DOMESTIC_HEAD)
 
 # Post-hoc exeat reviews: domestic leadership and Senior Housemasters
 EXEAT_REVIEW_ROLES = (
+    StaffRole.HEADMASTER,
     StaffRole.ADMIN,
     StaffRole.DOMESTIC_HEAD,
     StaffRole.SENIOR_HOUSEMASTER,
@@ -47,16 +48,18 @@ EXEAT_REVIEW_ROLES = (
 
 # School-wide Boarding & Housing Operations: Admin, Domestic Head, and Senior Housemaster
 SCHOOL_WIDE_BOARDING_ROLES = (
+    StaffRole.HEADMASTER,
     StaffRole.ADMIN,
     StaffRole.DOMESTIC_HEAD,
     StaffRole.SENIOR_HOUSEMASTER,
 )
 
 # Student creation, bulk import, cohort promotion & ID cards: System Admin only
-STUDENT_MANAGEMENT_ROLES = (StaffRole.ADMIN,)
+STUDENT_MANAGEMENT_ROLES = (StaffRole.HEADMASTER, StaffRole.ADMIN,)
 
 # Student registry view & update of existing student info (no creation/import/promotion)
 STUDENT_REGISTRY_ROLES = (
+    StaffRole.HEADMASTER,
     StaffRole.ADMIN,
     StaffRole.ACADEMIC_HEAD,
     StaffRole.DOMESTIC_HEAD,
@@ -65,6 +68,7 @@ STUDENT_REGISTRY_ROLES = (
 
 # Student records: school-wide access for senior/domestic/academic leadership, house-scoped for house staff
 STUDENT_RECORD_ROLES = (
+    StaffRole.HEADMASTER,
     StaffRole.ADMIN,
     StaffRole.DOMESTIC_HEAD,
     StaffRole.SENIOR_HOUSEMASTER,
@@ -80,6 +84,7 @@ PARENT_CONTACT_ROLES = (*STUDENT_REGISTRY_ROLES, StaffRole.HOUSEMASTER)
 # Staff who may refer a student to the Counsellor. Which students each may refer
 # is decided in core.services.guidance (D31).
 GUIDANCE_REFERRER_ROLES = (
+    StaffRole.HEADMASTER,
     StaffRole.ADMIN,
     StaffRole.ACADEMIC_HEAD,
     StaffRole.DOMESTIC_HEAD,
@@ -95,6 +100,7 @@ GUIDANCE_REFERRER_ROLES = (
 # Roll Call: Conducting dormitory attendance sessions. House tutors may run
 # their own house's roll call but cannot approve exeats or use gate controls.
 ROLL_CALL_ROLES = (
+    StaffRole.HEADMASTER,
     StaffRole.ADMIN,
     StaffRole.DOMESTIC_HEAD,
     StaffRole.SENIOR_HOUSEMASTER,
@@ -105,6 +111,7 @@ ROLL_CALL_ROLES = (
 # Roll-call corrections: house staff request; Housemasters, Senior Housemasters,
 # Domestic Heads, and administrators can review the queue. School-wide leaders may decide.
 ROLL_CALL_CORRECTION_ROLES = (
+    StaffRole.HEADMASTER,
     StaffRole.ADMIN,
     StaffRole.DOMESTIC_HEAD,
     StaffRole.SENIOR_HOUSEMASTER,
@@ -113,12 +120,14 @@ ROLL_CALL_CORRECTION_ROLES = (
 
 # Gate Operations: School-wide departure/return logging at the main checkpoint
 GATE_ROLES = (
+    StaffRole.HEADMASTER,
     StaffRole.ADMIN,
     StaffRole.GATE_OFFICER,
 )
 
 # Exeat Management: Creating and viewing exeat requests
 EXEAT_ROLES = (
+    StaffRole.HEADMASTER,
     StaffRole.ADMIN,
     StaffRole.DOMESTIC_HEAD,
     StaffRole.SENIOR_HOUSEMASTER,
@@ -131,6 +140,7 @@ EXEAT_ROLES = (
 # Exeat Approval: senior staff plus the scoped Medical/Infirmary Lead.
 # The Medical role is further restricted by can_approve_exeat_check().
 EXEAT_APPROVAL_ROLES = (
+    StaffRole.HEADMASTER,
     StaffRole.ADMIN,
     StaffRole.DOMESTIC_HEAD,
     StaffRole.SENIOR_HOUSEMASTER,
@@ -141,6 +151,7 @@ EXEAT_APPROVAL_ROLES = (
 # Housemasters may initiate emergency requests but cannot authorize a general
 # emergency override. Medical staff may authorize only medical passes.
 EXEAT_OVERRIDE_ROLES = (
+    StaffRole.HEADMASTER,
     StaffRole.ADMIN,
     StaffRole.DOMESTIC_HEAD,
     StaffRole.SENIOR_HOUSEMASTER,
@@ -150,6 +161,7 @@ EXEAT_OVERRIDE_ROLES = (
 # Exeat Creation: Tutors, Housemasters, Admins, Domestic Heads, Teachers, and Form Masters can apply on behalf of students.
 # Only EXEAT_APPROVAL_ROLES may approve.
 EXEAT_CREATE_ROLES = (
+    StaffRole.HEADMASTER,
     StaffRole.ADMIN,
     StaffRole.DOMESTIC_HEAD,
     StaffRole.SENIOR_HOUSEMASTER,
@@ -161,6 +173,7 @@ EXEAT_CREATE_ROLES = (
 
 # Conduct & Discipline: Recording infractions
 CONDUCT_ROLES = (
+    StaffRole.HEADMASTER,
     StaffRole.ADMIN,
     StaffRole.DOMESTIC_HEAD,
     StaffRole.SENIOR_HOUSEMASTER,
@@ -170,9 +183,10 @@ CONDUCT_ROLES = (
 CONDUCT_MANAGEMENT_ROLES = (*CONDUCT_ROLES, StaffRole.ACADEMIC_HEAD)
 
 # Fees pages. Prices and approvals are for ADMIN_ROLES only.
-FINANCE_ROLES = (StaffRole.ADMIN, StaffRole.BURSAR)
+FINANCE_ROLES = (StaffRole.HEADMASTER, StaffRole.ADMIN, StaffRole.BURSAR)
 
 DISPUTE_ROLES = (
+    StaffRole.HEADMASTER,
     StaffRole.ADMIN,
     StaffRole.DOMESTIC_HEAD,
     StaffRole.SENIOR_HOUSEMASTER,
@@ -231,6 +245,7 @@ def has_entitled_role(user, *allowed_roles) -> bool:
 # (chief of housing/welfare, boarding-scoped), Senior Housemaster (core housing registers,
 # boarding-scoped), and assigned Housemasters (own house).
 REPORT_ROLES = (
+    StaffRole.HEADMASTER,
     StaffRole.ADMIN,
     StaffRole.DOMESTIC_HEAD,
     StaffRole.SENIOR_HOUSEMASTER,
@@ -701,6 +716,7 @@ def can_teacher_confirm_exeat(user, exeat) -> bool:
 
 # Staff who may reach the sign-off action; can_sign_off_exeat decides each one.
 EXEAT_SIGN_OFF_ROLES = (
+    StaffRole.HEADMASTER,
     StaffRole.ADMIN,
     StaffRole.DOMESTIC_HEAD,
     StaffRole.SENIOR_HOUSEMASTER,
@@ -977,11 +993,13 @@ def can_log_gate_check(user) -> bool:
 # ---------------------------------------------------------------------------
 
 TIMETABLE_MANAGEMENT_ROLES = (
+    StaffRole.HEADMASTER,
     StaffRole.ADMIN,
     StaffRole.ACADEMIC_HEAD,
 )
 
 DEPARTMENT_ALLOCATION_ROLES = (
+    StaffRole.HEADMASTER,
     StaffRole.ADMIN,
     StaffRole.ACADEMIC_HEAD,
     StaffRole.HOD,
@@ -989,6 +1007,7 @@ DEPARTMENT_ALLOCATION_ROLES = (
 
 NON_TEACHING_ROLES = (
     StaffRole.UNASSIGNED,
+    StaffRole.HEADMASTER,
     StaffRole.ADMIN,
     StaffRole.GATE_OFFICER,
     StaffRole.MEDICAL,
@@ -1186,16 +1205,19 @@ def can_access_class_group(user, class_group, academic_year=None) -> bool:
 def can_lock_subject_assessment(user, subject=None) -> bool:
     """
     Return True strictly if `user` may lock or unlock an `Assessment` gradebook:
-    System Administrators, Assistant Headmasters (Academics), and HODs (scoped to
-    subjects in the department(s) they head). Subject teachers cannot lock/unlock.
+    the Headmaster, Assistant Headmasters (Academics), and HODs (scoped to subjects
+    in the department(s) they head). A System Administrator may only where the school
+    has no Headmaster (D36). Subject teachers cannot lock/unlock.
     """
     if not user or not getattr(user, "is_authenticated", False):
         return False
     if not feature_enabled("academic_features"):
         return False
-    if user.is_superuser or is_academic_head_or_admin(user):
-        return True
     profile = get_user_profile(user)
+    if user.is_superuser or (
+        profile and (profile.is_academic_head or profile.has_final_say)
+    ):
+        return True
     if not profile or not profile.is_hod:
         return False
     if subject is None:

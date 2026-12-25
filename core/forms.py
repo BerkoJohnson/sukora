@@ -2729,7 +2729,11 @@ class GateDutyAssignmentForm(forms.ModelForm):
         self.fields["user"].queryset = User.objects.filter(
             is_active=True,
             is_staff=True,
-            profile__role__in=(StaffRole.ADMIN, StaffRole.GATE_OFFICER),
+            profile__role__in=(
+                StaffRole.HEADMASTER,
+                StaffRole.ADMIN,
+                StaffRole.GATE_OFFICER,
+            ),
         ).order_by("first_name", "last_name", "username")
         self.fields["user"].label = "Gate officer"
         self.fields["gate_name"].label = "Gate or entrance"

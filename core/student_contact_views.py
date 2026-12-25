@@ -17,6 +17,7 @@ from core.permissions import (
     filter_queryset_by_student_campus,
     role_required,
 )
+from core.services.headmaster import has_final_say
 from core.services.student_contacts import (
     BLOCKED_NOTICE,
     add_contact,
@@ -210,6 +211,9 @@ def student_contacts_view(request, student_pk):
     if request.method == "POST":
         if page.action in BLOCKING_ACTIONS and not can_block:
             raise PermissionDenied("Only an administrator can block or unblock.")
+        if page.action == "unblock" and not has_final_say(request.user):
+            messages.error(request, "Only the Headmaster can remove a block.")
+            return redirect("core:student_contacts", student_pk=student.pk)
         form = page.sent_form()
         try:
             if form is None:
@@ -233,6 +237,7 @@ def student_contacts_view(request, student_pk):
             "page": page,
             "blocked_notice": BLOCKED_NOTICE,
             "can_block": can_block,
+            "can_unblock": can_block and has_final_say(request.user),
             "nobody_may_collect": nobody_may_collect(entries),
             "history": history[:HISTORY_SHOWN],
         },

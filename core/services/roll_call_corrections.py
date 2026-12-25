@@ -46,7 +46,12 @@ def _requires_evidence(entry, requested_status):
 def _notify_approvers(correction):
     users = (
         UserProfile.objects.filter(
-            role__in=(StaffRole.ADMIN, StaffRole.DOMESTIC_HEAD, StaffRole.SENIOR_HOUSEMASTER),
+            role__in=(
+                StaffRole.HEADMASTER,
+                StaffRole.ADMIN,
+                StaffRole.DOMESTIC_HEAD,
+                StaffRole.SENIOR_HOUSEMASTER,
+            ),
             user__is_active=True,
         )
         .exclude(user_id=correction.requested_by_id)
@@ -400,6 +405,7 @@ def cancel_roll_call_correction(correction, *, actor, reason=""):
             profile
             and profile.role
             in (
+                StaffRole.HEADMASTER,
                 StaffRole.ADMIN,
                 StaffRole.DOMESTIC_HEAD,
                 StaffRole.SENIOR_HOUSEMASTER,

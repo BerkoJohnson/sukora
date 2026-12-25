@@ -221,7 +221,7 @@ def submit_marks(assessment: Assessment, actor: Any) -> Assessment:
 def _require_approver(assessment: Assessment, actor: Any) -> None:
     if not can_lock_subject_assessment(actor, assessment.subject):
         raise PermissionDenied(
-            "Only the Head of Department, Academic Head or an administrator may do this."
+            "Only the Head of Department, Academic Head or Headmaster may do this."
         )
     if not can_approve(actor, assessment):
         raise PermissionDenied(

@@ -39,7 +39,7 @@ def list_administrators_awaiting_sign_in(tenant: Tenant) -> list:
     with tenant:
         administrators = get_user_model().objects.filter(
             is_active=True,
-            profile__role=StaffRole.ADMIN,
+            profile__role__in=(StaffRole.HEADMASTER, StaffRole.ADMIN),
         ).order_by("username")
         return [user for user in administrators if not user.has_usable_password()]
 

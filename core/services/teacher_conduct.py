@@ -56,6 +56,7 @@ def _on_campus(queryset, actor):
 
 def _review_queryset(queryset, actor):
     if actor.is_superuser or _role(actor) in (
+        StaffRole.HEADMASTER,
         StaffRole.ADMIN,
         StaffRole.DOMESTIC_HEAD,
         StaffRole.SENIOR_HOUSEMASTER,
@@ -75,6 +76,7 @@ def teacher_incidents_for_user(user):
     if actor is None:
         return queryset.none()
     if actor.is_superuser or _role(actor) in (
+        StaffRole.HEADMASTER,
         StaffRole.ADMIN,
         StaffRole.DOMESTIC_HEAD,
         StaffRole.SENIOR_HOUSEMASTER,
@@ -131,7 +133,8 @@ def _notify_pending(report):
     ]
     if not recipients:
         recipients = get_user_model().objects.filter(is_active=True).filter(
-            Q(profile__role=StaffRole.ADMIN) | Q(is_superuser=True)
+            Q(profile__role__in=(StaffRole.HEADMASTER, StaffRole.ADMIN))
+            | Q(is_superuser=True)
         ).distinct()
     url = reverse("core:teacher_incident_detail", args=[report.pk])
     StaffNotification.objects.bulk_create([

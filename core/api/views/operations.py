@@ -9,6 +9,7 @@ from django.utils import timezone
 from core.api.base import (
     APIError,
     Conflict,
+    Forbidden,
     NotFound,
     api_endpoint,
     apply_ordering,
@@ -40,6 +41,7 @@ from core.permissions import (
     filter_queryset_by_campus,
     filter_queryset_by_house,
 )
+from core.services.headmaster import lacks_final_say
 from core.services.late_returns import resolve_late_return_incident
 
 GATE_DUTY_ORDERING = {"starts_at", "ends_at", "gate_name"}
@@ -260,6 +262,8 @@ def cancel_gate_duty_assignment(request, assignment_id):
 @idempotent
 def dormitory_capacity_exceptions(request):
     if request.method == "POST":
+        if lacks_final_say(request.api_user):
+            raise Forbidden("Only the Headmaster can approve extra beds.")
         form = DormitoryCapacityExceptionForm(parse_json(request))
         form.instance.approved_by = request.api_user
         form.fields["dormitory"].queryset = filter_queryset_by_campus(

@@ -24,6 +24,7 @@ from core.permissions import (
     has_entitled_role,
     works_with_secondary_students,
 )
+from core.services.headmaster import has_final_say, is_headmaster
 
 FEATURE_KEYS = (
     "roll_call",
@@ -112,6 +113,7 @@ def capabilities(user):
     profile = get_user_profile(user)
     role = role_value(user)
     is_admin = bool(user.is_superuser or (profile and profile.is_admin))
+    final_say = has_final_say(user)
     house = house_for_user(user)
     campus = campus_for_user(user)
     flags = feature_flags()
@@ -123,6 +125,8 @@ def capabilities(user):
     return {
         "role": role,
         "is_admin": is_admin,
+        "is_headmaster": is_headmaster(user),
+        "final_approvals": final_say,
         "is_domestic_head": bool(boarding_enabled and profile and profile.is_domestic_head),
         "is_academic_head": has_entitled_role(user, StaffRole.ACADEMIC_HEAD),
         "is_senior_housemaster": bool(boarding_enabled and profile and profile.is_senior_housemaster),
@@ -139,7 +143,8 @@ def capabilities(user):
         "students_manage": is_admin or has_entitled_role(user, *STUDENT_MANAGEMENT_ROLES),
         "exeats_view": exeats_enabled and (is_admin or has_entitled_role(user, *EXEAT_ROLES, StaffRole.FORM_MASTER)),
         "exeats_create": exeats_enabled and (is_admin or has_entitled_role(user, *EXEAT_CREATE_ROLES)),
-        "exeats_approve": exeats_enabled and (is_admin or has_entitled_role(user, *EXEAT_APPROVAL_ROLES)),
+        "exeats_approve": exeats_enabled
+        and (final_say or (not is_admin and has_entitled_role(user, *EXEAT_APPROVAL_ROLES))),
         "gate_operate": movement_enabled and (is_admin or has_entitled_role(user, *GATE_ROLES)),
         "roll_call": boarding_enabled and (is_admin or has_entitled_role(user, *ROLL_CALL_ROLES)),
         "conduct": welfare_enabled and (is_admin or has_entitled_role(user, *CONDUCT_MANAGEMENT_ROLES)),

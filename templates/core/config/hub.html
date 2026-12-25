@@ -390,6 +390,9 @@
                   {% if staff.profile.is_admin or staff.profile.is_domestic_head or staff.profile.is_senior_housemaster %}All dormitories{% else %}{% for dormitory in staff.profile.roll_call_dormitories.all %}{% if not forloop.first %}, {% endif %}{{ dormitory.name }}{% empty %}No dormitory assigned{% endfor %}{% endif %}
                 </span>
                 {% endif %}
+                {% if staff.profile.role == 'HEADMASTER' and not can_change_headmaster %}
+                <span class="text-xs text-slate-500" title="Only a Headmaster can change this account">Protected account</span>
+                {% else %}
                 <form method="post" action="{% url 'core:send_staff_password_reset' staff.pk %}" class="inline-block" data-confirm-message="Send a secure password reset email to {{ staff.email|default:staff.username }}?" data-confirm-title="Send Password Reset" data-confirm-button="Send Email">
                   {% csrf_token %}
                   <button type="submit"
@@ -426,6 +429,7 @@
                   <svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
                 </button>
                 <button type="button" data-delete-config-modal="staff" data-id="{{ staff.pk }}" data-name="{{ staff.get_full_name|default:staff.username }}" aria-label="Remove {{ staff.get_full_name|default:staff.username }}" title="Remove" class="inline-flex w-9 h-9 items-center justify-center rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50"><svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v5M14 11v5"/></svg></button>
+                {% endif %}
               </div>
             </div>
           {% empty %}
@@ -441,7 +445,8 @@
           </div>
           <div class="grid grid-cols-1 gap-2 p-4 text-xs text-slate-600">
             <div class="rounded-lg border border-slate-200 px-3 py-2"><strong class="text-slate-800">Unassigned</strong><br>No primary school role has been assigned.</div>
-            <div class="rounded-lg border border-slate-200 px-3 py-2"><strong class="text-slate-800">System Administrator</strong><br>Manages school settings, student registration, and full operational oversight.</div>
+            <div class="rounded-lg border border-slate-200 px-3 py-2"><strong class="text-slate-800">Headmaster</strong><br>Makes the final decisions, such as refunds, fee prices, transfers{% if school_has_secondary %}, exeats{% endif %} and results. Can also do everything an administrator does.</div>
+            <div class="rounded-lg border border-slate-200 px-3 py-2"><strong class="text-slate-800">System Administrator</strong><br>Manages school settings, staff accounts and student records.{% if not school_has_headmaster %} Also makes the final decisions until the school adds a Headmaster.{% endif %}</div>
             {% if school_has_secondary %}
             <div class="rounded-lg border border-slate-200 px-3 py-2"><strong class="text-slate-800">Assistant Headmaster (Domestic)</strong><br>Chief of boarding, domestic welfare, capacity exceptions, override reviews, and guardian outreach.</div>
             {% endif %}
@@ -1363,7 +1368,7 @@
       staffModal ? staffModal.querySelectorAll("input[name='form_master_classes']") : []
     );
 
-    const NON_TEACHING_ROLES = new Set(["UNASSIGNED", "ADMIN", "DOMESTIC_HEAD", "GATE_OFFICER", "MEDICAL", "COUNSELLOR", "BURSAR"]);
+    const NON_TEACHING_ROLES = new Set(["UNASSIGNED", "HEADMASTER", "ADMIN", "DOMESTIC_HEAD", "GATE_OFFICER", "MEDICAL", "COUNSELLOR", "BURSAR"]);
     const BOARDING_HOUSE_ROLES = new Set(["SENIOR_HOUSEMASTER", "HOUSEMASTER", "HOUSE_TUTOR"]);
 
     function toggleBlockVisible(el, visible, flexClass = false) {

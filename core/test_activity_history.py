@@ -34,7 +34,7 @@ class ActivityHistoryTests(RoleFlowFixture):
             with self.subTest(role):
                 client = self.signed_in(self.staff(f"x-{role.lower()}", role))
                 page = client.get(URL)
-                if role == StaffRole.ADMIN:
+                if role in (StaffRole.HEADMASTER, StaffRole.ADMIN):
                     self.assertContains(page, "Something happened")
                 else:
                     self.assertNotEqual(page.status_code, 200)

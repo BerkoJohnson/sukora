@@ -285,6 +285,18 @@ from .services.guardian_decisions import (
     reissue_guardian_decision_link,
     resolve_decision_link,
 )
+from .services.headmaster import (
+    HEADMASTER_ACCOUNT_MESSAGE,
+    SUPERADMIN_ACCOUNT_MESSAGE,
+    can_change_account,
+    can_give_second_approval,
+    can_manage_headmasters,
+    has_final_say,
+    lacks_final_say,
+    limit_to_second_approvals,
+    require_account_change,
+    school_has_headmaster,
+)
 from .services.sms import enqueue_exeat_event_sms, normalize_phone_number
 from .services.whatsapp import whatsapp_consent_guardian
 from .services.group_sms import (
@@ -1002,7 +1014,7 @@ def _finish_dashboard_context(request, house_scope, profile):
 
     context["waiting_work"] = waiting_work(request)
     is_executive_admin = bool(
-        request.user.is_superuser or (profile and profile.role == StaffRole.ADMIN)
+        request.user.is_superuser or (profile and profile.has_role(StaffRole.ADMIN))
     )
     if is_executive_admin:
         sms_enabled = SMSConfiguration.is_enabled()
@@ -5729,7 +5741,7 @@ def student_search_view(request):
         mode == "sick_bay"
         and (
             request.user.is_superuser
-            or (profile and profile.role in (StaffRole.ADMIN, StaffRole.MEDICAL))
+            or (profile and profile.has_role(StaffRole.ADMIN, StaffRole.MEDICAL))
         )
     )
     if mode == "sick_bay" and not is_sick_bay_lookup:
@@ -7348,7 +7360,7 @@ def roll_call_sessions_view(request):
 
     profile = get_user_profile(request.user)
     is_admin = request.user.is_superuser or (
-        profile is not None and profile.role == StaffRole.ADMIN
+        profile is not None and profile.has_role(StaffRole.ADMIN)
     )
     can_delete_session = bool(
         current_session
@@ -8048,7 +8060,7 @@ def roll_call_delete_session_view(request, session_pk):
     """Void an owned roll call, or any roll call as a system administrator."""
     profile = get_user_profile(request.user)
     is_admin = request.user.is_superuser or (
-        profile is not None and profile.role == StaffRole.ADMIN
+        profile is not None and profile.has_role(StaffRole.ADMIN)
     )
     sessions = RollCallSession.objects.all()
     if not is_admin:
@@ -9606,6 +9618,19 @@ def group_sms_view(request):
         request.POST if request.method == "POST" and action in ("preview", "submit") else None,
         user=request.user,
     )
+    profile = get_user_profile(request.user)
+    can_send_emergency = has_final_say(request.user) or bool(
+        profile and profile.is_domestic_head
+    )
+    if (
+        request.method == "POST"
+        and action == "emergency_send"
+        and not can_send_emergency
+    ):
+        messages.error(
+            request, "Only the Headmaster can send an emergency broadcast. Nothing was sent."
+        )
+        return redirect("core:group_sms")
     emergency_form = EmergencySMSForm(
         request.POST if request.method == "POST" and action == "emergency_send" else None,
         prefix="emergency",
@@ -9755,7 +9780,20 @@ def group_sms_view(request):
             except (ValidationError, PermissionDenied) as error:
                 form.add_error(None, _sms_error_text(error))
 
-    profile = get_user_profile(request.user)
+    # Only messages this person may decide get the approve and reject buttons.
+    decidable_campaigns = set()
+    if has_final_say(request.user) or lacks_final_say(request.user):
+        decidable_campaigns = set(
+            limit_to_second_approvals(
+                request.user,
+                visible_group_sms_campaigns(request.user).filter(
+                    status=GroupSMSCampaign.Status.PENDING
+                ),
+                "created_by",
+            )
+            .exclude(created_by=request.user)
+            .values_list("pk", flat=True)
+        )
     context = {
         "form": form,
         "emergency_form": emergency_form,
@@ -9798,9 +9836,13 @@ def group_sms_view(request):
                 filter=Q(whatsapp_deliveries__status=WhatsAppDelivery.Status.FAILED),
             ),
         )[:30],
-        "pending_reviews": visible_group_sms_campaigns(request.user).filter(
-            status=GroupSMSCampaign.Status.EMERGENCY_SENT,
-            reviewed_at__isnull=True,
+        "pending_reviews": limit_to_second_approvals(
+            request.user,
+            visible_group_sms_campaigns(request.user).filter(
+                status=GroupSMSCampaign.Status.EMERGENCY_SENT,
+                reviewed_at__isnull=True,
+            ),
+            "created_by",
         ).select_related("created_by", "house", "campus"),
         "review_deadline": timezone.now() - timezone.timedelta(hours=24),
         "reviewed_broadcasts": visible_group_sms_campaigns(request.user).filter(
@@ -9808,8 +9850,10 @@ def group_sms_view(request):
             reviewed_at__isnull=False,
         ).select_related("created_by", "reviewed_by", "house", "campus")[:10],
         "review_outcomes": GroupSMSCampaign.ReviewOutcome.choices,
-        "can_approve_campaigns": request.user.is_superuser
-        or bool(profile and profile.role == StaffRole.ADMIN),
+        "can_approve_campaigns": has_final_say(request.user)
+        or bool(decidable_campaigns),
+        "decidable_campaigns": decidable_campaigns,
+        "can_send_emergency": can_send_emergency,
         "school_configuration": SchoolConfiguration.get_solo(),
         "active_tab": "reports",
     }
@@ -10193,6 +10237,13 @@ def configuration_hub_view(request):
     )
 
     config_staff_form = StaffAccountForm()
+    can_name_headmaster = can_manage_headmasters(request.user)
+    if not can_name_headmaster:
+        config_staff_form.fields["role"].choices = [
+            choice
+            for choice in config_staff_form.fields["role"].choices
+            if choice[0] != StaffRole.HEADMASTER
+        ]
     _bind_choices(config_staff_form.fields["house"], all_houses_list)
     _bind_choices(config_staff_form.fields["department"], all_departments)
     _bind_choices(config_staff_form.fields["headed_departments"], all_departments)
@@ -10241,6 +10292,8 @@ def configuration_hub_view(request):
         "config_room_form": config_room_form,
         "config_classgroup_form": config_classgroup_form,
         "config_staff_form": config_staff_form,
+        "can_change_headmaster": can_name_headmaster,
+        "school_has_headmaster": school_has_headmaster(),
         "houses_with_dormitories": all_houses_with_dormitories,
         "all_houses": all_houses_list,
         "all_dormitories": all_dormitories_by_house,
@@ -10525,6 +10578,14 @@ def roll_call_staff_assignments_view(request):
 def send_staff_password_reset_view(request, user_id):
     """Trigger an email with a secure password reset link to a staff member."""
     user = get_object_or_404(get_user_model(), pk=user_id)
+    if not can_change_account(request.user, user):
+        messages.error(
+            request,
+            SUPERADMIN_ACCOUNT_MESSAGE
+            if user.is_superuser
+            else HEADMASTER_ACCOUNT_MESSAGE,
+        )
+        return redirect(_configuration_return_url(request, "staff_password_reset"))
     if not user.email:
         messages.error(
             request,
@@ -10692,7 +10753,9 @@ def delete_configuration_entity_view(request, entity, entity_id):
         if user.pk == request.user.pk:
             messages.error(request, "You cannot remove your own account here.")
         elif user.is_superuser:
-            messages.error(request, "Superadmin accounts must be managed by a superadmin.")
+            messages.error(request, SUPERADMIN_ACCOUNT_MESSAGE)
+        elif not can_change_account(request.user, user):
+            messages.error(request, HEADMASTER_ACCOUNT_MESSAGE)
         else:
             user.delete()
             ConfigurationAuditLog.objects.create(
@@ -10852,6 +10915,13 @@ def save_configuration_entity_view(request, entity, entity_id=None):
         editing_user = (
             get_object_or_404(get_user_model(), pk=entity_id) if entity_id else None
         )
+        try:
+            require_account_change(
+                request.user, target=editing_user, new_role=request.POST.get("role")
+            )
+        except PermissionDenied as error:
+            messages.error(request, str(error))
+            return redirect(_configuration_return_url(request, entity))
         form = StaffAccountForm(
             request.POST, is_edit=is_edit, editing_user=editing_user
         )
@@ -11851,7 +11921,11 @@ def exeat_review_queue_view(request):
         request.user, ExeatReview.objects.all(), "exeat__student"
     )
     pending = (
-        reviews.filter(status=ExeatReview.Status.PENDING)
+        limit_to_second_approvals(
+            request.user,
+            reviews.filter(status=ExeatReview.Status.PENDING),
+            "authorized_by",
+        )
         .select_related(
             "exeat",
             "exeat__student",
@@ -11895,6 +11969,10 @@ def exeat_review_decision_view(request, review_pk):
         ),
         pk=review_pk,
     )
+    if lacks_final_say(request.user) and not can_give_second_approval(
+        request.user, review.authorized_by
+    ):
+        raise PermissionDenied("Only the Headmaster can review this case.")
     form = ExeatReviewDecisionForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
         try:
@@ -12394,6 +12472,8 @@ def sms_inbound_webhook_view(request):
 @role_required(*DOMESTIC_LEADERSHIP_ROLES)
 @require_http_methods(["GET", "POST"])
 def dormitory_capacity_exceptions_view(request):
+    if lacks_final_say(request.user):
+        raise PermissionDenied("Only the Headmaster can approve extra beds.")
     can_configure = has_entitled_role(request.user, *ADMIN_ROLES)
     form = DormitoryCapacityExceptionForm(request.POST or None)
     form.instance.approved_by = request.user

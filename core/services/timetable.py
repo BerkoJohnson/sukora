@@ -968,6 +968,7 @@ def assign_teacher_to_subject_class(
         )
     if teacher.role in {
         StaffRole.UNASSIGNED,
+        StaffRole.HEADMASTER,
         StaffRole.ADMIN,
         StaffRole.GATE_OFFICER,
         StaffRole.MEDICAL,

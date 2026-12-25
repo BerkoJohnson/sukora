@@ -20,6 +20,7 @@ from core.services.whatsapp import (
     WHATSAPP_NEEDS_REPLY_CACHE_KEY,
     is_whatsapp_available_for_current_tenant,
 )
+from core.services.headmaster import lacks_final_say
 from core.services.occupancy import ACTIVE_ENROLLMENT_STATUSES, active_boarders
 from core.permissions import (
     ADMIN_ROLES,
@@ -820,6 +821,8 @@ def _staff_context(request, configuration) -> Dict[str, Any]:
     user_initials = get_user_initials(user)
     if user.is_superuser or role == StaffRole.ADMIN:
         role_display = "System Administrator"
+    elif role == StaffRole.HEADMASTER:
+        role_display = "Headmaster"
     elif role == StaffRole.DOMESTIC_HEAD:
         role_display = "Assistant Headmaster (Domestic)"
     elif role == StaffRole.ACADEMIC_HEAD:
@@ -858,7 +861,9 @@ def _staff_context(request, configuration) -> Dict[str, Any]:
     staff_id = housemaster.staff_id if housemaster else getattr(user, 'username', '')
     phone_number = housemaster.phone_number if housemaster else (profile.phone_number if profile else '')
 
-    if user.is_superuser or role == StaffRole.ADMIN:
+    if lacks_final_say(user):
+        jurisdiction_scope = "School Records & System Setup"
+    elif user.is_superuser or role in ADMIN_ROLES:
         jurisdiction_scope = "Full Institutional Authority"
     elif role == StaffRole.DOMESTIC_HEAD:
         jurisdiction_scope = "Chief Domestic & Boarding Welfare Oversight"
@@ -1012,7 +1017,7 @@ def _staff_context(request, configuration) -> Dict[str, Any]:
             )
         )
     )
-    can_approve_exeat = movement_entitled and (
+    can_approve_exeat = movement_entitled and not lacks_final_say(user) and (
         is_super
         or (
             (
@@ -1057,7 +1062,7 @@ def _staff_context(request, configuration) -> Dict[str, Any]:
     can_manage_gate_duty = movement_entitled and (
         is_super or bool(profile and profile.has_role(*ADMIN_ROLES))
     )
-    can_manage_capacity_exceptions = boarding_entitled and (
+    can_manage_capacity_exceptions = boarding_entitled and not lacks_final_say(user) and (
         is_super or bool(profile and profile.has_role(*DOMESTIC_LEADERSHIP_ROLES))
     )
     can_view_sms_usage = insights_entitled and (

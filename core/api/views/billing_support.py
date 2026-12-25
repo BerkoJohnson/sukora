@@ -16,6 +16,7 @@ from core.api.base import (
     success,
 )
 from core.models import StaffRole
+from core.permissions import has_entitled_role
 from tenancy.models import HelpArticle, SupportTicket, Tenant
 from tenancy.services.tenant_portal import tenant_billing_snapshot
 from tenancy.services.tickets import (
@@ -86,8 +87,7 @@ def _ticket_detail_payload(ticket):
 @idempotent
 def support_tickets(request):
     tenant = _current_tenant(request)
-    profile_role = getattr(getattr(request.api_user, "profile", None), "role", None)
-    is_admin = request.api_user.is_superuser or profile_role == StaffRole.ADMIN
+    is_admin = has_entitled_role(request.api_user, StaffRole.ADMIN)
     if request.method == "GET":
         qs = SupportTicket.objects.filter(tenant=tenant)
         if not is_admin:
@@ -128,8 +128,7 @@ def support_ticket_detail(request, ticket_id):
     ticket = SupportTicket.objects.filter(pk=ticket_id, tenant=tenant).first()
     if ticket is None:
         raise NotFound("Support ticket not found.")
-    profile_role = getattr(getattr(request.api_user, "profile", None), "role", None)
-    is_admin = request.api_user.is_superuser or profile_role == StaffRole.ADMIN
+    is_admin = has_entitled_role(request.api_user, StaffRole.ADMIN)
     if not is_admin and ticket.requester_username != request.api_user.get_username():
         raise NotFound("Support ticket not found.")
     if request.method == "GET":
@@ -171,8 +170,7 @@ def support_ticket_message(request, ticket_id):
     ticket = SupportTicket.objects.filter(pk=ticket_id, tenant=tenant).first()
     if ticket is None:
         raise NotFound("Support ticket not found.")
-    profile_role = getattr(getattr(request.api_user, "profile", None), "role", None)
-    is_admin = request.api_user.is_superuser or profile_role == StaffRole.ADMIN
+    is_admin = has_entitled_role(request.api_user, StaffRole.ADMIN)
     if not is_admin and ticket.requester_username != request.api_user.get_username():
         raise NotFound("Support ticket not found.")
     payload = parse_json(request)
@@ -221,8 +219,7 @@ def support_articles(request):
         qs = HelpArticle.objects.filter(is_published=True)
         items, pagination = paginate(request, qs, _article_payload)
         return success(request, items, pagination=pagination)
-    profile_role = getattr(getattr(request.api_user, "profile", None), "role", None)
-    if not (request.api_user.is_superuser or profile_role == StaffRole.ADMIN):
+    if not has_entitled_role(request.api_user, StaffRole.ADMIN):
         raise Forbidden("Only school administrators can create help articles.")
     payload = parse_json(request)
     title = str(payload.get("title") or "").strip()

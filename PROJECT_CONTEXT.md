@@ -1893,3 +1893,7 @@ core.test_htmx_event_contract` → `Ran 77 tests — OK`. `manage.py check` clea
   skipped by the scratch settings). Tenant-enabled restore and real offsite
   verification remain separate staging checks.
 
+## Headmaster Role (2026-12-25, D36)
+- `StaffRole.HEADMASTER` passes every `ADMIN` check: `UserProfile.has_role(StaffRole.ADMIN)` and `is_admin` are true for it, and each role tuple in `core/permissions.py` that has `ADMIN` has it too. Never compare `profile.role == StaffRole.ADMIN` to mean "administrator"; use `has_role` or `is_admin`.
+- Final decisions ask `core.services.headmaster`: `has_final_say(user)`, `lacks_final_say(user)` (an administrator in a school with an active Headmaster) and `require_final_say(user, action)`. `UserProfile.has_final_say` is cached on the instance, so refetch the user after changing roles in a test.
+- Every route that changes a staff account must call `require_account_change(actor, target=..., new_role=...)`.

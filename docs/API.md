@@ -178,7 +178,8 @@ gate endpoints even if the user's role is correct. When tenancy is disabled
 
 | Role | Typical use |
 | :--- | :--- |
-| `ADMIN` | School-wide administration, invites, all records |
+| `HEADMASTER` | Everything `ADMIN` can do, plus the school's final decisions |
+| `ADMIN` | School-wide administration, invites, all records. Makes the final decisions only while the school has no active `HEADMASTER` |
 | `SENIOR_HOUSEMASTER` | School-wide student/exeat oversight |
 | `HOUSEMASTER` | Own house's students, exeats, roll call |
 | `HOUSE_TUTOR` | Own house's roll call; can request exeats, cannot approve |
@@ -382,9 +383,10 @@ of pagination. This exposes the occupancy data used by the web house register.
 
 ### 4.2.1 Configuration
 
-These configuration endpoints are restricted to `ADMIN`. Staff-account
-management is exposed only through its dedicated endpoints; arbitrary model
-access is not available.
+These configuration endpoints are restricted to `ADMIN` and `HEADMASTER`.
+Staff-account management is exposed only through its dedicated endpoints;
+arbitrary model access is not available. Once a school has a `HEADMASTER`
+account, `ADMIN` gets `403` when creating, inviting, changing or deleting one.
 
 | Method | Path | Purpose |
 | :--- | :--- | :--- |
@@ -531,8 +533,12 @@ house/form/status filter. It returns paginated event summaries and deliberately
 omits raw before/after payloads and metadata.
 
 Administrators and Senior Housemasters can list campaigns and preview recipient
-counts. Standard campaign creation and approval are administrator-only. In the
-pilot, `ADMIN` is the Headmaster account; there is no separate Headmaster role.
+counts. Standard campaign creation is administrator-only. Approval, emergency
+sending and emergency review need the final say (`final_approvals` in the
+sign-in capabilities): the `HEADMASTER`, or `ADMIN` while the school has no
+active Headmaster. The Assistant Head (Domestic) keeps emergency sending and
+review. `ADMIN` may still be the second person on a campaign the Headmaster
+created.
 Preview
 uses `POST /sms/campaigns/preview/`; it accepts the same scope fields as campaign
 creation and returns counts only, never phone numbers. Supported scopes are
