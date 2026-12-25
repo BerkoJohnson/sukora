@@ -101,7 +101,7 @@ class DemoRequestFormTests(TestCase):
             "Phone number",
             "Email address",
             "Region",
-            "Estimated boarding students",
+            "Estimated number of students",
             "Preferred demo method",
             "Message or special requirements",
         ):

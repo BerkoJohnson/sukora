@@ -1,6 +1,6 @@
 /**
  * Offline-Resilient & Local Sync Handler for Roll Call Attendance
- * Eden Senior High School Boarding Management System
+ * SUKORA school management system
  */
 
 (function() {

@@ -58,7 +58,7 @@ def build_notification_body(demo_request) -> str:
         f"Phone:             {demo_request.phone}",
         f"Email:             {demo_request.email}",
         f"Region:            {demo_request.get_region_display()}",
-        f"Boarding students: {population if population else 'Not provided'}",
+        f"Students:          {population if population else 'Not provided'}",
         (
             "Preferred method:  "
             + _humanise(demo_request.preferred_demo_method)

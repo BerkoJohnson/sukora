@@ -229,7 +229,7 @@ class Command(BaseCommand):
             ("Phone", "phone"),
             ("Email", "email"),
             ("Region", "region"),
-            ("Boarding students", "boarding_population"),
+            ("Students", "boarding_population"),
             ("Preferred method", "preferred_demo_method"),
             ("Received", "created_at"),
             ("Status", "status"),

@@ -27,14 +27,14 @@ PUBLIC_PATHS = (
 # Marker text that must appear on each page. Kept deliberately loose so the
 # tests fail on structural breakage rather than on copy edits.
 PAGE_MARKERS = {
-    "/": "The boarding system for Ghanaian senior high schools.",
-    "/features/": "What the boarding system actually does",
+    "/": "The school management system for Ghanaian schools, from KG to SHS.",
+    "/features/": "What SUKORA does",
     "/services/": "Support for your school system",
-    "/how-it-works/": "From first conversation to a working boarding system",
+    "/how-it-works/": "From first conversation to a working school system",
     "/pricing/": "How the cost is put together",
     "/faqs/": "Frequently asked questions",
     "/contact/": "Talk to Eden Creative Systems",
-    "/request-a-demo/": "See the system against your own boarding processes",
+    "/request-a-demo/": "See SUKORA with your own school's work",
     "/privacy-policy/": "Privacy Policy",
     "/terms-of-service/": "Terms of Service",
 }
@@ -127,7 +127,7 @@ class PublicPageTests(TestCase):
         response = self.client.get("/")
         self.assertContains(
             response,
-            "The boarding system for Ghanaian senior high schools.",
+            "The school management system for Ghanaian schools, from KG to SHS.",
         )
         self.assertContains(response, "Request a Demo")
         self.assertContains(response, "Contact Us")

@@ -13721,7 +13721,7 @@ def pwa_manifest_view(request):
     manifest = {
         "name": f"{school_name} - SUKORA" if config and config.name else "SUKORA",
         "short_name": short_name,
-        "description": "Boarding house, exeat pass, and gate attendance management system.",
+        "description": "School management for students, staff, results, fees and boarding.",
         "start_url": "/",
         "scope": "/",
         "display": "standalone",

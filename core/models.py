@@ -1009,7 +1009,7 @@ class DormitoryCapacityException(BaseModel):
 
 
 class StaffRole(models.TextChoices):
-    """Institutional system user roles for Eden High School."""
+    """The staff roles a school can give to its users."""
 
     UNASSIGNED = "UNASSIGNED", "Unassigned"
     HEADMASTER = "HEADMASTER", "Headmaster"
@@ -1078,7 +1078,7 @@ _NON_TEACHING_ROLE_VALUES = frozenset(
 class UserProfile(BaseModel):
     """
     Profile extension linking auth.User to their institutional role
-    and operational boundaries in Eden High School.
+    and operational boundaries in the school.
     """
 
     user = models.OneToOneField(

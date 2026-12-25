@@ -1,6 +1,6 @@
 /**
  * Mobile-First Cross-Browser Camera QR Code Scanner for Gate Security
- * Eden Senior High School Boarding Management System
+ * SUKORA school management system
  * Uses Html5Qrcode for universal iOS Safari, Android Chrome, and Desktop support
  */
 

@@ -155,6 +155,12 @@ Do not use this as a second task plan or copy unrelated task details into it.
 - The six consolidated feature keys are defined by `tenancy.entitlements.CANONICAL_FEATURE_GROUPS`; `tenancy.services.feature_catalog` supplies their catalog metadata and an owner-triggered, idempotent creator for missing `FeatureGroupDefinition` rows.
 - The Platform Console exposes this catalog at `/features/`; syncing creates only missing canonical definitions and records `feature_catalog_sync` in `PlatformAuditLog`. It does not change tenant entitlements or billing.
 
+## Whole-School Wording (2026-12-25)
+- Public copy, legal pages and in-app labels describe SUKORA as a complete school management system, KG to SHS and SHTS (`SUKORA_MASTER_SPEC.md` §13.4). Houses, exeats, roll call and gate are labelled as SHS and SHTS only (`D24`).
+- `website/content.py` `FEATURES` and `NOT_INCLUDED` must change with the system. When a capability is added or removed, or a role gains or loses access to records, update them and `PRIVACY_SECTIONS` in `website/legal.py` in the same change.
+- The demo form's `boarding_population` column now holds the estimated number of all students. Enquiries sent before 2026-12-25 hold boarders only.
+- `website.tests.test_content_rendering.WholeSchoolWordingTests` stops the old product name and the false "no grading" limit from returning.
+
 ## SUKORA Product Branding & Guardian Gate Logo (2026-12-07)
 - **Product vs. Company Separation (`schoolsystem/settings/base.py`, `static/img/sukora/`, `static/favicons/`):** `EDEN_SYS_PRODUCT_NAME` defaults to `"SUKORA"`, while parent company identity (`EDEN_SYS_COMPANY = "Eden Creative Systems"`, `EDEN_SYS_SHORT_NAME = "Edensys"`, `EDEN_SYS_DOMAIN = "ecreativesys.com"`, `EDEN_SYS_ATTRIBUTION = "Developed by Eden Creative Systems (Edensys)"`, `static/img/eden-creative-systems-mark.png`, `static/img/eden/*`, `website/templates/website/partials/_footer.html`, and `platform_console/`) remains intact.
 - **SUKORA Assets & UI Integration (`website/`, `templates/`, `core/views.py`, `core/api/views/telemetry.py`):** Sample 09 (Guardian Gate & Check) lives in `static/img/sukora/sukora-mark.svg`, `sukora-mark.png`, `sukora-lockup-light.svg`, `sukora-lockup-dark.svg`, and the regenerated application favicons in `static/favicons/*`. Public header (`_header.html`), public page titles/metadata/legal copy, app `<title>` tags (`| SUKORA`), sidebar/login fallback emblems (when `school_configuration.logo` is unset), and `pwa_manifest_view` use **SUKORA**, while `templates/registration/login.html` retains `"Powered by Eden Creative Systems"` with `eden-creative-systems-mark.png`.
@@ -403,7 +409,7 @@ Do not use this as a second task plan or copy unrelated task details into it.
 
 ## Repository
 
-- Django application for SHS boarding and dorm management. PostgreSQL is required;
+- Django school management system for KG to SHS and SHTS. PostgreSQL is required;
   schools may be isolated in separate tenant schemas.
 - Main application code is in `core/`; tenancy and platform code in `tenancy/`;
   Django settings in `schoolsystem/`; server-rendered UI in `templates/`; frontend

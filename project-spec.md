@@ -2,7 +2,7 @@
 
 ## 1. Product Summary
 
-The SHS Boarding & Dorm Management System is a Django application for Ghanaian Senior High Schools and Senior High Technical Schools. It manages the daily operations of boarding life, including student records, houses, dormitories, rooms, exeat movements, evening roll calls, discipline, gate operations, reports, and communications.
+SUKORA is a Django school management system for Ghanaian KG, Primary, JHS, SHS and SHTS schools. It manages student records, admissions, timetables, marks and report cards, school fees, discipline, welfare, reports, and communications. Schools with SHS or SHTS students also manage houses, dormitories, rooms, exeat movements, evening roll calls, and gate operations.
 
 The same codebase can operate in:
 
@@ -46,7 +46,7 @@ The implementation also includes the 2026-12 role/workspace separation recorded 
 | House Tutor | Dormitory and roll-call operations within assigned scope, plus view/create capabilities allowed by policy. |
 | Gate Officer | Student lookup and gate departures/returns only; no authorization or approval authority. |
 | Teacher and Form Master | Academic operations and allowed exeat workflows within role and tenant scope. |
-| Bursar | Finance and SMS reporting; a dedicated finance/reporting role remains a planned target. |
+| Bursar | School fees pages only (`D23`). |
 | Platform operator | Tenant provisioning, plan and entitlement management, support, billing, and backups. |
 | Academic Head | Read-only or governance-oriented academic oversight; timetable and teaching workspaces are gated by the `academic_features` entitlement. |
 | HOD | Department ownership, subject teaching allocation, and scoped academic operations. |
@@ -174,9 +174,9 @@ Notable boundaries or remaining checks documented by the repository:
 
 The following items are not established as completed requirements:
 
-- Complete Basic/JHS product scope; the verified primary target is Ghanaian SHS/SHTS boarding operations.
+- Boarding pages for KG, Primary and JHS. These levels have student records, results, fees and messages (`D24`).
 - Private versus assisted-school entitlement differences are not specified; the billing and tenancy system can support configured plans but school category is not a completed product requirement.
-- Single-campus versus multi-campus school structures are not established as a complete operational model. The codebase supports one or multiple schools through tenancy; it does not document a separate campus hierarchy as fully completed feature scope.
+- Fee prices for each campus. Campuses, and staff limited to one campus, are supported (`D11`).
 - Full offline mutation synchronization for all workflows.
 - End-to-end payment gateway integration. No payment is taken through the public website.
 - Public publishing of the price page until `PRICING_PUBLIC_ENABLED` is set.

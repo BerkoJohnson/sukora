@@ -4,7 +4,8 @@ Every feature, service, step, snapshot and FAQ answer in this module was
 verified against the implementation before being written down:
 
 * Features and workflows: ``core/models.py``, ``core/urls.py``,
-  ``core/views.py``, ``core/services/`` and ``PROJECT_CONTEXT.md``.
+  ``core/views.py``, ``core/services/``, ``finance/`` and
+  ``PROJECT_CONTEXT.md``.
 * Feature entitlements and quotas: ``tenancy/feature_defaults.py``.
 * SMS & guardian consent behaviour: ``core/services/sms.py``,
   ``core/services/guardian_decisions.py``, ``core/tasks.py``,
@@ -26,16 +27,18 @@ SECONDARY_CTA_LABEL = "Contact Us"
 EXPLORE_CTA_LABEL = "Explore Features"
 LOGIN_CTA_LABEL = "Login"
 
-HEADLINE = "The boarding system for Ghanaian senior high schools."
+HEADLINE = (
+    "The school management system for Ghanaian schools, from KG to SHS."
+)
 SUBHEADLINE = (
-    "Replace paper registers, scattered spreadsheets and verbal exeats with "
-    "one system for student records, roll call, gate control, guardian "
-    "consent and 17 operational reports."
+    "One system for student records, timetables, marks and report cards, "
+    "school fees and messages to parents. SHS and SHTS schools also get "
+    "houses, exeats, roll call and gate control."
 )
 
 PRODUCT_SUMMARY = (
-    "A boarding-school management solution purpose-built for Ghanaian senior "
-    "high schools."
+    "A complete school management system for Ghanaian KG, Primary, JHS, SHS "
+    "and SHTS schools."
 )
 
 # ---------------------------------------------------------------------------
@@ -66,16 +69,16 @@ FEATURES = (
     {
         "key": "student-records",
         "number": "01",
-        "title": "Student records, CSSPS import & bunk placement",
+        "title": "Student records, bulk import & bed placement",
         "summary": (
-            "A guided 3-step student profile and double-decker bunk housing "
-            "system inside your school's isolated database."
+            "A guided 3-step profile for every student, with bed placement for "
+            "SHS and SHTS boarders, inside your school's isolated database."
         ),
         "benefit": (
-            "Staff stop juggling parallel spreadsheets, Form 1 CSSPS cohorts "
-            "import cleanly, and every bed in every room is accounted for."
+            "Staff stop juggling parallel spreadsheets, whole classes import "
+            "cleanly, and in a boarding school every bed is accounted for."
         ),
-        "badge": "3-step wizard · CSSPS · Bunk charts",
+        "badge": "All levels · CSSPS and beds for SHS",
         "screen": {
             "src": "img/eden/screens/students.webp",
             "alt": (
@@ -91,7 +94,7 @@ FEATURES = (
             "Live guardian phone recognition: entering a parent's phone "
             "surfaces existing siblings and lets staff link the guardian in "
             "one click without duplicate records.",
-            "Strict cascading hierarchy (Programme → Class Group, House → "
+            "For SHS and SHTS, a strict hierarchy (Programme → Class Group, House → "
             "Dormitory → Room → Bed) with double-decker bunk labels "
             "(Bed 1 · Upper, Bed 1 · Lower, Single).",
             "Visual House Bunk Charts with direct vacant-bed assignment, "
@@ -103,7 +106,7 @@ FEATURES = (
             "Atomic import validation refuses duplicate admission/index "
             "numbers, gender-incompatible dormitories, and room-capacity "
             "overflows—never silently overwriting existing students.",
-            "Cohort promotion moves a whole class one SHS level into the next "
+            "Cohort promotion moves a whole class up one level into the next "
             "academic year after a preview, without rebuilding each profile.",
             "Time-bound dormitory capacity exceptions record the reason, "
             "approving officer, additional beds and end date instead of "
@@ -111,8 +114,116 @@ FEATURES = (
         ),
     },
     {
-        "key": "roll-call",
+        "key": "admissions",
         "number": "02",
+        "title": "Admissions, transfers & family contacts",
+        "summary": (
+            "One record that follows a child from application to leaving, with "
+            "the people the school may and must not hand them to."
+        ),
+        "benefit": (
+            "Nobody joins, leaves or is collected without a record of who "
+            "agreed to it and when."
+        ),
+        "badge": "All levels",
+        "points": (
+            "Admission applications with your school's own document checklist. "
+            "An applicant can be accepted only when every required document "
+            "has been checked.",
+            "An accepted applicant becomes a student without typing the "
+            "details again.",
+            "Transfers, withdrawals and returns carry a date and a reason, and "
+            "are final only when the person with the final say approves them.",
+            "A student who leaves keeps their history, and a student who "
+            "returns continues the same record.",
+            "A contact list for each child shows who to call first and who may "
+            "collect them.",
+            "A person can be blocked from collecting a child. Staff see a "
+            "clear warning, and messages about that child stop going to them.",
+        ),
+    },
+    {
+        "key": "teaching",
+        "number": "03",
+        "title": "Timetables, class registers & report cards",
+        "summary": (
+            "Timetables, lesson attendance, marks and printed results, with "
+            "grades that fit each level."
+        ),
+        "benefit": (
+            "Teachers enter marks once, a second person checks them, and "
+            "report cards come from the same record."
+        ),
+        "badge": "All levels · Second-person approval",
+        "points": (
+            "Timetables are generated from your subjects, classes and "
+            "teachers, and can be adjusted and printed for a class or a "
+            "teacher.",
+            "Teachers take attendance for their own lessons.",
+            "Results are final only after someone other than the teacher "
+            "approves them. Results printed earlier are marked Provisional.",
+            "Every changed mark keeps the old mark, the new mark, the person "
+            "and the time.",
+            "Printable class broadsheets and student report cards.",
+            "JHS uses the NaCCA scale. SHS and SHTS start with A1 to F9, and "
+            "KG and Primary can add their own grades.",
+            "SHS and SHTS students can take a subject taught to another "
+            "class.",
+        ),
+    },
+    {
+        "key": "fees",
+        "number": "04",
+        "title": "School fees",
+        "summary": (
+            "Prices, student bills, payments and receipts, with approval for "
+            "anything out of the ordinary."
+        ),
+        "benefit": (
+            "The bursar can see who owes, and every discount, refund and "
+            "correction shows who approved it."
+        ),
+        "badge": "All levels · Bursar's own pages",
+        "points": (
+            "Prices for each term can differ by school level, class year, and "
+            "day or boarding students.",
+            "Cash, bank and mobile money payments are entered by hand, and "
+            "each one has a printable receipt.",
+            "A printable list shows every student who owes and how much.",
+            "Discounts, scholarships, refunds, reversals and cancelled bills "
+            "need approval.",
+            "Bills and payments are never edited or deleted. Mistakes are "
+            "cancelled or reversed and stay on the record.",
+            "Daily cash closing compares the money counted with the money "
+            "recorded, and a difference needs a note.",
+        ),
+    },
+    {
+        "key": "welfare",
+        "number": "05",
+        "title": "Sick bay & guidance",
+        "summary": (
+            "A sick bay register and private counselling cases, each open only "
+            "to the staff who need it."
+        ),
+        "benefit": (
+            "Students get help quickly, and their private information stays "
+            "with the people helping them."
+        ),
+        "badge": "All levels · Restricted access",
+        "points": (
+            "Sick bay check-in and check-out for any student, day or boarding.",
+            "Teachers and other staff can refer a student to a Counsellor.",
+            "Only Counsellors can read guidance notes in the system. "
+            "Administrators see that a case exists and its status, never the "
+            "notes.",
+            "The person who made a referral sees its status, and an outcome if "
+            "the Counsellor shares one.",
+        ),
+    },
+    {
+        "key": "roll-call",
+        "number": "06",
         "title": "Boarding roll calls, offline capture & muster sheets",
         "summary": (
             "Structured dorm attendance with offline resilience, gate sync, "
@@ -123,7 +234,7 @@ FEATURES = (
             "approved exeats are never falsely chased, and every absence has "
             "a clear follow-up path."
         ),
-        "badge": "Offline-ready · Printable A4 muster",
+        "badge": "SHS and SHTS only · Offline-ready",
         "screen": {
             "src": "img/eden/screens/roll-call.webp",
             "alt": (
@@ -152,7 +263,7 @@ FEATURES = (
     },
     {
         "key": "exeat",
-        "number": "03",
+        "number": "07",
         "title": "Exeat approvals, guardian consent & policy control",
         "summary": (
             "End-to-end exeat governance from request and guardian consent "
@@ -163,7 +274,7 @@ FEATURES = (
             "to create accounts, plus audited controls for after-hours "
             "emergencies."
         ),
-        "badge": "Two-way SMS & phone consent · 24h override review",
+        "badge": "SHS and SHTS only · Guardian consent",
         "screen": {
             "src": "img/eden/screens/exeat-create.webp",
             "alt": (
@@ -184,9 +295,10 @@ FEATURES = (
             "Exeat Approvals Hub scoped by house or school, supporting bulk "
             "approval, inline rejection remarks, consent link reissuance, "
             "and pre-departure cancellation notices.",
-            "Daytime departure window (05:00–18:00) enforced automatically; "
-            "Emergency and Medical passes support audited overrides that "
-            "enter a mandatory 24-hour senior post-hoc review queue.",
+            "Each school sets its own departure hours, which are checked when a "
+            "pass is created; Emergency and Medical passes support audited "
+            "overrides that enter a mandatory 24-hour senior post-hoc review "
+            "queue.",
             "Missing-gate-scan reconciliation records an explicit outcome and "
             "reason, while overdue returns automatically raise staff alerts "
             "and guardian reminders.",
@@ -194,7 +306,7 @@ FEATURES = (
     },
     {
         "key": "gate",
-        "number": "04",
+        "number": "08",
         "title": "Gate QR terminal, movement logs & visitor register",
         "summary": (
             "Dedicated security-gate interface for QR pass verification, "
@@ -204,7 +316,7 @@ FEATURES = (
             "Gate officers verify passes in seconds, hand over shifts with "
             "printed off-campus manifests, and keep a digital visitor logbook."
         ),
-        "badge": "QR scanner · Visitor register · Shift manifest",
+        "badge": "SHS and SHTS only · QR scanner",
         "screen": {
             "src": "img/eden/screens/gate.webp",
             "alt": (
@@ -235,7 +347,7 @@ FEATURES = (
     },
     {
         "key": "id-cards",
-        "number": "05",
+        "number": "09",
         "title": "Student ID cards with privacy-preserving QR codes",
         "summary": (
             "Printable dual-sided CR80 student cards generated in bulk with "
@@ -252,9 +364,9 @@ FEATURES = (
             "job.",
             "Each QR code embeds a random, unguessable token—never the "
             "student's name or admission number.",
-            "The public verification page confirms only whether an approved "
-            "movement is active and departed. It never reveals name, photo, "
-            "admission number, or destination.",
+            "For SHS and SHTS students, the public verification page confirms "
+            "only whether an approved movement is active and departed. It never "
+            "reveals name, photo, admission number, or destination.",
             "Verification pages carry strict noindex headers so search "
             "engines never crawl or cache student pass checks.",
             "Lost or damaged cards can be invalidated immediately and "
@@ -265,15 +377,15 @@ FEATURES = (
     },
     {
         "key": "sms",
-        "number": "06",
+        "number": "10",
         "title": "Parent & guardian SMS notifications",
         "summary": (
-            "Automated, tracked text messages across every milestone of the "
-            "exeat lifecycle with secondary guardian fallback."
+            "Tracked text messages for every step of an exeat, and approved "
+            "group notices to parents at any level."
         ),
         "benefit": (
-            "Guardians stay informed from request through safe return, and "
-            "schools see the honest delivery status of every message."
+            "Guardians hear from the school in time, and the school sees the "
+            "honest delivery status of every message."
         ),
         "badge": "Secondary fallback · Honest delivery trace",
         "screen": {
@@ -299,17 +411,17 @@ FEATURES = (
             "both a subscription entitlement and the school's own toggle.",
             "Monthly SMS quota monitoring with automated low-quota alerts "
             "and a full SMS usage audit report.",
-            "Guardian Group SMS campaigns can target all boarders, a house, a "
-            "form or a form in a house; ordinary sends require approval from a "
-            "different Headmaster account, while an audited emergency broadcast "
-            "sends immediately and is reviewed afterwards.",
+            "Guardian Group SMS can go to a class year in any school, or to "
+            "all boarders or one house in an SHS or SHTS. The person with the "
+            "final say approves ordinary messages, while an audited emergency "
+            "broadcast sends immediately and is reviewed afterwards.",
             "A manual opt-out register records guardian requests to stop "
             "messaging, and no SMS is queued to a number on that register.",
         ),
     },
     {
         "key": "reports",
-        "number": "07",
+        "number": "11",
         "title": "17 operational reports & daily boarding digest",
         "summary": (
             "Categorised institutional intelligence across five domains with "
@@ -331,14 +443,15 @@ FEATURES = (
         "points": (
             "17 operational reports organised into 5 categories: Housing & "
             "Beds, Roll Call & Attendance, Exeats & Movement, Conduct & "
-            "Welfare, and Staff & System Hygiene.",
+            "Welfare, and Staff & System Hygiene. Most of them cover boarding, "
+            "so a school without SHS or SHTS students uses fewer.",
             "Executive verdict banners at the top of every report summarise "
             "the key takeaway before staff inspect the underlying tables.",
             "Boarding KPIs, occupancy and demographic breakdowns across "
             "houses, dormitories, rooms, and academic programmes.",
             "Print-friendly institutional layouts and sanitized CSV exports "
             "(with formula-injection protection) for further analysis.",
-            "Automated Daily Morning Boarding Digest (05:30) notifying "
+            "For SHS and SHTS, a Daily Morning Boarding Digest (05:30) notifying "
             "housemasters (house-scoped) and senior staff (school-wide) of "
             "off-campus, overdue, pending, and unplaced counts.",
             "Scheduled report email delivery plus a full Configuration Audit "
@@ -347,7 +460,7 @@ FEATURES = (
     },
     {
         "key": "conduct",
-        "number": "08",
+        "number": "12",
         "title": "Conduct, late-return incidents & dispute resolution",
         "summary": (
             "Structured disciplinary logging, late-return case resolution, "
@@ -363,7 +476,7 @@ FEATURES = (
             "severity levels, action taken, and term vs. all-time filtering.",
             "Incidents can be raised directly from an unresolved roll-call "
             "absence or logged by teaching staff via Teacher Quick Lookup.",
-            "Dedicated Late-Return Incident resolution workflow tied directly "
+            "For SHS and SHTS, a Late-Return Incident workflow tied directly "
             "to overdue gate movements.",
             "Dispute Cases queue with interactive status filtering (All, "
             "Open, Under review, Resolved) for contesting attendance or "
@@ -475,9 +588,10 @@ STEPS = (
         "number": "1",
         "title": "Discuss the school's requirements",
         "body": (
-            "We walk through how your boarding house actually runs — roll call, "
-            "exeat approval, guardian consent, gate control and visiting days "
-            "— and confirm which roles need access."
+            "We walk through how your school actually runs — registers, "
+            "results, fees and messages to parents, plus houses, exeats and "
+            "gate control for SHS and SHTS — and confirm which roles need "
+            "access."
         ),
     },
     {
@@ -485,26 +599,27 @@ STEPS = (
         "title": "Configure the school and authorised users",
         "body": (
             "Your school gets its own isolated environment and verified "
-            "domain. Academic year and terms, houses, dormitories, rooms, "
-            "exeat categories, and role-scoped staff accounts are set up first."
+            "domain. Academic year and terms, classes, subjects, fee prices "
+            "and staff accounts are set up first, with houses, dormitories "
+            "and exeat categories for SHS and SHTS."
         ),
     },
     {
         "number": "3",
-        "title": "Organise student and dormitory records",
+        "title": "Bring in your student records",
         "body": (
             "Student rosters or CSSPS placement sheets are imported in bulk "
-            "— or entered via the 3-step wizard — then boarders are placed "
-            "into rooms and double-decker bunks."
+            "— or entered via the 3-step wizard — and placed in their classes. "
+            "SHS and SHTS boarders are then given rooms and beds."
         ),
     },
     {
         "number": "4",
-        "title": "Begin using the boarding workflows",
+        "title": "Begin using the system",
         "body": (
-            "Roll calls, printable muster sheets, exeat approvals, guardian "
-            "SMS consent, QR gate control, visitor logs and reports are "
-            "switched on as your staff are ready."
+            "Class registers, marks, fees and messages come into use as your "
+            "staff are ready, followed by roll call, exeats and gate control "
+            "in an SHS or SHTS."
         ),
     },
 )
@@ -517,9 +632,10 @@ FAQS = (
         "question": "What exactly is SUKORA?",
         "category": "The system",
         "answer": (
-            "It helps Ghanaian senior high schools manage boarding records, "
-            "housing, attendance, exeats and gate movement in one staff system. "
-            "See the implemented capabilities on the Features page."
+            "It is a complete school management system for KG, Primary, JHS, "
+            "SHS and SHTS. Staff manage student records, timetables, marks, "
+            "fees and messages to parents in one place. SHS and SHTS schools "
+            "also manage houses, exeats, roll call and the gate."
         ),
         "related_url": "website:features",
         "related_label": "Explore system features",
@@ -547,12 +663,13 @@ FAQS = (
         "related_label": "Read the Privacy Policy",
     },
     {
-        "question": "How are student records, CSSPS intakes and bunks handled?",
+        "question": "How are student records, CSSPS intakes and beds handled?",
         "category": "Student records",
         "answer": (
             "Staff can register students or import Excel/CSV rosters, including "
-            "CSSPS intake lists. Boarding records include house, dormitory, "
-            "room and bunk placement; the Features page has the full workflow."
+            "CSSPS intake lists. For SHS and SHTS boarders, records include "
+            "house, dormitory, room and bed; the Features page has the full "
+            "workflow."
         ),
         "related_url": "website:features",
         "related_anchor": "student-records",
@@ -560,7 +677,7 @@ FAQS = (
     },
     {
         "question": "How does roll call work — including during power outages (dumsor)?",
-        "category": "Boarding workflows",
+        "category": "SHS and SHTS",
         "answer": (
             "Staff record attendance for a house or dormitory. The system "
             "supports offline queuing for connection drops and printable "
@@ -572,7 +689,7 @@ FAQS = (
     },
     {
         "question": "How do exeats and guardian consent work without parent logins?",
-        "category": "Boarding workflows",
+        "category": "SHS and SHTS",
         "answer": (
             "Guardians can approve or decline an exeat through a single-use "
             "SMS link without creating an account. Authorised staff can also "
@@ -584,7 +701,7 @@ FAQS = (
     },
     {
         "question": "What happens at the school gate and on visiting days?",
-        "category": "Boarding workflows",
+        "category": "SHS and SHTS",
         "answer": (
             "Gate staff can verify passes, record departures and returns, and "
             "keep a visitor register. These workflows are described on the "
@@ -596,23 +713,23 @@ FAQS = (
     },
     {
         "question": "What does scanning a student ID card actually reveal?",
-        "category": "Boarding workflows",
+        "category": "SHS and SHTS",
         "answer": (
             "The public check shows movement status, not a student's name, "
             "photograph, admission number or destination. See the Features "
             "page for the ID-card workflow."
         ),
         "related_url": "website:features",
-        "related_anchor": "student-id",
+        "related_anchor": "id-cards",
         "related_label": "Student ID card details",
     },
     {
         "question": "How do guardian text messages work, and what do they cost?",
         "category": "Pricing",
         "answer": (
-            "Guardian messages follow exeat events, and SMS is charged "
-            "separately from the subscription. Check the Pricing page for "
-            "current published information."
+            "Schools can text guardians about exeats and send approved group "
+            "notices. SMS is charged separately from the subscription. Check "
+            "the Pricing page for current published information."
         ),
         "related_url": "website:pricing",
         "related_label": "See pricing information",
@@ -664,8 +781,8 @@ FAQS = (
         "question": "How do we see the system before committing?",
         "category": "Getting started",
         "answer": (
-            "Request a demonstration and tell us which boarding workflows "
-            "you want to see."
+            "Request a demonstration and tell us which parts of the system you "
+            "want to see."
         ),
         "related_url": "website:demo_request",
         "related_label": "Request a demo",
@@ -1003,12 +1120,13 @@ PRODUCT_PREVIEW = {
 NOT_INCLUDED = (
     "No parent, guardian or student login — staff operate the system, while "
     "guardians confirm exeats via single-use SMS links.",
-    "No academic grading, examination results or class timetables.",
+    "No house, exeat, roll call or gate pages for KG, Primary or JHS, even "
+    "where the school has boarders.",
     "No online fee payments from parents — the bursar records cash, bank and "
     "mobile money payments by hand.",
     "No library, catering, clinical medical-chart or payroll records.",
     "No transport, vehicle or GPS tracking.",
-    "No biometric or fingerprint capture — roll call is entered by staff "
+    "No biometric or fingerprint capture — attendance is entered by staff "
     "(with printable muster sheets for power outages).",
     "No separate App Store or Play Store binary — installs directly from the "
     "browser as a lightweight Progressive Web App (PWA).",
@@ -1022,18 +1140,19 @@ NOT_INCLUDED = (
 # ---------------------------------------------------------------------------
 ROLLOUT_PREPARATION = (
     {
-        "title": "Your school's boarding structure",
+        "title": "Your school's structure",
         "body": (
-            "The houses, dormitories, rooms and bunk capacities boarders are "
-            "assigned to, plus the academic year and terms you operate."
+            "The levels, classes and subjects you teach, and the academic year "
+            "and terms you operate. SHS and SHTS schools also need their "
+            "houses, dormitories, rooms and beds."
         ),
     },
     {
         "title": "Which staff need access",
         "body": (
-            "The administrators, senior housemasters, housemasters, house "
-            "tutors, gate officers and teachers who will use the system, so "
-            "permissions match your hierarchy from day one."
+            "The headmaster, administrators, teachers, bursar and other staff "
+            "who will use the system, plus house staff and gate officers in an "
+            "SHS or SHTS, so permissions match your school from day one."
         ),
     },
     {
@@ -1045,7 +1164,7 @@ ROLLOUT_PREPARATION = (
         ),
     },
     {
-        "title": "Your exeat & gate rules",
+        "title": "Your exeat & gate rules (SHS and SHTS)",
         "body": (
             "Who may approve passes, whether guardian SMS consent is required "
             "per category, and what the gate should verify before releasing a "
@@ -1071,9 +1190,9 @@ CONTACT_RESPONSE_NOTE = (
 
 CONTACT_HELPFUL = (
     "Your school's name and where in Ghana you are.",
-    "Whether you are asking about boarding placement, roll call, exeats, "
-    "guardian consent, gate control or operational reports.",
-    "Roughly how many boarding students you have, if you are asking about cost.",
+    "Which levels you teach, and whether you are asking about results, fees, "
+    "messages to parents, boarding, exeats or something else.",
+    "Roughly how many students you have, if you are asking about cost.",
     "Who at the school would join a demonstration, and their role.",
 )
 
@@ -1082,42 +1201,41 @@ CONTACT_HELPFUL = (
 # ---------------------------------------------------------------------------
 PAGE_META = {
     "home": {
-        "title": "Boarding & Dorm Management for Senior High Schools",
+        "title": "School Management for Ghanaian Schools, KG to SHS",
         "description": (
-            "Organise student records, CSSPS imports, double-decker bunk "
-            "placement, offline-ready roll calls, two-way guardian exeat "
-            "consent, QR gate control, visitor logs and 17 operational "
-            "reports for Ghanaian senior high schools."
+            "Student records, timetables, marks, report cards, school fees and "
+            "messages to parents for Ghanaian schools, with houses, exeats, "
+            "roll call and gate control for SHS and SHTS."
         ),
     },
     "features": {
         "title": "System Features",
         "description": (
-            "Detailed workflows in the SHS boarding system, including student "
-            "records, housing, roll call, exeats, gate operations, reports and "
-            "student ID cards."
+            "What SUKORA does: student records, admissions, timetables, report "
+            "cards, fees, welfare, messages, reports and, for SHS and SHTS, "
+            "houses, exeats, roll call and the gate."
         ),
     },
     "services": {
         "title": "School Support",
         "description": (
             "Discuss account, technical and guardian-messaging support for "
-            "your school's boarding-management system."
+            "your school management system."
         ),
     },
     "how_it_works": {
         "title": "How it works",
         "description": (
-            "Four steps from an initial discussion to running boarding "
-            "workflows: requirements, configuration, student records and "
-            "bunk placement, and staged go-live."
+            "Four steps from an initial discussion to a working school system: "
+            "requirements, configuration, student records and a staged "
+            "go-live."
         ),
     },
     "pricing": {
         "title": "Pricing",
         "description": (
-            "Subscription and per-student pricing for SUKORA, the SHS Boarding "
-            "& Dorm Management System, with SMS charged separately per message sent."
+            "Subscription pricing by number of students for the SUKORA school "
+            "management system, with SMS charged separately per message sent."
         ),
     },
     "faq": {
@@ -1130,16 +1248,15 @@ PAGE_META = {
     "contact": {
         "title": "Contact",
         "description": (
-            "Contact Eden Creative Systems about SUKORA (the SHS Boarding & Dorm "
-            "Management System) by phone, WhatsApp or email, or request a "
-            "demonstration."
+            "Contact Eden Creative Systems about the SUKORA school management "
+            "system by phone, WhatsApp or email, or request a demonstration."
         ),
     },
     "demo_request": {
         "title": "Request a Demo",
         "description": (
-            "Request a demonstration of SUKORA (the SHS Boarding & Dorm Management "
-            "System) for your senior high school."
+            "Request a demonstration of the SUKORA school management system for "
+            "your school."
         ),
     },
     "privacy": {
@@ -1153,7 +1270,7 @@ PAGE_META = {
         "title": "Terms of Service",
         "description": (
             "The terms that apply to use of this website and to evaluation of "
-            "SUKORA (the SHS Boarding & Dorm Management System)."
+            "the SUKORA school management system."
         ),
     },
 }

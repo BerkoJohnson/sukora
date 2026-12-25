@@ -1,4 +1,4 @@
-# Render Blueprint for the SHS Boarding & Dorm Management System (STAGING).
+# Render Blueprint for the SUKORA school management system (STAGING).
 #
 # Entries marked `sync: false` are secrets/inputs you must set in the Render
 # dashboard; never commit real credentials here. The database is Neon (external),

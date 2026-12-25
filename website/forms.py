@@ -109,18 +109,19 @@ class DemoRequestForm(forms.ModelForm):
             "phone": "Phone number",
             "email": "Email address",
             "region": "Region",
-            "boarding_population": "Estimated boarding students (optional)",
-            "preferred_demo_method": "Preferred demo method (optional)",
-            "message": "Message or special requirements (optional)",
+            "boarding_population": "Estimated number of students",
+            "preferred_demo_method": "Preferred demo method",
+            "message": "Message or special requirements",
         }
         help_texts = {
+            "school_name": "Name of the school requesting the demonstration.",
             "boarding_population": (
                 "An approximation is fine. It only helps us prepare the right "
                 "demonstration."
             ),
             "message": (
-                "Tell us anything that matters about your boarding setup, such "
-                "as the number of houses or how exeats are currently approved."
+                "Tell us anything that matters about your school, such as the "
+                "levels you teach or how you record results and fees today."
             ),
         }
 
@@ -279,8 +280,8 @@ class DemoRequestForm(forms.ModelForm):
             )
         if value > 20000:
             raise forms.ValidationError(
-                "That number looks larger than a boarding population. Leave it "
-                "blank if you are unsure."
+                "That number looks larger than one school. Leave it blank if "
+                "you are unsure."
             )
         return value
 

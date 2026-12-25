@@ -1,1 +1,1 @@
-"""Eden High School Services package."""
+"""SUKORA core services package."""

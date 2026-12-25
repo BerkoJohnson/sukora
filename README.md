@@ -1,12 +1,12 @@
-# SHS Boarding & Dorm Management System
+# SUKORA School Management System
 
 **A complete setup, operations and deployment guide.**
 Written for new developers, system administrators and school administrators.
 
-The SHS Boarding & Dorm Management System is a web application for Ghanaian Senior High
-Schools. It manages student boarding life: houses and dormitories, exeat (leave) permits with
-automatic parent SMS notifications, evening roll-call attendance, disciplinary records, student
-ID cards with QR codes for gate verification, and student roster imports. The same codebase can
+SUKORA is a complete school management system for Ghanaian KG, Primary, JHS, SHS and SHTS
+schools. It manages student records, admissions, timetables, marks and report cards, school fees,
+welfare and messages to parents. Schools with SHS or SHTS students also get houses and
+dormitories, exeat (leave) passes, roll call, and gate control with QR codes. The same codebase can
 run as a **single school** or as a **multi-school platform** where each school's data is kept in
 its own PostgreSQL schema.
 
@@ -651,7 +651,7 @@ configuration that would break either rule.
 | `SITE_URL` | *(empty)* | The site's own absolute origin for canonical links, Open Graph tags, the sitemap and the robots.txt `Sitemap:` line. Falls back to `https://EDEN_SYS_DOMAIN`, then to the request hostname (local development only). |
 | `EDEN_SYS_COMPANY` | `Eden Creative Systems` | Company name shown on the site. |
 | `EDEN_SYS_SHORT_NAME` | `Edensys` | Short company name. |
-| `EDEN_SYS_PRODUCT_NAME` | `SHS Boarding & Dorm Management System` | Product name. |
+| `EDEN_SYS_PRODUCT_NAME` | `SUKORA` | Product name. |
 | `EDEN_SYS_PHONE` | `+233 24 816 0391` | Contact phone. |
 | `EDEN_SYS_EMAIL` | `berkojohnson@gmail.com` | Contact email. |
 | `EDEN_SYS_DOMAIN` | `ecreativesys.com` | Company domain. |
@@ -2261,7 +2261,7 @@ Create `/etc/systemd/system/schoolsystem.service`:
 ```bash
 cat << 'EOF' > /etc/systemd/system/schoolsystem.service
 [Unit]
-Description=Gunicorn daemon for SHS Boarding System
+Description=Gunicorn daemon for SUKORA
 After=network.target postgresql.service redis-server.service
 
 [Service]

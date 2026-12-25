@@ -11,6 +11,7 @@ exists, or the copy was changed without the template being updated.
 from __future__ import annotations
 
 import re
+from html import unescape
 
 from django.test import TestCase, override_settings
 from django.urls import reverse
@@ -288,3 +289,57 @@ class ContentRenderingTests(TestCase):
         descriptions = [meta["description"] for meta in content.PAGE_META.values()]
         self.assertEqual(len(titles), len(set(titles)))
         self.assertEqual(len(descriptions), len(set(descriptions)))
+
+
+@override_settings(ROOT_URLCONF="schoolsystem.urls_public")
+class WholeSchoolWordingTests(TestCase):
+    """The public site describes the whole system and claims only what exists."""
+
+    PAGES = (
+        "/",
+        "/features/",
+        "/services/",
+        "/how-it-works/",
+        "/pricing/",
+        "/faqs/",
+        "/contact/",
+        "/request-a-demo/",
+        "/privacy-policy/",
+        "/terms-of-service/",
+    )
+    OUTDATED = (
+        "Dorm Management",
+        "senior high school",
+        "boarding system",
+        "boarding management system",
+        "boarding-management system",
+        "No academic grading",
+    )
+
+    def test_no_page_calls_it_a_boarding_system(self):
+        for path in self.PAGES:
+            response = self.client.get(path)
+            self.assertEqual(response.status_code, 200, path)
+            body = unescape(response.content.decode("utf-8")).lower()
+            for phrase in self.OUTDATED:
+                with self.subTest(path=path, phrase=phrase):
+                    self.assertNotIn(phrase.lower(), body)
+
+    def test_features_cover_the_whole_school_and_say_what_is_shs_only(self):
+        features = {feature["key"]: feature for feature in content.FEATURES}
+        self.assertLessEqual(
+            {"admissions", "teaching", "fees", "welfare"}, features.keys()
+        )
+        for key in ("roll-call", "exeat", "gate"):
+            self.assertIn("SHS and SHTS only", features[key]["badge"])
+        self.assertEqual(
+            [feature["number"] for feature in content.FEATURES],
+            [f"{number:02}" for number in range(1, len(content.FEATURES) + 1)],
+        )
+
+    def test_every_faq_feature_link_opens_a_real_section(self):
+        keys = {feature["key"] for feature in content.FEATURES}
+        for item in content.FAQS:
+            if item.get("related_anchor"):
+                with self.subTest(question=item["question"]):
+                    self.assertIn(item["related_anchor"], keys)

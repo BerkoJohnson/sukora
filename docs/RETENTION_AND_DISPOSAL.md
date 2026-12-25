@@ -1,8 +1,8 @@
 # Retention and disposal policy position
 
 **Status:** Approved policy D1, 20 October 2026  
-**Applies to:** student, boarding, attendance, conduct, exeat, gate, SMS, audit,
-backup, and export records in the SHS Boarding & Dorm Management System.
+**Applies to:** student, admission, attendance, results, fees, conduct, welfare,
+boarding, exeat, gate, SMS, audit, backup, and export records in SUKORA.
 
 ## Current rule: retain everything
 

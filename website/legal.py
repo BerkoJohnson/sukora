@@ -26,13 +26,13 @@ LEGAL_REVIEW_NOTICE = (
     "school's circumstances."
 )
 
-LAST_UPDATED = "October 2026"
+LAST_UPDATED = "December 2026"
 
 PRIVACY_INTRO = (
     "This policy explains how Eden Creative Systems (\"Edensys\", \"we\") "
     "handles personal information in two separate situations: information you "
-    "send us through this website, and information held inside the boarding "
-    "management system that a school uses."
+    "send us through this website, and information held inside the SUKORA "
+    "school management system that a school uses."
 )
 
 PRIVACY_SECTIONS = (
@@ -42,7 +42,7 @@ PRIVACY_SECTIONS = (
             "If you submit the demonstration request form or contact us "
             "directly, we receive the details you provide: your name, your "
             "role, your school's name, your region, your phone number, your "
-            "email address, an optional estimate of your boarding population, "
+            "email address, an optional estimate of your number of students, "
             "an optional preferred contact method, and any message you write. "
             "We also record a one-way cryptographic hash of the network "
             "address the request came from, together with your browser's "
@@ -73,8 +73,11 @@ PRIVACY_SECTIONS = (
     {
         "heading": "Student information inside the system",
         "body": (
-            "When a school uses the boarding management system, the school "
-            "remains responsible for the student records it holds. Eden "
+            "When a school uses the SUKORA school management system, the school "
+            "remains responsible for the student records it holds. Depending "
+            "on what the school uses, these records can include identity and "
+            "family details, photographs, attendance, marks, fees, conduct, "
+            "sick bay visits, guidance notes, housing and exeats. Eden "
             "Creative Systems stores and processes those records on the "
             "school's instructions and for no other purpose. We do not use "
             "student information for our own marketing, and we do not disclose "
@@ -85,12 +88,13 @@ PRIVACY_SECTIONS = (
     {
         "heading": "Who can see student information",
         "body": (
-            "Access is limited by the school's own staff permissions. A "
-            "housemaster is restricted to their own house; senior staff and "
-            "administrators see more. Within Eden Creative Systems, access to a "
-            "school's environment is limited to the personnel who support that "
-            "school, and technical access is granted for a specific reason, is "
-            "time-limited, and is recorded."
+            "Each role sees only what its work needs. Housemasters see their "
+            "own house, class teachers see their own class, the bursar sees "
+            "fees pages only, and only Counsellors can read guidance notes in "
+            "the system. Senior staff and administrators see more. Within Eden "
+            "Creative Systems, access to a school's environment is limited to "
+            "the personnel who support that school, and technical access is "
+            "granted for a specific reason, is time-limited, and is recorded."
         ),
     },
     {
@@ -103,14 +107,16 @@ PRIVACY_SECTIONS = (
         ),
     },
     {
-        "heading": "Text messages to guardians",
+        "heading": "Messages to guardians",
         "body": (
-            "Where a school enables guardian notifications, the guardian's name "
-            "and phone number held in the school's records are used to send "
-            "text messages about that student's boarding events. Message "
-            "content is limited to the boarding event itself. Message delivery "
-            "is handled by a communications provider, and delivery records are "
-            "kept so usage can be reviewed and problems investigated."
+            "Schools can send guardians SMS or WhatsApp messages about exeats, "
+            "and notices the school has approved, using the names and phone "
+            "numbers held in the school's records. If a guardian writes to the "
+            "school's WhatsApp number, the reply can include their child's "
+            "current status, such as out on exeat or in the sick bay. Message "
+            "delivery is handled by communications providers. Messages and "
+            "delivery records are kept so usage can be reviewed and problems "
+            "investigated."
         ),
     },
     {
@@ -160,8 +166,8 @@ PRIVACY_SECTIONS = (
 )
 
 TERMS_INTRO = (
-    "These terms cover your use of this website and the evaluation of SUKORA "
-    "(the SHS Boarding & Dorm Management System). They are not the service "
+    "These terms cover your use of this website and the evaluation of the "
+    "SUKORA school management system. They are not the service "
     "agreement for a school: a school that goes live with the system does so "
     "under terms agreed in writing with Eden Creative Systems."
 )
@@ -171,8 +177,8 @@ TERMS_SECTIONS = (
         "heading": "Who we are",
         "body": (
             "This website is operated by Eden Creative Systems (also referred "
-            "to as Edensys), which develops and owns SUKORA (the SHS Boarding & "
-            "Dorm Management System)."
+            "to as Edensys), which develops and owns the SUKORA school "
+            "management system."
         ),
     },
     {
@@ -197,8 +203,8 @@ TERMS_SECTIONS = (
     {
         "heading": "Pricing and quotations",
         "body": (
-            "Any figure we give you is specific to your school, the size of "
-            "your boarding house and the features you need, and it remains "
+            "Any figure we give you is specific to your school, the number of "
+            "students enrolled and the features you need, and it remains "
             "valid for the period stated in the quotation. Where price lists "
             "are published on this site, they form part of the quotation "
             "process rather than a standing offer."
@@ -207,7 +213,7 @@ TERMS_SECTIONS = (
     {
         "heading": "What we provide, and what we do not promise",
         "body": (
-            "We provide the boarding management system together with the "
+            "We provide the SUKORA school management system together with the "
             "configuration, orientation and support agreed with your school. We "
             "do not publish an availability guarantee or a formal response-time "
             "commitment, and nothing on this website should be read as one. "
@@ -281,7 +287,8 @@ TERMS_SECTIONS = (
 # Statements that deliberately avoid inventing commitments. Rendered so the
 # business can see exactly what is being withheld and why.
 TERMS_WITHHELD = (
-    "No service-level agreement, uptime figure or guaranteed response time is published.",
+    "No service-level agreement, uptime figure or guaranteed response time is "
+    "published.",
     "No formal security or privacy certification is claimed.",
     "No refund, cancellation or notice period is published for school subscriptions.",
     "No data-retention period for closed school accounts is published.",

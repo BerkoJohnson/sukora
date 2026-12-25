@@ -1,5 +1,5 @@
 """
-Role-based authorization and permission decorators for Eden High School staff.
+Role-based authorization and permission decorators for school staff.
 
 Defines role groupings, the @role_required decorator, and helper checks
 for exeat approval and gate logging. All views must use @role_required

@@ -240,7 +240,7 @@ Safe defaults already exist for all of these; set them only if you want to tune 
 
 | Key | Default | Purpose |
 | :--- | :--- | :--- |
-| `EDEN_SYS_COMPANY` / `EDEN_SYS_SHORT_NAME` / `EDEN_SYS_PRODUCT_NAME` | `Eden Creative Systems` / `Edensys` / `SHS Boarding & Dorm Management System` | Site branding |
+| `EDEN_SYS_COMPANY` / `EDEN_SYS_SHORT_NAME` / `EDEN_SYS_PRODUCT_NAME` | `Eden Creative Systems` / `Edensys` / `SUKORA` | Site branding |
 | `EDEN_SYS_PHONE` / `EDEN_SYS_EMAIL` / `EDEN_SYS_DOMAIN` | `+233 24 816 0391` / `berkojohnson@gmail.com` / `ecreativesys.com` | Site contact details |
 | `EDEN_SYS_ATTRIBUTION` | `Developed by Eden Creative Systems (Edensys)` | Footer line |
 | `PLATFORM_ADMIN_DOMAIN` | *(empty)* | Reserved hostname; no unauthenticated status endpoint is exposed |

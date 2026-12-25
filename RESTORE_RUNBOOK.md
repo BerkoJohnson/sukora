@@ -1,6 +1,6 @@
 # Restore Runbook — Tenant Backup and Recovery
 
-**System:** SHS Boarding & Dorm Management System (Eden Sys)
+**System:** SUKORA school management system (Eden Sys)
 **Applies to:** `tenant_backup`, `tenant_restore`, and full-database PostgreSQL recovery
 **Last drill:** 2026-12-15 (local PostgreSQL 18.3; see section 9.2)
 **Owner:** Platform operator on duty; recovery switch requires the school's authorised contact.
