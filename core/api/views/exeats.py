@@ -55,6 +55,7 @@ from core.permissions import (
     filter_queryset_by_student_campus,
 )
 from core.services.exeat_workflow import (
+    OWN_REQUEST_MESSAGE,
     MAX_BULK_APPROVALS,
     approve_exeat as approve_exeat_service,
     approve_with_override,
@@ -62,6 +63,7 @@ from core.services.exeat_workflow import (
     decide_exeat_confirmation,
     missing_sign_offs,
     missing_sign_offs_message,
+    needs_another_approver,
     decide_exeat_review,
     reschedule_exeat,
     reject_exeat as reject_exeat_service,
@@ -684,6 +686,8 @@ def approve_exeat(request, exeat_id):
             "administrator can approve this pass.",
             code="approval_forbidden",
         )
+    if needs_another_approver(request.api_user, exeat):
+        raise Forbidden(OWN_REQUEST_MESSAGE, code="own_request")
     if guardian_rejected(exeat):
         raise Conflict(
             GUARDIAN_REJECTION_WARNING,

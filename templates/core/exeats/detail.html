@@ -33,7 +33,7 @@
     <!-- =========================================================== -->
     <!-- STEP-2 DECISION RIBBON (Two-Step Workflow: Review actions)  -->
     <!-- =========================================================== -->
-    {% if exeat.status == 'Pending' and can_approve_exeat %}
+    {% if exeat.status == 'Pending' and can_approve_exeat and not needs_another_approver %}
     <div x-data="{ showReject: false }"
          class="bg-amber-50/80 dark:!bg-amber-950 border border-amber-200 rounded-2xl shadow-2xs p-4 sm:p-5 flex flex-col sm:flex-row sm:items-start gap-4">
         <div class="w-11 h-11 shrink-0 rounded-xl bg-amber-500 text-white flex items-center justify-center shadow-xs">
@@ -160,8 +160,10 @@
             <div class="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-bold rounded-full bg-amber-100 text-amber-700 border border-amber-200 mb-1.5">
                 REQUEST SUBMITTED
             </div>
-            <h3 class="text-sm font-bold text-amber-900 tracking-tight">Waiting for Housemaster review</h3>
+            <h3 class="text-sm font-bold text-amber-900 tracking-tight">{% if needs_another_approver %}Waiting for someone else to approve{% else %}Waiting for Housemaster review{% endif %}</h3>
             <p class="text-[11px] text-amber-800/90 mt-0.5">
+                {% if needs_another_approver %}You made this request, so you cannot approve it yourself. If it was a mistake, withdraw it.
+                {% if exeat.exeat_type == 'Medical' and user_profile.role != 'HOUSEMASTER' %}If the student cannot wait, use <a href="{% url 'core:exeat_override' exeat.pk %}" class="font-semibold underline">Emergency Override</a>. Someone else reviews it within 24 hours.{% endif %}<br>{% endif %}
                 This request is pending sign-off by the assigned Housemaster for <strong>{{ exeat.student.house.name|default:"Unassigned House" }}</strong> and the Senior Housemaster.
                 No gate pass is valid, and the student <strong>cannot depart</strong> until this request is Approved.
                 {% if exeat.created_by %}<br>Requested by <strong>{{ exeat.created_by.get_full_name|default:exeat.created_by.username }}</strong> · {{ exeat.created_at|date:"d M Y, H:i" }}{% endif %}
@@ -223,7 +225,7 @@
                 Status: {{ exeat.current_state }}
             </h3>
             <p class="text-[11px] {% if exeat.current_state == 'OVERDUE (Student Out)' or exeat.current_state == 'OVERDUE (Reconciled)' %}text-rose-800/90 dark:text-rose-200{% elif exeat.current_state == 'Pass Unresolved' or exeat.current_state == 'Departure Not Recorded' %}text-amber-800/90 dark:text-amber-200/90{% elif exeat.current_state == 'Active (Student Out)' or exeat.current_state == 'Student Out (Reconciled)' %}text-blue-800/90 dark:text-sky-200{% else %}text-emerald-800/90 dark:text-emerald-200{% endif %} mt-0.5">
-                Gate log entry created. <strong>Approved by {{ exeat.approver_display|default:"Senior Housemaster" }}</strong>{% if exeat.approved_by and exeat.approved_by.is_senior_housemaster %} (Senior Housemaster){% endif %}{% if exeat.is_emergency_override %} · emergency override{% endif %}.
+                Gate log entry created. <strong>Approved by {{ exeat.approver_display|default:"Senior Housemaster" }}</strong>{% if exeat.approved_by and exeat.approved_by.is_senior_housemaster %} (Senior Housemaster){% endif %}{% if exeat.is_emergency_override %} · emergency override{% endif %}.{% if exeat.created_by_id and exeat.created_by_id == exeat.approved_by_user_id %} The same person requested and approved it.{% endif %}
             </p>
             {% if can_approve_exeat and not exeat.movement.actual_departure and not exeat.reconciliation %}
             <p class="text-[11px] text-slate-600 dark:text-slate-300 mt-1">

@@ -266,7 +266,7 @@ def send_staff_password_reset_email(request, user, actor=None) -> str:
 
     reset_url = generate_staff_password_reset_url(request, user)
     school_config = SchoolConfiguration.get_solo()
-    school_name = (school_config.name if school_config else "") or "Eden High School"
+    school_name = (school_config.name if school_config else "") or "Your school"
 
     timeout_seconds = getattr(settings, "PASSWORD_RESET_TIMEOUT", 86400)
     expiry_hours = max(1, timeout_seconds // 3600)

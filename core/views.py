@@ -342,6 +342,8 @@ from .services.exeat_workflow import (
     decide_exeat_confirmation,
     missing_sign_offs,
     missing_sign_offs_message,
+    needs_another_approver,
+    OWN_REQUEST_MESSAGE,
     other_active_pass,
     reschedule_exeat,
     reject_exeat,
@@ -955,6 +957,9 @@ def _boarding_dashboard_context(request, house_scope, profile):
             request.user,
             exeat,
             profile=profile,
+        ) and not (
+            exeat.status == Exeat.Status.PENDING
+            and needs_another_approver(request.user, exeat)
         )
     if len(recent_exeats) < 5:
         total_matching_exeats = len(recent_exeats)
@@ -1434,6 +1439,9 @@ def exeat_list_view(request):
             request.user,
             exeat,
             profile=profile,
+        ) and not (
+            exeat.status == Exeat.Status.PENDING
+            and needs_another_approver(request.user, exeat)
         )
 
     context = {
@@ -6118,6 +6126,9 @@ def exeat_detail_view(request, pk):
         {
             "exeat": exeat,
             "can_approve_exeat": can_approve_exeat,
+            "needs_another_approver": (
+                can_approve_exeat and needs_another_approver(request.user, exeat)
+            ),
             "can_manage_guardian_consent": can_manage_guardian_consent,
             "can_update_guardian_decision": can_update_guardian_decision,
             "show_guardian_phone": _can_see_guardian_phone(request.user),
@@ -6203,6 +6214,10 @@ def exeat_approval_review_view(request, pk):
             f"Exeat {exeat.exeat_number} is already '{exeat.get_status_display()}'; "
             f"review page is only available for PENDING requests.",
         )
+        return redirect("core:exeat_detail", pk=pk)
+
+    if needs_another_approver(request.user, exeat):
+        messages.info(request, OWN_REQUEST_MESSAGE)
         return redirect("core:exeat_detail", pk=pk)
 
     # General emergencies use the override page so the immediate reason and
@@ -10644,7 +10659,7 @@ def staff_password_reset_confirm_view(request, uidb64, token):
     is_valid = bool(user is not None and default_token_generator.check_token(user, token))
 
     school_config = SchoolConfiguration.get_solo()
-    school_name = (school_config.name if school_config else "") or "Eden High School"
+    school_name = (school_config.name if school_config else "") or "Your school"
 
     if not is_valid:
         return render(

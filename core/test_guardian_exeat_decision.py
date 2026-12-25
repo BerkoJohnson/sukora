@@ -1130,6 +1130,8 @@ class GuardianConsentPhase2WorkflowTests(_AnsweredRequest, TestCase):
         if not self.category.guardian_consent_required:
             self.category.guardian_consent_required = True
             self.category.save(update_fields=["guardian_consent_required"])
+        # Approves the requests that self.hm makes (D37).
+        self.senior = create_staff("senior", role=StaffRole.SENIOR_HOUSEMASTER)
 
     def _medical_sign_off(self, exeat):
         decide_exeat_confirmation(
@@ -1232,6 +1234,7 @@ class GuardianConsentPhase2WorkflowTests(_AnsweredRequest, TestCase):
         self.assertNotContains(detail_response, "Issue Consent Link")
 
         self._medical_sign_off(exeat)
+        self.client.force_login(self.senior)
         self.client.post(reverse("core:exeat_action", args=[exeat.pk, "approve"]))
         exeat.refresh_from_db()
         self.assertEqual(exeat.status, Exeat.Status.APPROVED)
@@ -1399,7 +1402,7 @@ class GuardianConsentPhase2WorkflowTests(_AnsweredRequest, TestCase):
         self.assertEqual(exeat.guardian_decision, Exeat.GuardianDecision.APPROVED)
 
         self._medical_sign_off(exeat)
-        approve_exeat(exeat, actor=self.hm)
+        approve_exeat(exeat, actor=self.senior)
         exeat.refresh_from_db()
         self.assertEqual(exeat.status, Exeat.Status.APPROVED)
 
@@ -1446,7 +1449,7 @@ class GuardianConsentPhase2WorkflowTests(_AnsweredRequest, TestCase):
         self.assertTrue(policy["guardian_consent_waived_channels_disabled"])
 
         self._medical_sign_off(exeat)
-        approve_exeat(exeat, actor=self.hm)
+        approve_exeat(exeat, actor=self.senior)
         exeat.refresh_from_db()
         self.assertEqual(exeat.status, Exeat.Status.APPROVED)
 

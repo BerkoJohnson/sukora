@@ -18,7 +18,7 @@ from core.models import (
     StaffRole,
     UserProfile,
 )
-from core.permissions import can_access_campus
+from core.permissions import users_who_may_see
 from core.services.headmaster import final_approver_role
 from core.services.operational import late_return_thresholds
 
@@ -54,20 +54,12 @@ def _fallback_users(exeat):
     Senior Housemasters and Domestic Heads of the student's campus come first,
     then administrators.
     """
-    student = exeat.student
-    house_campus_id = student.house.campus_id if student.house_id else None
     seniors = UserProfile.objects.filter(
         Q(role__in=(StaffRole.SENIOR_HOUSEMASTER, StaffRole.DOMESTIC_HEAD))
         | Q(user__housemaster__is_senior_housemaster=True),
         user__is_active=True,
     ).select_related("user")
-    users = [
-        profile.user
-        for profile in seniors
-        if can_access_campus(
-            profile.user, student.campus_id, fallback_campus_id=house_campus_id
-        )
-    ]
+    users = users_who_may_see([profile.user for profile in seniors], exeat.student)
     return users or [
         profile.user
         for profile in UserProfile.objects.filter(
@@ -113,24 +105,8 @@ def _notification_users_for_level(exeat, level):
         owner = _house_owner(exeat)
         users.extend([owner.user] if owner is not None else _fallback_users(exeat))
     if level >= LateReturnIncident.Escalation.SENIOR_HOUSEMASTER:
-        # The pilot's assistant head has a SENIOR_HOUSEMASTER profile and may not
-        # have a HouseMaster row. Include both representations.
-        users.extend(
-            profile.user
-            for profile in UserProfile.objects.filter(
-                role__in=(StaffRole.SENIOR_HOUSEMASTER, StaffRole.DOMESTIC_HEAD),
-                user__is_active=True,
-            ).select_related("user")
-            if profile.user is not None
-        )
-        users.extend(
-            profile.user
-            for profile in HouseMaster.objects.filter(
-                is_senior_housemaster=True,
-                user__isnull=False,
-            ).select_related("user")
-            if profile.user is not None
-        )
+        # The student's campus only, or administrators if nobody senior covers it.
+        users.extend(_fallback_users(exeat))
     if level >= LateReturnIncident.Escalation.HEADMASTER:
         users.extend(
             profile.user

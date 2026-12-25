@@ -1,4 +1,7 @@
-# Administrator / Headmaster (pilot ADMIN) — one-page quick start
+# Headmaster and System Administrator — one-page quick start
+
+The Headmaster makes the final decisions. The System Administrator makes them only while the school has no
+active Headmaster account.
 
 **Goal:** configure safely, review exceptions, and avoid bypassing audited
 workflows.
@@ -7,7 +10,7 @@ workflows.
 
 1. Review **Exeat Reviews**, **Late Returns**, **Attendance Corrections**, and
    **Disputes** for items needing a decision.
-2. Review **Capacity Exceptions** weekly. No exception may exceed seven days.
+2. Review **Capacity Exceptions** weekly. No single exception may exceed seven days.
 3. Review **Gate Duty Roster** for gaps and expired assignments.
 4. Review export and audit records. Confirm exports were authorized and stored
    safely.
@@ -35,11 +38,17 @@ workflows.
 
 ## Headmaster decisions
 
-- General emergency authorization: you or the Senior Housemaster may authorize.
+- General emergency authorization: you, the Assistant Head (Domestic) or a Senior
+  Housemaster may authorize.
+- Override reviews: you or the Assistant Head (Domestic) reviews each one within
+  24 hours. You cannot review your own. A System Administrator can review one the
+  Headmaster authorized.
+- Your own exeat requests: you may approve them, and the pass says that the same
+  person did both.
 - Late return at six hours: the system notifies you; decide further escalation
   and record the decision.
 - Overcapacity: approve only a written, time-bound exception of seven days or
-  less.
+  less. Only you can go beyond seven days in total.
 - Disputes: decide only cases you did not raise.
 
 ## Account and support safety

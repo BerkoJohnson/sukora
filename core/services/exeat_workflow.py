@@ -49,16 +49,23 @@ def _display_name(user):
     return user.get_full_name() or user.get_username()
 
 
-def _notify_roles(*, roles, kind, title, message, url=""):
-    users = UserProfile.objects.filter(
+OWN_REQUEST_MESSAGE = (
+    "You made this request, so someone else must approve it. You can withdraw it."
+)
+
+
+def _notify_roles(*, roles, student, kind, title, message, url=""):
+    from core.permissions import users_who_may_see
+
+    profiles = UserProfile.objects.filter(
         role__in=roles,
         user__is_active=True,
     ).select_related("user")
     notifications = []
-    for profile in users:
+    for user in users_who_may_see([profile.user for profile in profiles], student):
         notifications.append(
             StaffNotification(
-                user=profile.user,
+                user=user,
                 kind=kind,
                 title=title,
                 message=message,
@@ -71,6 +78,12 @@ def _notify_roles(*, roles, kind, title, message, url=""):
 
 
 MEDICAL_SIGN_OFF = "medical"
+
+
+def needs_another_approver(user, exeat) -> bool:
+    """Whether ``user`` made this ordinary request and so cannot approve it (D37)."""
+    profile = get_user_profile(user)
+    return bool(profile and profile.must_leave_to_another_approver(exeat))
 
 
 def missing_sign_offs(exeat, *, actor=None):
@@ -461,6 +474,8 @@ def approve_exeat(
     profile = get_user_profile(actor)
     if profile is None or not profile.can_approve_exeat(locked):
         raise ValueError("This account is not authorized to approve this pass.")
+    if profile.must_leave_to_another_approver(locked):
+        raise ValueError(OWN_REQUEST_MESSAGE)
 
     if approved_by is None:
         linked_housemaster = getattr(actor, "housemaster", None)
@@ -663,6 +678,7 @@ def approve_with_override(exeat, *, actor, reason):
         reviewer_roles.add(StaffRole.ADMIN)
     _notify_roles(
         roles=reviewer_roles,
+        student=locked.student,
         kind=StaffNotification.Kind.EXEAT_REVIEW,
         title="Emergency exeat review required",
         message=(
@@ -701,9 +717,9 @@ def approve_with_override(exeat, *, actor, reason):
 def _may_review(user, review):
     """Whether the user's role lets them review this emergency decision."""
     profile = get_user_profile(user)
-    return bool(
-        profile and (profile.is_domestic_head or profile.is_senior_housemaster)
-    ) or can_give_second_approval(user, review.authorized_by)
+    return bool(profile and profile.is_domestic_head) or can_give_second_approval(
+        user, review.authorized_by
+    )
 
 
 def notify_overdue_reviews(*, now=None):
@@ -789,7 +805,7 @@ def decide_exeat_review(review, *, reviewer, outcome, notes=""):
         raise ValueError("This review has already been decided.")
     if not _may_review(reviewer, locked):
         raise ValueError(
-            "Only the Headmaster, Assistant Headmaster (Domestic), or Senior Housemaster can review this case."
+            "Only the Headmaster or Assistant Headmaster (Domestic) can review this case."
         )
     if locked.authorized_by_id == reviewer.pk and not reviewer.is_superuser:
         raise ValueError("The authorizer cannot complete their own post-hoc review.")

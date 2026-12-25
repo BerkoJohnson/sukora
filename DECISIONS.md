@@ -1,11 +1,14 @@
-# SHS Boarding & Dorm Management — Approved Policy Decisions
+# SUKORA — Approved Policy Decisions
 
 **Status:** Approved  
 **Approval date:** 2026-10-20  
 **Approved by:** School management / project owner  
 **Scope:** Full P1 roadmap and the operational rules that depend on D1–D8.
 
-These decisions are the authoritative policy inputs for the Full P1 implementation. If a future change is needed, record it here with a new date and identify the approving role. Code and user instructions must not override these decisions by implication.
+SUKORA is a complete school management system, from KG to SHS and SHTS. The first decisions were written when
+it only managed boarding, so a later decision replaces an earlier one wherever they differ.
+
+These decisions are the authoritative policy inputs. If a future change is needed, record it here with a new date and identify the approving role. Code and user instructions must not override these decisions by implication. Where code and a decision differ, the decision is right until this file is changed.
 
 ---
 
@@ -24,7 +27,7 @@ These decisions are the authoritative policy inputs for the Full P1 implementati
 
 ## D2 — Emergency authorization
 
-**Decision:** The Headmaster and Senior Housemaster may authorize general emergency departures. A named medical/infirmary lead may authorize medical movements once a scoped medical permission exists. Housemasters may initiate but not authorize; gate officers never authorize.
+**Decision:** The Headmaster, the Assistant Head (Domestic) and Senior Housemasters may authorize general emergency departures. The Medical Lead may authorize medical movements only. Housemasters may initiate but not authorize; gate officers never authorize.
 
 Every emergency movement must record:
 
@@ -32,11 +35,11 @@ Every emergency movement must record:
 - the authorizing person and time;
 - the student and accompanying adult, where applicable;
 - immediate guardian notification; and
-- a post-review within 24 hours by the Headmaster or a named delegate.
+- a post-review within 24 hours by the Headmaster or the Assistant Head (Domestic), and never by the person who authorized it (`D36`, `D37`).
 
-Until a scoped medical permission is implemented, medical emergencies are authorized by the Headmaster or Senior Housemaster by telephone and recorded by the gate officer. Medical staff must not be given `ADMIN` access as a workaround.
+Medical staff have their own role and must not be given `ADMIN` access as a workaround.
 
-**Implementation status:** Policy recorded; workflow implementation in progress.
+**Implementation status:** Implemented. Updated by `D37` on 2026-12-25.
 
 ---
 
@@ -77,12 +80,12 @@ Until a scoped medical permission is implemented, medical emergencies are author
 
 **Decision:** Dormitory capacity is enforced by default.
 
-- The Headmaster or Senior Housemaster may approve a short, time-bound exception with a written reason and review date.
-- The initial maximum is seven days. Renewal beyond seven days requires the Headmaster.
+- The Headmaster or the Assistant Head (Domestic) may approve a short, time-bound exception with a written reason and review date.
+- One exception lasts seven days at most. Going beyond seven days in total requires the Headmaster (`D37`).
 - All exceptions appear in a weekly report.
 - Permanent or implicit overcapacity is not permitted.
 
-**Implementation status:** Policy recorded; workflow implementation in progress.
+**Implementation status:** Implemented. Updated by `D37` on 2026-12-25.
 
 ---
 
@@ -95,8 +98,8 @@ When SMS is enabled:
 - Use transactional messages only: exeat approval/return and late-return escalation.
 - Do not include medical or disciplinary details.
 - Use one approved sender ID.
-- The bursar sets and reviews a monthly cap.
-- Group messages require Headmaster or bursar approval and a recipient/quota preview.
+- The school's package sets the monthly limit. The bursar has no part in SMS (`D23`, `D37`).
+- Group messages require the Headmaster's approval and a recipient/quota preview (`D36`).
 - Maintain a manual opt-out register until inbound opt-out handling is available.
 - Do not enable SMS until a worker and scheduler exist and the delivery queue has been tested.
 
@@ -110,7 +113,7 @@ exeat event is never queued to a listed number. Suppression is per number, not p
 guardian, so an alternate number keeps receiving messages until it is listed too.
 
 The break-glass emergency broadcast lane exists as of 2026-11-05: one Headmaster or
-Senior Housemaster account can text a guardian group immediately at
+Assistant Head (Domestic) account can text a guardian group immediately at
 `/reports/sms-group/` with a mandatory reason and no second approver. This is the D2
 emergency-authorization shape applied to SMS — the reason is stored on the campaign,
 written to the audit trail as an emergency override, and sent to every senior account
@@ -1070,18 +1073,55 @@ final decisions.
 
 ---
 
+## D37 — One set of rules for approvals, reviews, alerts and extra beds
+
+- **Status:** Implemented
+- **Approved by:** Project owner (2026-12-25)
+- **Date:** 2026-12-25
+- **References:** `core/services/exeat_workflow.py`, `core/services/late_returns.py`, `core/models.py`
+  (`must_leave_to_another_approver`, `DormitoryCapacityException`), `core/permissions.py` (`users_who_may_see`),
+  `core/test_conflict_free_rules.py`
+
+SUKORA began as a boarding app in which the Senior Housemaster stood in for the Headmaster. It is now a complete
+school system, so these rules replace that idea. "Headmaster" below means whoever has the final say: the
+Headmaster, or an administrator while the school has no active Headmaster (`D36`).
+
+| Subject | Old rule | New rule |
+| --- | --- | --- |
+| Reviewing an emergency override | The Headmaster or a named delegate. The app also let Senior Housemasters review. | The Headmaster or the Assistant Head (Domestic). A Senior Housemaster may authorize an override but never reviews one. |
+| Your own exeat request | The role table forbade it for Housemasters, but the system allowed it. | Nobody approves an ordinary request they made. The Headmaster may, and the pass says the same person did both. |
+| Alerts about a student | Late returns, new overrides, disputes and roll-call corrections went to senior staff on every campus. | Staff with a campus are told only about its students (`D11`). If nobody senior covers the campus, administrators get the late-return alert. |
+| Extra beds (`D5`) | The text named the Senior Housemaster. A second week could be added without the Headmaster. | The Headmaster or the Assistant Head (Domestic). More than seven days in total needs the Headmaster. |
+| SMS (`D6`) | The bursar set the limit and could approve. The Senior Housemaster could send an emergency broadcast. | The package sets the limit, the Headmaster approves, and the Headmaster or the Assistant Head (Domestic) sends emergency broadcasts. |
+| Which source wins | `SUKORA_MASTER_SPEC.md` put code above decisions. | Decisions win. |
+
+- **Emergencies do not wait.** A Senior Housemaster or the Assistant Head (Domestic) may use the emergency override
+  on a request they made. Someone else reviews it within 24 hours.
+- A person who cannot approve their own request can still withdraw it (`D31`).
+- Extra beds: exceptions for one dormitory are added together unless there is a break of seven days or more between
+  them. Cancelled ones do not count.
+- Passes and extra beds that were approved before this decision stay valid.
+
+**Reason:** The old text, the website and the app gave different answers to the same question. Approvals need a
+second person, and a student's name should reach only the staff who look after that student.
+
+---
+
 ## Role model
 
 The following role mapping is approved:
 
-| Person / function | Pilot mapping | Target |
+| Person / function | Role today | Target |
 | --- | --- | --- |
 | Headmaster | Own `HEADMASTER` role; makes the final decisions (`D36`) | Keep |
 | System administrator | `ADMIN` role; runs the system, no final decisions once a Headmaster is named (`D36`) | Keep |
-| Assistant head | `SENIOR_HOUSEMASTER` for boarding operations | Confirm whether school-wide `ADMIN` is also required |
-| Medical / infirmary lead | No system access until a scoped medical permission exists | Scoped medical role; never `ADMIN` by default |
+| Assistant Head (Academics) | Own `ACADEMIC_HEAD` role; timetable, teaching and marks | Keep |
+| Assistant Head (Domestic) | Own `DOMESTIC_HEAD` role; boarding, override reviews, extra beds and emergency SMS (`D37`) | Keep |
+| Senior Housemaster | Own `SENIOR_HOUSEMASTER` role; approves exeats and authorizes emergencies in every house | Not the Headmaster's delegate; no override reviews (`D37`) |
+| Medical / infirmary lead | Own `MEDICAL` role; medical passes and the sick bay | Never `ADMIN` by default |
+| Counsellor | Own `COUNSELLOR` role; guidance cases only (`D31`) | Keep |
 | Bursar | Own `BURSAR` role; fees pages only (`D23`) | Keep; no price changes or approvals |
-| Housemaster | Existing `HOUSEMASTER` role | No approval of their own exeats |
+| Housemaster | Existing `HOUSEMASTER` role | No approval of exeats they requested (`D37`) |
 | House tutor | Existing `HOUSE_TUTOR` role; create/view exeats and roll call | No approval rights |
 | Gate officer | Existing `GATE_OFFICER` role; verify and record movements | No authorization rights |
 

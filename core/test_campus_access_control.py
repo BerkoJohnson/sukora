@@ -1182,22 +1182,23 @@ class CampusScopedLeadershipAndTeacherTests(CampusAcademicsBaseTestCase):
     # --- Boarding leadership ---
 
     def test_exeat_review_api_is_limited_to_the_campus(self):
-        for user in (self.senior_a, self.domestic_a):
-            with self.subTest(user=user.username):
-                queue = self._api("get", "exeats/reviews/", user)
-                self.assertEqual(queue.status_code, 200)
-                data = queue.json()["data"]
-                self.assertEqual(data["overdue_count"], 1)
-                self.assertEqual(
-                    [row["id"] for row in data["items"]], [str(self.review_a.pk)]
-                )
-                decision = self._api(
-                    "post",
-                    f"exeats/reviews/{self.review_b.pk}/decision/",
-                    user,
-                    {"outcome": ExeatReview.Outcome.values[0], "notes": "Checked"},
-                )
-                self.assertEqual(decision.status_code, 404)
+        # Senior Housemasters do not review overrides (D37).
+        refused = self._api("get", "exeats/reviews/", self.senior_a)
+        self.assertEqual(refused.status_code, 403)
+        queue = self._api("get", "exeats/reviews/", self.domestic_a)
+        self.assertEqual(queue.status_code, 200)
+        data = queue.json()["data"]
+        self.assertEqual(data["overdue_count"], 1)
+        self.assertEqual(
+            [row["id"] for row in data["items"]], [str(self.review_a.pk)]
+        )
+        decision = self._api(
+            "post",
+            f"exeats/reviews/{self.review_b.pk}/decision/",
+            self.domestic_a,
+            {"outcome": ExeatReview.Outcome.values[0], "notes": "Checked"},
+        )
+        self.assertEqual(decision.status_code, 404)
         self.review_b.refresh_from_db()
         self.assertEqual(self.review_b.status, ExeatReview.Status.PENDING)
 

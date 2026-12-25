@@ -212,7 +212,7 @@ class ExeatJourneyTests(TestCase):
         """Take the pass through every approval step and out of the gate."""
         self.give_consent(self.request_pass())
         self.give_medical_sign_off()
-        self.approve(self.housemaster)
+        self.approve(self.senior)
         self.assertEqual(self.exeat.status, Exeat.Status.APPROVED)
         self.set_time(1, 9)
         self.gate("departure")
@@ -223,7 +223,7 @@ class ExeatJourneyTests(TestCase):
         self.assert_public_page(active=False, departed=False)
 
         # Nothing is approved until every required person has agreed.
-        response = self.approve(self.housemaster)
+        response = self.approve(self.senior)
         self.assertContains(response, "Guardian consent is required")
         self.assertEqual(self.exeat.status, Exeat.Status.PENDING)
 
@@ -233,16 +233,19 @@ class ExeatJourneyTests(TestCase):
         self.assertFalse(self.exeat.guardian_decision)
         self.give_consent(link)
 
-        response = self.approve(self.housemaster)
+        response = self.approve(self.senior)
         self.assertContains(response, "Sign-off needed before approval: Medical.")
         self.assertEqual(self.exeat.status, Exeat.Status.PENDING)
         self.give_medical_sign_off()
 
         self.approve(self.other_housemaster)
         self.assertEqual(self.exeat.status, Exeat.Status.PENDING)
+        # The housemaster made the request, so someone else approves it (D37).
         self.approve(self.housemaster)
+        self.assertEqual(self.exeat.status, Exeat.Status.PENDING)
+        self.approve(self.senior)
         self.assertEqual(self.exeat.status, Exeat.Status.APPROVED)
-        self.assertEqual(self.exeat.approved_by.user, self.housemaster)
+        self.assertEqual(self.exeat.approved_by_user, self.senior)
 
         # A signed pass does not open the gate the day before.
         self.gate("departure")

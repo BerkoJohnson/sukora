@@ -12,6 +12,7 @@ from core.models import (
     UserProfile,
     get_user_profile,
 )
+from core.permissions import users_who_may_see
 
 
 def _notify_decision_makers(dispute):
@@ -27,7 +28,7 @@ def _notify_decision_makers(dispute):
     StaffNotification.objects.bulk_create(
         [
             StaffNotification(
-                user=profile.user,
+                user=user,
                 kind=StaffNotification.Kind.DISPUTE,
                 title="Formal dispute opened",
                 message=(
@@ -36,7 +37,9 @@ def _notify_decision_makers(dispute):
                 ),
                 url=reverse("core:dispute_detail", args=[dispute.pk]),
             )
-            for profile in users
+            for user in users_who_may_see(
+                [profile.user for profile in users], dispute.student
+            )
         ]
     )
 

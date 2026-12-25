@@ -60,7 +60,7 @@
           Signing as <strong class="text-slate-900">{{ request.user.get_full_name|default:request.user.username }}</strong> (named authorizer).
         {% endif %}
         {% if exeat.exeat_type == "Medical" or exeat.exeat_type == "Emergency" %}
-        <p class="mt-2 text-xs text-slate-500">A Medical/Infirmary Lead may authorize Medical passes only; general emergencies remain with the Headmaster or Senior Housemaster.</p>
+        <p class="mt-2 text-xs text-slate-500">A Medical/Infirmary Lead may authorize Medical passes only; general emergencies remain with the Headmaster, the Assistant Head (Domestic) or a Senior Housemaster.</p>
         {% endif %}
       </div>
     </section>

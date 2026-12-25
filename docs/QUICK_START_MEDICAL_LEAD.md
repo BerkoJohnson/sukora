@@ -10,9 +10,9 @@
    detail in the reason field), times, and guardian contact.
 4. Approve or reject with a clear reason. Never approve an ordinary or general
    emergency leave pass; escalate those to the Headmaster/Senior Housemaster.
-5. For a medical override, record the immediate reason. The Headmaster/ADMIN or
-   Senior Housemaster is notified; the 24-hour review must be completed by
-   someone other than the authorizer.
+5. For a medical override, record the immediate reason. The Headmaster
+   and the Assistant Head (Domestic) are notified. One of them completes the
+   24-hour review.
 6. Use **Reschedule** only for a pass in your medical scope before gate
    departure.
 7. Keep medical details out of SMS, general notes, dispute summaries, and

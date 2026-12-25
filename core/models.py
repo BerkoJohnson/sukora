@@ -934,6 +934,56 @@ class DormitoryCapacityException(BaseModel):
                         )
                     }
                 )
+            if (
+                self._state.adding
+                and not profile.has_final_say
+                and self.starts_at
+                and self.ends_at
+                and self._run_length() > timedelta(days=7)
+            ):
+                from core.services.headmaster import final_approver_name
+
+                raise ValidationError(
+                    {
+                        "ends_at": (
+                            "This would keep extra beds in this dormitory for more "
+                            "than seven days in total. Only "
+                            f"{final_approver_name()} can approve that."
+                        )
+                    }
+                )
+
+    def _run_length(self):
+        """Total time this and the exceptions around it allow extra beds (D37).
+
+        A break of seven days or more ends the run, so a shorter one cannot be
+        used to start the count again.
+        """
+        week = timedelta(days=7)
+        others = DormitoryCapacityException.objects.filter(
+            dormitory_id=self.dormitory_id, cancelled_at__isnull=True
+        ).exclude(pk=self.pk)
+        total = self.ends_at - self.starts_at
+        start, end = self.starts_at, self.ends_at
+        for starts_at, ends_at in (
+            others.filter(ends_at__lte=self.starts_at)
+            .order_by("-ends_at")
+            .values_list("starts_at", "ends_at")
+        ):
+            if start - ends_at >= week:
+                break
+            total += ends_at - starts_at
+            start = starts_at
+        for starts_at, ends_at in (
+            others.filter(starts_at__gte=self.ends_at)
+            .order_by("starts_at")
+            .values_list("starts_at", "ends_at")
+        ):
+            if starts_at - end >= week:
+                break
+            total += ends_at - starts_at
+            end = ends_at
+        return total
 
     def save(self, *args, **kwargs):
         # Serialize capacity-exception changes with student placements and other
@@ -1313,6 +1363,20 @@ class UserProfile(BaseModel):
             if housemaster.house and exeat.student and exeat.student.house_id == housemaster.house_id:
                 return True
         return False
+
+    def must_leave_to_another_approver(self, exeat) -> bool:
+        """Whether this person made the request and so cannot approve it (D37).
+
+        Whoever has the final say may approve their own, because some schools have
+        only one such person. A general emergency is authorized through the
+        override, where a second person reviews it within 24 hours.
+        """
+        return (
+            exeat.created_by_id is not None
+            and exeat.created_by_id == self.user_id
+            and exeat.exeat_type != Exeat.ExeatType.EMERGENCY
+            and not self.has_final_say
+        )
 
     def can_manage_conduct(self, student=None) -> bool:
         """
@@ -7519,6 +7583,7 @@ def get_approvable_pending_for_user(user):
       * Senior Housemaster -> ALL pending exeats (school-wide oversight)
       * Regular Housemaster -> pending exeats for students in their assigned House only
       * Medical/Infirmary Lead -> Medical passes only
+      * Nobody without the final say -> their own ordinary requests (D37)
       * Tutors / Gate Officers / any other role -> empty QuerySet
 
     Args:
@@ -7563,6 +7628,12 @@ def get_approvable_pending_for_user(user):
         StaffRole.MEDICAL,
     ):
         return base_qs.none()
+
+    if not profile.has_final_say:
+        # Mirrors UserProfile.must_leave_to_another_approver.
+        base_qs = base_qs.exclude(
+            Q(created_by=user) & ~Q(exeat_type=Exeat.ExeatType.EMERGENCY)
+        )
 
     # A Medical/Infirmary Lead sees only medical requests. General emergency
     # departures stay with the Headmaster/ADMIN, Domestic Head, and Senior Housemaster.

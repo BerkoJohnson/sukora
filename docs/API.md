@@ -532,7 +532,7 @@ It supports `action`, `date_from`, and `date_to` filters only; it has no
 house/form/status filter. It returns paginated event summaries and deliberately
 omits raw before/after payloads and metadata.
 
-Administrators and Senior Housemasters can list campaigns and preview recipient
+Administrators and Assistant Heads (Domestic) can list campaigns and preview recipient
 counts. Standard campaign creation is administrator-only. Approval, emergency
 sending and emergency review need the final say (`final_approvals` in the
 sign-in capabilities): the `HEADMASTER`, or `ADMIN` while the school has no
@@ -562,7 +562,7 @@ campus staff list and review only campaigns that reach their campus.
 Create a standard campaign with `POST /sms/campaigns/`, for example
 `{"scope":"form_house","house_id":"…","form":"3","message":"…"}`. A different
 administrator must approve a pending campaign through
-`POST /sms/campaigns/<id>/decision/`. Administrators and Senior Housemasters
+`POST /sms/campaigns/<id>/decision/`. The final approver and Assistant Heads (Domestic)
 can use `POST /sms/campaigns/emergency/` with the same scope fields plus a
 required `reason`; emergency broadcasts dispatch immediately and must be
 reviewed by a different senior-authorized account through
@@ -898,8 +898,8 @@ access to the school-wide duty roster.
 | `GET` | `/exeats/` | A/S/H/T/M | Scoped list with filters |
 | `POST` | `/exeats/` | A/S/H/T | Create a pending request |
 | `POST` | `/exeats/bulk-approve/` | A/S/H/M | Approve eligible routine pending requests |
-| `GET` | `/exeats/reviews/` | A/S | List pending or completed post-hoc reviews |
-| `POST` | `/exeats/reviews/<review_id>/decision/` | A/S | Decide a specific post-hoc review |
+| `GET` | `/exeats/reviews/` | A/Domestic Head | List pending or completed post-hoc reviews |
+| `POST` | `/exeats/reviews/<review_id>/decision/` | A/Domestic Head | Decide a specific post-hoc review |
 | `GET` | `/exeats/<id>/` | A/S/H/T/M | Detail |
 | `POST` | `/exeats/<id>/confirm/` | Teacher/Form Master/Medical/A/D/S | Record a required exeat confirmation |
 | `POST` | `/exeats/<id>/approve/` | A/S/H/M | Approve a normal pass |
@@ -908,7 +908,7 @@ access to the school-wide duty roster.
 | `POST` | `/exeats/<id>/cancel/` | A/S/H/M | Cancel an approved/pending pass |
 | `POST` | `/exeats/<id>/reschedule/` | A/S/H/M | Change departure/return times |
 | `POST` | `/exeats/<id>/reconcile/` | A/S/H/M | Reconcile a missed gate scan |
-| `POST` | `/exeats/<id>/review/` | A/S | Decide an exeat review case |
+| `POST` | `/exeats/<id>/review/` | A/Domestic Head | Decide an exeat review case |
 | `GET` | `/public/guardian-decisions/<token>/` | Public token | Preview the pending consent request |
 | `POST` | `/public/guardian-decisions/<token>/` | Public token | Record one guardian consent/decline answer |
 
@@ -953,8 +953,15 @@ passes are never bulk-approved; each eligible request still uses the shared
 approval policy and side effects. The review queue accepts
 `status=pending|reviewed|all` (default `pending`) and standard pagination.
 Review decisions accept `outcome` and optional `notes`; the authenticated
-administrator or Senior Housemaster is recorded as reviewer, and self-review
-is rejected.
+reviewer is recorded, and self-review is rejected. Reviewers are the
+`HEADMASTER` (or `ADMIN` while the school has no active Headmaster) and the
+Assistant Head (Domestic). `ADMIN` may also review what the Headmaster
+authorized. A Senior Housemaster gets `403`.
+
+`approve` returns `403 own_request` when the caller made the request and does
+not have the final say. Bulk approval reports it as `not_approvable`, and
+`bucket=pending_approvals` leaves it out. `Emergency` requests still appear,
+because `override` does not refuse the person who made the request.
 
 `POST /exeats/<id>/confirm/` accepts `confirmation_type`,
 `status=confirmed|declined`, and optional `notes`. It reuses the shared
@@ -979,9 +986,9 @@ replaces a pass.
 
 Approval of an `Emergency` pass is refused with `409 override_required`; use
 `/override/` with a reason so the 24-hour review is created. General Emergency
-overrides are available to Admin and Senior Housemaster only; Medical overrides
-are available to Admin, Senior Housemaster, and Medical staff for medical
-passes. Housemasters may initiate emergency requests but cannot authorize a
+overrides are available to the final approver, the Assistant Head (Domestic) and
+Senior Housemasters only; Medical overrides are also available to Medical staff
+for medical passes. Housemasters may initiate emergency requests but cannot authorize a
 general emergency override. `reject` requires
 `approval_remarks` (or `reason`). `reschedule` requires both timestamps and
 records a schedule change. No role may create or reschedule a pass into the
@@ -1116,14 +1123,15 @@ errors return `400`. Resolution accepts an `Idempotency-Key`.
 
 | Method | Path | Roles | Purpose |
 | :--- | :--- | :--- | :--- |
-| `GET` | `/operations/capacity-exceptions/` | A/S | List authorized temporary capacity |
-| `POST` | `/operations/capacity-exceptions/` | A/S | Approve a temporary capacity exception |
+| `GET` | `/operations/capacity-exceptions/` | A/Domestic Head | List authorized temporary capacity |
+| `POST` | `/operations/capacity-exceptions/` | A/Domestic Head | Approve a temporary capacity exception |
 
 The list accepts `status=active|upcoming|expired|all` (default `active`),
 pagination, and ordering by `starts_at`, `ends_at`, or `additional_capacity`.
 Creation accepts `dormitory`, `starts_at`, `ends_at`, `additional_capacity`
-(1–100), and a required `reason`. The authenticated admin or senior
-housemaster is recorded as approver. Existing model validation enforces
+(1–100), and a required `reason`. More than seven days in total for one dormitory,
+counting exceptions less than seven days apart, returns `400` on `ends_at` unless
+the caller has the final say. The caller is recorded as approver. Existing model validation enforces
 non-overlapping exceptions per dormitory, positive capacity, and a maximum
 seven-day duration. Successful creation writes an audit event and accepts an
 `Idempotency-Key`. The web workflow has no cancellation operation; the API

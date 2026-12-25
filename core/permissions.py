@@ -38,13 +38,9 @@ ADMIN_ROLES = (StaffRole.HEADMASTER, StaffRole.ADMIN,)
 # Domestic Department Leadership: Chief Domestic Officer (Assistant Headmaster, Domestic) + System Admin
 DOMESTIC_LEADERSHIP_ROLES = (StaffRole.HEADMASTER, StaffRole.ADMIN, StaffRole.DOMESTIC_HEAD)
 
-# Post-hoc exeat reviews: domestic leadership and Senior Housemasters
-EXEAT_REVIEW_ROLES = (
-    StaffRole.HEADMASTER,
-    StaffRole.ADMIN,
-    StaffRole.DOMESTIC_HEAD,
-    StaffRole.SENIOR_HOUSEMASTER,
-)
+# Post-hoc exeat reviews. Senior Housemasters may authorize an emergency but
+# never review one (D37).
+EXEAT_REVIEW_ROLES = DOMESTIC_LEADERSHIP_ROLES
 
 # School-wide Boarding & Housing Operations: Admin, Domestic Head, and Senior Housemaster
 SCHOOL_WIDE_BOARDING_ROLES = (
@@ -514,6 +510,22 @@ def can_access_campus(user, campus_id, *, fallback_campus_id=None) -> bool:
         return True
     effective_campus_id = campus_id if campus_id is not None else fallback_campus_id
     return effective_campus_id is not None and str(effective_campus_id) == str(scope.pk)
+
+
+def users_who_may_see(users, student):
+    """Keep the staff who may be told about ``student`` (D11, D37).
+
+    Staff assigned to a campus are told only about that campus. A student with no
+    campus of their own takes the campus of their house.
+    """
+    house_campus_id = student.house.campus_id if student.house_id else None
+    return [
+        user
+        for user in users
+        if can_access_campus(
+            user, student.campus_id, fallback_campus_id=house_campus_id
+        )
+    ]
 
 
 def get_house_scope(user, *, school_wide_roles=()):

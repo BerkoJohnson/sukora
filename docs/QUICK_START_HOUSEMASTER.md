@@ -24,6 +24,8 @@ workflow.
 3. For an approved pass, use **Reschedule** if times change. Record the reason.
    Rescheduling stops working after gate departure.
 4. Do not approve a request outside your house or a close relative's request.
+5. You cannot approve a request you made. Ask the Senior Housemaster, or withdraw
+   it if it was a mistake.
 
 ## Late returns
 

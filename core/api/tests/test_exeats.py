@@ -50,6 +50,7 @@ class ExeatLifecycleTests(TestCase):
         )
         self.admin = create_staff("admin", role=StaffRole.ADMIN)
         self.senior = create_staff("senior", role=StaffRole.SENIOR_HOUSEMASTER, senior=True)
+        self.domestic = create_staff("domestic", role=StaffRole.DOMESTIC_HEAD)
         self.hm = create_staff("hm", role=StaffRole.HOUSEMASTER, house=self.house)
         self.other_hm = create_staff(
             "other-hm",
@@ -89,7 +90,7 @@ class ExeatLifecycleTests(TestCase):
             **auth(self._token(username)),
         )
 
-    def _create_exeat(self, username="hm", **overrides):
+    def _create_exeat(self, username="tutor", **overrides):
         response = self._post(username, "/api/v1/exeats/", self._create_payload(**overrides))
         self.assertEqual(response.status_code, 201, response.content)
         return response.json()["data"]
@@ -470,7 +471,7 @@ class ExeatLifecycleTests(TestCase):
             category.guardian_consent_required = True
             category.save(update_fields=["guardian_consent_required"])
 
-        token = self._token("hm")
+        token = self._token("tutor")
         create_response = self.client.post(
             "/api/v1/exeats/",
             data=json.dumps(
@@ -531,17 +532,17 @@ class ExeatLifecycleTests(TestCase):
             authorized_by=self.admin,
             due_at=timezone.now() + timedelta(days=1),
         )
-        senior_token = self._token("senior")
+        reviewer_token = self._token("domestic")
 
         queue = self.client.get(
             "/api/v1/exeats/reviews/",
-            **auth(senior_token),
+            **auth(reviewer_token),
         )
         decision = self.client.post(
             f"/api/v1/exeats/reviews/{review.pk}/decision/",
             data=json.dumps({"outcome": ExeatReview.Outcome.UPHELD, "notes": "Reviewed"}),
             content_type="application/json",
-            **auth(senior_token),
+            **auth(reviewer_token),
         )
 
         self.assertEqual(queue.status_code, 200, queue.content)
@@ -787,7 +788,7 @@ class ExeatLifecycleTests(TestCase):
         )
         self.assertEqual(response.status_code, 409)
 
-    def test_emergency_override_creates_review_and_senior_can_decide(self):
+    def test_emergency_override_creates_review_and_senior_cannot_decide(self):
         exeat = self._create_exeat(
             username="hm",
             exeat_type=Exeat.ExeatType.EMERGENCY,
@@ -814,10 +815,16 @@ class ExeatLifecycleTests(TestCase):
         self.assertEqual(data["status"], Exeat.Status.APPROVED)
         self.assertTrue(ExeatReview.objects.filter(exeat_id=exeat["id"]).exists())
 
+        verdict = {
+            "outcome": ExeatReview.Outcome.UPHELD,
+            "notes": "Evidence verified.",
+        }
+        refused = self._post(
+            "senior", f"/api/v1/exeats/{exeat['id']}/review/", verdict
+        )
+        self.assertEqual(refused.status_code, 403, refused.content)
         decided = self._post(
-            "senior",
-            f"/api/v1/exeats/{exeat['id']}/review/",
-            {"outcome": ExeatReview.Outcome.UPHELD, "notes": "Evidence verified."},
+            "domestic", f"/api/v1/exeats/{exeat['id']}/review/", verdict
         )
         self.assertEqual(decided.status_code, 200, decided.content)
         self.assertEqual(decided.json()["data"]["outcome"], ExeatReview.Outcome.UPHELD)

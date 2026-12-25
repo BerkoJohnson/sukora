@@ -1680,19 +1680,16 @@ Never say “fully fixed”, “complete”, “secure”, “compliant”, “o
 
 ### 19.3 Open decisions
 
+Closed: O-001, O-002 and O-003 (`D10`, `D32`), O-008 (`D11`), and O-011 (`D23`, `D36`, `D37`).
+
 | ID | Question | Why it matters |
 |---|---|---|
-| O-001 | Exact student census date and treatment of joiners, leavers and temporary status | Prevents billing disputes |
-| O-002 | Final student-count bands and actual prices | Requires cost and market validation |
-| O-003 | Monthly, termly and annual billing availability | Cash flow and customer preference |
 | O-004 | What standard onboarding, import and training are included | Avoids hidden service costs |
 | O-005 | Which payment providers to integrate first | Security, fees and reconciliation |
 | O-006 | Guardian portal identity and verification model | Student privacy and family access |
 | O-007 | Detailed retention schedule by record class | Legal and operational compliance |
-| O-008 | Multi-campus hierarchy and permissions | Data and reporting architecture |
 | O-009 | First repeatable go-to-market segment | Sales focus and implementation scope |
 | O-010 | Full offline workflow scope and priority | Cost, safety and technical complexity |
-| O-011 | Dedicated Headmaster, Bursar and Medical Staff role definitions | Separation of duties |
 | O-012 | Official GES/NaCCA/WAEC exports and integrations | Must be based on current official evidence |
 | O-013 | Public product naming and brand clearance | Legal and brand risk |
 | O-014 | Whether alumni, transport, library, feeding and inventory are phase 2/3 priorities | Roadmap and customer demand |
@@ -1701,11 +1698,12 @@ Never say “fully fixed”, “complete”, “secure”, “compliant”, “o
 
 ## 20. Evidence and source hierarchy
 
-When deciding what is true, use this order:
+`DECISIONS.md` says what SUKORA **should** do. Where the code differs from an approved decision, the code is wrong
+until the decision is changed there (`D37`). To find out what SUKORA does **today**, and to check facts, use this order:
 
-1. Current production behaviour and authorised customer contract, where applicable.
-2. Current repository code, migrations, tests and deployment configuration.
-3. Current approved internal decision records and product specifications.
+1. Authorised customer contract, where applicable, and approved decisions in `DECISIONS.md`.
+2. Current production behaviour.
+3. Current repository code, migrations, tests and deployment configuration, then product specifications.
 4. Current official Ghana government/regulator/examination-body documentation.
 5. Direct vendor documentation and live product demonstrations.
 6. Reputable independent research and dated market sources.

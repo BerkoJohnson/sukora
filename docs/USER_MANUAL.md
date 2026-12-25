@@ -1,4 +1,4 @@
-# SHS Boarding & Dorm Management System — user manual
+# SUKORA school management system — user manual
 
 This is the plain-language operating guide for the pilot. It complements the
 technical `README.md`. It does **not** replace school policy or the approved
@@ -66,11 +66,16 @@ The Headmaster makes the final decisions. The System Administrator runs the syst
 3. Approve only if the request is in your jurisdiction.
 4. A rejection must include a clear reason so the requester can correct it.
 5. Do not approve your own child's or relative's pass. Escalate it.
+6. You cannot approve a request you made. It says **Waiting for someone else to approve**. Another approver, such
+   as the Senior Housemaster, must decide. You can choose **Withdraw request** if it was a mistake. Only the
+   Headmaster may approve their own request, and the pass then says so.
 
 A medical/infirmary lead may approve only **Medical** passes. A Housemaster
 initiates but does not authorize a general **Emergency** movement; the
-Headmaster or Senior Housemaster authorizes it and records the reason.
-The authorizer must not complete their own 24-hour review.
+Headmaster, Assistant Head (Domestic) or a Senior Housemaster authorizes it and
+records the reason. The Headmaster or the Assistant Head (Domestic) reviews it
+within 24 hours. Nobody reviews an override they authorized, and Senior
+Housemasters do not review overrides.
 
 ### 2.2 Change an exeat time
 
@@ -115,8 +120,8 @@ roster, ask the Senior Housemaster or an administrator to cover the gate.
 
 1. Check **Operations → Late returns**.
 2. At the first late return, contact the guardian and Housemaster.
-3. At two hours late, the system escalates to the Senior Housemaster and creates
-   a written incident.
+3. At two hours late, the system escalates to the Senior Housemaster and the
+   Assistant Head (Domestic) of the student's campus and creates a written incident.
 4. At six hours late, the system escalates to the Headmaster.
 5. The Headmaster decides any further escalation. Record the decision and keep
    the incident open until it is reviewed.
@@ -292,7 +297,9 @@ Open **History of changes** at the bottom of the contacts page to see who change
 
 Dormitory capacity is blocked by default. Only the Headmaster or Assistant
 Head (Domestic) may approve a written, time-bound exception, for no more than seven
-days at a time. Record the reason and review the exception weekly. Overcapacity
+days at a time. If the extra beds in one dormitory would last more than seven
+days in total, only the Headmaster can approve them. A break shorter than seven
+days does not start the count again. Record the reason and review the exception weekly. Overcapacity
 must not become permanent.
 
 ## 4. What to do when something goes wrong

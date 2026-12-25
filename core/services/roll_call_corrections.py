@@ -15,6 +15,7 @@ from core.models import (
     UserProfile,
     get_user_profile,
 )
+from core.permissions import users_who_may_see
 from core.services.roll_call import (
     mark_roll_call_infraction_corrected,
     resolve_pending_absence_follow_ups,
@@ -60,7 +61,7 @@ def _notify_approvers(correction):
     StaffNotification.objects.bulk_create(
         [
             StaffNotification(
-                user=profile.user,
+                user=user,
                 kind=StaffNotification.Kind.ROLL_CALL_CORRECTION,
                 title="Roll-call correction needs approval",
                 message=(
@@ -73,7 +74,9 @@ def _notify_approvers(correction):
                     args=[correction.pk],
                 ),
             )
-            for profile in users
+            for user in users_who_may_see(
+                [profile.user for profile in users], correction.entry.student
+            )
         ]
     )
 
