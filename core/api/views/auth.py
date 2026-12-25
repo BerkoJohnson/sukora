@@ -37,6 +37,12 @@ from core.models import (
     UserProfile,
     get_user_profile,
 )
+from core.services.headmaster import (
+    HEADMASTER_ACCOUNT_MESSAGE,
+    can_manage_headmasters,
+    is_headmaster,
+    require_account_change,
+)
 from core.throttling import client_ip, is_rate_limited
 
 User = get_user_model()
@@ -152,7 +158,12 @@ def login(request):
         )
 
     requested_role = (payload.get("role") or "").strip().upper()
-    if requested_role and requested_role != role_value(user):
+    # An app installed before the Headmaster role existed signs in as ADMIN.
+    if (
+        requested_role
+        and requested_role != role_value(user)
+        and not (requested_role == StaffRole.ADMIN and is_headmaster(user))
+    ):
         raise Forbidden(
             f"This account is registered as {profile.get_role_display()}, "
             f"not {dict(StaffRole.choices).get(requested_role, requested_role)}.",
@@ -443,6 +454,13 @@ def redeem_invite(request):
         invite = StaffInvite.objects.select_for_update().get(pk=invite.pk)
         if not invite.is_open:
             raise Conflict("This invite has already been used or has expired.")
+        # The school may have named its Headmaster after this was sent.
+        if invite.role == StaffRole.HEADMASTER and not (
+            invite.created_by
+            and invite.created_by.is_active
+            and can_manage_headmasters(invite.created_by)
+        ):
+            raise Forbidden(HEADMASTER_ACCOUNT_MESSAGE)
 
         # ``is_staff=True`` is what makes this a staff account. The User
         # pre_save signal enforces the tenant's max_staff quota under the same
@@ -594,6 +612,7 @@ def staff_invites(request):
             "Choose a valid staff role.",
             fields={"role": ["Choose a valid staff role."]},
         )
+    require_account_change(request.api_user, new_role=role)
     house_id = payload.get("house_id")
     house = None
     if house_id:

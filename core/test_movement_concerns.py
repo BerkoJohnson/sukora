@@ -31,6 +31,7 @@ class MovementConcernTests(RoleFlowFixture):
 
     def test_only_boarding_leaders_and_housemasters_may_open_it(self):
         allowed = {
+            StaffRole.HEADMASTER: 2,
             StaffRole.ADMIN: 2,
             StaffRole.DOMESTIC_HEAD: 2,
             StaffRole.SENIOR_HOUSEMASTER: 2,

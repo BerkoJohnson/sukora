@@ -1,10 +1,10 @@
-"""School fees pages for the bursar and administrators."""
+"""School fees pages for the bursar, administrators and the Headmaster."""
 
 from decimal import Decimal, InvalidOperation
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.core.exceptions import PermissionDenied, ValidationError
+from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
 from django.db.models import Q, Sum
 from django.http import Http404
@@ -25,9 +25,9 @@ from core.permissions import (
     filter_queryset_by_campus,
     filter_queryset_by_student_campus,
     get_campus_scope,
-    has_entitled_role,
     role_required,
 )
+from core.services.headmaster import has_final_say, require_final_say
 from core.views import paginate_queryset
 
 from . import services
@@ -44,10 +44,6 @@ from .models import CashClosing, FeeItem, FeePrice, FeeRequest, Payment, Student
 Kind = FeeRequest.Kind
 Status = FeeRequest.Status
 SEARCH_LIMIT = 25
-
-
-def _can_approve(user):
-    return has_entitled_role(user, *ADMIN_ROLES)
 
 
 def _students(user):
@@ -137,7 +133,7 @@ def prices_view(request):
             "terms": terms,
             "term": term,
             "prices": FeePrice.objects.filter(term=term).select_related("item"),
-            "can_edit": _can_approve(request.user),
+            "can_edit": has_final_say(request.user),
         },
     )
 
@@ -150,6 +146,7 @@ def _prices_url(term_pk):
 @role_required(*ADMIN_ROLES)
 @require_http_methods(["GET", "POST"])
 def price_form_view(request, price_pk=None):
+    require_final_say(request.user, "set fee prices")
     price = (
         get_object_or_404(FeePrice.objects.select_related("item"), pk=price_pk)
         if price_pk
@@ -182,6 +179,7 @@ def price_form_view(request, price_pk=None):
 @role_required(*ADMIN_ROLES)
 @require_POST
 def price_delete_view(request, price_pk):
+    require_final_say(request.user, "set fee prices")
     price = get_object_or_404(FeePrice.objects.select_related("item"), pk=price_pk)
     term_pk = price.term_id
     services.delete_price(price, actor=request.user)
@@ -391,7 +389,7 @@ def requests_view(request):
             "requests_page": page,
             "pagination_query": pagination_query,
             "show_all": show_all,
-            "can_approve": _can_approve(request.user),
+            "can_approve": has_final_say(request.user),
         },
     )
 
@@ -405,10 +403,8 @@ def request_decide_view(request, request_pk):
     )
     action = request.POST.get("action")
     note = request.POST.get("note", "")[:500]
-    if not _can_approve(request.user) and not (
-        action == "cancel" and fee_request.requested_by_id == request.user.pk
-    ):
-        raise PermissionDenied("Only an administrator can decide this request.")
+    if not (action == "cancel" and fee_request.requested_by_id == request.user.pk):
+        require_final_say(request.user, "decide this request")
     try:
         if action == "approve":
             services.approve_request(fee_request, actor=request.user, note=note)

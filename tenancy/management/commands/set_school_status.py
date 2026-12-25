@@ -49,7 +49,7 @@ def _require_active_administrator(tenant):
     with tenant:
         has_profile_admin = UserProfile.objects.filter(
             user__is_active=True,
-            role=StaffRole.ADMIN,
+            role__in=(StaffRole.HEADMASTER, StaffRole.ADMIN),
         ).exists()
         has_django_admin = User.objects.filter(
             is_active=True,

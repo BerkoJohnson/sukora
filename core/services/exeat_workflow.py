@@ -29,6 +29,11 @@ from core.services.exeat_policy import (
     evaluate_exeat_policy,
     resolve_category,
 )
+from core.services.headmaster import (
+    can_give_second_approval,
+    final_approver_role,
+    is_headmaster,
+)
 from core.services.exeat_times import (
     night_window_message,
     validate_exeat_not_in_past,
@@ -611,7 +616,7 @@ def approve_with_override(exeat, *, actor, reason):
             )
         ):
             raise ValueError(
-                "General emergency overrides require the Headmaster/ADMIN, Assistant Headmaster (Domestic), "
+                "General emergency overrides require the Headmaster, Assistant Headmaster (Domestic), "
                 "or Senior Housemaster. Housemasters may initiate, not authorize."
             )
 
@@ -653,8 +658,11 @@ def approve_with_override(exeat, *, actor, reason):
         review.save()
 
     review_url = reverse("core:exeat_review_decision", args=[review.pk])
+    reviewer_roles = {final_approver_role(), StaffRole.DOMESTIC_HEAD}
+    if is_headmaster(actor):
+        reviewer_roles.add(StaffRole.ADMIN)
     _notify_roles(
-        roles=(StaffRole.ADMIN, StaffRole.DOMESTIC_HEAD),
+        roles=reviewer_roles,
         kind=StaffNotification.Kind.EXEAT_REVIEW,
         title="Emergency exeat review required",
         message=(
@@ -690,6 +698,14 @@ def approve_with_override(exeat, *, actor, reason):
     return locked, review
 
 
+def _may_review(user, review):
+    """Whether the user's role lets them review this emergency decision."""
+    profile = get_user_profile(user)
+    return bool(
+        profile and (profile.is_domestic_head or profile.is_senior_housemaster)
+    ) or can_give_second_approval(user, review.authorized_by)
+
+
 def notify_overdue_reviews(*, now=None):
     """Alert each reviewer once about every emergency review past its deadline.
 
@@ -703,7 +719,7 @@ def notify_overdue_reviews(*, now=None):
     reviews = list(
         ExeatReview.objects.filter(
             status=ExeatReview.Status.PENDING, due_at__lte=now
-        ).select_related("exeat__student__house")
+        ).select_related("exeat__student__house", "authorized_by__profile")
     )
     if not reviews:
         return 0
@@ -721,7 +737,11 @@ def notify_overdue_reviews(*, now=None):
     reviewers = [
         profile.user
         for profile in UserProfile.objects.filter(
-            role__in=(StaffRole.ADMIN, StaffRole.DOMESTIC_HEAD),
+            role__in=(
+                StaffRole.HEADMASTER,
+                StaffRole.ADMIN,
+                StaffRole.DOMESTIC_HEAD,
+            ),
             user__is_active=True,
         ).select_related("user")
     ]
@@ -730,6 +750,8 @@ def notify_overdue_reviews(*, now=None):
         student = review.exeat.student
         for user in reviewers:
             if user.pk == review.authorized_by_id or (user.pk, urls[review.pk]) in told:
+                continue
+            if not _may_review(user, review):
                 continue
             if not can_access_campus(
                 user,
@@ -765,17 +787,9 @@ def decide_exeat_review(review, *, reviewer, outcome, notes=""):
     )
     if locked.status != ExeatReview.Status.PENDING:
         raise ValueError("This review has already been decided.")
-    profile = get_user_profile(reviewer)
-    if not getattr(reviewer, "is_superuser", False) and (
-        profile is None
-        or not (
-            profile.is_admin
-            or profile.is_domestic_head
-            or profile.is_senior_housemaster
-        )
-    ):
+    if not _may_review(reviewer, locked):
         raise ValueError(
-            "Only an administrator, Assistant Headmaster (Domestic), or Senior Housemaster can review this case."
+            "Only the Headmaster, Assistant Headmaster (Domestic), or Senior Housemaster can review this case."
         )
     if locked.authorized_by_id == reviewer.pk and not reviewer.is_superuser:
         raise ValueError("The authorizer cannot complete their own post-hoc review.")

@@ -5,6 +5,7 @@ import uuid
 
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import IntegrityError, transaction
+from django.db.models import Q
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
@@ -78,6 +79,7 @@ from core.services.exeat_times import (
     in_allowed_exeat_window,
     validate_exeat_not_in_past,
 )
+from core.services.headmaster import lacks_final_say, limit_to_second_approvals
 from core.services.sms import enqueue_exeat_event_sms
 from core.services.gate_movements import reconcile_exeat as reconcile_exeat_service
 
@@ -170,8 +172,6 @@ def _apply_filters(request, queryset):
 
     query = (request.GET.get("q") or "").strip()
     if query:
-        from django.db.models import Q
-
         queryset = queryset.filter(
             Q(exeat_number__icontains=query)
             | Q(student__full_name__icontains=query)
@@ -441,6 +441,16 @@ def exeat_review_queue(request):
     reviews = filter_queryset_by_student_campus(
         request.api_user, ExeatReview.objects.all(), "exeat__student"
     )
+    # An administrator is offered only the reviews they may decide (D36).
+    pending = limit_to_second_approvals(
+        request.api_user,
+        reviews.filter(status=ExeatReview.Status.PENDING),
+        "authorized_by",
+    )
+    if lacks_final_say(request.api_user):
+        reviews = reviews.filter(
+            ~Q(status=ExeatReview.Status.PENDING) | Q(pk__in=pending.values("pk"))
+        )
     queryset = reviews.select_related(
         "exeat__student",
         "exeat__student__house",
@@ -460,10 +470,7 @@ def exeat_review_queue(request):
         "due_at" if status_filter == "pending" else "-created_at"
     )
     items, pagination = paginate(request, queryset, _review_api_payload)
-    pending = reviews.filter(
-        status=ExeatReview.Status.PENDING,
-        due_at__lte=timezone.now(),
-    )
+    pending = pending.filter(due_at__lte=timezone.now())
     return success(
         request,
         {

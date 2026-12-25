@@ -2,7 +2,7 @@
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.core.exceptions import PermissionDenied, ValidationError
+from django.core.exceptions import ValidationError
 from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import (
@@ -12,13 +12,17 @@ from django.views.decorators.http import (
 )
 
 from core.forms import ReadmissionPlacementForm, StudentStatusRequestForm
-from core.models import Student, StudentStatusRequest, get_user_profile
+from core.models import Student, StudentStatusRequest
 from core.permissions import (
     SCHOOL_WIDE_BOARDING_ROLES,
-    STUDENT_MANAGEMENT_ROLES,
     STUDENT_REGISTRY_ROLES,
     filter_queryset_by_student_campus,
     role_required,
+)
+from core.services.headmaster import (
+    final_approver_name,
+    has_final_say,
+    require_final_say,
 )
 from core.services.student_status import (
     allowed_kinds,
@@ -31,13 +35,6 @@ from core.services.student_status import (
     reject_status_request,
 )
 from core.views import _require_academic_head_workspace, paginate_queryset
-
-
-def _can_finalise(user):
-    profile = get_user_profile(user)
-    return user.is_superuser or bool(
-        profile and profile.has_role(*STUDENT_MANAGEMENT_ROLES)
-    )
 
 
 def _visible_requests(user):
@@ -141,7 +138,7 @@ def student_status_request_create_view(request, student_pk):
             _add_errors(form, error)
         else:
             messages.success(
-                request, "Request recorded. An administrator can now finalise it."
+                request, "Request recorded. It is now waiting for approval."
             )
             return redirect(
                 "core:student_status_request_detail", request_pk=status_request.pk
@@ -154,6 +151,7 @@ def student_status_request_create_view(request, student_pk):
             "form": form,
             "student": student,
             "is_readmission": is_readmission,
+            "final_approver": final_approver_name(),
             "blockers": [] if is_readmission else exit_blockers(student),
             "warnings": [] if is_readmission else exit_warnings(student),
         },
@@ -163,7 +161,7 @@ def student_status_request_create_view(request, student_pk):
 def _render_detail(request, status_request, *, placement_form=None):
     student = status_request.student
     is_pending = status_request.status == StudentStatusRequest.Status.PENDING
-    can_finalise = is_pending and _can_finalise(request.user)
+    can_finalise = is_pending and has_final_say(request.user)
     is_exit = not status_request.is_readmission
     if can_finalise and not is_exit and placement_form is None:
         placement_form = ReadmissionPlacementForm(student=student)
@@ -175,6 +173,7 @@ def _render_detail(request, status_request, *, placement_form=None):
             "student": student,
             "is_pending": is_pending,
             "can_finalise": can_finalise,
+            "final_approver": final_approver_name(),
             "can_cancel": is_pending
             and (can_finalise or status_request.requested_by_id == request.user.pk),
             "blockers": exit_blockers(student) if is_pending and is_exit else [],
@@ -202,11 +201,10 @@ def student_status_request_decide_view(request, request_pk):
     _require_academic_head_workspace(request, other_roles=SCHOOL_WIDE_BOARDING_ROLES)
     status_request = get_object_or_404(_visible_requests(request.user), pk=request_pk)
     action = request.POST.get("action")
-    can_finalise = _can_finalise(request.user)
-    if not can_finalise and not (
+    if not (
         action == "cancel" and status_request.requested_by_id == request.user.pk
     ):
-        raise PermissionDenied("Only an administrator can decide this request.")
+        require_final_say(request.user, "decide this request")
 
     student_name = status_request.student.full_name
     note = request.POST.get("note", "")[:1000]

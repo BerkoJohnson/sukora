@@ -481,7 +481,8 @@ def complete_session(request, session_id):
 def void_session(request, session_id):
     user = request.api_user
     is_admin = user.is_superuser or (
-        getattr(getattr(user, "profile", None), "role", None) == StaffRole.ADMIN
+        getattr(getattr(user, "profile", None), "role", None)
+        in (StaffRole.HEADMASTER, StaffRole.ADMIN)
     )
     queryset = RollCallSession.objects.select_related("house", "conducted_by__user")
     if not is_admin:

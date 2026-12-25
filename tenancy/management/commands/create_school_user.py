@@ -15,6 +15,7 @@ from ._guided import ask, choose, choose_tenant
 
 
 ROLE_MAP = {
+    "headmaster": StaffRole.HEADMASTER,
     "admin": StaffRole.ADMIN,
     "domestic-head": StaffRole.DOMESTIC_HEAD,
     "academic-head": StaffRole.ACADEMIC_HEAD,

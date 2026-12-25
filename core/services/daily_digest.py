@@ -164,6 +164,7 @@ def generate_daily_boarding_digest() -> int:
         UserProfile.objects.filter(
             user__is_active=True,
             role__in=[
+                StaffRole.HEADMASTER,
                 StaffRole.ADMIN,
                 StaffRole.DOMESTIC_HEAD,
                 StaffRole.SENIOR_HOUSEMASTER,

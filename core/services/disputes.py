@@ -16,7 +16,12 @@ from core.models import (
 
 def _notify_decision_makers(dispute):
     users = UserProfile.objects.filter(
-        role__in=(StaffRole.ADMIN, StaffRole.DOMESTIC_HEAD, StaffRole.SENIOR_HOUSEMASTER),
+        role__in=(
+            StaffRole.HEADMASTER,
+            StaffRole.ADMIN,
+            StaffRole.DOMESTIC_HEAD,
+            StaffRole.SENIOR_HOUSEMASTER,
+        ),
         user__is_active=True,
     ).select_related("user")
     StaffNotification.objects.bulk_create(
@@ -107,7 +112,7 @@ def decide_dispute(
         )
     ):
         raise ValueError(
-            "Only the Headmaster/ADMIN, Assistant Headmaster (Domestic), or a Senior Housemaster can decide a dispute."
+            "Only the Headmaster, an administrator, Assistant Headmaster (Domestic), or a Senior Housemaster can decide a dispute."
         )
     if locked.raised_by_id == actor.pk:
         # Staff may log a dispute, but cannot also be the sole decision maker.

@@ -21,7 +21,6 @@ from core.models import (
     SMSConfiguration,
     SMSDelivery,
     StaffNotification,
-    StaffRole,
     Student,
     UserProfile,
     get_user_profile,
@@ -31,6 +30,7 @@ from core.permissions import (
     campus_filter_q,
     get_campus_scope,
 )
+from core.services.headmaster import can_give_second_approval, has_final_say
 from core.services.school_levels import Cohort, class_cohort, cohort_q
 from core.services.sms import (
     enqueue_sms_delivery_task,
@@ -86,11 +86,10 @@ def _remember_campaign_submission(key, campaign):
     cache.set(key, str(campaign.pk), timeout=IDEMPOTENCY_WINDOW_SECONDS)
 
 
-def _require_sms_administrator(actor):
-    profile = get_user_profile(actor)
-    if not actor.is_superuser and (not profile or profile.role != StaffRole.ADMIN):
+def _require_campaign_approver(actor, campaign):
+    if not can_give_second_approval(actor, campaign.created_by):
         raise PermissionDenied(
-            "Only an ADMIN account may approve or reject group SMS campaigns."
+            "Only the Headmaster may approve or reject group SMS campaigns."
         )
 
 
@@ -330,12 +329,12 @@ def create_group_sms_campaign(
 
 @transaction.atomic
 def decide_group_sms_campaign(*, campaign_id, actor, approve, decision_note=""):
-    _require_sms_administrator(actor)
     campaign = GroupSMSCampaign.objects.select_for_update().get(pk=campaign_id)
+    _require_campaign_approver(actor, campaign)
     if campaign.status != GroupSMSCampaign.Status.PENDING:
         raise ValidationError("This campaign has already been decided.")
     if campaign.created_by_id == actor.pk:
-        raise ValidationError("A different administrator must decide this campaign.")
+        raise ValidationError("A different person must decide this campaign.")
     if not approve and not decision_note.strip():
         raise ValidationError("Record a reason when rejecting this campaign.")
 
@@ -448,15 +447,13 @@ def decide_group_sms_campaign(*, campaign_id, actor, approve, decision_note=""):
 
 
 def _require_emergency_authority(actor):
-    """The break-glass lane is restricted to System Admin and Assistant Headmaster (Domestic)."""
-    if actor.is_superuser:
-        return
+    """The break-glass lane is for the Headmaster and Assistant Headmaster (Domestic)."""
     profile = get_user_profile(actor)
-    if profile and (profile.is_admin or profile.is_domestic_head):
+    if has_final_say(actor) or (profile and profile.is_domestic_head):
         return
     raise PermissionDenied(
-        "Only the Headmaster account or Assistant Headmaster (Domestic) may send an "
-        "emergency guardian broadcast."
+        "Only the Headmaster or Assistant Headmaster (Domestic) may send or review "
+        "an emergency guardian broadcast."
     )
 
 
@@ -655,10 +652,11 @@ def send_emergency_sms_campaign(
 @transaction.atomic
 def decide_emergency_sms_review(*, campaign_id, actor, outcome, note=""):
     """Record the second-person verdict on a break-glass broadcast."""
-    _require_emergency_authority(actor)
     campaign = visible_group_sms_campaigns(
         actor, GroupSMSCampaign.objects.select_for_update(of=("self",))
     ).get(pk=campaign_id)
+    if not can_give_second_approval(actor, campaign.created_by):
+        _require_emergency_authority(actor)
     if campaign.status != GroupSMSCampaign.Status.EMERGENCY_SENT:
         raise ValidationError("Only an emergency broadcast is reviewed here.")
     # The date outlives the reviewer's account, so it is what marks a review as done.

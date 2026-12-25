@@ -14,7 +14,7 @@
       </div>
       <span class="inline-flex items-center rounded-full border border-sky-200 bg-sky-100 px-3 py-1 text-xs font-semibold text-sky-800 dark:border-slate-600 dark:bg-sky-900 dark:text-sky-300">Send • review • approve</span>
     </div>
-    <p class="mt-3 max-w-3xl text-sm text-slate-600 dark:text-slate-300">Ordinary messages need approval from a different Headmaster account. The emergency broadcast below sends immediately and is reviewed afterwards.</p>
+    <p class="mt-3 max-w-3xl text-sm text-slate-600 dark:text-slate-300">Ordinary messages need approval from a second person.{% if can_send_emergency %} The emergency broadcast below sends immediately and is reviewed afterwards.{% endif %}</p>
   </header>
 
   {% if pending_reviews %}
@@ -94,6 +94,7 @@
 
   {% if sms_enabled %}
   <div class="space-y-5" x-data="{ smsLane: '{{ active_lane }}' }">
+    {% if can_send_emergency %}
     <div role="tablist" aria-label="Guardian message lanes" aria-orientation="horizontal" class="flex flex-wrap gap-1 rounded-2xl border border-slate-200 bg-slate-100 p-1 shadow-inner shadow-slate-100">
       <button id="lane-tab-campaign" type="button" role="tab" aria-controls="lane-panel-campaign"
         :aria-selected="smsLane === 'campaign'" :tabindex="smsLane === 'campaign' ? 0 : -1"
@@ -112,9 +113,10 @@
         :class="smsLane === 'emergency' ? 'border-rose-600 bg-white text-rose-700 shadow-sm' : 'border-transparent text-slate-500 hover:text-slate-700'"
         x-ref="emergencyTab" class="-mb-px rounded-xl border px-4 py-2.5 text-sm font-semibold transition">Emergency broadcast</button>
     </div>
+    {% endif %}
 
-    <section id="lane-panel-campaign" role="tabpanel" aria-labelledby="lane-tab-campaign" x-show="smsLane === 'campaign'" class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm shadow-slate-100 sm:p-5">
-      <p class="text-sm text-slate-600">Preview who receives it, then submit for approval by a different Headmaster account.</p>
+    <section id="lane-panel-campaign" {% if can_send_emergency %}role="tabpanel" aria-labelledby="lane-tab-campaign"{% else %}aria-label="New campaign"{% endif %} x-show="smsLane === 'campaign'" class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm shadow-slate-100 sm:p-5">
+      <p class="text-sm text-slate-600">Preview who receives it, then submit for approval by a second person.</p>
       <form method="post" data-lock-submit class="mt-4 max-w-2xl space-y-4" data-dirty-form x-data="{ scope: '{{ form.initial_scope }}' }">
         {% csrf_token %}
         {% if form.non_field_errors %}<div class="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700" role="alert">{{ form.non_field_errors }}</div>{% endif %}
@@ -171,6 +173,7 @@
       </form>
     </section>
 
+    {% if can_send_emergency %}
     <section id="lane-panel-emergency" role="tabpanel" aria-labelledby="lane-tab-emergency" x-show="smsLane === 'emergency'" class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm shadow-slate-100 sm:p-5">
       <p class="text-sm text-slate-600">
         Break-glass for an incident that cannot wait. Guardians are texted immediately, the senior
@@ -228,6 +231,7 @@
         </div>
       </form>
     </section>
+    {% endif %}
   </div>
   {% else %}
     <section class="rounded-2xl border border-amber-200 bg-gradient-to-r from-amber-50 to-orange-50 p-4 shadow-sm shadow-amber-100 sm:p-5">
@@ -261,7 +265,7 @@
               <td class="py-3 pr-4">{{ campaign.recipient_count }}{% if campaign.whatsapp_total %}<span class="block text-xs text-slate-500">WhatsApp: {{ campaign.whatsapp_delivered }} delivered, {{ campaign.whatsapp_sent }} sent, {{ campaign.whatsapp_waiting }} waiting</span>{% if campaign.whatsapp_failed %}<span class="block text-xs font-semibold text-rose-700">{{ campaign.whatsapp_failed }} failed on WhatsApp</span>{% endif %}{% endif %}</td>
               <td class="py-3 pr-4">{{ campaign.get_status_display }}{% if campaign.decision_note %}<span class="block text-xs text-slate-500">{{ campaign.decision_note }}</span>{% endif %}</td>
               <td class="py-3">
-                {% if campaign.status == "pending" and campaign.created_by_id != user.id %}
+                {% if campaign.pk in decidable_campaigns %}
                   <form method="post" data-lock-submit class="flex min-w-48 flex-col gap-2" data-dirty-form data-dirty-message="You have unsaved approval details. Leave without submitting your decision?">
                     {% csrf_token %}
                     <input type="hidden" name="campaign_id" value="{{ campaign.pk }}">

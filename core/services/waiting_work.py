@@ -42,6 +42,7 @@ from core.permissions import (
     filter_whatsapp_conversations_by_campus,
     resolve_active_workspace,
 )
+from core.services.headmaster import has_final_say, limit_to_second_approvals
 from core.services.mark_approval import waiting_for_approval
 from core.services.occupancy import active_boarders
 from core.services.teacher_conduct import teacher_incidents_for_user
@@ -94,7 +95,11 @@ def _exeats(user):
 def _override_reviews(user):
     return filter_queryset_by_student_campus(
         user,
-        ExeatReview.objects.filter(status=ExeatReview.Status.PENDING),
+        limit_to_second_approvals(
+            user,
+            ExeatReview.objects.filter(status=ExeatReview.Status.PENDING),
+            "authorized_by",
+        ),
         "exeat__student",
     )
 
@@ -353,7 +358,15 @@ _BOARDING_WORK = {
 }
 
 
+# Work an administrator hands to the Headmaster, once the school has one (D36).
+_HEADMASTER_WORK = (_TRANSFERS, _FEES)
+
+
 def _work_for(user, workspace):
+    if workspace == "admin" and not has_final_say(user):
+        return tuple(
+            work for work in _WORK["admin"] if work not in _HEADMASTER_WORK
+        )
     if workspace != "boarding":
         return _WORK.get(workspace, ())
     profile = get_user_profile(user)

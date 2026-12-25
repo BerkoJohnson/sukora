@@ -38,6 +38,7 @@ from core.services.configuration import (
     set_active_term,
     set_active_year,
 )
+from core.services.headmaster import require_account_change
 from core.services.sms import normalize_phone_number
 
 
@@ -653,6 +654,7 @@ def staff_accounts(request):
     }
     form = _staff_account_form(form_payload)
     data = form.cleaned_data
+    require_account_change(request.api_user, new_role=data["role"])
     if not data["password"]:
         raise APIError(
             "validation_error",
@@ -756,6 +758,7 @@ def staff_account_detail(request, staff_id):
                 "Superadmin accounts must be managed by a superadmin.",
                 code="staff_account_protected",
             )
+        require_account_change(request.api_user, target=user)
         user_id = str(user.pk)
         display_name = user.get_full_name() or user.get_username()
         try:
@@ -778,6 +781,7 @@ def staff_account_detail(request, staff_id):
             ) from error
         return success(request, {"id": user_id, "deleted": True})
 
+    require_account_change(request.api_user, target=user)
     payload = parse_json(request)
     if not payload:
         raise APIError(
@@ -852,6 +856,7 @@ def staff_account_detail(request, staff_id):
         form_payload, is_edit=True, editing_user=user
     )
     data = form.cleaned_data
+    require_account_change(request.api_user, new_role=data["role"])
     if raw_password:
         try:
             from django.contrib.auth.password_validation import validate_password

@@ -22,6 +22,7 @@ from core.test_role_flows import RoleFlowFixture
 FOLLOW_UPS = reverse("core:parent_follow_ups")
 NOTES = "Mother asked about the fees"
 READERS = (
+    StaffRole.HEADMASTER,
     StaffRole.ADMIN,
     StaffRole.ACADEMIC_HEAD,
     StaffRole.DOMESTIC_HEAD,

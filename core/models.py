@@ -17,6 +17,7 @@ from django.core.validators import (
     RegexValidator,
 )
 from django.utils import timezone
+from django.utils.functional import cached_property
 from django.conf import settings
 from django.core.cache import cache
 from django.db.models.signals import post_delete, post_save, pre_save
@@ -919,13 +920,16 @@ class DormitoryCapacityException(BaseModel):
             )
         if self.approved_by_id and not self.cancelled_at:
             profile = get_user_profile(self.approved_by)
+            # One an administrator approved before the school named a Headmaster
+            # stays valid, so only a new one is held to the current rule (D36).
             if profile is None or not (
-                profile.is_admin or profile.is_domestic_head
+                (profile.has_final_say if self._state.adding else profile.is_admin)
+                or profile.is_domestic_head
             ):
                 raise ValidationError(
                     {
                         "approved_by": (
-                            "Only the Headmaster/ADMIN or Assistant Headmaster (Domestic) may "
+                            "Only the Headmaster or Assistant Headmaster (Domestic) may "
                             "approve a dormitory capacity exception."
                         )
                     }
@@ -958,6 +962,7 @@ class StaffRole(models.TextChoices):
     """Institutional system user roles for Eden High School."""
 
     UNASSIGNED = "UNASSIGNED", "Unassigned"
+    HEADMASTER = "HEADMASTER", "Headmaster"
     ADMIN = "ADMIN", "System Administrator"
     ACADEMIC_HEAD = "ACADEMIC_HEAD", "Assistant Headmaster (Academics)"
     DOMESTIC_HEAD = "DOMESTIC_HEAD", "Assistant Headmaster (Domestic)"
@@ -1010,6 +1015,7 @@ def staff_role_choices():
 _NON_TEACHING_ROLE_VALUES = frozenset(
     {
         StaffRole.UNASSIGNED,
+        StaffRole.HEADMASTER,
         StaffRole.ADMIN,
         StaffRole.GATE_OFFICER,
         StaffRole.MEDICAL,
@@ -1086,6 +1092,7 @@ class UserProfile(BaseModel):
             cached_user._state.fields_cache.pop("profile", None)
 
     def save(self, *args, **kwargs):
+        self.__dict__.pop("has_final_say", None)
         if self.role == StaffRole.TEACHER:
             self.is_teacher = True
         elif self.role in _NON_TEACHING_ROLE_VALUES:
@@ -1117,6 +1124,9 @@ class UserProfile(BaseModel):
         include_form_master: bool = False,
     ) -> set:
         roles = {self.role} if self.role else set()
+        if self.role == StaffRole.HEADMASTER:
+            # A Headmaster can do everything an administrator can (D36).
+            roles.add(StaffRole.ADMIN)
         if (
             self.role not in _NON_TEACHING_ROLE_VALUES
             and (self.is_teacher or self.role == StaffRole.TEACHER)
@@ -1203,6 +1213,17 @@ class UserProfile(BaseModel):
     def is_admin(self) -> bool:
         return self.user.is_superuser or self.has_role(StaffRole.ADMIN)
 
+    @cached_property
+    def has_final_say(self) -> bool:
+        """The Headmaster, or an administrator where the school has none (D36)."""
+        if self.user.is_superuser or self.role == StaffRole.HEADMASTER:
+            return True
+        if self.role != StaffRole.ADMIN:
+            return False
+        from core.services.headmaster import school_has_headmaster
+
+        return not school_has_headmaster()
+
     @property
     def is_senior_housemaster(self) -> bool:
         return self.has_role(StaffRole.SENIOR_HOUSEMASTER)
@@ -1276,10 +1297,13 @@ class UserProfile(BaseModel):
         Medical leads are deliberately scoped to medical passes; they must never
         inherit the broad house-management permissions by being assigned an
         ADMIN or HOUSEMASTER role as a workaround. General emergency departures
-        remain with the Headmaster/ADMIN, Assistant Headmaster (Domestic), and Senior Housemaster (D2).
+        remain with the Headmaster, Assistant Headmaster (Domestic), and Senior Housemaster (D2).
+        An administrator decides only where the school has no Headmaster (D36).
         """
-        if self.is_admin or self.is_domestic_head or self.is_senior_housemaster:
+        if self.has_final_say or self.is_domestic_head or self.is_senior_housemaster:
             return True
+        if self.role == StaffRole.ADMIN:
+            return False
         if self.role == StaffRole.MEDICAL:
             return exeat.exeat_type == Exeat.ExeatType.MEDICAL
         housemaster = getattr(self.user, "housemaster", None)
@@ -2753,7 +2777,7 @@ class StudentStatusRequest(BaseModel):
         READMISSION = "readmission", "Re-admission"
 
     class Status(models.TextChoices):
-        PENDING = "pending", "Waiting for an administrator"
+        PENDING = "pending", "Waiting for approval"
         COMPLETED = "completed", "Completed"
         REJECTED = "rejected", "Rejected"
         CANCELLED = "cancelled", "Cancelled"
@@ -3504,7 +3528,11 @@ class Exeat(BaseModel):
             and self.student_id
         ):
             profile = get_user_profile(self.approved_by_user)
-            if profile is None or not profile.can_approve_exeat(self):
+            # An administrator's earlier approval stays valid after the school
+            # names a Headmaster. The approval services apply the current rule.
+            if profile is None or not (
+                profile.is_admin or profile.can_approve_exeat(self)
+            ):
                 raise ValidationError(
                     {
                         "approved_by_user": (
@@ -7486,7 +7514,8 @@ def get_approvable_pending_for_user(user):
     any view that needs to scope the approval queue to the current user.
 
     Approval rules (mirrors can_approve_exeat jurisdiction):
-      * Superusers / System Administrators -> ALL pending exeats
+      * Superusers / the Headmaster -> ALL pending exeats
+      * System Administrators -> ALL, only where the school has no Headmaster
       * Senior Housemaster -> ALL pending exeats (school-wide oversight)
       * Regular Housemaster -> pending exeats for students in their assigned House only
       * Medical/Infirmary Lead -> Medical passes only
@@ -7521,9 +7550,12 @@ def get_approvable_pending_for_user(user):
 
     # Role guard — only Admin / Senior HM / Housemaster can approve anything.
     # A Medical/Infirmary Lead is a scoped approver for medical passes.
-    if not profile:
+    if not profile or (
+        profile.role == StaffRole.ADMIN and not profile.has_final_say
+    ):
         return base_qs.none()
     if profile.role not in (
+        StaffRole.HEADMASTER,
         StaffRole.ADMIN,
         StaffRole.DOMESTIC_HEAD,
         StaffRole.SENIOR_HOUSEMASTER,
@@ -7539,6 +7571,7 @@ def get_approvable_pending_for_user(user):
 
     # ADMIN, DOMESTIC_HEAD, and SENIOR_HOUSEMASTER: school-wide
     if profile.role in (
+        StaffRole.HEADMASTER,
         StaffRole.ADMIN,
         StaffRole.DOMESTIC_HEAD,
         StaffRole.SENIOR_HOUSEMASTER,
@@ -7647,6 +7680,7 @@ def get_exeat_queue_stats(scoped_pending_qs, user):
         or (
             getattr(get_user_profile(user), "role", None)
             in (
+                StaffRole.HEADMASTER,
                 StaffRole.ADMIN,
                 StaffRole.DOMESTIC_HEAD,
                 StaffRole.SENIOR_HOUSEMASTER,
