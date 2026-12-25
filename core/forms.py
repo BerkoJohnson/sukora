@@ -74,6 +74,8 @@ from .models import (
     get_user_profile,
     staff_role_choices,
     staff_role_label,
+    AuditEvent,
+    ParentConversation,
 )
 from .permissions import (
     NON_TEACHING_ROLES,
@@ -325,6 +327,216 @@ class MovementConcernReportForm(forms.Form):
         label="What concerns you about this movement?",
         help_text="Do not include sensitive personal information.",
     )
+
+
+class MovementConcernReviewForm(forms.Form):
+    note = forms.CharField(
+        label="What did you do about it?",
+        max_length=2000,
+        help_text="Saved with your name. It cannot be changed later.",
+        widget=forms.Textarea(attrs={"class": "student-form-control min-h-28"}),
+    )
+
+
+class ParentContactForm(forms.ModelForm):
+    """One call, meeting, letter or visit. ``instance`` names the student."""
+
+    class Meta:
+        model = ParentConversation
+        fields = (
+            "guardian",
+            "channel",
+            "initiated_by",
+            "summary",
+            "notes",
+            "outcome",
+            "follow_up_date",
+        )
+        labels = {
+            "guardian": "Who was it with?",
+            "channel": "How?",
+            "initiated_by": "Who started it?",
+            "summary": "What was it about?",
+            "notes": "What was said",
+            "outcome": "Result",
+            "follow_up_date": "Follow up on",
+        }
+        help_texts = {
+            "summary": "",
+            "notes": "Saved entries cannot be changed. To correct one, add another.",
+            "follow_up_date": "Leave empty if none is planned.",
+        }
+        widgets = {
+            "guardian": forms.Select(attrs={"class": "student-form-control"}),
+            "channel": forms.Select(attrs={"class": "student-form-control"}),
+            "initiated_by": forms.Select(attrs={"class": "student-form-control"}),
+            "summary": forms.TextInput(attrs={"class": "student-form-control"}),
+            "notes": forms.Textarea(attrs={"class": "student-form-control min-h-28"}),
+            "outcome": forms.Select(attrs={"class": "student-form-control"}),
+            "follow_up_date": forms.DateInput(
+                format="%Y-%m-%d",
+                attrs={"class": "student-form-control", "type": "date"},
+            ),
+        }
+
+    def __init__(self, *args, contacts=(), **kwargs):
+        super().__init__(*args, **kwargs)
+        # The school must not contact a blocked person, so they are not offered.
+        people = {
+            entry.guardian.pk: f"{entry.guardian.full_name} ({entry.role})"
+            for entry in contacts
+            if not entry.is_blocked
+        }
+        guardian = self.fields["guardian"]
+        guardian.queryset = Guardian.objects.filter(pk__in=people)
+        guardian.empty_label = "Someone else (say who in the notes)"
+        guardian.label_from_instance = lambda person: people[person.pk]
+        if not self.is_bound:
+            main = next((entry for entry in contacts if entry.is_main), None)
+            self.initial["guardian"] = main.guardian.pk if main else None
+
+    def clean_follow_up_date(self):
+        day = self.cleaned_data["follow_up_date"]
+        if day and day < timezone.localdate():
+            raise ValidationError("Choose today or a later date.")
+        return day
+
+    def clean(self):
+        data = super().clean()
+        needs_action = data.get("outcome") == ParentConversation.Outcome.PENDING_ACTION
+        if (
+            needs_action
+            and not data.get("follow_up_date")
+            and "follow_up_date" not in self.errors
+        ):
+            self.add_error("follow_up_date", "Choose when to follow this up.")
+        return data
+
+
+class ActivityHistoryForm(forms.Form):
+    """Filters for the activity history, offering only what has been recorded."""
+
+    action = forms.ChoiceField(
+        required=False,
+        label="Action",
+        widget=forms.Select(attrs={"class": "student-form-control"}),
+    )
+    person = forms.ModelChoiceField(
+        queryset=get_user_model().objects.none(),
+        required=False,
+        label="Person",
+        empty_label="Everyone",
+        widget=forms.Select(attrs={"class": "student-form-control"}),
+    )
+    date_from = forms.DateField(
+        required=False,
+        label="From",
+        widget=forms.DateInput(attrs={"class": "student-form-control", "type": "date"}),
+    )
+    date_to = forms.DateField(
+        required=False,
+        label="To",
+        widget=forms.DateInput(attrs={"class": "student-form-control", "type": "date"}),
+    )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        labels = dict(AuditEvent.Action.choices)
+        used = AuditEvent.objects.order_by().values_list("action", flat=True).distinct()
+        self.fields["action"].choices = [
+            ("", "All actions"),
+            *sorted(
+                ((value, labels.get(value, value)) for value in used),
+                key=lambda choice: choice[1],
+            ),
+        ]
+        person = self.fields["person"]
+        person.queryset = (
+            get_user_model()
+            .objects.filter(
+                models.Exists(AuditEvent.objects.filter(actor=models.OuterRef("pk")))
+            )
+            .order_by("first_name", "last_name", "username")
+        )
+        person.label_from_instance = lambda user: (
+            user.get_full_name() or user.get_username()
+        )
+
+    def clean(self):
+        data = super().clean()
+        start, end = data.get("date_from"), data.get("date_to")
+        if start and end and end < start:
+            self.add_error("date_to", "Choose a date on or after the first one.")
+        return data
+
+
+class GradeRowForm(forms.Form):
+    """One grade of a scale. An empty row is ignored."""
+
+    grade = forms.CharField(
+        max_length=8,
+        required=False,
+        label="Grade",
+        widget=forms.TextInput(attrs={"class": "student-form-control"}),
+    )
+    remark = forms.CharField(
+        max_length=60,
+        required=False,
+        label="Remark",
+        widget=forms.TextInput(attrs={"class": "student-form-control"}),
+    )
+    minimum_score = forms.DecimalField(
+        min_value=0,
+        max_value=100,
+        max_digits=5,
+        decimal_places=2,
+        required=False,
+        label="Lowest score",
+        widget=forms.NumberInput(attrs={"class": "student-form-control", "step": "any"}),
+    )
+
+    def clean(self):
+        data = super().clean()
+        if self.errors:
+            return data
+        has_score = data["minimum_score"] is not None
+        if data["grade"] and not has_score:
+            self.add_error("minimum_score", "Enter the lowest score for this grade.")
+        elif not data["grade"] and (has_score or data["remark"]):
+            self.add_error("grade", "Enter the grade, or empty this row.")
+        return data
+
+
+class BaseGradeRows(forms.BaseFormSet):
+    def clean(self):
+        if any(self.errors):
+            return
+        bands = self.bands()
+        if not bands:
+            raise ValidationError("Add at least one grade.")
+        grades = [grade.casefold() for grade, _, _ in bands]
+        scores = [score for _, _, score in bands]
+        if len(set(grades)) < len(grades):
+            raise ValidationError("Use each grade only once.")
+        if len(set(scores)) < len(scores):
+            raise ValidationError("Two grades cannot start at the same score.")
+        if min(scores) != 0:
+            raise ValidationError(
+                "Add a lowest grade that starts at 0, so that every score has a grade."
+            )
+
+    def bands(self):
+        """The filled rows as (grade, remark, lowest score), highest first."""
+        rows = [form.cleaned_data for form in self.forms]
+        return sorted(
+            (
+                (row["grade"], row["remark"], row["minimum_score"])
+                for row in rows
+                if row.get("grade")
+            ),
+            key=lambda band: band[2],
+            reverse=True,
+        )
 
 
 class ExeatDateTimeField(forms.DateTimeField):

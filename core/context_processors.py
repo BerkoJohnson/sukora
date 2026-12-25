@@ -34,6 +34,7 @@ from core.permissions import (
     EXEAT_APPROVAL_ROLES,
     EXEAT_CREATE_ROLES,
     CONDUCT_ROLES,
+    PARENT_CONTACT_ROLES,
     REPORT_ROLES,
     can_access_report_type,
     exeats_awaiting_teacher_sign_off,
@@ -286,6 +287,7 @@ def _guest_context(school_configuration: SchoolConfiguration) -> Dict[str, Any]:
         "can_manage_students": False,
         "can_access_student_registry": False,
         "can_view_student_records": False,
+        "can_use_parent_follow_ups": False,
         "can_manage_placement": False,
         "unassigned_room_count": 0,
         "unassigned_bed_count": 0,
@@ -977,6 +979,11 @@ def _staff_context(request, configuration) -> Dict[str, Any]:
         and profile.has_role(StaffRole.ACADEMIC_HEAD)
         and is_active_workspace(request, "academic_head")
     )
+    can_use_parent_follow_ups = (
+        is_super or bool(profile and profile.has_role(*PARENT_CONTACT_ROLES))
+    ) and (has_house_scope or is_active_workspace(request, "academic_head")) and (
+        _opens_in_current_workspace(request, "parent_follow_ups")
+    )
     can_review_teacher_incidents = welfare_entitled and (
         is_super
         or bool(profile and profile.has_role(*SCHOOL_WIDE_BOARDING_ROLES))
@@ -1160,6 +1167,7 @@ def _staff_context(request, configuration) -> Dict[str, Any]:
         "can_manage_fees": can_manage_fees,
         "can_access_student_registry": can_access_student_registry,
         "can_view_student_records": can_view_student_records,
+        "can_use_parent_follow_ups": can_use_parent_follow_ups,
         "can_lookup_teacher_students": can_lookup_teacher_students,
         "can_submit_teacher_incident": can_submit_teacher_incident,
         "can_review_teacher_incidents": can_review_teacher_incidents,

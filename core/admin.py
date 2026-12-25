@@ -565,7 +565,9 @@ class GateVisitorLogAdmin(admin.ModelAdmin):
 
 
 @admin.register(MovementConcernReport)
-class MovementConcernReportAdmin(admin.ModelAdmin):
+class MovementConcernReportAdmin(_ReadOnlyAdmin):
+    """Read-only mirror. Staff review reports on the Public concerns page."""
+
     list_display = ("created_at", "student", "exeat", "status")
     list_filter = ("status", "created_at")
     search_fields = (
@@ -573,19 +575,6 @@ class MovementConcernReportAdmin(admin.ModelAdmin):
         "student__admission_no",
         "details",
     )
-    readonly_fields = (
-        "student",
-        "exeat",
-        "details",
-        "created_at",
-        "updated_at",
-    )
-
-    def has_add_permission(self, request):
-        return False
-
-    def has_delete_permission(self, request, obj=None):
-        return False
 
 
 @admin.register(ExeatReconciliation)
@@ -608,7 +597,9 @@ class ExeatReconciliationAdmin(_ReadOnlyAdmin):
 
 
 @admin.register(ParentConversation)
-class ParentConversationAdmin(admin.ModelAdmin):
+class ParentConversationAdmin(_ReadOnlyAdmin):
+    """Read-only mirror. Staff add entries on the student's record."""
+
     list_display = (
         "student",
         "guardian",

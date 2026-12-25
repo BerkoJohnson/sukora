@@ -72,6 +72,10 @@ STUDENT_RECORD_ROLES = (
     StaffRole.ACADEMIC_HEAD,
 )
 
+# Parent contact log: a Housemaster only for their own house. House Tutors and
+# class teachers never read the notes (D34).
+PARENT_CONTACT_ROLES = (*STUDENT_REGISTRY_ROLES, StaffRole.HOUSEMASTER)
+
 # Staff who may refer a student to the Counsellor. Which students each may refer
 # is decided in core.services.guidance (D31).
 GUIDANCE_REFERRER_ROLES = (
@@ -1406,6 +1410,9 @@ _WORKSPACE_URL_ROUTE_MAP = {
     "student_rotate_public_token": ("admin",),
     "student_edit": ("admin", "domestic_head", "boarding", "academic_head"),
     "student_contacts": ("admin", "domestic_head", "boarding", "academic_head"),
+    "parent_contact_create": ("admin", "domestic_head", "boarding", "academic_head"),
+    "parent_follow_ups": ("admin", "domestic_head", "boarding", "academic_head"),
+    "parent_follow_up_done": ("admin", "domestic_head", "boarding", "academic_head"),
     "student_photo": (
         "admin",
         "domestic_head",
@@ -1483,6 +1490,8 @@ _WORKSPACE_URL_ROUTE_MAP = {
     "dispute_detail": ("admin", "domestic_head", "boarding"),
     "late_return_incidents": ("admin", "domestic_head", "boarding"),
     "late_return_incident_resolve": ("admin", "domestic_head", "boarding"),
+    "movement_concerns": ("admin", "domestic_head", "boarding"),
+    "movement_concern_review": ("admin", "domestic_head", "boarding"),
     "dormitory_capacity_exceptions": ("admin", "domestic_head"),
     "gate_dashboard": ("admin", "gate"),
     "gate_security": ("admin", "gate"),
@@ -1517,6 +1526,7 @@ _WORKSPACE_URL_ROUTE_MAP = {
     "group_sms": ("admin", "domestic_head"),
     "sms_opt_out": ("admin",),
     "config_audit": ("admin",),
+    "activity_history": ("admin",),
     "operational_settings": ("admin",),
     "school_identity_settings": ("admin",),
     "send_staff_password_reset": ("admin",),
@@ -1526,6 +1536,7 @@ _WORKSPACE_URL_ROUTE_MAP = {
     "whatsapp_reply": ("admin", "domestic_head"),
     "whatsapp_resolve_conversation": ("admin", "domestic_head"),
     "configuration": ("admin",),
+    "grading_scales": ("admin",),
     "configuration_entity_create": ("admin",),
     "configuration_entity_update": ("admin",),
     "configuration_entity_delete": ("admin",),

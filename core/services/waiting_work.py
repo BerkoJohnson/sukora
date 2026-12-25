@@ -4,7 +4,7 @@ Each entry counts what the page it opens will list, with the same campus and
 house limits, so a count never includes work the person cannot reach.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, Callable
 
 from django.core.exceptions import PermissionDenied
@@ -20,6 +20,8 @@ from core.models import (
     DisputeCase,
     ExeatReview,
     LateReturnIncident,
+    MovementConcernReport,
+    ParentConversation,
     RollCallCorrection,
     RollCallSession,
     SchoolConfiguration,
@@ -141,6 +143,27 @@ def _late_returns(user):
     )
 
 
+def _public_concerns(user):
+    return filter_queryset_by_house(
+        user,
+        MovementConcernReport.objects.filter(status=MovementConcernReport.Status.OPEN),
+        "student__house_id",
+    )
+
+
+def _parent_follow_ups(user, school_wide_roles=()):
+    return filter_queryset_by_house(
+        user,
+        ParentConversation.objects.filter(ParentConversation.follow_up_due_q()),
+        "student__house_id",
+        school_wide_roles=school_wide_roles,
+    )
+
+
+def _school_parent_follow_ups(user):
+    return _parent_follow_ups(user, (StaffRole.ACADEMIC_HEAD,))
+
+
 def _disputes(user):
     return filter_queryset_by_house(
         user,
@@ -238,6 +261,15 @@ _LATE_RETURNS = _Work(
     _late_returns, "late return to follow up", "late returns to follow up",
     "core:late_return_incidents", features=("movement_safety",),
 )
+_CONCERNS = _Work(
+    _public_concerns, "public concern to review", "public concerns to review",
+    "core:movement_concerns", features=("movement_safety",),
+)
+_FOLLOW_UPS = _Work(
+    _parent_follow_ups, "parent follow-up due", "parent follow-ups due",
+    "core:parent_follow_ups",
+)
+_ACADEMIC_FOLLOW_UPS = replace(_FOLLOW_UPS, find=_school_parent_follow_ups)
 _DISPUTES = _Work(
     _disputes, "dispute to settle", "disputes to settle",
     "core:dispute_cases", "?status=waiting", ("movement_safety",),
@@ -290,14 +322,15 @@ _WORK = {
     "admin": (
         _EXEATS, _OVERRIDES, _TRANSFERS, _ADMISSIONS, _FEES,
         _marks_work("core:academic_head_dashboard"), _REPORTS, _LATE_RETURNS,
-        _DISPUTES, _CORRECTIONS, _WHATSAPP,
+        _CONCERNS, _DISPUTES, _CORRECTIONS, _FOLLOW_UPS, _WHATSAPP,
     ),
     "domestic_head": (
-        _EXEATS, _OVERRIDES, _LATE_RETURNS, _DISPUTES, _CORRECTIONS, _TRANSFERS,
-        _REPORTS, _WHATSAPP, _BEDS,
+        _EXEATS, _OVERRIDES, _LATE_RETURNS, _CONCERNS, _DISPUTES, _CORRECTIONS,
+        _TRANSFERS, _REPORTS, _FOLLOW_UPS, _WHATSAPP, _BEDS,
     ),
     "academic_head": (
         _marks_work("core:academic_head_dashboard"), _TRANSFERS, _REPORTS,
+        _ACADEMIC_FOLLOW_UPS,
     ),
     "hod": (_marks_work("core:hod_dashboard"),),
     "form_master": (
@@ -309,10 +342,12 @@ _WORK = {
 # House staff share the "boarding" workspace, so the role decides.
 _BOARDING_WORK = {
     StaffRole.SENIOR_HOUSEMASTER: (
-        _EXEATS, _CORRECTIONS, _LATE_RETURNS, _DISPUTES, _REPORTS, _TRANSFERS, _BEDS,
+        _EXEATS, _CORRECTIONS, _LATE_RETURNS, _CONCERNS, _DISPUTES, _REPORTS,
+        _TRANSFERS, _FOLLOW_UPS, _BEDS,
     ),
     StaffRole.HOUSEMASTER: (
-        _EXEATS, _LATE_RETURNS, _DISPUTES, _REPORTS, _HOUSE_BEDS,
+        _EXEATS, _LATE_RETURNS, _CONCERNS, _DISPUTES, _REPORTS, _FOLLOW_UPS,
+        _HOUSE_BEDS,
     ),
     StaffRole.HOUSE_TUTOR: (_ROLL_CALLS,),
 }

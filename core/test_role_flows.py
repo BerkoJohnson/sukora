@@ -714,6 +714,10 @@ class DeadAndMissingLinkTests(RoleFlowFixture):
             reverse("core:incident_create"): "Student Conduct",
             reverse("core:teacher_incident_list"): "Teacher Reports",
             reverse("core:exeat_review_queue"): "Override Reviews",
+            reverse("core:movement_concerns"): "Public Concerns",
+            reverse("core:parent_follow_ups"): "Parent Follow-ups",
+            reverse("core:activity_history"): "Reports &amp; Stats",
+            reverse("core:grading_scales"): "Configuration",
         }
         for url, label in pages.items():
             with self.subTest(label):
@@ -737,6 +741,15 @@ class DeadAndMissingLinkTests(RoleFlowFixture):
                 self.assertEqual(url in self.sidebar(page), shown)
                 if shown:
                     self.assertEqual(client.get(url).status_code, 200)
+
+    def test_links_without_an_icon_are_hidden_when_the_menu_is_collapsed(self):
+        for role in (StaffRole.ADMIN, StaffRole.BURSAR):
+            client = self.signed_in(self.staff(role.lower(), role))
+            menu = self.sidebar(client.get(reverse("core:dashboard"), follow=True))
+            links = [tag for tag in re.findall(r"<a\b[^>]*>", menu) if "ml-7" in tag]
+            self.assertTrue(links)
+            for tag in links:
+                self.assertIn('x-show="!sidebarCollapsed"', tag)
 
     def test_roll_call_corrections_are_linked(self):
         url = reverse("core:roll_call_corrections")

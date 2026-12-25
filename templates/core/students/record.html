@@ -140,6 +140,8 @@
   </section>
   {% endif %}
 
+  {% if can_use_parent_contacts %}{% include "core/students/partials/parent_contacts.html" %}{% endif %}
+
   <details class="group overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs">
     <summary class="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3.5 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-500 sm:px-5">
       <span>

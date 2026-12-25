@@ -20,6 +20,8 @@ from core.models import (
     Exeat,
     ExeatReview,
     LateReturnIncident,
+    MovementConcernReport,
+    ParentConversation,
     RollCallCorrection,
     RollCallEntry,
     RollCallSession,
@@ -54,6 +56,8 @@ ROWS = {
     reverse("core:teacher_incident_list"): listed("reports_page", paged=True),
     reverse("core:late_return_incidents"): listed("incidents"),
     reverse("core:dispute_cases"): listed("disputes"),
+    reverse("core:movement_concerns"): listed("concerns_page", paged=True),
+    reverse("core:parent_follow_ups"): listed("follow_ups_page", paged=True),
     reverse("core:roll_call_corrections"): listed("pending_corrections"),
     reverse("core:whatsapp_inbox"): listed("conversations", paged=True),
     reverse("core:student_registry"): listed("students_page", paged=True),
@@ -111,6 +115,23 @@ class WaitingWorkFixture(_RoleFlowFixture):
                 details="Not me",
                 status=status,
                 reference=f"D-{student.admission_no}-{number}",
+            )
+        for status in MovementConcernReport.Status.values:
+            self.add(
+                MovementConcernReport, student=student, details="Seen", status=status
+            )
+        for days, done in ((0, False), (-1, True), (1, False), (None, False)):
+            self.add(
+                ParentConversation,
+                student=student,
+                academic_term=pending.academic_term,
+                summary="Fees",
+                follow_up_date=(
+                    None
+                    if days is None
+                    else timezone.localdate() + timedelta(days=days)
+                ),
+                follow_up_completed=done,
             )
         self.add(StudentStatusRequest, student=student, effective_on=now.date())
         self.add(
@@ -186,6 +207,8 @@ class WaitingWorkCountTests(WaitingWorkFixture):
             "roll-call corrections": 2,
             "teacher reports to review": 2,
             "transfers and withdrawals": 2,
+            "public concerns to review": 2,
+            "parent follow-ups due": 2,
         }
         expected = {
             self.staff("admin", StaffRole.ADMIN): {
@@ -208,6 +231,8 @@ class WaitingWorkCountTests(WaitingWorkFixture):
                 "exeat request to decide": 1,
                 "late return to follow up": 1,
                 "disputes to settle": 2,
+                "public concern to review": 1,
+                "parent follow-up due": 1,
                 "teacher report to review": 1,
                 "student without a bed": 1,
             },
@@ -218,6 +243,7 @@ class WaitingWorkCountTests(WaitingWorkFixture):
                 "sets of marks to approve": 2,
                 "transfers and withdrawals": 2,
                 "teacher reports to review": 2,
+                "parent follow-ups due": 2,
             },
             hod: {"set of marks to approve": 1},
             self.staff("nurse", StaffRole.MEDICAL): {"students in the sick bay": 2},
@@ -344,6 +370,7 @@ class WaitingWorkPageTests(WaitingWorkFixture):
                 "fee requests to approve",
                 "sets of marks to approve",
                 "teacher reports to review",
+                "parent follow-ups due",
             },
         )
 

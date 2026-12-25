@@ -3053,6 +3053,9 @@ class ParentConversation(BaseModel):
         blank=True,
     )
 
+    # How the notes of a thread that the school's exeat messages start begin.
+    AUTOMATIC_NOTES = "Automated SMS thread for exeat"
+
     class Meta:
         ordering = ["-created_at"]
         verbose_name = "Parent Conversation"
@@ -3082,6 +3085,18 @@ class ParentConversation(BaseModel):
             self.academic_term = get_active_academic_term(self.student)
         self.full_clean()
         super().save(*args, **kwargs)
+
+    @classmethod
+    def automatic_q(cls):
+        return models.Q(
+            channel=cls.Channel.SMS, notes__startswith=cls.AUTOMATIC_NOTES
+        )
+
+    @staticmethod
+    def follow_up_due_q():
+        return models.Q(
+            follow_up_date__lte=timezone.localdate(), follow_up_completed=False
+        )
 
     def __str__(self):
         return f"{self.student} - {self.summary} ({self.get_channel_display()})"
@@ -3996,6 +4011,18 @@ class MovementConcernReport(BaseModel):
         max_length=10,
         choices=Status.choices,
         default=Status.OPEN,
+    )
+    reviewed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="reviewed_movement_concerns",
+    )
+    reviewed_by_name = models.CharField(max_length=255, blank=True, default="")
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    review_note = models.TextField(
+        blank=True, default="", help_text="What staff did about the report."
     )
 
     class Meta:
@@ -5844,6 +5871,9 @@ class AuditEvent(models.Model):
         STUDENT_STATUS = "student_status", "Student transfer, withdrawal or return"
         GUIDANCE = "guidance", "Guidance case"
         FINANCE = "finance", "School fees"
+        MOVEMENT_CONCERN = "movement_concern", "Public concern reviewed"
+        PARENT_CONTACT = "parent_contact", "Parent contact"
+        GRADING_SCALE = "grading_scale", "Grading scale changed"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     actor = models.ForeignKey(

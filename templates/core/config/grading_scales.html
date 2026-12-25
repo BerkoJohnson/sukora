@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+
+{% block title %}Grading scales | SUKORA{% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+  <div>
+    <a href="{% url 'core:configuration' %}" class="text-xs font-semibold text-brand-700 hover:text-brand-900">Back to Configuration</a>
+    <h1 class="mt-2 text-2xl font-bold text-slate-900">Grading scales</h1>
+    <p class="mt-1 text-sm text-slate-500">Changes apply the next time marks are saved. Locked gradebooks keep their grades.</p>
+  </div>
+
+  {% if has_jhs %}
+  <p class="rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-700">JHS uses the official NaCCA scale, so there is nothing to set.</p>
+  {% endif %}
+
+  {% for card in cards %}
+  <section class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm" aria-labelledby="scale-{{ card.level.value }}">
+    <div class="border-b border-slate-100 bg-slate-50 px-5 py-4">
+      <h2 id="scale-{{ card.level.value }}" class="text-sm font-bold text-slate-800">{{ card.level.label }}</h2>
+      <p class="mt-0.5 text-xs text-slate-500">
+        {% if card.is_own %}Your school's own grades.{% elif card.level.value == 'SHS' %}The standard A1 to F9 grades. Change them to use your own.{% else %}No grades yet, so report cards show scores only.{% endif %}
+      </p>
+    </div>
+    <form method="post" class="space-y-3 p-5">
+      {% csrf_token %}
+      <input type="hidden" name="level" value="{{ card.level.value }}">
+      {{ card.rows.management_form }}
+      {% if card.rows.non_form_errors %}
+      <div class="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800" role="alert">{% for error in card.rows.non_form_errors %}<p>{{ error }}</p>{% endfor %}</div>
+      {% endif %}
+      <p class="text-xs text-slate-600">Give each grade the lowest score that earns it. One grade must start at 0. To remove a grade, empty its row.</p>
+      <div class="hidden gap-3 text-xs font-medium text-slate-700 sm:grid sm:grid-cols-3" aria-hidden="true"><span>Grade</span><span>Remark</span><span>Lowest score</span></div>
+      {% for row in card.rows %}
+      <div class="grid gap-3 border-b border-slate-100 pb-3 sm:grid-cols-3 sm:border-0 sm:pb-0">
+        {% for field in row.visible_fields %}
+        <div>
+          <label for="{{ field.id_for_label }}" class="mb-1 block text-xs font-medium text-slate-700 sm:sr-only">{{ field.label }}</label>
+          {{ field }}
+          {% for error in field.errors %}<p class="mt-1 text-xs font-medium text-rose-700" role="alert">{{ error }}</p>{% endfor %}
+        </div>
+        {% endfor %}
+      </div>
+      {% endfor %}
+      <button type="submit" class="inline-flex min-h-11 items-center justify-center rounded-lg bg-brand-600 px-4 py-2 text-xs font-semibold text-white hover:bg-brand-700">Save {{ card.level.label }} grades</button>
+    </form>
+    {% if card.is_own %}
+    <form method="post" class="border-t border-slate-100 px-5 py-4" data-confirm-message="{% if card.level.value == 'SHS' %}Go back to the standard A1 to F9 grades?{% else %}Remove these grades and show scores only?{% endif %}">
+      {% csrf_token %}
+      <input type="hidden" name="level" value="{{ card.level.value }}">
+      <input type="hidden" name="action" value="reset">
+      <button type="submit" class="inline-flex min-h-11 items-center justify-center rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">{% if card.level.value == 'SHS' %}Use the standard grades{% else %}Show scores only{% endif %}</button>
+    </form>
+    {% endif %}
+  </section>
+  {% endfor %}
+</div>
+{% endblock %}

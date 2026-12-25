@@ -509,7 +509,7 @@ needs its own weekly periods.
   do not carry this key.
 - KG and Primary show scores only until the school adds its own grades.
 - SHS and SHTS share one scale, starting with the same A1 to F9 grades as before. A
-  school can change it in Django Admin. A1 stays at 80 until it is confirmed with WAEC.
+  school can change it under Configuration → Grading scales (`D34`). A1 stays at 80 until it is confirmed with WAEC.
 - An unlabelled class counts as SHS only in a school that teaches SHS or SHTS.
 - A school can hide class position on JHS report cards. It is shown unless switched off.
 - Unlocked gradebooks get the right grades the next time their marks are saved. Locked
@@ -971,6 +971,36 @@ Counsellor, Bursar and Gate pages already showed their waiting work and keep the
   only their own reports.
 
 **Reason:** Staff should see what needs them first, and reach it in one click.
+
+---
+
+## D34 — Public concerns, parent contact log, activity history and grading scales
+
+- **Status:** Implemented
+- **Approved by:** Project owner (2026-12-25)
+- **Date:** 2026-12-25
+- **References:** `core/movement_concern_views.py`, `core/parent_contact_views.py`, `core/activity_history_views.py`, `core/grading_scale_views.py`, and the test file for each
+
+**Old rule:** These records existed, but staff could reach them only in Django Admin, a report or the
+mobile app. Nothing recorded who dealt with a public concern.
+
+**New rule:** Each has its own page.
+
+| Page | Who | Rules |
+| --- | --- | --- |
+| Public concerns | Administrator, Assistant Head (Domestic), Senior Housemaster; Housemaster for their own house | SHS and SHTS only. A review needs a note, keeps the person's name and the time, and is final. |
+| Parent contact log | Administrator, both Assistant Heads, Senior Housemaster; Housemaster for their own house | House Tutors and class teachers do not see it. Entries are never changed; a correction is a new entry. A contact that needs action must have a follow-up date. |
+| Activity history | Administrator | Shows the short summary only, never the recorded details, which can hold private reasons. |
+| Grading scales | Administrator | KG, Primary and SHS/SHTS, and only the levels the school teaches. Each change is recorded. JHS stays on the NaCCA scale. |
+
+- Django Admin can still show public concerns and parent contacts, but no longer change them.
+- A blocked person is not offered when recording a contact, because the school must not contact them.
+- A new contact needs an active term, so nothing can be added during a vacation. Follow-ups can still be
+  marked as done.
+- Automatic exeat messages share the log's table and are listed separately on the student's record.
+- "Waiting for you" (`D33`) also counts public concerns and parent follow-ups that are due.
+
+**Reason:** Staff could not act on reports from the public, or see what a family had been told.
 
 ---
 

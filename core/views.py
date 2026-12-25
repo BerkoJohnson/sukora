@@ -4549,7 +4549,9 @@ def student_import_template_view(request):
 
 @login_required
 @role_required(*STUDENT_RECORD_ROLES)
-def student_record_view(request, student_pk):
+def student_record_view(request, student_pk, contact_form=None):
+    from core.parent_contact_views import parent_contact_context
+
     _require_academic_head_workspace(
         request,
         other_roles=(*SCHOOL_WIDE_BOARDING_ROLES, StaffRole.HOUSEMASTER, StaffRole.HOUSE_TUTOR),
@@ -4645,6 +4647,7 @@ def student_record_view(request, student_pk):
             )
         ),
     }
+    context |= parent_contact_context(request, student, contacts, contact_form)
     return render(request, "core/students/record.html", context)
 
 

@@ -137,6 +137,14 @@ Do not use this as a second task plan or copy unrelated task details into it.
 - `role_required` lets superusers through, so each case view also calls `_require_counsellor`. Do not register the guidance models in Django admin, and never put a reason or note in a notification, the audit log or an export.
 - A student has at most one unfinished case (`one_active_guidance_case`). A later referral joins it and stays "Waiting for the Counsellor" to the person who sent it until the Counsellor marks it read.
 
+## Public Concerns, Parent Contacts, Activity History and Grading Scales — `D34` (2026-12-25)
+
+- Each page has its own module in `core/` (`movement_concern_views.py`, `parent_contact_views.py`, `activity_history_views.py`, `grading_scale_views.py`) and a test file named after it.
+- `PARENT_CONTACT_ROLES` decides who uses the parent contact log. `student_record_view` shows it through `parent_contact_context`; a form with mistakes is shown again on the same record page.
+- `ParentConversation.automatic_q` finds the threads that `core/services/sms.py` starts, by how their notes begin. Keep `AUTOMATIC_NOTES` the same as that text.
+- The activity history must never show `before`, `after` or `metadata`: they can hold private reasons.
+- Saving a grading scale replaces all its `GradeBand` rows, so two grades can swap scores. Every school starts with the standard SHS scale already saved (by a migration).
+
 ## Platform Feature Catalog
 - The six consolidated feature keys are defined by `tenancy.entitlements.CANONICAL_FEATURE_GROUPS`; `tenancy.services.feature_catalog` supplies their catalog metadata and an owner-triggered, idempotent creator for missing `FeatureGroupDefinition` rows.
 - The Platform Console exposes this catalog at `/features/`; syncing creates only missing canonical definitions and records `feature_catalog_sync` in `PlatformAuditLog`. It does not change tenant entitlements or billing.

@@ -1,7 +1,11 @@
 from django.urls import path
 from . import (
+    activity_history_views,
     billing_views,
+    grading_scale_views,
     guidance_views,
+    movement_concern_views,
+    parent_contact_views,
     student_contact_views,
     student_status_views,
     support_views,
@@ -317,6 +321,21 @@ urlpatterns = [
         student_contact_views.student_contacts_view,
         name="student_contacts",
     ),
+    path(
+        "students/<uuid:student_pk>/parent-contacts/",
+        parent_contact_views.parent_contact_create_view,
+        name="parent_contact_create",
+    ),
+    path(
+        "students/parent-follow-ups/",
+        parent_contact_views.parent_follow_ups_view,
+        name="parent_follow_ups",
+    ),
+    path(
+        "students/parent-follow-ups/<uuid:contact_pk>/done/",
+        parent_contact_views.parent_follow_up_done_view,
+        name="parent_follow_up_done",
+    ),
     path("conduct/", views.conduct_list_view, name="conduct_list"),
     path("conduct/export/", views.conduct_export_view, name="conduct_export"),
     path("conduct/new/", views.incident_create_view, name="incident_create"),
@@ -483,6 +502,16 @@ urlpatterns = [
         views.notification_read_view,
         name="notification_read",
     ),
+    path(
+        "operations/public-concerns/",
+        movement_concern_views.movement_concerns_view,
+        name="movement_concerns",
+    ),
+    path(
+        "operations/public-concerns/<uuid:concern_pk>/review/",
+        movement_concern_views.movement_concern_review_view,
+        name="movement_concern_review",
+    ),
     path("disputes/", views.dispute_cases_view, name="dispute_cases"),
     path("disputes/new/", views.dispute_create_view, name="dispute_create"),
     path(
@@ -521,7 +550,17 @@ urlpatterns = [
     path("reports/sms-group/", views.group_sms_view, name="group_sms"),
     path("reports/sms-opt-out/", views.sms_opt_out_view, name="sms_opt_out"),
     path("reports/config-audit/", views.config_audit_view, name="config_audit"),
+    path(
+        "reports/activity-history/",
+        activity_history_views.activity_history_view,
+        name="activity_history",
+    ),
     path("configuration/", views.configuration_hub_view, name="configuration"),
+    path(
+        "configuration/grading-scales/",
+        grading_scale_views.grading_scales_view,
+        name="grading_scales",
+    ),
     path(
         "configuration/people/roll-call-access/",
         views.roll_call_staff_assignments_view,

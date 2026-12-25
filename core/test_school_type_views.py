@@ -69,6 +69,7 @@ SECONDARY_PAGES = (
     "exeat_list", "exeat_create", "house_list", "roll_call_sessions", "gate_security",
     "boarding_kpi", "boarding_demographics", "domestic_head_dashboard",
     "gate_dashboard", "gate_visitors", "late_return_incidents", "exeat_approvals",
+    "movement_concerns",
     "subject_choices",
 )
 BASIC_ROLES = (
@@ -264,6 +265,9 @@ class BasicPageTests(PageSweep):
         ("student_create", StaffRole.ADMIN), ("student_edit", StaffRole.ADMIN),
         ("student_record", StaffRole.ADMIN), ("student_registry", StaffRole.ADMIN),
         ("student_contacts", StaffRole.ADMIN),
+        ("parent_follow_ups", StaffRole.ADMIN),
+        ("parent_follow_ups", StaffRole.ACADEMIC_HEAD),
+        ("activity_history", StaffRole.ADMIN), ("grading_scales", StaffRole.ADMIN),
         ("student_import", StaffRole.ADMIN), ("admission_create", StaffRole.ADMIN),
         ("reports", StaffRole.ADMIN), ("hod_dashboard", StaffRole.ADMIN),
         ("fees_dashboard", StaffRole.BURSAR), ("sick_bay_visits", StaffRole.MEDICAL),

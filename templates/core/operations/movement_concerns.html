@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+
+{% block title %}Public concerns | SUKORA{% endblock %}
+
+{% block content %}
+<div class="space-y-4">
+  <header class="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-xs sm:flex-row sm:items-center sm:justify-between">
+    <div>
+      <h1 class="text-base font-bold text-slate-900">Public concerns</h1>
+      <p class="mt-1 text-xs text-slate-500">Reports from people who scanned a student's ID card. The sender's name is not known, so check before you act.</p>
+    </div>
+    <nav class="flex shrink-0 gap-1 rounded-lg border border-slate-200 bg-slate-50 p-1 text-xs font-semibold" aria-label="Show">
+      {% for value, label in show_choices %}
+      <a href="?show={{ value }}"{% if value == show %} aria-current="true"{% endif %} class="inline-flex min-h-10 items-center rounded-md px-3 {% if value == show %}bg-white text-slate-900 shadow-xs{% else %}text-slate-600 hover:text-slate-900{% endif %}">{{ label }}</a>
+      {% endfor %}
+    </nav>
+  </header>
+
+  <section class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs">
+    <ul class="divide-y divide-slate-100">
+      {% for concern in concerns_page %}
+      <li class="space-y-3 px-5 py-4 text-sm">
+        <div class="flex flex-wrap items-start justify-between gap-3">
+          <div class="min-w-0">
+            <a href="{% url 'core:student_record' concern.student_id %}" class="font-semibold text-slate-900 hover:underline">{{ concern.student.full_name }}</a>
+            <p class="mt-0.5 text-xs text-slate-600">
+              {{ concern.student.class_group.name|default:"No class" }} · {{ concern.student.house.name|default:"No house" }} · {{ concern.created_at|date:"j M Y, H:i" }}
+            </p>
+            <p class="mt-0.5 text-xs text-slate-600">
+              {% if concern.exeat %}Had an exeat: <a href="{% url 'core:exeat_detail' concern.exeat_id %}" class="font-semibold text-brand-700 hover:text-brand-900">{{ concern.exeat.exeat_number }}</a>{% else %}No exeat at the time{% endif %}
+            </p>
+          </div>
+          <span class="rounded-full px-2.5 py-1 text-xs font-semibold {% if concern.status == 'open' %}bg-amber-50 text-amber-800{% else %}bg-emerald-50 text-emerald-800{% endif %}">{{ concern.get_status_display }}</span>
+        </div>
+        <p class="whitespace-pre-line break-words text-slate-700">{{ concern.details }}</p>
+        {% if concern.status == 'open' %}
+        <details{% if concern.form_failed %} open{% endif %}>
+          <summary class="inline-flex min-h-10 cursor-pointer items-center rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50" aria-label="Review the report about {{ concern.student.full_name }}">Mark as reviewed</summary>
+          <form method="post" action="{% url 'core:movement_concern_review' concern.pk %}" class="mt-3 space-y-2">
+            {% csrf_token %}
+            {% with field=concern.review_form.note %}
+            <label for="{{ field.id_for_label }}" class="block text-xs font-medium text-slate-700">{{ field.label }}</label>
+            {{ field }}
+            <p class="text-xs text-slate-500">{{ field.help_text }}</p>
+            {% for error in field.errors %}<p class="text-xs font-medium text-rose-700" role="alert">{{ error }}</p>{% endfor %}
+            {% endwith %}
+            <button type="submit" class="inline-flex min-h-10 items-center justify-center rounded-lg bg-brand-600 px-4 py-2 text-xs font-semibold text-white hover:bg-brand-700">Save</button>
+          </form>
+        </details>
+        {% else %}
+        <div class="rounded-lg border border-slate-200 bg-slate-50 p-3 text-slate-700">
+          <p class="text-xs font-semibold">{% if concern.reviewed_at %}Reviewed by {{ concern.reviewed_by_name }}, {{ concern.reviewed_at|date:"j M Y, H:i" }}{% else %}Reviewed before names were kept{% endif %}</p>
+          {% if concern.review_note %}<p class="mt-1 whitespace-pre-line break-words">{{ concern.review_note }}</p>{% endif %}
+        </div>
+        {% endif %}
+      </li>
+      {% empty %}
+      <li class="px-5 py-10 text-center text-sm text-slate-500">{% if show == 'open' %}No concerns are waiting.{% else %}No concerns to show.{% endif %}</li>
+      {% endfor %}
+    </ul>
+    {% include "core/partials/pagination_controls.html" with pagination_page=concerns_page pagination_parameter="page" %}
+  </section>
+</div>
+{% endblock %}

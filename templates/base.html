@@ -308,12 +308,12 @@
       {% if can_access_student_registry and active_workspace == 'boarding' or can_access_student_registry and active_workspace == 'domestic_head' or can_access_student_registry and active_workspace == 'admin' or can_access_student_registry and active_workspace == 'academic_head' %}
       <a href="{% url 'core:student_registry' %}"
          title="Student Registry" aria-label="Student Registry"
-         {% if current_url_name in 'student_registry student_create student_edit student_import student_promotion student_registration_options student_import_template student_record student_id_card student_rotate_public_token student_photo' %}aria-current="page"{% endif %}
-         class="group flex items-center gap-3 px-2.5 py-2.5 rounded-lg text-slate-300 hover:bg-slate-800/70 hover:text-white font-medium transition-all relative {% if current_url_name in 'student_registry student_create student_edit student_import student_promotion student_registration_options student_import_template student_record student_id_card student_rotate_public_token student_photo' %}bg-slate-800 text-white font-semibold shadow-sm{% endif %}">
-        {% if current_url_name in 'student_registry student_create student_edit student_import student_promotion student_registration_options student_import_template student_record student_id_card student_rotate_public_token student_photo' %}
+         {% if current_url_name in 'student_registry student_create student_edit student_import student_promotion student_registration_options student_import_template student_record parent_contact_create student_id_card student_rotate_public_token student_photo' %}aria-current="page"{% endif %}
+         class="group flex items-center gap-3 px-2.5 py-2.5 rounded-lg text-slate-300 hover:bg-slate-800/70 hover:text-white font-medium transition-all relative {% if current_url_name in 'student_registry student_create student_edit student_import student_promotion student_registration_options student_import_template student_record parent_contact_create student_id_card student_rotate_public_token student_photo' %}bg-slate-800 text-white font-semibold shadow-sm{% endif %}">
+        {% if current_url_name in 'student_registry student_create student_edit student_import student_promotion student_registration_options student_import_template student_record parent_contact_create student_id_card student_rotate_public_token student_photo' %}
           <span class="absolute left-0 top-1.5 bottom-1.5 w-1 bg-brand-500 rounded-r"></span>
         {% endif %}
-        <svg class="w-4 h-4 shrink-0 transition-colors {% if current_url_name in 'student_registry student_create student_edit student_import student_promotion student_registration_options student_import_template student_record student_id_card student_rotate_public_token student_photo' %}text-sky-400{% else %}text-slate-400 group-hover:text-slate-200{% endif %}" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <svg class="w-4 h-4 shrink-0 transition-colors {% if current_url_name in 'student_registry student_create student_edit student_import student_promotion student_registration_options student_import_template student_record parent_contact_create student_id_card student_rotate_public_token student_photo' %}text-sky-400{% else %}text-slate-400 group-hover:text-slate-200{% endif %}" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18 20a6 6 0 00-12 0m12 0h3v-1a4 4 0 00-5.2-3.8M18 20H6m12 0v-1a6 6 0 00-12 0v1m12-10a4 4 0 11-8 0 4 4 0 018 0zm3 2a4 4 0 10-3-6.7"/>
         </svg>
         <span x-show="!sidebarCollapsed" class="truncate">Student Registry</span>
@@ -321,6 +321,7 @@
       <a href="{% url 'core:student_status_requests' %}"
          title="Transfers and withdrawals" aria-label="Transfers and withdrawals"
          {% if current_url_name in 'student_status_requests student_status_request_create student_status_request_detail' %}aria-current="page"{% endif %}
+         x-show="!sidebarCollapsed"
          class="group relative ml-7 flex items-center gap-3 rounded-lg px-2.5 py-2 text-[11px] font-medium transition-all {% if current_url_name in 'student_status_requests student_status_request_create student_status_request_detail' %}bg-slate-800 text-white font-semibold{% else %}text-slate-400 hover:bg-slate-800/70 hover:text-white{% endif %}">
         {% if current_url_name in 'student_status_requests student_status_request_create student_status_request_detail' %}<span class="absolute left-0 top-1.5 bottom-1.5 w-1 bg-brand-500 rounded-r"></span>{% endif %}
         <span class="truncate">Transfers &amp; withdrawals</span>
@@ -329,6 +330,7 @@
       <a href="{% url 'core:admissions' %}"
          title="Admissions" aria-label="Admissions"
          {% if current_url_name in 'admissions admission_create admission_detail admission_decide admission_document_update admission_register' %}aria-current="page"{% endif %}
+         x-show="!sidebarCollapsed"
          class="group relative ml-7 flex items-center gap-3 rounded-lg px-2.5 py-2 text-[11px] font-medium transition-all {% if current_url_name in 'admissions admission_create admission_detail admission_decide admission_document_update admission_register' %}bg-slate-800 text-white font-semibold{% else %}text-slate-400 hover:bg-slate-800/70 hover:text-white{% endif %}">
         {% if current_url_name in 'admissions admission_create admission_detail admission_decide admission_document_update admission_register' %}<span class="absolute left-0 top-1.5 bottom-1.5 w-1 bg-brand-500 rounded-r"></span>{% endif %}
         <span class="truncate">Admissions</span>
@@ -336,11 +338,22 @@
       <a href="{% url 'core:admission_requirements' %}"
          title="Admission document requirements" aria-label="Admission document requirements"
          {% if current_url_name in 'admission_requirements admission_requirement_edit' %}aria-current="page"{% endif %}
+         x-show="!sidebarCollapsed"
          class="group relative ml-7 flex items-center gap-3 rounded-lg px-2.5 py-2 text-[11px] font-medium transition-all {% if current_url_name in 'admission_requirements admission_requirement_edit' %}bg-slate-800 text-white font-semibold{% else %}text-slate-400 hover:bg-slate-800/70 hover:text-white{% endif %}">
         {% if current_url_name in 'admission_requirements admission_requirement_edit' %}<span class="absolute left-0 top-1.5 bottom-1.5 w-1 bg-brand-500 rounded-r"></span>{% endif %}
         <span class="truncate">Document requirements</span>
       </a>
       {% endif %}
+      {% endif %}
+
+      {% if can_use_parent_follow_ups %}
+      <a href="{% url 'core:parent_follow_ups' %}" title="Parent Follow-ups" aria-label="Parent Follow-ups"
+         {% if current_url_name in 'parent_follow_ups' %}aria-current="page"{% endif %}
+         class="group relative flex items-center gap-3 rounded-lg px-2.5 py-2.5 font-medium transition-all {% if current_url_name in 'parent_follow_ups' %}bg-slate-800 text-white font-semibold shadow-sm{% else %}text-slate-300 hover:bg-slate-800/70 hover:text-white{% endif %}">
+        {% if current_url_name in 'parent_follow_ups' %}<span class="absolute left-0 top-1.5 bottom-1.5 w-1 bg-brand-500 rounded-r"></span>{% endif %}
+        <svg class="h-4 w-4 shrink-0 {% if current_url_name in 'parent_follow_ups' %}text-sky-400{% else %}text-slate-400 group-hover:text-slate-200{% endif %}" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z"/></svg>
+        <span x-show="!sidebarCollapsed" class="truncate">Parent Follow-ups</span>
+      </a>
       {% endif %}
 
       {% if can_lookup_teacher_students and active_workspace == 'teaching' or can_lookup_teacher_students and active_workspace == 'form_master' or can_lookup_teacher_students and active_workspace == 'admin' %}
@@ -511,6 +524,15 @@
           <span x-show="!sidebarCollapsed" class="truncate">Late Returns</span>
         </a>
         {% endif %}
+        {% if can_view_late_returns %}
+      <a href="{% url 'core:movement_concerns' %}" title="Public Concerns" aria-label="Public Concerns"
+         {% if current_url_name in 'movement_concerns movement_concern_review' %}aria-current="page"{% endif %}
+         class="group relative flex items-center gap-3 rounded-lg px-2.5 py-2.5 font-medium transition-all {% if current_url_name in 'movement_concerns movement_concern_review' %}bg-slate-800 text-white font-semibold shadow-sm{% else %}text-slate-300 hover:bg-slate-800/70 hover:text-white{% endif %}">
+        {% if current_url_name in 'movement_concerns movement_concern_review' %}<span class="absolute left-0 top-1.5 bottom-1.5 w-1 bg-brand-500 rounded-r"></span>{% endif %}
+        <svg class="h-4 w-4 shrink-0 {% if current_url_name in 'movement_concerns movement_concern_review' %}text-sky-400{% else %}text-slate-400 group-hover:text-slate-200{% endif %}" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+        <span x-show="!sidebarCollapsed" class="truncate">Public Concerns</span>
+      </a>
+        {% endif %}
       </div>
       {% endif %}
 
@@ -678,6 +700,7 @@
       <a href="{% url 'finance:fees_bill_run' %}"
          title="Bill a class" aria-label="Bill a class"
          {% if current_url_name in 'fees_bill_run' %}aria-current="page"{% endif %}
+         x-show="!sidebarCollapsed"
          class="group relative ml-7 flex items-center gap-3 rounded-lg px-2.5 py-2 text-[11px] font-medium transition-all {% if current_url_name in 'fees_bill_run' %}bg-slate-800 text-white font-semibold{% else %}text-slate-400 hover:bg-slate-800/70 hover:text-white{% endif %}">
         {% if current_url_name in 'fees_bill_run' %}<span class="absolute left-0 top-1.5 bottom-1.5 w-1 bg-brand-500 rounded-r"></span>{% endif %}
         <span class="truncate">Bill a class</span>
@@ -685,6 +708,7 @@
       <a href="{% url 'finance:fees_owing' %}"
          title="Who owes" aria-label="Who owes"
          {% if current_url_name in 'fees_owing' %}aria-current="page"{% endif %}
+         x-show="!sidebarCollapsed"
          class="group relative ml-7 flex items-center gap-3 rounded-lg px-2.5 py-2 text-[11px] font-medium transition-all {% if current_url_name in 'fees_owing' %}bg-slate-800 text-white font-semibold{% else %}text-slate-400 hover:bg-slate-800/70 hover:text-white{% endif %}">
         {% if current_url_name in 'fees_owing' %}<span class="absolute left-0 top-1.5 bottom-1.5 w-1 bg-brand-500 rounded-r"></span>{% endif %}
         <span class="truncate">Who owes</span>
@@ -692,6 +716,7 @@
       <a href="{% url 'finance:fees_requests' %}"
          title="Fee approvals" aria-label="Fee approvals"
          {% if current_url_name in 'fees_requests' %}aria-current="page"{% endif %}
+         x-show="!sidebarCollapsed"
          class="group relative ml-7 flex items-center gap-3 rounded-lg px-2.5 py-2 text-[11px] font-medium transition-all {% if current_url_name in 'fees_requests' %}bg-slate-800 text-white font-semibold{% else %}text-slate-400 hover:bg-slate-800/70 hover:text-white{% endif %}">
         {% if current_url_name in 'fees_requests' %}<span class="absolute left-0 top-1.5 bottom-1.5 w-1 bg-brand-500 rounded-r"></span>{% endif %}
         <span class="truncate">Fee approvals</span>
@@ -699,6 +724,7 @@
       <a href="{% url 'finance:fees_cash_closing' %}"
          title="Cash closing" aria-label="Cash closing"
          {% if current_url_name in 'fees_cash_closing' %}aria-current="page"{% endif %}
+         x-show="!sidebarCollapsed"
          class="group relative ml-7 flex items-center gap-3 rounded-lg px-2.5 py-2 text-[11px] font-medium transition-all {% if current_url_name in 'fees_cash_closing' %}bg-slate-800 text-white font-semibold{% else %}text-slate-400 hover:bg-slate-800/70 hover:text-white{% endif %}">
         {% if current_url_name in 'fees_cash_closing' %}<span class="absolute left-0 top-1.5 bottom-1.5 w-1 bg-brand-500 rounded-r"></span>{% endif %}
         <span class="truncate">Cash closing</span>
@@ -706,6 +732,7 @@
       <a href="{% url 'finance:fees_prices' %}"
          title="Fee prices" aria-label="Fee prices"
          {% if current_url_name in 'fees_prices fees_price_create fees_price_edit' %}aria-current="page"{% endif %}
+         x-show="!sidebarCollapsed"
          class="group relative ml-7 flex items-center gap-3 rounded-lg px-2.5 py-2 text-[11px] font-medium transition-all {% if current_url_name in 'fees_prices fees_price_create fees_price_edit' %}bg-slate-800 text-white font-semibold{% else %}text-slate-400 hover:bg-slate-800/70 hover:text-white{% endif %}">
         {% if current_url_name in 'fees_prices fees_price_create fees_price_edit' %}<span class="absolute left-0 top-1.5 bottom-1.5 w-1 bg-brand-500 rounded-r"></span>{% endif %}
         <span class="truncate">Fee prices</span>
@@ -767,12 +794,12 @@
       <!-- Reports -->
       {% if can_view_reports and active_workspace == 'admin' or can_view_reports and active_workspace == 'domestic_head' or can_view_reports and active_workspace == 'boarding' %}
       <a href="{% url 'core:reports' %}" title="Reports &amp; Stats" aria-label="Reports &amp; Stats"
-         {% if current_url_name in 'reports reports_print report_export scheduled_report_emails boarding_kpi boarding_kpi_export boarding_demographics sms_usage sms_opt_out config_audit' %}aria-current="page"{% endif %}
-         class="group flex items-center gap-3 px-2.5 py-2.5 rounded-lg font-medium transition-all relative {% if current_url_name in 'reports reports_print report_export scheduled_report_emails boarding_kpi boarding_kpi_export boarding_demographics sms_usage sms_opt_out config_audit' %}bg-slate-800 text-white font-semibold shadow-sm{% else %}text-slate-300 hover:bg-slate-800/70 hover:text-white{% endif %}">
-        {% if current_url_name in 'reports reports_print report_export scheduled_report_emails boarding_kpi boarding_kpi_export boarding_demographics sms_usage sms_opt_out config_audit' %}
+         {% if current_url_name in 'reports reports_print report_export scheduled_report_emails boarding_kpi boarding_kpi_export boarding_demographics sms_usage sms_opt_out config_audit activity_history' %}aria-current="page"{% endif %}
+         class="group flex items-center gap-3 px-2.5 py-2.5 rounded-lg font-medium transition-all relative {% if current_url_name in 'reports reports_print report_export scheduled_report_emails boarding_kpi boarding_kpi_export boarding_demographics sms_usage sms_opt_out config_audit activity_history' %}bg-slate-800 text-white font-semibold shadow-sm{% else %}text-slate-300 hover:bg-slate-800/70 hover:text-white{% endif %}">
+        {% if current_url_name in 'reports reports_print report_export scheduled_report_emails boarding_kpi boarding_kpi_export boarding_demographics sms_usage sms_opt_out config_audit activity_history' %}
           <span class="absolute left-0 top-1.5 bottom-1.5 w-1 bg-brand-500 rounded-r"></span>
         {% endif %}
-        <svg class="w-4 h-4 shrink-0 transition-colors {% if current_url_name in 'reports reports_print report_export scheduled_report_emails boarding_kpi boarding_kpi_export boarding_demographics sms_usage sms_opt_out config_audit' %}text-sky-400{% else %}text-slate-400 group-hover:text-slate-200{% endif %}" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <svg class="w-4 h-4 shrink-0 transition-colors {% if current_url_name in 'reports reports_print report_export scheduled_report_emails boarding_kpi boarding_kpi_export boarding_demographics sms_usage sms_opt_out config_audit activity_history' %}text-sky-400{% else %}text-slate-400 group-hover:text-slate-200{% endif %}" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/>
         </svg>
         <span x-show="!sidebarCollapsed" class="truncate">Reports & Stats</span>
@@ -792,12 +819,12 @@
 
       {% if can_view_config and active_workspace == 'admin' %}
       <a href="{% url 'core:configuration' %}" title="Configuration" aria-label="Configuration"
-         {% if current_url_name in 'configuration set_active_term set_active_year set_sms_enabled set_whatsapp_enabled set_whatsapp_two_way student_id_export_create student_id_export_download operational_settings dormitory_capacity_exceptions' %}aria-current="page"{% endif %}
-         class="group flex items-center gap-3 px-2.5 py-2.5 rounded-lg font-medium transition-all relative {% if current_url_name in 'configuration set_active_term set_active_year set_sms_enabled set_whatsapp_enabled set_whatsapp_two_way student_id_export_create student_id_export_download operational_settings dormitory_capacity_exceptions' %}bg-slate-800 text-white font-semibold shadow-sm{% else %}text-slate-300 hover:bg-slate-800/70 hover:text-white{% endif %}">
-        {% if current_url_name in 'configuration set_active_term set_active_year set_sms_enabled set_whatsapp_enabled set_whatsapp_two_way student_id_export_create student_id_export_download operational_settings dormitory_capacity_exceptions' %}
+         {% if current_url_name in 'configuration set_active_term set_active_year set_sms_enabled set_whatsapp_enabled set_whatsapp_two_way student_id_export_create student_id_export_download operational_settings dormitory_capacity_exceptions grading_scales' %}aria-current="page"{% endif %}
+         class="group flex items-center gap-3 px-2.5 py-2.5 rounded-lg font-medium transition-all relative {% if current_url_name in 'configuration set_active_term set_active_year set_sms_enabled set_whatsapp_enabled set_whatsapp_two_way student_id_export_create student_id_export_download operational_settings dormitory_capacity_exceptions grading_scales' %}bg-slate-800 text-white font-semibold shadow-sm{% else %}text-slate-300 hover:bg-slate-800/70 hover:text-white{% endif %}">
+        {% if current_url_name in 'configuration set_active_term set_active_year set_sms_enabled set_whatsapp_enabled set_whatsapp_two_way student_id_export_create student_id_export_download operational_settings dormitory_capacity_exceptions grading_scales' %}
           <span class="absolute left-0 top-1.5 bottom-1.5 w-1 bg-brand-500 rounded-r"></span>
         {% endif %}
-        <svg class="w-4 h-4 shrink-0 transition-colors {% if current_url_name in 'configuration set_active_term set_active_year set_sms_enabled set_whatsapp_enabled set_whatsapp_two_way student_id_export_create student_id_export_download operational_settings dormitory_capacity_exceptions' %}text-sky-400{% else %}text-slate-400 group-hover:text-slate-200{% endif %}" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <svg class="w-4 h-4 shrink-0 transition-colors {% if current_url_name in 'configuration set_active_term set_active_year set_sms_enabled set_whatsapp_enabled set_whatsapp_two_way student_id_export_create student_id_export_download operational_settings dormitory_capacity_exceptions grading_scales' %}text-sky-400{% else %}text-slate-400 group-hover:text-slate-200{% endif %}" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/>
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>
         </svg>

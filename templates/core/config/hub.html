@@ -749,6 +749,18 @@
           </div>
         {% endif %}
 
+        {% if academic_features_enabled %}
+          <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+            <div class="border-b border-slate-100 bg-slate-50 px-5 py-4">
+              <h2 class="text-sm font-bold text-slate-800">Grading scales</h2>
+              <p class="mt-0.5 text-xs text-slate-500">Set the grades and remarks each level uses.</p>
+            </div>
+            <div class="p-5">
+              <a href="{% url 'core:grading_scales' %}" class="inline-flex min-h-11 items-center rounded-lg border border-slate-300 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">Open grading scales</a>
+            </div>
+          </div>
+        {% endif %}
+
         {% if can_view_config %}
           <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
             <div class="border-b border-slate-100 bg-slate-50 px-5 py-4">
