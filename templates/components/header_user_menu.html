@@ -7,7 +7,7 @@
     <!-- User Avatar Trigger matching reference image -->
     <button type="button" 
             @click="userMenuOpen = !userMenuOpen"
-            class="flex items-center gap-1.5 min-h-11 min-w-11 justify-center focus:outline-none cursor-pointer group"
+            class="flex items-center gap-1.5 min-h-11 min-w-11 justify-center rounded-lg focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-600 dark:focus-visible:outline-sky-400 cursor-pointer group"
             title="{{ request.user.get_full_name|default:request.user.username }} - Account Options"
             aria-label="User menu"
             :aria-expanded="userMenuOpen">

@@ -4,20 +4,20 @@
 {% block title %}Roll Call Sessions - {{ school_configuration.name }}{% endblock %}
 
 {% block content %}
-<div class="space-y-4">
+<div class="flex flex-col gap-3 sm:gap-4">
 
   <!-- ROLL CALL HEADER -->
   <header
-    class="flex flex-col gap-3 p-4 bg-white border shadow-xs rounded-xl border-slate-200 sm:flex-row sm:items-center sm:justify-between dark:border-slate-700/80 dark:bg-[#131b2e]">
+    class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 sm:flex-nowrap sm:gap-3 sm:p-4 bg-white border shadow-xs rounded-xl border-slate-200 dark:border-slate-700/80 dark:bg-[#131b2e]">
     <div>
       <div class="flex items-center gap-2">
         <h1 class="text-base font-bold text-slate-900 dark:text-white">Roll Call Sessions</h1>
         <span
-          class="px-2 py-0.5 text-[10px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 rounded-md">
+          class="hidden sm:inline px-2 py-0.5 text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 rounded-md">
           House Attendance
         </span>
       </div>
-      <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">
+      <p class="hidden text-xs text-slate-500 dark:text-slate-400 mt-1 sm:block">
         Manage roll-call sessions and attendance for boarders in your authorized house scope.
       </p>
     </div>
@@ -37,12 +37,12 @@
       {% endif %}
       <a href="{% url 'core:roll_call_print_sheet' %}{% if current_session and current_session.house_id %}?house={{ current_session.house_id }}{% elif selected_house %}?house={{ selected_house }}{% endif %}"
         target="_blank" title="Print A4 roll-call muster sheet for paper roll call"
-        class="px-3 py-2 text-xs font-semibold border rounded-lg border-slate-300 text-slate-700 hover:bg-slate-50 dark:border-slate-700/80 dark:bg-slate-800/60 dark:text-slate-200 dark:hover:bg-slate-700/60 transition inline-flex items-center gap-1.5">
+        class="min-h-[44px] min-w-[44px] justify-center sm:min-h-0 sm:min-w-0 sm:justify-start px-3 py-2 text-xs font-semibold border rounded-lg border-slate-300 text-slate-700 hover:bg-slate-50 dark:border-slate-700/80 dark:bg-slate-800/60 dark:text-slate-200 dark:hover:bg-slate-700/60 transition inline-flex items-center gap-1.5">
         <svg class="h-3.5 w-3.5 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
             d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
         </svg>
-        <span>Print Muster Sheet</span>
+        <span class="sr-only sm:not-sr-only">Print Muster Sheet</span>
       </a>
       <button type="button" data-modal-open="new-roll-call-dialog"
         class="px-3 py-2 text-xs font-semibold text-white rounded-lg bg-slate-900 hover:bg-slate-800 dark:bg-[#0f172a] dark:border dark:border-slate-700/80 shadow-xs transition inline-flex items-center gap-1.5">
@@ -55,16 +55,17 @@
   </header>
 
   {% if pending_follow_up_count %}
-  <section class="overflow-hidden rounded-xl border border-amber-200 dark:border-amber-800/80 bg-white dark:bg-[#131b2e] shadow-xs">
+  <!-- On phones the queue sits below the roster, so marking can start at once. -->
+  <section class="order-last sm:order-none overflow-hidden rounded-xl border border-amber-200 dark:border-amber-800/80 bg-white dark:bg-[#131b2e] shadow-xs">
     <div class="flex flex-wrap items-center justify-between gap-2 border-b border-amber-100 dark:border-amber-900/60 bg-amber-50/70 dark:bg-amber-950/30 px-4 py-2.5">
       <div>
         <h2 class="text-xs font-bold text-amber-900 dark:text-amber-200">Absence Follow-Up Queue</h2>
-        <p class="mt-0.5 text-[10px] text-amber-800 dark:text-amber-300/90">
+        <p class="mt-0.5 text-xs text-amber-800 dark:text-amber-300/90">
           {{ pending_follow_up_count }} absence(s) awaiting review; an absence is not a conduct incident unless
           confirmed.
         </p>
       </div>
-      <span class="rounded-full border border-amber-200 dark:border-amber-800 bg-white dark:bg-[#0f172a] px-2 py-0.5 text-[10px] font-semibold text-amber-800 dark:text-amber-300">
+      <span class="rounded-full border border-amber-200 dark:border-amber-800 bg-white dark:bg-[#0f172a] px-2 py-0.5 text-xs font-semibold text-amber-800 dark:text-amber-300">
         Oldest first
       </span>
     </div>
@@ -74,11 +75,11 @@
         class="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 hover:bg-amber-50/40 dark:hover:bg-amber-950/20">
         <span class="min-w-0">
           <strong class="block truncate text-xs text-slate-800 dark:text-slate-100">{{ follow_up.entry.student.full_name }}</strong>
-          <span class="text-[10px] text-slate-500 dark:text-slate-400">
+          <span class="text-xs text-slate-500 dark:text-slate-400">
             {{ follow_up.entry.session.house.name }} · {{ follow_up.entry.session.get_session_type_display }} · {{ follow_up.entry.session.date|date:"M d, Y" }}
           </span>
         </span>
-        <span class="text-[10px] font-semibold text-amber-700 dark:text-amber-400">Open session to review</span>
+        <span class="text-xs font-semibold text-amber-700 dark:text-amber-400">Open session to review</span>
       </a>
       {% endfor %}
     </div>
@@ -95,7 +96,7 @@
         <div
           class="px-3.5 py-2.5 bg-slate-50 dark:bg-[#0f172a]/60 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
           <span class="text-xs font-bold text-slate-800 dark:text-slate-200">Roll Call Sessions</span>
-          <span class="text-[10px] text-slate-400 font-mono">{{ recent_sessions|length }} recent</span>
+          <span class="text-xs text-slate-500 font-mono">{{ recent_sessions|length }} recent</span>
         </div>
 
         <!-- Filter bar -->
@@ -127,29 +128,29 @@
               </span>
               <span class="flex shrink-0 items-center gap-1">
                 <span
-                  class="rounded px-1.5 py-0.5 text-[9px] font-semibold bg-purple-50 dark:bg-purple-950/50 text-purple-700 dark:text-purple-300">
+                  class="rounded px-1.5 py-0.5 text-xs font-semibold bg-purple-50 dark:bg-purple-950/50 text-purple-700 dark:text-purple-300">
                   {{ session.dormitory.name|default:"Legacy session" }}
                 </span>
                 {% if session.status == 'Expired' or session.is_expired %}
                 <span
-                  class="px-1.5 py-0.5 text-[9px] font-bold rounded bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800">
+                  class="px-1.5 py-0.5 text-xs font-bold rounded bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800">
                   Expired
                 </span>
                 {% elif session.status == 'In Progress' %}
                 <span
-                  class="px-1.5 py-0.5 text-[9px] font-bold rounded bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
+                  class="px-1.5 py-0.5 text-xs font-bold rounded bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
                   Active
                 </span>
                 {% else %}
                 <span
-                  class="px-1.5 py-0.5 text-[9px] font-medium rounded bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400">
+                  class="px-1.5 py-0.5 text-xs font-medium rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400">
                   Done
                 </span>
                 {% endif %}
               </span>
             </div>
 
-            <div class="text-[11px] text-slate-500 dark:text-slate-400 mt-1 flex items-center justify-between">
+            <div class="text-xs text-slate-500 dark:text-slate-400 mt-1 flex items-center justify-between">
               <span>{{ session.get_session_type_display }}</span>
               <span>{{ session.date|date:"M d" }}</span>
             </div>
@@ -159,11 +160,11 @@
               <div class="flex-1 h-1.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
                 <div class="h-full bg-emerald-500 rounded-full" style="width: {{ session.attendance_rate }}%"></div>
               </div>
-              <span class="text-[10px] font-mono text-slate-400 dark:text-slate-500">{{ session.present_count }}/{{ session.total_students }} present</span>
+              <span class="text-xs font-mono text-slate-500 dark:text-slate-400">{{ session.present_count }}/{{ session.total_students }} present</span>
             </div>
           </a>
           {% empty %}
-          <div class="p-6 text-center text-slate-400 text-xs">
+          <div class="p-6 text-center text-slate-500 text-xs">
             No roll call sessions found for this filter.
           </div>
           {% endfor %}
@@ -229,7 +230,7 @@
                   <option value="Special" class="bg-slate-900 text-white">Special / Emergency Compound Roll Call
                   </option>
                 </select>
-                <p class="mt-1.5 text-[11px] text-slate-400">Morning: 4:30–6:30 AM. Evening: 5:00–10:00 PM. Special /
+                <p class="mt-1.5 text-xs text-slate-400">Morning: 4:30–6:30 AM. Evening: 5:00–10:00 PM. Special /
                   Emergency roll calls may be started at any time.</p>
               </div>
 

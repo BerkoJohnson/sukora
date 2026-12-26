@@ -588,6 +588,11 @@ class ExeatRequestForm(forms.ModelForm):
                     "class": "w-full px-3 py-2 text-xs rounded-lg border border-slate-200 bg-slate-50/80 focus:bg-white focus:outline-none focus:ring-1 focus:ring-brand-500 font-medium text-slate-800 transition"
                 }
             ),
+            "category": forms.Select(
+                attrs={
+                    "class": "w-full px-3 py-2 text-xs rounded-lg border border-slate-200 bg-slate-50/80 focus:bg-white focus:outline-none focus:ring-1 focus:ring-brand-500 font-medium text-slate-800 transition"
+                }
+            ),
             "expected_departure": forms.DateTimeInput(
                 attrs={
                     "type": "datetime-local",

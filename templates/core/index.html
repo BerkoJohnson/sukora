@@ -146,7 +146,7 @@
 {% endif %}
 
 <section aria-label="Operational metrics" class="grid grid-cols-1 items-stretch gap-3 sm:grid-cols-2 xl:grid-cols-4 xl:gap-4">
-    <article class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm shadow-slate-200/40 transition duration-200 hover:-translate-y-0.5 hover:shadow-md motion-reduce:transform-none motion-reduce:transition-none dark:border-slate-700 dark:bg-slate-800/90 dark:shadow-slate-950/20">
+    <article class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm shadow-slate-200/40 dark:border-slate-700 dark:bg-slate-800/90 dark:shadow-slate-950/20">
         <div class="flex items-center justify-between gap-2">
             <div class="flex items-center gap-2">
                 <span class="flex h-7 w-7 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600 dark:bg-indigo-500/10 dark:text-indigo-300">
@@ -177,7 +177,7 @@
     </article>
 
     {% if school_has_secondary %}
-    <article class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm shadow-slate-200/40 transition duration-200 hover:-translate-y-0.5 hover:shadow-md motion-reduce:transform-none motion-reduce:transition-none dark:border-slate-700 dark:bg-slate-800/90 dark:shadow-slate-950/20">
+    <article class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm shadow-slate-200/40 dark:border-slate-700 dark:bg-slate-800/90 dark:shadow-slate-950/20">
         <div class="flex items-center justify-between gap-2">
             <div class="flex items-center gap-2">
                 <span class="flex h-7 w-7 items-center justify-center rounded-lg bg-violet-50 text-violet-600 dark:bg-violet-500/10 dark:text-violet-300">
@@ -187,7 +187,10 @@
                 </span>
                 <h2 class="text-sm font-semibold text-slate-800 dark:text-slate-100">Dorm occupancy</h2>
             </div>
-            <span class="text-lg font-bold leading-none text-violet-700 dark:text-violet-300">{{ occupancy_rate }}%</span>
+            <p class="text-right">
+                <span class="block text-lg font-bold leading-none text-violet-700 dark:text-violet-300">{{ occupancy_rate }}%</span>
+                <span class="mt-1 block text-xs leading-tight text-slate-600 dark:text-slate-300">assigned</span>
+            </p>
         </div>
         <div class="mt-4 h-2 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-700" role="progressbar" aria-label="Dorm occupancy by dorm assignment" aria-valuenow="{% if occupancy_rate > 100 %}100{% else %}{{ occupancy_rate }}{% endif %}" aria-valuemin="0" aria-valuemax="100">
             <div class="h-full rounded-full bg-violet-500" style="width: {{ occupancy_rate }}%; max-width: 100%;"></div>
@@ -212,7 +215,7 @@
         {% endif %}
     </article>
 
-    <article class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm shadow-slate-200/40 transition duration-200 hover:-translate-y-0.5 hover:shadow-md motion-reduce:transform-none motion-reduce:transition-none dark:border-slate-700 dark:bg-slate-800/90 dark:shadow-slate-950/20">
+    <article class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm shadow-slate-200/40 dark:border-slate-700 dark:bg-slate-800/90 dark:shadow-slate-950/20">
         <div class="flex items-center justify-between gap-2">
             <div class="flex items-center gap-2">
                 <span class="flex h-7 w-7 items-center justify-center rounded-lg bg-sky-50 text-sky-600 dark:bg-sky-500/10 dark:text-sky-300">
@@ -234,13 +237,14 @@
             </div>
         </div>
         <div class="mt-3 flex flex-wrap gap-x-3 gap-y-1 border-t border-slate-100 pt-2.5 text-xs text-slate-600 dark:border-slate-700 dark:text-slate-300">
+            <span>Of those out:</span>
             <span>Town/day <strong class="text-slate-700 dark:text-slate-100">{{ town_exeats_count }}</strong></span>
             <span>Weekend <strong class="text-slate-700 dark:text-slate-100">{{ weekend_exeats_count }}</strong></span>
         </div>
     </article>
     {% endif %}
 
-    <article class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm shadow-slate-200/40 transition duration-200 hover:-translate-y-0.5 hover:shadow-md motion-reduce:transform-none motion-reduce:transition-none dark:border-slate-700 dark:bg-slate-800/90 dark:shadow-slate-950/20">
+    <article class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm shadow-slate-200/40 dark:border-slate-700 dark:bg-slate-800/90 dark:shadow-slate-950/20">
         <div class="flex items-center justify-between gap-2">
             <div class="flex items-center gap-2">
                 <span class="flex h-7 w-7 items-center justify-center rounded-lg bg-rose-50 text-rose-600 dark:bg-rose-500/10 dark:text-rose-300">
@@ -255,7 +259,7 @@
             {% if school_has_secondary %}
             <div class="flex items-center gap-2">
                 <p class="text-lg font-bold leading-none text-rose-600 dark:text-rose-300">{{ medical_exeats_count }}</p>
-                <p class="text-xs leading-tight text-slate-600 dark:text-slate-300">Medical leaves</p>
+                <p class="text-xs leading-tight text-slate-600 dark:text-slate-300">Out on medical leave</p>
             </div>
             {% endif %}
             <div class="flex items-center gap-2{% if school_has_secondary %} border-l border-slate-100 pl-3 dark:border-slate-700{% endif %}">

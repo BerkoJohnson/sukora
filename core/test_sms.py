@@ -1,3 +1,5 @@
+from collections import Counter
+from html.parser import HTMLParser
 from types import SimpleNamespace
 from unittest.mock import patch
 import requests
@@ -47,6 +49,33 @@ from core.testing import create_active_calendar
 from tenancy.entitlements import sms_monthly_usage
 
 User = get_user_model()
+
+
+class DialogFieldParser(HTMLParser):
+    """Collect every id on the page, and the ids and label targets per dialog."""
+
+    def __init__(self):
+        super().__init__()
+        self.ids = Counter()
+        self.dialogs = {}
+        self._dialog = None
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        if tag == "dialog":
+            self._dialog = self.dialogs.setdefault(
+                attrs.get("id"), {"ids": set(), "labels": []}
+            )
+        if attrs.get("id"):
+            self.ids[attrs["id"]] += 1
+            if self._dialog is not None:
+                self._dialog["ids"].add(attrs["id"])
+        if tag == "label" and attrs.get("for") and self._dialog is not None:
+            self._dialog["labels"].append(attrs["for"])
+
+    def handle_endtag(self, tag):
+        if tag == "dialog":
+            self._dialog = None
 
 
 class ExeatSMSTests(TestCase):
@@ -901,6 +930,27 @@ class SMSConfigurationViewTests(TestCase):
         self.assertNotContains(response, "SMS Notifications")
         self.assertNotContains(response, "Enable SMS")
         self.assertContains(response, "School Identity")
+
+    def test_configuration_labels_point_to_a_field_in_their_own_dialog(self):
+        self.client.force_login(self.admin_user)
+
+        response = self.client.get(reverse("core:configuration"))
+
+        self.assertEqual(response.status_code, 200)
+        page = DialogFieldParser()
+        page.feed(response.content.decode())
+        repeated = sorted(name for name, count in page.ids.items() if count > 1)
+        self.assertEqual(repeated, [])
+        self.assertIn("config-modal-house", page.dialogs)
+        self.assertIn(
+            "config-house-name", page.dialogs["config-modal-house"]["labels"]
+        )
+        for dialog_id, dialog in page.dialogs.items():
+            with self.subTest(dialog=dialog_id):
+                self.assertEqual(
+                    [name for name in dialog["labels"] if name not in dialog["ids"]],
+                    [],
+                )
 
     def test_configuration_hub_groups_controls_into_accessible_tabs(self):
         self.client.force_login(self.admin_user)
