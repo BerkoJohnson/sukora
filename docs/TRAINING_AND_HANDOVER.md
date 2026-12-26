@@ -8,6 +8,15 @@
 - `QUICK_START_SENIOR_HOUSEMASTER.md`
 - `QUICK_START_MEDICAL_LEAD.md`
 - `QUICK_START_ADMINISTRATOR.md`
+- `QUICK_START_HEADMASTER.md`
+- `QUICK_START_ACADEMIC_HEAD.md`
+- `QUICK_START_DOMESTIC_HEAD.md`
+- `QUICK_START_HOD.md`
+- `QUICK_START_FORM_MASTER.md`
+- `QUICK_START_TEACHER.md`
+- `QUICK_START_HOUSE_TUTOR.md`
+- `QUICK_START_COUNSELLOR.md`
+- `QUICK_START_BURSAR.md`
 - `ACCESSIBILITY_CHECKLIST.md` — manual phone and keyboard checks.
 - `RETENTION_AND_DISPOSAL.md` — D1 retention position.
 
@@ -60,10 +69,6 @@ A participant is ready for the pilot when they can, without prompting:
 - Android device accessibility testing is pending target-device access; see
   `ACCESSIBILITY_CHECKLIST.md`.
 - Video recordings and screenshots are not yet produced.
-- Quick-start guides exist only for the System Administrator, Senior
-  Housemaster, Housemaster, Gate Officer and Medical Lead. Train the Headmaster,
-  both Assistant Heads, Heads of Department, Form Masters, teachers, House
-  Tutors, the Counsellor and the Bursar from `USER_MANUAL.md`.
 
 The Headmaster, the Bursar and both Assistant Heads have their own roles. Give
 each person their own account with that role, not a shared or `ADMIN` account.

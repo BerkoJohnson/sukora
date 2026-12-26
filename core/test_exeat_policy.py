@@ -13,6 +13,7 @@ from core.api.tests.factories import (
 )
 from core.models import (
     AcademicPeriod,
+    AcademicTerm,
     AuditEvent,
     ClassGroup,
     Dormitory,
@@ -27,7 +28,7 @@ from core.models import (
     Student,
     WhatsAppConfiguration,
 )
-from core.services.exeat_policy import evaluate_exeat_policy
+from core.services.exeat_policy import active_periods, evaluate_exeat_policy
 from core.services.exeat_workflow import (
     approve_exeat,
     approve_with_override,
@@ -116,6 +117,56 @@ class ExeatAcademicPeriodPolicyTests(TestCase):
             ["Final examinations"],
         )
         self.assertEqual(policy["missing_confirmations"], ["medical"])
+
+    def test_only_periods_for_this_request_count(self):
+        other_term = AcademicTerm.objects.create(
+            academic_year=self.year,
+            term=AcademicTerm.TermChoice.TERM_2,
+            start_date=date(2027, 1, 5),
+            end_date=date(2027, 4, 5),
+        )
+        first, last = date(2026, 11, 8), date(2026, 11, 9)
+
+        def period(name, start, end, **changes):
+            values = {"academic_term": self.term, "applies_to_level": "ALL"}
+            AcademicPeriod.objects.create(
+                academic_year=self.year,
+                name=name,
+                period_type=AcademicPeriod.PeriodType.EXAMINATION,
+                start_date=start,
+                end_date=end,
+                **{**values, **changes},
+            )
+
+        period("Ends on departure day", date(2026, 11, 1), first)
+        period("Starts on return day", last, date(2026, 11, 20))
+        period("Whole year", first, last, academic_term=None)
+        period("Day before", date(2026, 11, 1), date(2026, 11, 7))
+        period("Day after", date(2026, 11, 10), date(2026, 11, 20))
+        period("Other level", first, last, applies_to_level="SHS3")
+        period("Switched off", first, last, is_active=False)
+        AcademicPeriod.objects.bulk_create(
+            [
+                AcademicPeriod(
+                    academic_year=self.year,
+                    academic_term=other_term,
+                    name="Other term",
+                    period_type=AcademicPeriod.PeriodType.EXAMINATION,
+                    start_date=first,
+                    end_date=last,
+                )
+            ]
+        )
+
+        policy = evaluate_exeat_policy(self.exeat)
+        self.assertEqual(
+            [conflict["name"] for conflict in policy["conflicts"]],
+            ["Ends on departure day", "Whole year", "Starts on return day"],
+        )
+        periods = active_periods()
+        self.assertEqual(evaluate_exeat_policy(self.exeat, periods=periods), policy)
+        self.exeat.academic_term_id = str(self.term.pk)
+        self.assertEqual(evaluate_exeat_policy(self.exeat, periods=periods), policy)
 
 
 @override_settings(EXEAT_ALLOWED_START_HOUR=0, EXEAT_ALLOWED_END_HOUR=24)

@@ -67,6 +67,7 @@ from core.services.exeat_workflow import (
     decide_exeat_review,
     reschedule_exeat,
     reject_exeat as reject_exeat_service,
+    withdraw_exeat,
 )
 from core.services.guardian_decisions import (
     GUARDIAN_REJECTION_WARNING,
@@ -533,7 +534,12 @@ def decide_review_by_id(request, review_id):
 )
 def exeat_detail_view(request, exeat_id):
     exeat = _get_exeat(request.api_user, exeat_id)
-    return success(request, _detail_payload(exeat))
+    data = _detail_payload(exeat)
+    data["can_withdraw"] = (
+        exeat.status == Exeat.Status.PENDING
+        and exeat.created_by_id == request.api_user.pk
+    )
+    return success(request, data)
 
 
 @idempotent
@@ -852,6 +858,24 @@ def cancel_exeat_view(request, exeat_id):
         )
     try:
         exeat = cancel_exeat(exeat, actor=request.api_user)
+    except ValueError as error:
+        raise Conflict(str(error), code="invalid_state")
+    return success(request, _detail_payload(exeat))
+
+
+@api_endpoint(
+    ["POST"], roles=(*EXEAT_ROLES, StaffRole.FORM_MASTER), features=("exeat_gate",)
+)
+@idempotent
+def withdraw_exeat_view(request, exeat_id):
+    """Take back a request the signed-in person made, before it is decided (D31)."""
+    user = request.api_user
+    # House staff who teach may have asked for a student of another house.
+    exeat = filter_queryset_by_student_campus(
+        user, _base_queryset().filter(created_by=user), "student"
+    ).filter(pk=exeat_id).first() or _get_exeat(user, exeat_id)
+    try:
+        exeat = withdraw_exeat(exeat, actor=user)
     except ValueError as error:
         raise Conflict(str(error), code="invalid_state")
     return success(request, _detail_payload(exeat))

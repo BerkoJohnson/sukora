@@ -1952,3 +1952,9 @@ core.test_htmx_event_contract` → `Ran 77 tests — OK`. `manage.py check` clea
 - The rooms list for student registration returns `needs_room`: true when the dormitory has any rooms, even if all are full. The room step uses it to match `StudentRegistrationForm.clean`.
 - "Absent - review required" is still the stored label. Pages show plain "Absent" once no review is pending.
 - Tests: `core.test_small_form_faults`, `static/js/config_dialog_forms.test.mjs`.
+
+## Buttons That Fit the Current Workspace (2026-12-26)
+- A person with two jobs keeps the authority of both, but `ActiveWorkspaceMiddleware` opens a page only in its own workspaces. Before showing a button on a page shared by several workspaces, check `_opens_in_workspace(request, route_name)` in `core/views.py`. `_mark_exeat_buttons` does this for exeat rows.
+- When checking several exeats, pass `periods=active_periods()` to `evaluate_exeat_policy` so the calendar is read once.
+- The app's transfer and re-admission endpoints (`core/api/views/student_status.py`) use the website's forms and `core.services.student_status`. Change the rules there, never in the endpoint.
+- Tests: `core.test_portal_faults`, `core.api.tests.test_student_status`.
