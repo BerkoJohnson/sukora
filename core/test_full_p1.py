@@ -1383,7 +1383,7 @@ class DisputeWorkflowTests(TestCase):
                     "text": (
                         f"{session.get_session_type_display()} · "
                         f"{session.date:%d %b %Y} · "
-                        f"{own_entry.get_status_display()}"
+                        "Absent"
                     ),
                 }
             ],

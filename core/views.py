@@ -13019,7 +13019,9 @@ def dispute_roll_call_entries_view(request):
         )
     entries = filter_queryset_by_house(
         request.user,
-        RollCallEntry.objects.filter(student=student).select_related("session"),
+        RollCallEntry.objects.filter(student=student)
+        .select_related("session")
+        .prefetch_related("absence_follow_ups"),
         "session__house_id",
         campus_lookup="session__house__campus_id",
     )
@@ -13031,7 +13033,7 @@ def dispute_roll_call_entries_view(request):
                     "text": (
                         f"{entry.session.get_session_type_display()} · "
                         f"{entry.session.date:%d %b %Y} · "
-                        f"{entry.get_status_display()}"
+                        f"{entry.status_label}"
                     ),
                 }
                 for entry in entries

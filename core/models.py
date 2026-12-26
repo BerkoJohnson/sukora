@@ -6766,6 +6766,19 @@ class RollCallEntry(BaseModel):
     def __str__(self):
         return f"{self.student.full_name}: {self.get_status_display()}"
 
+    @property
+    def status_label(self) -> str:
+        """The mark in words; an absence asks for review only while one is waiting.
+
+        Prefetch ``absence_follow_ups`` when showing this for many entries.
+        """
+        if self.status == self.Status.ABSENT and not any(
+            follow_up.status == RollCallAbsenceFollowUp.Status.PENDING
+            for follow_up in self.absence_follow_ups.all()
+        ):
+            return "Absent"
+        return self.get_status_display()
+
     def clean(self):
         """Prevents modification of entries belonging to a closed session."""
         super().clean()
