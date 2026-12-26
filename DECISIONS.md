@@ -1026,8 +1026,7 @@ the school had no Medical Lead.
 - It also shows one when a student is checked in and no Medical Lead covers that student's campus.
 - Owner accounts are not counted as Medical Leads.
 
-**Not covered yet:** Exeat pages still show the dormitory to teachers. That is a separate change, because
-boarding staff use the same pages.
+**Exeat pages:** Covered later by `D40`, because boarding staff use the same pages.
 
 **Reason:** A teacher does not need to know where a student sleeps. Schools must name a Medical Lead
 before the sick bay is limited to that role.
@@ -1170,6 +1169,30 @@ out, as the Medical Lead can.
 
 **Reason:** Sick bay notes are about a child's health. Running the school or the system does not require
 reading them.
+
+---
+
+## D40 — Exeat pages hide the dormitory from staff who only teach
+
+- **Status:** Implemented
+- **Approved by:** Project owner (2026-12-26)
+- **Date:** 2026-12-26
+- **References:** `core/views.py` (`_can_see_dormitory`), `templates/core/exeats/`,
+  `core/test_exeat_dormitory_visibility.py`, `core/api/tests/test_exeats.py`
+
+**Old rule:** The exeat student search, request form and detail page showed the dormitory to everyone who could
+open them, teachers included.
+
+**New rule:** Teachers, Form Masters and Heads of Department who teach see the house only.
+
+- The Headmaster, administrators, owner accounts, both Assistant Heads, the Senior Housemaster, Housemasters, House
+  Tutors, the Medical Lead and gate officers still see the dormitory.
+- Someone who teaches and also holds one of those roles keeps it, in every workspace.
+- Teachers cannot open the approval pages, and the mobile app's exeat data never includes the dormitory. Neither
+  changed.
+- Who can open which exeat is unchanged.
+
+**Reason:** The same as `D35`: a teacher does not need to know where a student sleeps.
 
 ---
 

@@ -20,6 +20,7 @@ from core.models import (
     AcademicYear,
     AuditEvent,
     ClassGroup,
+    Dormitory,
     Exeat,
     ExeatCategory,
     ExeatMovement,
@@ -169,6 +170,34 @@ class ExeatLifecycleTests(TestCase):
         self.assertEqual(data["status"], Exeat.Status.PENDING)
         self.assertTrue(data["exeat_number"].startswith("EXT-"))
         self.assertEqual(data["student"]["id"], str(self.student.pk))
+
+    def test_teacher_responses_never_name_the_dormitory(self):
+        dormitory = Dormitory.objects.create(
+            house=self.house,
+            name="Unity Hidden Block",
+            gender=Dormitory.GenderBlock.FEMALE,
+            capacity=20,
+        )
+        self.student.dormitory = dormitory
+        self.student.save(update_fields=["dormitory"])
+
+        created = self._post("teacher", "/api/v1/exeats/", self._create_payload())
+        self.assertEqual(created.status_code, 201, created.content)
+        exeat_id = created.json()["data"]["id"]
+        headers = auth(self._token("teacher"))
+        listed = self.client.get("/api/v1/exeats/", **headers)
+        self.assertEqual([row["id"] for row in listed.json()["data"]], [exeat_id])
+        detail = self.client.get(f"/api/v1/exeats/{exeat_id}/", **headers)
+
+        for name, response in (("create", created), ("list", listed), ("detail", detail)):
+            with self.subTest(response=name):
+                self.assertContains(
+                    response, "Akosua Danso", status_code=response.status_code
+                )
+                body = response.content.decode().lower()
+                self.assertNotIn("dorm", body)
+                self.assertNotIn("hidden block", body)
+                self.assertNotIn(str(dormitory.pk), body)
 
     def test_teacher_can_find_only_requests_requiring_teacher_confirmation(self):
         category = ExeatCategory.objects.create(

@@ -142,6 +142,12 @@ Do not use this as a second task plan or copy unrelated task details into it.
 - `core/permissions.py:is_medical_lead` is the only rule for opening the sick bay. `role_required` and `api_endpoint` let superusers through, so the web views also call `_require_medical_lead` and the API views use `_medical_lead_only`.
 - Never link to `core:sick_bay_visits` from a page for other roles, and never show visit notes outside the register.
 
+## Dormitories on Exeat Pages — `D40` (2026-12-26)
+
+- `core/views.py:_can_see_dormitory` decides, by account and not by workspace. It is passed as `show_dormitory` to the exeat search, request form and detail page. `student_search_results.html` is shared with the gate, sick bay and incident forms, so any view that renders it must pass `show_dormitory`, or the dormitory disappears.
+- `exeat_summary` and `exeat_detail` in `core/api/serializers.py` send only `house_id`. Do not add the dormitory: teachers read the same data.
+- Tests: `core.test_exeat_dormitory_visibility`, `core.api.tests.test_exeats`.
+
 ## Teacher Search and the Medical Lead Warning — `D35` (2026-12-25)
 
 - `lookup_teacher_students` rows have no `dormitory` key. Do not add it back: Student Lookup, quick search and the incident form all use these rows.

@@ -4,7 +4,7 @@
         name: '{{ selected_student.full_name|escapejs }}',
         admission_no: '{{ selected_student.admission_no }}',
         house: '{{ selected_student.house.name|default:""|escapejs }}',
-        dorm: '{{ selected_student.dormitory.name|default:""|escapejs }}',
+        dorm: '{% if show_dormitory %}{{ selected_student.dormitory.name|default:""|escapejs }}{% endif %}',
         classGroup: '{{ selected_student.class_group.name|default:""|escapejs }}',
         gender: '{{ selected_student.gender }}',
         guardian: '{{ selected_student.guardian.full_name|default:""|escapejs }}',
@@ -149,7 +149,7 @@
                                         <span>•</span>
                                         <span x-text="selectedStudent ? selectedStudent.classGroup : ''"></span>
                                         <span>•</span>
-                                        <span class="text-slate-700 font-medium" x-text="selectedStudent ? selectedStudent.house + ' · ' + selectedStudent.dorm : ''"></span>
+                                        <span class="text-slate-700 font-medium" x-text="selectedStudent ? selectedStudent.house{% if show_dormitory %} + ' · ' + selectedStudent.dorm{% endif %} : ''"></span>
                                     </div>
                                     <div class="text-[10px] text-slate-400 mt-0.5" x-show="selectedStudent && selectedStudent.guardian">
                                         Guardian: <span class="text-slate-600 font-medium" x-text="selectedStudent ? selectedStudent.guardian + (selectedStudent.phone ? ' (' + selectedStudent.phone + ')' : '') : ''"></span>
