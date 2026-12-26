@@ -703,34 +703,25 @@ class HeadmasterAccountTests(HeadmasterFixture):
         self.assertEqual(self.role_of(teacher), StaffRole.TEACHER)
         self.assertFalse(User.objects.filter(username="third").exists())
 
-    def invite(self, actor):
-        return self.send(
-            actor, "post", "staff_invites",
-            {"role": HEADMASTER, "first_name": "New", "last_name": "Head"},
-        )
-
-    def redeem(self, code, username):
-        return self.client_class().post(
+    def test_nobody_becomes_headmaster_by_invitation(self):
+        head = self.name_headmaster()
+        for actor in (self.admin, head):
+            response = self.send(
+                actor, "post", "staff_invites", {"role": HEADMASTER}
+            )
+            self.assertEqual(response.status_code, 400)
+        # Sent before D38, by someone who could name a Headmaster then.
+        _, code = StaffInvite.issue(role=HEADMASTER, created_by=head)
+        response = self.client_class().post(
             reverse("core_api:redeem_invite"),
             data={
-                "code": code, "username": username,
+                "code": code, "username": "sneaky",
                 "password": "StrongPassw0rd!2026",
-                "first_name": "New", "last_name": "Head",
             },
             content_type="application/json",
         )
-
-    def test_invitations(self):
-        early = self.invite(self.admin).json()["data"]["code"]
-        head = self.name_headmaster()
-        self.assertEqual(self.invite(self.admin).status_code, 403)
-        # Sent while the school had none, used after it had one.
-        self.assertEqual(self.redeem(early, "sneaky").status_code, 403)
+        self.assertEqual(response.status_code, 404)
         self.assertFalse(User.objects.filter(username="sneaky").exists())
-        code = self.invite(head).json()["data"]["code"]
-        self.assertEqual(self.redeem(code, "acting").status_code, 201)
-        self.assertEqual(self.role_of(User.objects.get(username="acting")), HEADMASTER)
-        self.assertEqual(StaffInvite.objects.filter(accepted_at=None).count(), 1)
 
     def test_django_admin(self):
         head = self.name_headmaster()

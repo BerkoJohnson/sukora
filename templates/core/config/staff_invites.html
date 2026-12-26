@@ -1,0 +1,116 @@
+{% extends "base.html" %}
+
+{% block title %}Staff invitations | SUKORA{% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+  <div class="flex flex-wrap items-end justify-between gap-3">
+    <div>
+      <a href="{% url 'core:configuration' %}?configuration_tab=people" class="text-xs font-semibold text-brand-700 hover:text-brand-900">Back to Configuration</a>
+      <h1 class="mt-2 text-2xl font-bold text-slate-900">Staff invitations</h1>
+      <p class="mt-1 text-sm text-slate-500">Give someone a code and they create their own account. A code works once, within {{ days }} days.</p>
+    </div>
+    {% if can_upload %}
+    <a href="{% url 'core:staff_invites_upload' %}" class="inline-flex min-h-11 items-center rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">Invite many people</a>
+    {% endif %}
+  </div>
+
+  {% if new_code %}
+  <section class="rounded-xl border border-emerald-200 bg-emerald-50 p-5" aria-labelledby="new-code-title" role="status">
+    <h2 id="new-code-title" class="text-sm font-bold text-emerald-900">Copy this code now. It will not be shown again.</h2>
+    <p class="mt-3 select-all break-all font-mono text-2xl font-bold text-slate-900">{{ new_code }}</p>
+    <p class="mt-3 text-sm text-emerald-900">Give it to {{ new_invite.first_name|default:"the new staff member" }}, who will join as {{ new_role }}. They enter it at <span class="select-all break-all font-semibold">{{ join_url }}</span></p>
+  </section>
+  {% endif %}
+
+  <section class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm" aria-labelledby="invite-title">
+    <div class="border-b border-slate-100 bg-slate-50 px-5 py-4">
+      <h2 id="invite-title" class="text-sm font-bold text-slate-800">Invite one person</h2>
+      <p class="mt-0.5 text-xs text-slate-500">Headmaster and System Administrator accounts are created under Staff Accounts, not by invitation.</p>
+    </div>
+    {{ house_roles|json_script:"house-roles" }}
+    <form method="post" action="{% url 'core:staff_invites' %}" class="space-y-4 p-5"
+          x-data="{ role: '{{ form.role.value|default:''|escapejs }}', sendBy: '{{ form.send_by.value|default:'code'|escapejs }}', houseRoles: JSON.parse(document.getElementById('house-roles').textContent) }">
+      {% csrf_token %}
+      {% if form.non_field_errors %}
+      <div class="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800" role="alert">{% for error in form.non_field_errors %}<p>{{ error }}</p>{% endfor %}</div>
+      {% endif %}
+      <div class="grid gap-4 sm:grid-cols-2">
+        {% include "core/partials/form_field.html" with field=form.role %}
+        {% if house_roles %}
+        <div x-show="houseRoles.includes(role)" x-cloak>{% include "core/partials/form_field.html" with field=form.house %}</div>
+        {% endif %}
+        {% if has_campuses %}
+        <div x-show="role && !houseRoles.includes(role)" x-cloak>{% include "core/partials/form_field.html" with field=form.campus %}</div>
+        {% endif %}
+      </div>
+      <div class="grid gap-4 sm:grid-cols-2">
+        {% include "core/partials/form_field.html" with field=form.first_name %}
+        {% include "core/partials/form_field.html" with field=form.last_name %}
+        {% include "core/partials/form_field.html" with field=form.phone_number %}
+        {% include "core/partials/form_field.html" with field=form.email %}
+        <div>
+          {% include "core/partials/form_field.html" with field=form.send_by %}
+          <p x-show="sendBy === 'sms'" x-cloak class="mt-1.5 text-xs text-slate-600">One invitation usually uses {{ usual_sms_count }} SMS.</p>
+        </div>
+      </div>
+      <button type="submit" class="inline-flex min-h-11 items-center justify-center rounded-lg bg-brand-600 px-4 py-2 text-xs font-semibold text-white hover:bg-brand-700">Create invitation</button>
+    </form>
+  </section>
+
+  <section class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm" aria-labelledby="invites-title">
+    <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 bg-slate-50 px-5 py-4">
+      <h2 id="invites-title" class="text-sm font-bold text-slate-800">Invitations</h2>
+      <nav class="flex flex-wrap gap-1.5" aria-label="Filter invitations">
+        {% for value, label in status_choices %}
+        <a href="{% url 'core:staff_invites' %}{% if value %}?status={{ value }}{% endif %}" {% if value == status %}aria-current="page"{% endif %} class="rounded-full px-3 py-1 text-xs font-semibold {% if value == status %}bg-slate-900 text-white{% else %}border border-slate-300 text-slate-700 hover:bg-slate-100{% endif %}">{{ label }}</a>
+        {% endfor %}
+      </nav>
+    </div>
+    <ul class="divide-y divide-slate-100">
+      {% for invite in invites %}
+      <li class="flex flex-col gap-3 px-5 py-4 text-sm sm:flex-row sm:items-start sm:justify-between">
+        <div class="min-w-0">
+          <p class="break-words font-semibold text-slate-900">{% if invite.first_name or invite.last_name %}{{ invite.first_name }} {{ invite.last_name }}{% else %}No name given{% endif %}</p>
+          <p class="mt-0.5 text-xs text-slate-600">{{ invite.role_label }}{% if invite.house %} · {{ invite.house.name }}{% elif invite.campus %} · {{ invite.campus.name }}{% elif invite.all_campuses %} · All campuses{% endif %}</p>
+          <p class="mt-1 break-words text-xs text-slate-500">
+            {% if invite.send_by == 'sms' %}Text to {{ invite.phone_number }}{% elif invite.send_by == 'email' %}Email to {{ invite.email }}{% else %}Code shown on screen{% endif %}
+            · by {{ invite.created_by.get_full_name|default:invite.created_by.username|default:"a removed account" }}, {{ invite.created_at|date:"j M Y" }}
+          </p>
+          {% if invite.status == 'accepted' %}<p class="mt-1 text-xs text-slate-500">Joined as @{{ invite.accepted_by.username|default:"a removed account" }} on {{ invite.accepted_at|date:"j M Y" }}</p>
+          {% elif invite.status == 'open' %}<p class="mt-1 text-xs text-slate-500">Works until {{ invite.expires_at|date:"j M Y, H:i" }}</p>
+          {% elif invite.stopped %}<p class="mt-1 text-xs text-slate-500">This code stopped because the sender can no longer invite staff, or the role, house or campus is no longer in use.</p>{% endif %}
+        </div>
+        <div class="flex shrink-0 flex-wrap items-center gap-2 sm:justify-end">
+          {% if invite.status == 'open' %}
+            {% if invite.sending == 'waiting' %}<span class="rounded-full bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-800">Waiting to send</span>
+            {% elif invite.sending == 'failed' %}<span class="rounded-full bg-rose-50 px-2.5 py-1 text-xs font-semibold text-rose-700">Not sent</span>
+            {% elif invite.sending == 'unsure' %}<span class="rounded-full bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-800">May not have arrived</span>
+            {% elif invite.sending == 'sent' %}<span class="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700">Sent</span>
+            {% else %}<span class="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700">Open</span>{% endif %}
+          {% elif invite.status == 'accepted' %}<span class="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700">Used</span>
+          {% elif invite.status == 'expired' %}<span class="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700">Expired</span>
+          {% elif invite.stopped %}<span class="rounded-full bg-rose-50 px-2.5 py-1 text-xs font-semibold text-rose-700">Stopped</span>
+          {% else %}<span class="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700">Cancelled</span>{% endif %}
+          {% if invite.can_send_again %}
+          <form method="post" action="{% url 'core:staff_invite_send_again' invite.pk %}" data-confirm-message="Send a new code? The old code will stop working." data-confirm-title="Send again" data-confirm-button="Send again">
+            {% csrf_token %}
+            <button type="submit" class="min-h-9 rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50">Send again</button>
+          </form>
+          {% endif %}
+          {% if invite.status == 'open' or invite.stopped %}
+          <form method="post" action="{% url 'core:staff_invite_cancel' invite.pk %}" data-confirm-message="Cancel this invitation? Its code will stop working." data-confirm-title="Cancel invitation" data-confirm-button="Cancel invitation">
+            {% csrf_token %}
+            <button type="submit" class="min-h-9 rounded-lg border border-rose-200 px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-50">Cancel invitation</button>
+          </form>
+          {% endif %}
+        </div>
+      </li>
+      {% empty %}
+      <li class="px-5 py-10 text-center text-sm text-slate-500">No invitations to show.</li>
+      {% endfor %}
+    </ul>
+    {% include "core/partials/pagination_controls.html" with pagination_page=invites_page pagination_parameter="page" %}
+  </section>
+</div>
+{% endblock %}

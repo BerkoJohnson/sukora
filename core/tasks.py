@@ -16,6 +16,7 @@ from django.db import transaction
 from django.db.models import Exists, F, OuterRef, Q
 from django.urls import reverse
 from django.utils import timezone
+from django.views.decorators.debug import sensitive_variables
 
 logger = logging.getLogger(__name__)
 
@@ -75,6 +76,12 @@ def _run_for_each_tenant(task, tenant_schema, operation):
     for schema_name in schemas:
         task.apply_async(kwargs={"tenant_schema": schema_name})
     return len(schemas)
+
+
+@sensitive_variables()
+def _send_privately(send, *args, **kwargs):
+    """Keep codes, private links and the provider key out of error emails."""
+    return send(*args, **kwargs)
 
 
 @shared_task(bind=True, max_retries=4)
@@ -204,6 +211,19 @@ def send_sms_delivery_task(
     delivery.attempts += 1
     delivery.last_attempted_at = attempted_at
 
+    message = delivery.message
+    if delivery.event_type == SMSDelivery.EventType.STAFF_INVITE:
+        # The saved message hides the code. The real one is made here and only
+        # its hash is kept (D38).
+        from core.services.staff_invites import sms_with_new_code
+
+        message, problem = sms_with_new_code(delivery)
+        if message is None:
+            delivery.status = SMSDelivery.Status.FAILED
+            delivery.last_error = problem
+            delivery.save(update_fields=["status", "last_error", "updated_at"])
+            return False
+
     initiator = (
         delivery.campaign.created_by
         if delivery.campaign_id and delivery.campaign.created_by_id
@@ -244,9 +264,10 @@ def send_sms_delivery_task(
                     )
                     return False
 
-    if send_sms(
+    if _send_privately(
+        send_sms,
         delivery.phone_number,
-        delivery.message,
+        message,
         delivery_id=str(delivery.pk),
     ):
         delivery.refresh_from_db(fields=["provider_reference"])
@@ -392,10 +413,28 @@ def send_scheduled_report_emails(
     )
 
 
+@shared_task
+@_with_tenant_schema
+def send_staff_invite_email_task(
+    invite_id: str,
+    tenant_schema: str | None = None,
+) -> bool:
+    from core.services.staff_invites import send_invite_email
+
+    return send_invite_email(invite_id)
+
+
 def _dispatch_queued_sms_deliveries_for_current_tenant() -> int:
     from core.models import SMSConfiguration, SMSDelivery
     from core.services.sms import enqueue_sms_delivery_task
     from core.services.sms_alerts import notify_sms_delivery_failed
+    from core.services.staff_invites import send_waiting_emails
+
+    # Staff invitation emails share this job, so schools need no new schedule.
+    try:
+        send_waiting_emails()
+    except Exception:
+        logger.exception("Waiting staff invitation emails could not be sent")
 
     tenant_schema = None
     if settings.TENANCY_ENABLED:

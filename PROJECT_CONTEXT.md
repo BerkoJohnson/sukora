@@ -1904,3 +1904,11 @@ core.test_htmx_event_contract` → `Ran 77 tests — OK`. `manage.py check` clea
 - Final decisions ask `core.services.headmaster`: `has_final_say(user)`, `lacks_final_say(user)` (an administrator in a school with an active Headmaster) and `require_final_say(user, action)`. `UserProfile.has_final_say` is cached on the instance, so refetch the user after changing roles in a test.
 - Approvals, reviews and alerts follow one set of rules (`D37`): `UserProfile.must_leave_to_another_approver` blocks approving your own ordinary exeat request in `approve_exeat` and the queue, but not in `Exeat.clean`, so older passes still save. Alerts naming a student go through `core.permissions.users_who_may_see`. Extra beds over seven days in a run need the final say (`DormitoryCapacityException._run_length`). Tests: `core.test_conflict_free_rules`.
 - Every route that changes a staff account must call `require_account_change(actor, target=..., new_role=...)`.
+
+## Staff Invitations (2026-12-25, D38)
+- All rules are in `core/services/staff_invites.py`, for the website and the app. Never look a code up any other way: `open_invites()` decides which codes work (sender still an administrator, role still offered, campus chosen on purpose), and `join_school()` is the only place that turns a code into an account.
+- The raw code is never saved. `create_invite` returns it only for `send_by="code"`. For SMS, `SMSDelivery.message` holds `HIDDEN_CODE` and `send_sms_delivery_task` calls `sms_with_new_code` just before sending. For email, `send_invite_email` makes it. Do not log or store either result.
+- Waiting emails are sent by `dispatch-queued-sms-deliveries`, so there is no extra schedule.
+- Uploads (`core/services/staff_invite_import.py`) wait in the sender's session between checking and sending, and every row is checked again when sending.
+- A new role is offered for invitation automatically. Add it to `NEVER_INVITED` if it must not be.
+- Tests: `core.test_staff_invites`, `core.test_staff_invite_sending`.

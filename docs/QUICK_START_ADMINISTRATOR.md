@@ -36,6 +36,17 @@ workflows.
 - Do not restore a tenant in place. Follow D7/D8 written authorization and Eden
   Sys execution.
 
+## Inviting staff
+
+- Open **Configuration → People → Invitations**. Choose the role, then show the
+  code once or send it by SMS or email. New staff open **Join with a code** on the
+  sign-in page and choose their own password.
+- To invite up to 100 people, choose **Invite many people** and fill in the blank
+  list. Nothing is sent until you have checked it.
+- A code works once, within seven days. Cancel it if it went to the wrong person.
+- Create Headmaster and System Administrator accounts under **Staff Accounts**.
+  They are never invited.
+
 ## Headmaster decisions
 
 - General emergency authorization: you, the Assistant Head (Domestic) or a Senior

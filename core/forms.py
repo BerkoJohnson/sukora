@@ -3650,6 +3650,163 @@ class StaffAccountForm(forms.Form):
         return cleaned_data
 
 
+class StaffInviteForm(forms.Form):
+    """Collect one invitation. The rules live in ``core.services.staff_invites``."""
+
+    ALL_CAMPUSES = "all"
+
+    role = forms.ChoiceField(
+        label="School role", widget=forms.Select(attrs={"class": _INPUT_CLASS})
+    )
+    house = forms.ModelChoiceField(
+        queryset=House.objects.none(),
+        required=False,
+        label="House",
+        empty_label="Choose a house...",
+        widget=forms.Select(attrs={"class": _INPUT_CLASS}),
+    )
+    campus = forms.ChoiceField(
+        required=False,
+        label="Campus",
+        widget=forms.Select(attrs={"class": _INPUT_CLASS}),
+    )
+    first_name = forms.CharField(
+        max_length=150,
+        required=False,
+        label="First name",
+        widget=forms.TextInput(attrs={"class": _INPUT_CLASS, "autocomplete": "off"}),
+    )
+    last_name = forms.CharField(
+        max_length=150,
+        required=False,
+        label="Last name",
+        widget=forms.TextInput(attrs={"class": _INPUT_CLASS, "autocomplete": "off"}),
+    )
+    phone_number = forms.CharField(
+        max_length=20,
+        required=False,
+        label="Phone number",
+        widget=forms.TextInput(
+            attrs={"class": _INPUT_CLASS, "inputmode": "tel", "autocomplete": "off"}
+        ),
+    )
+    email = forms.EmailField(
+        required=False,
+        label="Email address",
+        widget=forms.EmailInput(attrs={"class": _INPUT_CLASS, "autocomplete": "off"}),
+    )
+    send_by = forms.ChoiceField(
+        label="Give the code by",
+        widget=forms.Select(attrs={"class": _INPUT_CLASS}),
+    )
+
+    def __init__(self, *args, role_choices, send_by_choices, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["role"].choices = [("", "Choose a role..."), *role_choices]
+        self.fields["send_by"].choices = send_by_choices
+        self.fields["role"].widget.attrs["x-model"] = "role"
+        self.fields["send_by"].widget.attrs["x-model"] = "sendBy"
+        self.fields["house"].queryset = House.objects.order_by("display_order", "name")
+        self.campuses = list(Campus.objects.filter(is_active=True).order_by("name"))
+        self.fields["campus"].choices = [
+            ("", "Choose a campus..."),
+            (self.ALL_CAMPUSES, "All campuses"),
+            *((str(campus.pk), campus.name) for campus in self.campuses),
+        ]
+
+    def clean_campus(self):
+        chosen = self.cleaned_data["campus"]
+        self.cleaned_data["all_campuses"] = chosen == self.ALL_CAMPUSES
+        return next(
+            (campus for campus in self.campuses if str(campus.pk) == chosen), None
+        )
+
+
+class StaffInviteUploadForm(forms.Form):
+    staff_file = forms.FileField(
+        label="Staff list",
+        widget=forms.ClearableFileInput(
+            attrs={"accept": ".csv,.xlsx", "class": _INPUT_CLASS}
+        ),
+    )
+    send_first = forms.ChoiceField(
+        label="Send the codes by",
+        widget=forms.Select(attrs={"class": _INPUT_CLASS}),
+    )
+
+    def __init__(self, *args, send_first_choices, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["send_first"].choices = send_first_choices
+
+    def clean_staff_file(self):
+        staff_file = self.cleaned_data["staff_file"]
+        if not staff_file.name.lower().endswith((".csv", ".xlsx")):
+            raise ValidationError("Upload a CSV or Excel .xlsx file.")
+        if staff_file.size > 2 * 1024 * 1024:
+            raise ValidationError("The file must be 2 MB or smaller.")
+        return staff_file
+
+
+_JOIN_INPUT_CLASS = (
+    "block w-full px-3 py-2.5 bg-slate-50/80 border border-slate-200 rounded-lg text-sm "
+    "text-slate-900 focus:ring-2 focus:ring-sky-500/50 focus:border-sky-500 focus:bg-white "
+    "transition-colors"
+)
+
+
+class StaffJoinForm(forms.Form):
+    """What a new staff member may choose. Role, house and campus are not here."""
+
+    first_name = forms.CharField(
+        max_length=150,
+        label="First name",
+        widget=forms.TextInput(
+            attrs={"class": _JOIN_INPUT_CLASS, "autocomplete": "given-name"}
+        ),
+    )
+    last_name = forms.CharField(
+        max_length=150,
+        label="Last name",
+        widget=forms.TextInput(
+            attrs={"class": _JOIN_INPUT_CLASS, "autocomplete": "family-name"}
+        ),
+    )
+    username = forms.CharField(
+        max_length=150,
+        label="Username",
+        help_text="You will sign in with this.",
+        widget=forms.TextInput(
+            attrs={
+                "class": _JOIN_INPUT_CLASS,
+                "autocomplete": "username",
+                "autocapitalize": "none",
+            }
+        ),
+    )
+    password = forms.CharField(
+        label="Password",
+        strip=False,
+        help_text="At least 8 characters, not only numbers.",
+        widget=forms.PasswordInput(
+            attrs={"class": _JOIN_INPUT_CLASS, "autocomplete": "new-password"}
+        ),
+    )
+    confirm_password = forms.CharField(
+        label="Type the password again",
+        strip=False,
+        widget=forms.PasswordInput(
+            attrs={"class": _JOIN_INPUT_CLASS, "autocomplete": "new-password"}
+        ),
+    )
+
+    def clean(self):
+        cleaned_data = super().clean()
+        password = cleaned_data.get("password")
+        if password and password != cleaned_data.get("confirm_password"):
+            self.add_error("confirm_password", "The two passwords are not the same.")
+        return cleaned_data
+
+
 class RollCallStaffAssignmentForm(forms.ModelForm):
     roll_call_dormitories = forms.ModelMultipleChoiceField(
         queryset=Dormitory.objects.none(),

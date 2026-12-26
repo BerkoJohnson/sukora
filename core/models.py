@@ -4850,6 +4850,7 @@ class SMSDelivery(BaseModel):
         OVERDUE = "overdue", "Exeat overdue"
         CANCELLED = "cancelled", "Exeat cancelled"
         GROUP = "group", "Approved group message"
+        STAFF_INVITE = "staff_invite", "Staff invitation"
 
     class Status(models.TextChoices):
         QUEUED = "queued", "Queued"
@@ -5958,6 +5959,7 @@ class AuditEvent(models.Model):
         CONDUCT = "conduct", "Conduct record created"
         STAFF_INVITE_CREATED = "staff_invite_created", "Staff invite created"
         STAFF_INVITE_REDEEMED = "staff_invite_redeemed", "Staff invite redeemed"
+        STAFF_INVITE_CANCELLED = "staff_invite_cancelled", "Staff invite cancelled"
         API_TOKEN_REVOKED = "api_token_revoked", "API token revoked"
         STUDENT_SCAN = "student_scan", "Student record scanned"
         STUDENT_STATUS = "student_status", "Student transfer, withdrawal or return"
@@ -7287,14 +7289,27 @@ class APIAccessToken(models.Model):
 
 
 class StaffInvite(models.Model):
-    """One-time onboarding invite issued by an administrator.
+    """One-time onboarding invite issued by a Headmaster or administrator (D38).
 
     The code is stored as a hash so a leaked database snapshot cannot be used
-    to create staff accounts. The raw code is returned to the administrator
-    exactly once, at creation time.
+    to create staff accounts. The raw code is shown to the sender once, or
+    made at the moment a text message or email goes out.
+
+    Whether a code still works is decided in ``core.services.staff_invites``.
     """
 
     CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+
+    class SendBy(models.TextChoices):
+        CODE = "code", "Code shown on screen"
+        SMS = "sms", "Text message (SMS)"
+        EMAIL = "email", "Email"
+
+    class EmailStatus(models.TextChoices):
+        WAITING = "waiting", "Waiting"
+        SENDING = "sending", "Sending"
+        SENT = "sent", "Sent"
+        FAILED = "failed", "Not sent"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     code_hash = models.CharField(max_length=64, unique=True, db_index=True)
@@ -7317,7 +7332,33 @@ class StaffInvite(models.Model):
         related_name="staff_invites",
         help_text="Required for Housemaster and House Tutor invites.",
     )
+    campus = models.ForeignKey(
+        Campus,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="staff_invites",
+    )
+    all_campuses = models.BooleanField(
+        default=False,
+        help_text="The sender chose all campuses on purpose, rather than leaving the campus out.",
+    )
     note = models.CharField(max_length=200, blank=True)
+    send_by = models.CharField(
+        max_length=10, choices=SendBy.choices, default=SendBy.CODE
+    )
+    join_url = models.CharField(max_length=300, blank=True)
+    sms_delivery = models.ForeignKey(
+        SMSDelivery,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="staff_invites",
+    )
+    email_status = models.CharField(
+        max_length=10, choices=EmailStatus.choices, blank=True, default=""
+    )
+    email_attempted_at = models.DateTimeField(null=True, blank=True)
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.SET_NULL,
@@ -7358,45 +7399,30 @@ class StaffInvite(models.Model):
         ]
         return "EDEN-" + "-".join(groups)
 
-    @classmethod
-    def issue(cls, *, role, created_by=None, house=None, ttl_days=None, **fields):
-        if ttl_days is None:
-            ttl_days = getattr(settings, "API_INVITE_TTL_DAYS", 7)
+    @staticmethod
+    def lifetime_days():
+        return max(1, int(getattr(settings, "API_INVITE_TTL_DAYS", 7)))
+
+    def set_new_code(self):
+        """Replace the code and start its days again. The old code stops working."""
         for _ in range(5):
-            raw_code = cls._generate_code()
-            code_hash = cls.hash_code(raw_code)
-            if not cls.objects.filter(code_hash=code_hash).exists():
+            raw_code = self._generate_code()
+            code_hash = self.hash_code(raw_code)
+            if not type(self).objects.filter(code_hash=code_hash).exists():
                 break
         else:  # pragma: no cover - astronomically unlikely
             raise RuntimeError("Could not generate a unique staff invite code.")
-        invite = cls.objects.create(
-            code_hash=code_hash,
-            code_prefix=raw_code[:9],
-            role=role,
-            house=house,
-            created_by=created_by,
-            expires_at=timezone.now() + timedelta(days=max(1, int(ttl_days))),
-            **fields,
-        )
-        return invite, raw_code
+        self.code_hash = code_hash
+        self.code_prefix = raw_code[:9]
+        self.expires_at = timezone.now() + timedelta(days=self.lifetime_days())
+        return raw_code
 
     @classmethod
-    def resolve(cls, raw_code):
-        code_hash = cls.hash_code(raw_code)
-        if not code_hash:
-            return None
-        invite = cls.objects.filter(code_hash=code_hash).first()
-        if invite is None or not invite.is_open:
-            return None
-        return invite
-
-    @property
-    def is_open(self):
-        return (
-            self.revoked_at is None
-            and self.accepted_at is None
-            and timezone.now() < self.expires_at
-        )
+    def issue(cls, *, role, created_by=None, house=None, **fields):
+        invite = cls(role=role, house=house, created_by=created_by, **fields)
+        raw_code = invite.set_new_code()
+        invite.save()
+        return invite, raw_code
 
     def accept(self, user):
         self.accepted_at = timezone.now()

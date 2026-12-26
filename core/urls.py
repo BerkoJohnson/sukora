@@ -6,6 +6,7 @@ from . import (
     guidance_views,
     movement_concern_views,
     parent_contact_views,
+    staff_invite_views,
     student_contact_views,
     student_status_views,
     support_views,
@@ -19,6 +20,7 @@ app_name = "core"
 
 urlpatterns = [
     path("login/", views.StaffLoginView.as_view(), name="login"),
+    path("join/", staff_invite_views.staff_join_view, name="staff_join"),
     path("billing/", billing_views.tenant_billing_view, name="tenant_billing"),
     path("support/", support_views.tenant_support_index, name="tenant_support"),
     path(
@@ -565,6 +567,31 @@ urlpatterns = [
         "configuration/people/roll-call-access/",
         views.roll_call_staff_assignments_view,
         name="roll_call_staff_assignments",
+    ),
+    path(
+        "configuration/people/invitations/",
+        staff_invite_views.staff_invites_view,
+        name="staff_invites",
+    ),
+    path(
+        "configuration/people/invitations/upload/",
+        staff_invite_views.staff_invites_upload_view,
+        name="staff_invites_upload",
+    ),
+    path(
+        "configuration/people/invitations/blank-list/",
+        staff_invite_views.staff_invites_template_view,
+        name="staff_invites_template",
+    ),
+    path(
+        "configuration/people/invitations/<uuid:invite_id>/cancel/",
+        staff_invite_views.staff_invite_cancel_view,
+        name="staff_invite_cancel",
+    ),
+    path(
+        "configuration/people/invitations/<uuid:invite_id>/send-again/",
+        staff_invite_views.staff_invite_send_again_view,
+        name="staff_invite_send_again",
     ),
     path(
         "configuration/staff/<int:user_id>/send-password-reset/",

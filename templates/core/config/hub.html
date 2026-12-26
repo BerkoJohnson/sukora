@@ -359,7 +359,8 @@
         <div class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm lg:col-span-2">
           <div class="flex items-center justify-between border-b border-slate-100 bg-slate-50 px-5 py-4">
             <div><h2 class="text-sm font-bold text-slate-800">Staff Accounts</h2><p class="text-xs text-slate-500">Create and assign school roles</p></div>
-            <div class="flex items-center gap-2">
+            <div class="flex flex-wrap items-center justify-end gap-2">
+              <a href="{% url 'core:staff_invites' %}" class="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">Invitations</a>
               {% if school_has_secondary %}<a href="{% url 'core:roll_call_staff_assignments' %}" class="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">Roll-call access</a>{% endif %}
               <button type="button" data-open-config-modal="staff" aria-label="Add staff member" title="Add staff member" class="inline-flex w-9 h-9 items-center justify-center rounded-lg bg-emerald-600 text-white hover:bg-emerald-700"><svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-5 h-5"><path d="M12 5v14M5 12h14"/></svg></button>
             </div>
