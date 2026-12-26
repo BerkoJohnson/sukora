@@ -395,10 +395,10 @@
                         </div>
                     </div>
                     <div>
-                        <span class="text-[10px] text-slate-500 font-semibold uppercase">House / dormitory</span>
+                        <span class="text-[10px] text-slate-500 font-semibold uppercase">House{% if show_dormitory %} / dormitory{% endif %}</span>
                         <div class="text-sm font-semibold text-slate-900">
                             {{ exeat.student.house.name|default:"Unassigned house" }}
-                            <span class="text-slate-600">/ {{ exeat.student.dormitory.name|default:"Not allocated" }}</span>
+                            {% if show_dormitory %}<span class="text-slate-600">/ {{ exeat.student.dormitory.name|default:"Not allocated" }}</span>{% endif %}
                         </div>
                     </div>
                 </div>
