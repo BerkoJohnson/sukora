@@ -7,7 +7,7 @@
       </svg>
     </div>
     <p class="text-xs font-medium text-slate-700">Type at least 2 characters to search</p>
-    <p class="text-[11px] text-slate-400 mt-0.5">
+    <p class="text-xs text-slate-500 mt-0.5">
       {% if is_admin_search %}{% if school_has_secondary %}Search across students, exeat passes, houses, conduct records, or commands.{% else %}Search across students, conduct records, or commands.{% endif %}{% else %}Search for basic student information and role-appropriate actions.{% endif %}
     </p>
   </div>
@@ -20,7 +20,7 @@
       </svg>
     </div>
     <p class="text-xs font-semibold text-slate-700">No results found for "<span class="text-slate-900 font-bold">{{ query }}</span>"</p>
-    <p class="text-[11px] text-slate-400 mt-1 max-w-sm mx-auto">
+    <p class="text-xs text-slate-500 mt-1 max-w-sm mx-auto">
       {% if is_admin_search %}
       {% if school_has_secondary %}Check your spelling, or search by student admission number, exeat code, house name, or actions like "exeat" or "conduct".{% else %}Check your spelling, or search by student name, admission number, or actions like "conduct".{% endif %}
       {% else %}
@@ -35,7 +35,7 @@
     <!-- Quick Actions Section -->
     {% if quick_actions %}
     <div class="p-2 bg-slate-50/60">
-      <div class="px-2 py-1 text-[10px] font-semibold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
+      <div class="px-2 py-1 text-xs font-semibold text-slate-500 uppercase tracking-wider flex items-center gap-1.5">
         <svg class="w-3 h-3 text-amber-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/>
         </svg>
@@ -63,11 +63,11 @@
             </span>
             <div class="truncate">
               <span class="text-xs font-semibold text-slate-800 group-hover:text-brand-600 transition">{{ action.title }}</span>
-              <span class="text-[11px] text-slate-400 block truncate">{{ action.description }}</span>
+              <span class="text-xs text-slate-500 block truncate">{{ action.description }}</span>
             </div>
           </div>
           <div class="flex items-center gap-2 shrink-0">
-            <span class="px-1.5 py-0.5 text-[9px] font-semibold rounded border {{ action.badge_color }}">{{ action.badge }}</span>
+            <span class="px-1.5 py-0.5 text-xs font-semibold rounded border {{ action.badge_color }}">{{ action.badge }}</span>
             <svg class="w-3.5 h-3.5 text-slate-300 group-hover:text-brand-500 group-hover:translate-x-0.5 transition" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/>
             </svg>
@@ -80,14 +80,14 @@
 
     {% if teacher_students %}
     <div class="p-2">
-      <div class="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400 flex items-center justify-between">
+      <div class="px-2 py-1 text-xs font-semibold uppercase tracking-wider text-slate-500 flex items-center justify-between">
         <div class="flex items-center gap-1.5">
           <svg class="w-3 h-3 text-sky-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z"/>
           </svg>
           <span>Find student · read-only lookup</span>
         </div>
-        {% if shows_pass_check %}<span class="text-[10px] text-slate-400 font-normal">Active Pass Check</span>{% endif %}
+        {% if shows_pass_check %}<span class="text-xs text-slate-500 font-normal">Active Pass Check</span>{% endif %}
       </div>
       <div class="space-y-1.5 mt-1">
         {% for student in teacher_students %}
@@ -103,15 +103,15 @@
             <div class="truncate">
               <div class="flex items-center gap-2">
                 <span class="text-xs font-semibold text-slate-800">{{ student.full_name }}</span>
-                <span class="font-mono text-[10px] text-slate-400 bg-slate-100 px-1 py-0.2 rounded">{{ student.admission_no }}</span>
+                <span class="font-mono text-xs text-slate-600 bg-slate-100 px-1 py-0.2 rounded">{{ student.admission_no }}</span>
                 {% if not student.uses_secondary_records %}
                 {% elif student.residency == 'Boarding' %}
-                  <span class="text-[9px] font-semibold px-1 py-0.2 rounded bg-indigo-50 text-indigo-700 border border-indigo-200">Boarder</span>
+                  <span class="text-xs font-semibold px-1 py-0.2 rounded bg-indigo-50 text-indigo-700 border border-indigo-200">Boarder</span>
                 {% else %}
-                  <span class="text-[9px] font-semibold px-1 py-0.2 rounded bg-amber-50 text-amber-700 border border-amber-200">Day</span>
+                  <span class="text-xs font-semibold px-1 py-0.2 rounded bg-amber-50 text-amber-700 border border-amber-200">Day</span>
                 {% endif %}
               </div>
-              <div class="text-[11px] text-slate-500 truncate mt-0.5">
+              <div class="text-xs text-slate-500 truncate mt-0.5">
                 {% if student.uses_secondary_records %}
                 <span>{{ student.house }}</span>
                 {% if student.class_group and student.class_group != 'Unassigned' %} · <span>{{ student.class_group }}</span>{% endif %}
@@ -120,7 +120,7 @@
                 {% endif %}
               </div>
               {% if student.uses_secondary_records and student.housemaster_name %}
-              <div class="text-[10px] text-slate-600 truncate mt-0.5 flex items-center gap-1.5">
+              <div class="text-xs text-slate-600 truncate mt-0.5 flex items-center gap-1.5">
                 <span class="font-medium text-slate-700">HM:</span>
                 <span>{{ student.housemaster_name }}</span>
                 {% if student.housemaster_phone %}
@@ -137,7 +137,7 @@
           <div class="flex items-center gap-1.5 self-end sm:self-center shrink-0">
             <!-- Pass Status Badge -->
             {% if student.uses_secondary_records %}
-            <span class="px-2 py-0.5 text-[10px] font-bold rounded-full border
+            <span class="px-2 py-0.5 text-xs font-bold rounded-full border
               {% if student.pass_status.state == 'out' %}bg-sky-50 text-sky-700 border-sky-200
               {% elif student.pass_status.state == 'overdue' %}bg-rose-50 text-rose-700 border-rose-200
               {% elif student.pass_status.state == 'awaiting_exit' %}bg-emerald-50 text-emerald-700 border-emerald-200
@@ -149,14 +149,14 @@
 
             {% if not student.uses_secondary_records or student.pass_status.state in 'none returned unverified' %}
             <a href="{% url 'core:teacher_incident_create' %}?student_id={{ student.id }}&category=absent"
-               class="px-2 py-1 text-[10px] font-bold rounded bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 transition whitespace-nowrap"
+               class="px-2 py-1 text-xs font-bold rounded bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 transition whitespace-nowrap"
                title="Report unexcused class absence for {{ student.full_name }}">
               Report absence
             </a>
             {% endif %}
 
             <a href="{% url 'core:teacher_student_lookup' %}?q={{ student.admission_no|urlencode }}"
-               class="px-2 py-1 text-[10px] font-semibold rounded bg-slate-100 hover:bg-slate-200 text-slate-700 transition"
+               class="px-2 py-1 text-xs font-semibold rounded bg-slate-100 hover:bg-slate-200 text-slate-700 transition"
                title="Open full timeline check">
               Timeline →
             </a>
@@ -170,7 +170,7 @@
     <!-- Students Section -->
     {% if students %}
     <div class="p-2">
-      <div class="px-2 py-1 text-[10px] font-semibold text-slate-400 uppercase tracking-wider flex items-center justify-between">
+      <div class="px-2 py-1 text-xs font-semibold text-slate-500 uppercase tracking-wider flex items-center justify-between">
         <div class="flex items-center gap-1.5">
           <svg class="w-3 h-3 text-sky-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z"/>
@@ -178,9 +178,9 @@
           <span>Students ({{ students|length }})</span>
         </div>
         {% if is_admin_search %}
-        <span class="text-[10px] text-slate-400 font-normal">Actions: Records{% if school_has_secondary %} · Exeat{% endif %} · Conduct</span>
+        <span class="text-xs text-slate-500 font-normal normal-case tracking-normal">Actions: Records{% if school_has_secondary %} · Exeat{% endif %} · Conduct</span>
         {% else %}
-        <span class="text-[10px] text-slate-400 font-normal">Basic info · View-only</span>
+        <span class="text-xs text-slate-500 font-normal">Basic info · View-only</span>
         {% endif %}
       </div>
       <div class="space-y-1 mt-1">
@@ -201,20 +201,20 @@
             <div class="min-w-0 flex-1">
               <div class="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1">
                 <span class="block min-w-0 max-w-full truncate text-xs font-semibold text-slate-800">{{ student.full_name }}</span>
-                <span class="shrink-0 rounded-md bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] text-slate-500">{{ student.admission_no }}</span>
+                <span class="shrink-0 rounded-md bg-slate-100 px-1.5 py-0.5 font-mono text-xs text-slate-600">{{ student.admission_no }}</span>
                 {% if not student.uses_secondary_records %}
                 {% elif student.residency == 'Boarding' %}
-                  <span class="shrink-0 whitespace-nowrap rounded-full border border-indigo-200 bg-indigo-50 px-1.5 py-0.5 text-[9px] font-semibold text-indigo-700">Boarder</span>
+                  <span class="shrink-0 whitespace-nowrap rounded-full border border-indigo-200 bg-indigo-50 px-1.5 py-0.5 text-xs font-semibold text-indigo-700">Boarder</span>
                 {% else %}
-                  <span class="shrink-0 whitespace-nowrap rounded-full border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-[9px] font-semibold text-amber-700">Day</span>
+                  <span class="shrink-0 whitespace-nowrap rounded-full border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-xs font-semibold text-amber-700">Day</span>
                 {% endif %}
               </div>
-              <div class="mt-1 truncate text-[11px] leading-4 text-slate-500">
+              <div class="mt-1 truncate text-xs leading-4 text-slate-500">
                 {% if is_admin_search and student.uses_secondary_records %}
                   <span>{{ student.house.name|default:"No House" }}</span>
                   {% if student.dormitory %} · <span>{{ student.dormitory.name }}</span>{% endif %}
                   {% if student.class_group %} · <span>{{ student.class_group.name }}</span>{% endif %}
-                  {% if student.programme %} · <span class="text-slate-400">{{ student.programme.code|default:student.programme.name }}</span>{% endif %}
+                  {% if student.programme %} · <span class="text-slate-500">{{ student.programme.code|default:student.programme.name }}</span>{% endif %}
                 {% elif student.class_group %}
                   <span>{{ student.class_group.name }}</span>
                 {% endif %}
@@ -226,27 +226,27 @@
             {% if is_admin_search %}
               {% if can_view_student_records %}
               <a href="{% url 'core:student_record' student.pk %}"
-                 class="px-2 py-1 text-[10px] font-semibold rounded bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 transition"
+                 class="px-2 py-1 text-xs font-semibold rounded bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 transition"
                  title="View full record for {{ student.full_name }}">
                 Record
               </a>
               {% endif %}
               {% if can_search_create_exeat and student.uses_secondary_records and student.residency == 'Boarding' %}
               <a href="{% url 'core:exeat_create' %}?student_id={{ student.id }}" 
-                 class="px-2 py-1 text-[10px] font-semibold rounded bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 transition"
+                 class="px-2 py-1 text-xs font-semibold rounded bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 transition"
                  title="Issue Exeat for {{ student.full_name }}">
                 + Exeat
               </a>
               {% endif %}
               {% if can_search_manage_conduct %}
               <a href="{% url 'core:incident_create' %}?student_id={{ student.id }}" 
-                 class="px-2 py-1 text-[10px] font-semibold rounded bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 transition"
+                 class="px-2 py-1 text-xs font-semibold rounded bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 transition"
                  title="Record Conduct Incident for {{ student.full_name }}">
                 + Incident
               </a>
               {% endif %}
             {% else %}
-              <span class="px-2 py-1 text-[10px] font-medium rounded bg-slate-100 text-slate-600 border border-slate-200">
+              <span class="px-2 py-1 text-xs font-medium rounded bg-slate-100 text-slate-600 border border-slate-200">
                 View-only
               </span>
             {% endif %}
@@ -259,7 +259,7 @@
 
     {% if exeats %}
     <div class="p-2">
-      <div class="px-2 py-1 text-[10px] font-semibold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
+      <div class="px-2 py-1 text-xs font-semibold text-slate-500 uppercase tracking-wider flex items-center gap-1.5">
         <svg class="w-3 h-3 text-emerald-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
         </svg>
@@ -276,24 +276,24 @@
               </svg>
             </div>
             <div class="truncate">
-              <div class="flex items-center gap-2">
+              <div class="flex flex-wrap items-center gap-x-2">
                 <span class="font-mono text-xs font-bold text-slate-800 group-hover:text-brand-600 transition">{{ exeat.exeat_number }}</span>
                 <span class="text-xs text-slate-700 truncate">{{ exeat.student.full_name }}</span>
               </div>
-              <div class="text-[11px] text-slate-400 truncate mt-0.5">
+              <div class="text-xs text-slate-500 truncate mt-0.5">
                 <span>{{ exeat.get_exeat_type_display }}</span> · <span>Destination: {{ exeat.destination }}</span>
               </div>
             </div>
           </div>
           <div class="flex items-center gap-2 shrink-0">
             {% if exeat.status == 'Approved' %}
-              <span class="px-1.5 py-0.5 text-[9px] font-semibold rounded bg-emerald-50 text-emerald-700 border border-emerald-200">{{ exeat.get_status_display }}</span>
+              <span class="px-1.5 py-0.5 text-xs font-semibold rounded bg-emerald-50 text-emerald-700 border border-emerald-200">{{ exeat.get_status_display }}</span>
             {% elif exeat.status == 'Pending' %}
-              <span class="px-1.5 py-0.5 text-[9px] font-semibold rounded bg-amber-50 text-amber-700 border border-amber-200">Pending</span>
+              <span class="px-1.5 py-0.5 text-xs font-semibold rounded bg-amber-50 text-amber-700 border border-amber-200">Pending</span>
             {% elif exeat.status == 'Rejected' %}
-              <span class="px-1.5 py-0.5 text-[9px] font-semibold rounded bg-rose-50 text-rose-700 border border-rose-200">Rejected</span>
+              <span class="px-1.5 py-0.5 text-xs font-semibold rounded bg-rose-50 text-rose-700 border border-rose-200">Rejected</span>
             {% else %}
-              <span class="px-1.5 py-0.5 text-[9px] font-semibold rounded bg-slate-100 text-slate-600 border border-slate-200">{{ exeat.status }}</span>
+              <span class="px-1.5 py-0.5 text-xs font-semibold rounded bg-slate-100 text-slate-600 border border-slate-200">{{ exeat.status }}</span>
             {% endif %}
             <svg class="w-3.5 h-3.5 text-slate-300 group-hover:text-brand-500 group-hover:translate-x-0.5 transition" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/>
@@ -308,7 +308,7 @@
     <!-- Housing & Dormitories Section -->
     {% if houses or dormitories %}
     <div class="p-2">
-      <div class="px-2 py-1 text-[10px] font-semibold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
+      <div class="px-2 py-1 text-xs font-semibold text-slate-500 uppercase tracking-wider flex items-center gap-1.5">
         <svg class="w-3 h-3 text-purple-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"/>
         </svg>
@@ -324,7 +324,7 @@
               <span class="text-xs font-semibold text-slate-800 group-hover:text-brand-600 transition block truncate">{{ house.name }}</span>
             </div>
           </div>
-          <span class="text-[9px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">House</span>
+          <span class="text-xs font-semibold px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">House</span>
         </a>
         {% endfor %}
         {% for dorm in dormitories %}
@@ -334,10 +334,10 @@
             <span class="w-6 h-6 rounded bg-indigo-50 text-indigo-700 flex items-center justify-center font-bold text-xs shrink-0">D</span>
             <div class="truncate">
               <span class="text-xs font-semibold text-slate-800 group-hover:text-brand-600 transition block truncate">{{ dorm.name }}</span>
-              <span class="text-[10px] text-slate-400 truncate">{{ dorm.get_gender_display }} · {{ dorm.house.name }}</span>
+              <span class="text-xs text-slate-500 truncate">{{ dorm.get_gender_display }} · {{ dorm.house.name }}</span>
             </div>
           </div>
-          <span class="text-[9px] font-semibold px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700">Dorm</span>
+          <span class="text-xs font-semibold px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700">Dorm</span>
         </a>
         {% endfor %}
       </div>
@@ -347,7 +347,7 @@
     <!-- Conduct & Logs Section -->
     {% if conduct_records %}
     <div class="p-2">
-      <div class="px-2 py-1 text-[10px] font-semibold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
+      <div class="px-2 py-1 text-xs font-semibold text-slate-500 uppercase tracking-wider flex items-center gap-1.5">
         <svg class="w-3 h-3 text-amber-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/>
         </svg>
@@ -368,18 +368,18 @@
                 <span class="text-xs font-semibold text-slate-800 group-hover:text-brand-600 transition">{{ record.offense }}</span>
                 <span class="text-xs text-slate-500">· {{ record.student.full_name }}</span>
               </div>
-              <div class="text-[11px] text-slate-400 truncate mt-0.5">
+              <div class="text-xs text-slate-500 truncate mt-0.5">
                 <span>Sanction: {{ record.action_taken }}</span>
               </div>
             </div>
           </div>
           <div class="flex items-center gap-2 shrink-0">
             {% if record.severity == 'Critical' %}
-              <span class="px-1.5 py-0.5 text-[9px] font-semibold rounded bg-rose-50 text-rose-700 border border-rose-200">Critical</span>
+              <span class="px-1.5 py-0.5 text-xs font-semibold rounded bg-rose-50 text-rose-700 border border-rose-200">Critical</span>
             {% elif record.severity == 'Major' %}
-              <span class="px-1.5 py-0.5 text-[9px] font-semibold rounded bg-amber-50 text-amber-700 border border-amber-200">Major</span>
+              <span class="px-1.5 py-0.5 text-xs font-semibold rounded bg-amber-50 text-amber-700 border border-amber-200">Major</span>
             {% else %}
-              <span class="px-1.5 py-0.5 text-[9px] font-semibold rounded bg-blue-50 text-blue-700 border border-blue-200">Minor</span>
+              <span class="px-1.5 py-0.5 text-xs font-semibold rounded bg-blue-50 text-blue-700 border border-blue-200">Minor</span>
             {% endif %}
             <svg class="w-3.5 h-3.5 text-slate-300 group-hover:text-brand-500 group-hover:translate-x-0.5 transition" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/>
@@ -394,8 +394,8 @@
   </div>
 
   <!-- Bottom status bar -->
-  <div class="px-3.5 py-2 bg-slate-50/80 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-400 select-none">
+  <div class="px-3.5 py-2 bg-slate-50/80 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500 select-none">
     <span>Found <strong class="text-slate-700 font-semibold">{{ total_results }}</strong> result{{ total_results|pluralize }}</span>
-    <span class="hidden sm:inline">Press <kbd class="px-1 py-0.5 bg-white border border-slate-200 rounded font-mono text-[9px] text-slate-500">ESC</kbd> to close</span>
+    <span class="hidden sm:inline">Press <kbd class="px-1 py-0.5 bg-white border border-slate-200 rounded font-mono text-xs text-slate-500">ESC</kbd> to close</span>
   </div>
 {% endif %}

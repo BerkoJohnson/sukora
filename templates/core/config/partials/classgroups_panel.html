@@ -4,7 +4,7 @@
       <h2 class="text-sm font-bold text-slate-800">Classgroups</h2>
       <p class="text-xs text-slate-500">{% if school_has_secondary %}Classes and programmes{% else %}Classes in each level{% endif %}</p>
     </div>
-    <button type="button" data-open-config-modal="classgroup" aria-label="Add class group" title="Add class group" class="inline-flex w-9 h-9 items-center justify-center rounded-lg bg-emerald-600 text-white hover:bg-emerald-700">
+    <button type="button" data-open-config-modal="classgroup" aria-label="Add class group" title="Add class group" class="inline-flex w-9 h-9 items-center justify-center rounded-lg bg-brand-600 text-white hover:bg-brand-700">
       <svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>
     </button>
   </div>
@@ -14,7 +14,7 @@
       <span class="font-semibold">{{ item.name }}</span>
       <div class="flex shrink-0 items-center gap-2">
         <span class="text-xs text-slate-500">{{ item.get_school_level_display|default:"SHS" }} {% if school_has_secondary %}· {{ item.programme.name|default:"No programme" }}{% endif %}{% if item.campus %} · {{ item.campus.name }}{% endif %}</span>
-        <button type="button" data-edit-config-modal="classgroup" data-id="{{ item.pk }}" data-school_level="{{ item.school_level|default:'SHS' }}" data-grade_number="{{ item.grade_number|default:item.form_level|default:'1' }}" data-stream="{{ item.stream|default:item.division_number|default:'' }}" data-programme="{{ item.programme_id|default:'' }}" data-campus="{{ item.campus_id|default:'' }}" aria-label="Edit {{ item.name }}" title="Edit" class="inline-flex w-9 h-9 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-emerald-50 hover:text-emerald-700">
+        <button type="button" data-edit-config-modal="classgroup" data-id="{{ item.pk }}" data-school_level="{{ item.school_level|default:'SHS' }}" data-grade_number="{{ item.grade_number|default:item.form_level|default:'1' }}" data-stream="{{ item.stream|default:item.division_number|default:'' }}" data-programme="{{ item.programme_id|default:'' }}" data-campus="{{ item.campus_id|default:'' }}" aria-label="Edit {{ item.name }}" title="Edit" class="inline-flex w-9 h-9 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-brand-50 hover:text-brand-700">
           <svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
         </button>
         <button type="button" data-delete-config-modal="classgroup" data-id="{{ item.pk }}" data-name="{{ item.name }}" aria-label="Remove {{ item.name }}" title="Remove" class="inline-flex w-9 h-9 items-center justify-center rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50">

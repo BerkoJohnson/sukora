@@ -31,7 +31,7 @@
             {% endif %}
           </div>
           <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">
-            {{ current_session.get_session_type_display }} · {{ current_session.date|date:"l, M d, Y" }}
+            {{ current_session.get_session_type_display }} · {{ current_session.date|date:"l, d M Y" }}
             {% if current_session.conducted_by %}
               · Conducted by <strong class="text-slate-700 dark:text-slate-300 font-medium">{{ current_session.conducted_by.full_name }}</strong>
             {% endif %}
