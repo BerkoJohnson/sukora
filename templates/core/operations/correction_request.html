@@ -9,7 +9,7 @@
     <h1 class="mt-1 text-xl font-bold text-slate-900">{{ entry.student.full_name }}</h1>
     <p class="mt-1 text-sm text-slate-600">
       {{ entry.session.get_session_type_display }} · {{ entry.session.session_date|date:"d M Y" }} ·
-      current mark <span class="font-semibold">{{ entry.get_status_display }}</span>
+      current mark <span class="font-semibold">{% if entry.status == 'Absent' and entry.absence_follow_ups.all.0.status != 'Pending' %}Absent{% else %}{{ entry.get_status_display }}{% endif %}</span>
     </p>
   </div>
 

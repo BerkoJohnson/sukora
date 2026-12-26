@@ -392,6 +392,7 @@ from .services.occupancy import (
     format_bed_label,
 )
 from .context_processors import invalidate_header_context_cache
+from .dialog_forms import add_form_errors, dialog_form
 from .services.placement import (
     _placement_snapshot,
     allocate_room_beds,
@@ -1684,8 +1685,11 @@ def exeat_approvals_hub_view(request):
 
     now = timezone.now()
     for exeat in exeats_page:
-        # High risk: departure scheduled in the past or within 2 hours
-        exeat.is_high_risk = exeat.expected_departure <= now or (exeat.expected_departure - now).total_seconds() < 7200
+        # Approvers should see at a glance that a departure is close or missed.
+        if exeat.expected_departure <= now:
+            exeat.departure_notice = "Departure time passed"
+        elif exeat.expected_departure - now < timezone.timedelta(hours=2):
+            exeat.departure_notice = "Leaving soon"
         exeat.has_placement_gap = not exeat.student.house_id or not exeat.student.dormitory_id
         exeat.policy_evaluation = evaluate_exeat_policy(exeat)
         if exeat.policy_evaluation.get("missing_confirmations"):
@@ -4282,6 +4286,7 @@ def student_registration_options_view(request):
         request, other_roles=SCHOOL_WIDE_BOARDING_ROLES
     )
     option_type = request.GET.get("type")
+    extra = {}
     if option_type == "class_groups":
         # Keep this in step with StudentRegistrationForm: classes with no
         # programme are valid values for the model, so they must be offered
@@ -4354,6 +4359,11 @@ def student_registration_options_view(request):
             dormitory.pk,
             include_room_id=include_room_id,
         )
+        # The form asks boarders for a room once the dormitory has any, even
+        # when all of them are full.
+        extra["needs_room"] = DormitoryRoom.objects.filter(
+            dormitory=dormitory
+        ).exists()
     elif option_type == "beds":
         try:
             room_id = uuid.UUID(request.GET.get("room_id", ""))
@@ -4454,7 +4464,10 @@ def student_registration_options_view(request):
         return HttpResponseBadRequest("An option type is required.")
 
     return JsonResponse(
-        {"results": [{"id": str(option.pk), "name": option.name} for option in options]}
+        {
+            "results": [{"id": str(option.pk), "name": option.name} for option in options],
+            **extra,
+        }
     )
 
 
@@ -4617,7 +4630,7 @@ def student_record_view(request, student_pk, contact_form=None):
         "corrected_by",
         "roll_call_entry",
         "roll_call_follow_up",
-    ).order_by("-created_at")
+    ).prefetch_related("roll_call_entry__absence_follow_ups").order_by("-created_at")
     roll_call_entries = (
         student.roll_call_entries.select_related(
             "session",
@@ -10958,6 +10971,7 @@ def delete_configuration_entity_view(request, entity, entity_id):
     return redirect(_configuration_return_url(request, entity))
 
 
+@dialog_form
 @login_required
 @role_required(StaffRole.ADMIN)
 @require_POST
@@ -11012,11 +11026,7 @@ def save_configuration_entity_view(request, entity, entity_id=None):
         form.fields["form_master_classes"].queryset = ClassGroup.objects.all()
         form.fields["roll_call_dormitories"].queryset = Dormitory.objects.all()
         if not form.is_valid():
-            for error in form.non_field_errors():
-                messages.error(request, error)
-            for field, errors in form.errors.items():
-                for error in errors:
-                    messages.error(request, f"{field.replace('_', ' ').title()}: {error}")
+            add_form_errors(request, form)
             return redirect(_configuration_return_url(request, entity))
 
         data = form.cleaned_data
@@ -11025,8 +11035,18 @@ def save_configuration_entity_view(request, entity, entity_id=None):
             if not data.get("password"):
                 messages.error(request, "Add a starting password for the new staff account.")
                 return redirect(_configuration_return_url(request, entity))
+        same_login_name = get_user_model().objects.filter(username=data["username"])
+        if user is not None:
+            same_login_name = same_login_name.exclude(pk=user.pk)
+        if same_login_name.exists():
+            messages.error(
+                request, "A staff account with that login name already exists."
+            )
+            return redirect(_configuration_return_url(request, entity))
         try:
-            _save_staff_account(request, data, user=user)
+            # All or nothing, so that a corrected form can be sent again.
+            with transaction.atomic():
+                _save_staff_account(request, data, user=user)
         except ValidationError as error:
             for message in error.messages:
                 messages.error(request, message)
@@ -11039,9 +11059,7 @@ def save_configuration_entity_view(request, entity, entity_id=None):
         form = GateDutyAssignmentForm(request.POST, instance=instance)
         form.instance.approved_by = request.user
         if not form.is_valid():
-            for field, errors in form.errors.items():
-                for error in errors:
-                    messages.error(request, f"{field.replace('_', ' ').title()}: {error}")
+            add_form_errors(request, form)
             return redirect(_configuration_return_url(request, entity))
         assignment = form.save(commit=False)
         assignment.approved_by = request.user
@@ -11067,9 +11085,7 @@ def save_configuration_entity_view(request, entity, entity_id=None):
     instance = get_object_or_404(model, pk=entity_id) if entity_id else None
     form = form_class(request.POST, request.FILES, instance=instance)
     if not form.is_valid():
-        for field, errors in form.errors.items():
-            for error in errors:
-                messages.error(request, f"{field.replace('_', ' ').title()}: {error}")
+        add_form_errors(request, form)
         return redirect(_configuration_return_url(request, entity))
 
     try:
@@ -11093,6 +11109,7 @@ def save_configuration_entity_view(request, entity, entity_id=None):
     return redirect(_configuration_return_url(request, entity))
 
 
+@dialog_form
 @login_required
 @tenant_feature_required("boarding_management")
 @role_required(StaffRole.ADMIN)
@@ -12546,6 +12563,7 @@ def sms_inbound_webhook_view(request):
     return JsonResponse({"status": result})
 
 
+@dialog_form
 @login_required
 @tenant_feature_required("boarding_management")
 @role_required(*DOMESTIC_LEADERSHIP_ROLES)
@@ -12627,6 +12645,7 @@ def dormitory_capacity_exceptions_view(request):
     )
 
 
+@dialog_form
 @login_required
 @role_required(StaffRole.ADMIN)
 @require_http_methods(["GET", "POST"])
@@ -12698,6 +12717,7 @@ def school_identity_settings_view(request):
     return redirect(_configuration_return_url(request, "school_identity"))
 
 
+@dialog_form
 @login_required
 @role_required(StaffRole.ADMIN)
 @school_level_required("movement_safety")
