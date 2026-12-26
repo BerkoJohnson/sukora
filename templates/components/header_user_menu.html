@@ -1,6 +1,6 @@
 <!-- TOP COMMAND BAR: LOGGED-IN USER OPTIONS MENU -->
 <div class="relative"
-     x-data="{ userMenuOpen: false, themeMode: document.documentElement.dataset.themeMode || 'system', modalPositionMode: document.documentElement.dataset.modalPositionMode || 'popover' }"
+     x-data="{ userMenuOpen: false, themeMode: document.documentElement.dataset.themeMode || 'system', modalPositionMode: document.documentElement.dataset.modalPositionMode || 'centered' }"
      @click.outside="userMenuOpen = false"
      @keydown.escape.window="userMenuOpen = false">
     
@@ -216,7 +216,7 @@
                 <option value="centered">Always center on screen</option>
             </select>
             <p class="mt-1.5 text-xs text-slate-500">
-                Compact prompts open at your click; large forms stay centered.
+                Near button opens small prompts at your click; large forms stay centered.
             </p>
         </div>
 

@@ -51,7 +51,7 @@
       const savedModalMode = localStorage.getItem('modalPositionMode');
       const modalPositionMode = ['popover', 'centered'].includes(savedModalMode)
         ? savedModalMode
-        : 'popover';
+        : 'centered';
       document.documentElement.dataset.modalPositionMode = modalPositionMode;
       window.setModalPositionMode = function (mode) {
         if (['popover', 'centered'].includes(mode)) {

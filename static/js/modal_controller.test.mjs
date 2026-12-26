@@ -82,6 +82,7 @@ function loadController(dialogs, confirmResult = true, envOptions = {}) {
       if (selector === "dialog[data-modal-open-on-swap]") {
         return dialogs.filter((dialog) => dialog.dataset.modalOpenOnSwap);
       }
+      if (selector === "dialog[open]") return dialogs.filter((dialog) => dialog.open);
       return [];
     },
   };
@@ -383,5 +384,87 @@ describe("shared modal controller", () => {
     assert.equal(confirmDialog.open, false);
     assert.equal(submitted, 1);
     assert.equal(form.dataset.confirmBypass, "1");
+  });
+
+  const pressed = (id) => ({
+    id,
+    dataset: {},
+    closest(selector) {
+      return selector === "#" + id ? this : null;
+    },
+  });
+
+  it("asks about unsaved changes in the shared confirmation dialog, not a browser prompt", () => {
+    for (const mode of ["popover", "centered"]) {
+      const form = { dataset: { dirty: "true" } };
+      const dialog = createDialog("config-dialog", { modalCompact: "" }, [form]);
+      const confirmDialog = createDialog("shared-confirm-dialog");
+      const env = loadController([dialog, confirmDialog], true, { modalPositionMode: mode });
+      env.window.confirm = () => assert.fail("browser prompt used");
+      const anchor = { getBoundingClientRect: () => ({ left: 0, right: 90, top: 0, bottom: 30 }) };
+      env.controller.open(dialog, { anchor });
+
+      env.controller.close(dialog);
+      assert.equal(dialog.open, true);
+      assert.equal(confirmDialog.showModalCalls, 1);
+
+      // Backing out keeps the form and what was typed.
+      env.dispatch("click", { target: confirmDialog });
+      env.dispatch("close", { target: confirmDialog });
+      assert.equal(confirmDialog.open, false);
+      assert.equal(dialog.open, true);
+      assert.equal(form.dataset.dirty, "true");
+
+      env.controller.close(dialog);
+      env.dispatch("click", { target: pressed("shared-confirm-accept") });
+      assert.equal(confirmDialog.open, false);
+      assert.equal(dialog.open, false);
+      assert.equal(form.dataset.dirty, "false");
+    }
+  });
+
+  it("leaves Escape to the confirmation dialog while it is open above a popover", () => {
+    const dialog = createDialog("config-dialog", { modalCompact: "" });
+    const confirmDialog = createDialog("shared-confirm-dialog");
+    const { controller, dispatch } = loadController([dialog, confirmDialog]);
+    controller.open(dialog, {
+      anchor: { getBoundingClientRect: () => ({ left: 0, right: 90, top: 0, bottom: 30 }) },
+    });
+    controller.open(confirmDialog);
+
+    dispatch("keydown", { key: "Escape", preventDefault: () => assert.fail("Escape taken") });
+
+    assert.equal(dialog.open, true);
+  });
+
+  it("stops the browser forcing a centered dialog shut on Escape while it has unsaved changes", () => {
+    const form = { dataset: { dirty: "true" } };
+    const dialog = createDialog("config-dialog", {}, [form]);
+    const confirmDialog = createDialog("shared-confirm-dialog");
+    const { controller, dispatch } = loadController([dialog, confirmDialog]);
+    controller.open(dialog);
+    let prevented = 0;
+    const event = { key: "Escape", preventDefault: () => { prevented += 1; } };
+
+    dispatch("keydown", event);
+    assert.equal(prevented, 1);
+    assert.equal(dialog.open, true);
+    assert.equal(confirmDialog.open, true);
+
+    controller.close(confirmDialog);
+    form.dataset.dirty = "false";
+    dispatch("keydown", event);
+    assert.equal(prevented, 1, "a clean dialog is left to the browser");
+  });
+
+  it("centers compact dialogs when no preference has been chosen", () => {
+    const dialog = createDialog("modal-classgroup", { modalCompact: "" });
+    const { controller } = loadController([dialog], true, { modalPositionMode: "" });
+    controller.open(dialog, {
+      anchor: { getBoundingClientRect: () => ({ left: 0, right: 90, top: 0, bottom: 30 }) },
+    });
+
+    assert.equal(dialog.showModalCalls, 1);
+    assert.equal(dialog.showCalls, 0);
   });
 });
