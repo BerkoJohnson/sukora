@@ -113,6 +113,12 @@ class DashboardViewTests(TestCase):
         self.assertContains(response, "Unassigned staff")
         self.assertNotContains(response, "Student Population")
 
+    def test_sign_in_page_makes_no_unchecked_status_claim(self):
+        response = self.client.get(reverse("core:login"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertNotContains(response, "systems operational")
+
     def test_dashboard_login_required(self):
         """Unauthenticated requests should redirect to login."""
         response = self.client.get("/")

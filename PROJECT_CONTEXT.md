@@ -249,6 +249,8 @@ Do not use this as a second task plan or copy unrelated task details into it.
 
 ## Admin Browser QA Follow-up — Housing Placement and Registry Filters (2026-11-30)
 - Dashboard capacity occupancy counts active boarders assigned to a matching dormitory; completed bed placement separately requires matching dormitory, room, and bed assignments. House cards expose both dorm-assigned boarders and room/bed placement gaps.
+- The dashboard's Town/day, Weekend and medical leave figures count only students who are out now, by the same rule as "Currently out" (`confirmed_out_exeat_filter`). They are not totals of past requests.
+- `core/config/hub.html` holds every dialog at once, so each form built in the configuration view needs its own `auto_id` (`config-<dialog>-%s`). Test: `core.test_sms.SMSConfigurationViewTests`.
 - Student Registry filter labels include house, dormitory, and dormitory gender; room labels trim trailing commas for display. Exeat destinations remain free text; no validation rule is defined.
 - **Verification:** `core.test_house_roster_placement core.test_student_registry` passed (77 tests) using the isolated `shs_scratch7_settings`; `manage.py check` passed during the run; `npm run test:js` passed (50 tests); Tailwind compiled successfully to a temporary output file.
 

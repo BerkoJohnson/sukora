@@ -576,10 +576,42 @@ class DashboardAndViewQueryCollapseTests(TestCase):
         self.assertEqual(response.context["active_out"], 2)
         self.assertEqual(response.context["overdue_count"], 1)
         self.assertEqual(len(response.context["overdue_students"]), 1)
-        self.assertEqual(response.context["medical_exeats_count"], 1)
+        # The medical request is still pending, so nobody is out on medical leave.
+        self.assertEqual(response.context["medical_exeats_count"], 0)
         self.assertEqual(response.context["town_exeats_count"], 1)
         self.assertEqual(response.context["weekend_exeats_count"], 1)
         self.assertLessEqual(len(ctx), 30)
+
+    def test_dashboard_exeat_type_counts_only_include_students_who_are_out(self):
+        pending_medical = Exeat.objects.get(exeat_type=Exeat.ExeatType.MEDICAL)
+        out_town = Exeat.objects.get(exeat_type=Exeat.ExeatType.TOWN)
+        out_weekend = Exeat.objects.get(exeat_type=Exeat.ExeatType.WEEKEND)
+        now = timezone.now()
+        Exeat.objects.filter(pk=pending_medical.pk).update(
+            status=Exeat.Status.REJECTED
+        )
+        Exeat.objects.filter(pk=out_weekend.pk).update(status=Exeat.Status.CANCELLED)
+        ExeatMovement.objects.filter(exeat=out_town).update(actual_return=now)
+        self.client.force_login(self.admin)
+
+        response = self.client.get(reverse("core:dashboard"))
+
+        self.assertEqual(response.context["active_out"], 0)
+        self.assertEqual(response.context["medical_exeats_count"], 0)
+        self.assertEqual(response.context["town_exeats_count"], 0)
+        self.assertEqual(response.context["weekend_exeats_count"], 0)
+
+        Exeat.objects.filter(pk=pending_medical.pk).update(
+            status=Exeat.Status.APPROVED
+        )
+        pending_medical.refresh_from_db()
+        ExeatMovement.objects.create(exeat=pending_medical, actual_departure=now)
+
+        response = self.client.get(reverse("core:dashboard"))
+
+        self.assertEqual(response.context["active_out"], 1)
+        self.assertEqual(response.context["medical_exeats_count"], 1)
+        self.assertContains(response, "Out on medical leave")
 
     def test_exeat_list_htmx_skips_houses_and_chip_queries(self):
         self.client.force_login(self.admin)

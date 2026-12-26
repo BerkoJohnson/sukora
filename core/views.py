@@ -851,13 +851,19 @@ def _boarding_dashboard_context(request, house_scope, profile):
             distinct=True,
         ),
         medical_exeats_count=Count(
-            "id", filter=Q(exeat_type=Exeat.ExeatType.MEDICAL), distinct=True
+            "id",
+            filter=confirmed_out_q & Q(exeat_type=Exeat.ExeatType.MEDICAL),
+            distinct=True,
         ),
         town_exeats_count=Count(
-            "id", filter=Q(exeat_type=Exeat.ExeatType.TOWN), distinct=True
+            "id",
+            filter=confirmed_out_q & Q(exeat_type=Exeat.ExeatType.TOWN),
+            distinct=True,
         ),
         weekend_exeats_count=Count(
-            "id", filter=Q(exeat_type=Exeat.ExeatType.WEEKEND), distinct=True
+            "id",
+            filter=confirmed_out_q & Q(exeat_type=Exeat.ExeatType.WEEKEND),
+            distinct=True,
         ),
     )
     pending_exeats = exeat_counts["pending_exeats"] or 0
@@ -871,7 +877,7 @@ def _boarding_dashboard_context(request, house_scope, profile):
         else Exeat.objects.none()
     )
 
-    # 3. Categorical Exeat Metrics
+    # 3. Students out now, by exeat type
     medical_exeats_count = exeat_counts["medical_exeats_count"] or 0
     town_exeats_count = exeat_counts["town_exeats_count"] or 0
     weekend_exeats_count = exeat_counts["weekend_exeats_count"] or 0
@@ -10228,30 +10234,34 @@ def configuration_hub_view(request):
         per_page=10,
     )
 
-    config_term_form = AcademicTermForm()
+    # The page holds every dialog at once, so each form needs its own field ids.
+    # Without them a label points to the same-named field in another dialog.
+    config_term_form = AcademicTermForm(auto_id="config-term-%s")
     _bind_choices(config_term_form.fields["academic_year"], all_academic_years)
 
-    config_period_form = AcademicPeriodForm()
+    config_period_form = AcademicPeriodForm(auto_id="config-period-%s")
     _bind_choices(config_period_form.fields["academic_year"], all_academic_years)
 
-    config_dormitory_form = DormitoryForm()
+    config_dormitory_form = DormitoryForm(auto_id="config-dormitory-%s")
     _bind_choices(config_dormitory_form.fields["house"], all_houses_list)
 
-    config_room_form = DormitoryRoomForm()
+    config_room_form = DormitoryRoomForm(auto_id="config-room-%s")
     _bind_choices(
         config_room_form.fields["dormitory"], all_dormitories_for_rooms
     )
 
-    config_classgroup_form = ClassGroupForm()
+    config_classgroup_form = ClassGroupForm(auto_id="config-classgroup-%s")
     _bind_choices(config_classgroup_form.fields["programme"], all_programmes)
 
-    config_capacity_exception_form = DormitoryCapacityExceptionForm()
+    config_capacity_exception_form = DormitoryCapacityExceptionForm(
+        auto_id="config-capacity-%s"
+    )
     _bind_choices(
         config_capacity_exception_form.fields["dormitory"],
         all_dormitories_by_house,
     )
 
-    config_staff_form = StaffAccountForm()
+    config_staff_form = StaffAccountForm(auto_id="config-staff-%s")
     can_name_headmaster = can_manage_headmasters(request.user)
     if not can_name_headmaster:
         config_staff_form.fields["role"].choices = [
@@ -10269,7 +10279,7 @@ def configuration_hub_view(request):
     )
 
     school_config = SchoolConfiguration.get_solo()
-    config_department_form = DepartmentForm()
+    config_department_form = DepartmentForm(auto_id="config-department-%s")
     if not school_config.has_secondary_levels:
         del config_department_form.fields["programmes"]
     if not school_config.has_subject_departments:
@@ -10292,17 +10302,23 @@ def configuration_hub_view(request):
         "classgroups": classgroups,
         "classgroups_query": classgroups_query,
         "staff_accounts": staff_accounts,
-        "config_year_form": AcademicYearForm(),
+        "config_year_form": AcademicYearForm(auto_id="config-year-%s"),
         "config_term_form": config_term_form,
         "config_period_form": config_period_form,
-        "config_exeat_category_form": ExeatCategoryForm(),
-        "config_gate_assignment_form": GateDutyAssignmentForm(),
-        "config_disciplinary_code_form": DisciplinaryCodeForm(),
-        "config_whatsapp_help_topic_form": WhatsAppHelpTopicForm(),
-        "config_programme_form": ProgrammeForm(),
+        "config_exeat_category_form": ExeatCategoryForm(auto_id="config-exeat_category-%s"),
+        "config_gate_assignment_form": GateDutyAssignmentForm(
+            auto_id="config-gate_assignment-%s"
+        ),
+        "config_disciplinary_code_form": DisciplinaryCodeForm(
+            auto_id="config-disciplinary_code-%s"
+        ),
+        "config_whatsapp_help_topic_form": WhatsAppHelpTopicForm(
+            auto_id="config-whatsapp_help_topic-%s"
+        ),
+        "config_programme_form": ProgrammeForm(auto_id="config-programme-%s"),
         "config_department_form": config_department_form,
-        "config_house_form": HouseForm(),
-        "config_campus_form": CampusForm(),
+        "config_house_form": HouseForm(auto_id="config-house-%s"),
+        "config_campus_form": CampusForm(auto_id="config-campus-%s"),
         "config_dormitory_form": config_dormitory_form,
         "config_room_form": config_room_form,
         "config_classgroup_form": config_classgroup_form,
@@ -10318,8 +10334,12 @@ def configuration_hub_view(request):
         "selected_dormitory_house": dormitory_house_filter,
         "selected_room_house": room_house_filter,
         "selected_room_dormitory": room_dormitory_filter,
-        "config_operational_form": OperationalSettingsForm(instance=get_operational_settings()),
-        "config_school_identity_form": SchoolIdentityForm(instance=school_config),
+        "config_operational_form": OperationalSettingsForm(
+            instance=get_operational_settings(), auto_id="config-operational-%s"
+        ),
+        "config_school_identity_form": SchoolIdentityForm(
+            instance=school_config, auto_id="config-identity-%s"
+        ),
         "config_capacity_exception_form": config_capacity_exception_form,
         "school_configuration": school_config,
         "active_academic_year": active_academic_year,
