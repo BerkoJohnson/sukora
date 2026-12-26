@@ -1,14 +1,13 @@
 """Authentication, onboarding invites, and device sessions."""
 from __future__ import annotations
 
-import uuid
-
 from django.conf import settings
-from django.contrib.auth import authenticate, get_user_model
+from django.contrib.auth import authenticate
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
 from django.utils import timezone
+from django.views.decorators.debug import sensitive_variables
 
 from core.api.auth import (
     enforce_token_limit,
@@ -30,27 +29,33 @@ from core.api.serializers import school_payload, staff_payload, user_payload
 from core.models import (
     APIAccessToken,
     AuditEvent,
-    HouseMaster,
+    Campus,
+    House,
     PushDevice,
     StaffInvite,
     StaffRole,
-    UserProfile,
     get_user_profile,
+    staff_role_label,
 )
-from core.services.headmaster import (
-    HEADMASTER_ACCOUNT_MESSAGE,
-    can_manage_headmasters,
-    is_headmaster,
-    require_account_change,
+from core.services.headmaster import is_headmaster
+from core.services.staff_invites import (
+    INVALID_CODE_MESSAGE,
+    InvalidCode,
+    InviteDetails,
+    attach_status,
+    cancel_invite,
+    create_invite,
+    find_open_invite,
+    invites_with_status,
+    join_address,
+    join_school,
 )
 from core.throttling import client_ip, is_rate_limited
+from tenancy.entitlements import is_subscription_read_only
 
-User = get_user_model()
 
-ONBOARDING_HOUSE_ROLES = (StaffRole.HOUSEMASTER, StaffRole.HOUSE_TUTOR)
-SELF_SERVICE_ROLES = tuple(
-    role for role in StaffRole.values if role != StaffRole.UNASSIGNED
-)
+# Invitations name their fields the way the forms do; the app adds "_id".
+INVITE_FIELD_NAMES = {"house": "house_id", "campus": "campus_id"}
 
 
 def _device_metadata(payload):
@@ -357,31 +362,39 @@ def _enforce_invite_rate_limit(request):
         )
 
 
+def _refuse_when_read_only():
+    """Signed-in requests are checked in the API base; joining is not signed in."""
+    if is_subscription_read_only():
+        raise Forbidden(
+            "This school's subscription is currently read-only. "
+            "Ask the school office for help.",
+            code="subscription_read_only",
+        )
+
+
+def _invalid_invite():
+    return APIError("invalid_invite", INVALID_CODE_MESSAGE, status=404)
+
+
 @api_endpoint(["POST"], auth=False)
+@sensitive_variables()
 def validate_invite(request):
     _enforce_invite_rate_limit(request)
+    _refuse_when_read_only()
     payload = parse_json(request)
-    raw_code = str(payload.get("code") or "")
-    invite = StaffInvite.resolve(raw_code)
+    invite = find_open_invite(str(payload.get("code") or ""))
     if invite is None:
-        raise APIError(
-            "invalid_invite",
-            "That invite code is invalid, expired, or already used.",
-            status=404,
-        )
+        raise _invalid_invite()
     return success(
         request,
         {
             "role": invite.role,
-            "role_display": invite.get_role_display(),
+            "role_display": staff_role_label(invite.role),
             "first_name": invite.first_name,
             "last_name": invite.last_name,
             "email": invite.email,
-            "house": (
-                {"id": str(invite.house_id), "name": invite.house.name}
-                if invite.house_id
-                else None
-            ),
+            "house": _named(invite.house),
+            "campus": _named(invite.campus),
             "expires_at": invite.expires_at.isoformat(),
             "school": school_payload(),
         },
@@ -389,146 +402,27 @@ def validate_invite(request):
 
 
 @api_endpoint(["POST"], auth=False)
+@sensitive_variables()
 def redeem_invite(request):
     _enforce_invite_rate_limit(request)
+    _refuse_when_read_only()
     payload = parse_json(request)
-    raw_code = str(payload.get("code") or "")
-    invite = StaffInvite.resolve(raw_code)
-    if invite is None:
-        raise APIError(
-            "invalid_invite",
-            "That invite code is invalid, expired, or already used.",
-            status=404,
-        )
-
-    username = str(payload.get("username") or "").strip()
-    password = str(payload.get("password") or "")
-    first_name = str(payload.get("first_name") or invite.first_name).strip()
-    last_name = str(payload.get("last_name") or invite.last_name).strip()
-    phone_number = str(payload.get("phone_number") or invite.phone_number).strip()
-
-    fields = {}
-    if not username:
-        fields["username"] = ["This field is required."]
-    elif len(username) > 150:
-        fields["username"] = ["Usernames must be 150 characters or fewer."]
-    elif User.objects.filter(username__iexact=username).exists():
-        fields["username"] = ["That username is already taken."]
-    if not password:
-        fields["password"] = ["This field is required."]
-    if fields:
-        raise APIError(
-            "validation_error",
-            "The request could not be processed.",
-            fields=fields,
-        )
-
-    if invite.role in ONBOARDING_HOUSE_ROLES and not invite.house_id:
-        raise APIError(
-            "invite_incomplete",
-            "This invite is missing a house assignment. Contact your administrator.",
-            status=409,
-        )
-    if (
-        invite.role in ONBOARDING_HOUSE_ROLES
-        or invite.role == StaffRole.SENIOR_HOUSEMASTER
-    ) and not phone_number:
-        raise APIError(
-            "validation_error",
-            "A phone number is required for house staff.",
-            fields={"phone_number": ["This field is required."]},
-        )
-
-    probe_user = User(username=username)
-    try:
-        validate_password(password, user=probe_user)
-    except DjangoValidationError as exc:
-        raise APIError(
-            "validation_error",
-            "The password does not meet the school's password policy.",
-            fields={"password": list(exc.messages)},
-        )
-
     metadata = _device_metadata(payload)
-    with transaction.atomic():
-        invite = StaffInvite.objects.select_for_update().get(pk=invite.pk)
-        if not invite.is_open:
-            raise Conflict("This invite has already been used or has expired.")
-        # The school may have named its Headmaster after this was sent.
-        if invite.role == StaffRole.HEADMASTER and not (
-            invite.created_by
-            and invite.created_by.is_active
-            and can_manage_headmasters(invite.created_by)
-        ):
-            raise Forbidden(HEADMASTER_ACCOUNT_MESSAGE)
-
-        # ``is_staff=True`` is what makes this a staff account. The User
-        # pre_save signal enforces the tenant's max_staff quota under the same
-        # advisory lock used by the web admin, so onboarding cannot bypass it.
-        user = User.objects.create_user(
-            username=username,
-            password=password,
-            first_name=first_name,
-            last_name=last_name,
-            email=str(payload.get("email") or invite.email).strip(),
-            is_staff=True,
-        )
-        profile, _ = UserProfile.objects.get_or_create(user=user)
-        profile.role = invite.role
-        profile.phone_number = phone_number[:17]
-        profile.save(update_fields=["role", "phone_number", "updated_at"])
-
-        if invite.role in ONBOARDING_HOUSE_ROLES or invite.role == StaffRole.SENIOR_HOUSEMASTER:
-            candidate_staff_id = (invite.staff_id or "").strip()[:30]
-            if not candidate_staff_id or HouseMaster.objects.filter(
-                staff_id__iexact=candidate_staff_id
-            ).exists():
-                candidate_staff_id = f"STF-{uuid.uuid4().hex[:8].upper()}"
-            target_house = (
-                invite.house
-                if invite.role != StaffRole.SENIOR_HOUSEMASTER
-                else None
+    try:
+        with transaction.atomic():
+            user = join_school(
+                str(payload.get("code") or ""),
+                username=str(payload.get("username") or ""),
+                password=str(payload.get("password") or ""),
+                first_name=str(payload.get("first_name") or ""),
+                last_name=str(payload.get("last_name") or ""),
+                phone_number=str(payload.get("phone_number") or ""),
+                email=str(payload.get("email") or ""),
             )
-            HouseMaster.objects.create(
-                user=user,
-                full_name=f"{first_name} {last_name}".strip() or username,
-                staff_id=candidate_staff_id,
-                phone_number=phone_number[:17],
-                house=target_house,
-                is_senior_housemaster=invite.role == StaffRole.SENIOR_HOUSEMASTER,
-            )
-            from core.models import Dormitory
-            from core.services.staff_account import sync_staff_account_lifecycle
-
-            dormitories = (
-                list(Dormitory.objects.filter(house=target_house).order_by("name"))
-                if target_house is not None
-                and invite.role in ONBOARDING_HOUSE_ROLES
-                else []
-            )
-            sync_staff_account_lifecycle(
-                user,
-                profile,
-                role=invite.role,
-                phone_number=phone_number[:17],
-                house=target_house,
-                house_provided=True,
-                dormitories=dormitories,
-                dormitories_provided=bool(dormitories),
-                actor=user,
-            )
-
-        invite.accept(user)
-        AuditEvent.record(
-            actor=user,
-            action=AuditEvent.Action.STAFF_INVITE_REDEEMED,
-            target_type="StaffInvite",
-            target_id=invite.pk,
-            summary=f"Staff invite redeemed for {username} ({invite.get_role_display()})",
-        )
-
-        token, raw_key = APIAccessToken.issue(user, **metadata)
-        enforce_token_limit(user, keep=token)
+            token, raw_key = APIAccessToken.issue(user, **metadata)
+            enforce_token_limit(user, keep=token)
+    except InvalidCode:
+        raise _invalid_invite()
 
     return success(
         request,
@@ -540,14 +434,8 @@ def redeem_invite(request):
 # ---------------------------------------------------------------------------
 # Admin: invite management
 # ---------------------------------------------------------------------------
-def _invite_status(invite):
-    if invite.revoked_at:
-        return "revoked"
-    if invite.accepted_at:
-        return "accepted"
-    if timezone.now() >= invite.expires_at:
-        return "expired"
-    return "open"
+def _named(record):
+    return {"id": str(record.pk), "name": record.name} if record else None
 
 
 def _invite_payload(invite):
@@ -555,19 +443,19 @@ def _invite_payload(invite):
         "id": str(invite.pk),
         "code_prefix": invite.code_prefix,
         "role": invite.role,
-        "role_display": invite.get_role_display(),
+        "role_display": staff_role_label(invite.role),
         "first_name": invite.first_name,
         "last_name": invite.last_name,
         "email": invite.email,
         "phone_number": invite.phone_number,
         "staff_id": invite.staff_id,
-        "house": (
-            {"id": str(invite.house_id), "name": invite.house.name}
-            if invite.house_id
-            else None
-        ),
+        "house": _named(invite.house),
+        "campus": _named(invite.campus),
+        "all_campuses": invite.all_campuses,
         "note": invite.note,
-        "status": _invite_status(invite),
+        "send_by": invite.send_by,
+        "sending": invite.sending,
+        "status": invite.status,
         "created_at": invite.created_at.isoformat(),
         "expires_at": invite.expires_at.isoformat(),
         "accepted_at": invite.accepted_at.isoformat() if invite.accepted_at else None,
@@ -577,92 +465,70 @@ def _invite_payload(invite):
     }
 
 
+def _invite_choice(model, value, field):
+    """Find the house or campus the app named, or say it was not found."""
+    if not value:
+        return None
+    try:
+        record = model.objects.filter(pk=value).first()
+    except (ValueError, DjangoValidationError):
+        record = None
+    if record is None:
+        message = f"The selected {field.removesuffix('_id')} was not found."
+        raise APIError("validation_error", message, fields={field: [message]})
+    return record
+
+
 @api_endpoint(["GET", "POST"], roles=(StaffRole.ADMIN,))
+@sensitive_variables()
 def staff_invites(request):
     if request.method == "GET":
         from core.api.base import paginate
 
-        queryset = StaffInvite.objects.select_related("house", "accepted_by").order_by(
-            "-created_at"
+        queryset = (
+            invites_with_status((request.GET.get("status") or "").strip())
+            .select_related("house", "campus", "accepted_by", "sms_delivery")
+            .order_by("-created_at")
         )
-        status_filter = (request.GET.get("status") or "").strip()
-        now = timezone.now()
-        if status_filter == "open":
-            queryset = queryset.filter(
-                revoked_at__isnull=True,
-                accepted_at__isnull=True,
-                expires_at__gt=now,
-            )
-        elif status_filter == "accepted":
-            queryset = queryset.filter(accepted_at__isnull=False)
-        elif status_filter == "revoked":
-            queryset = queryset.filter(revoked_at__isnull=False)
-        elif status_filter == "expired":
-            queryset = queryset.filter(
-                accepted_at__isnull=True, expires_at__lte=now
-            )
-        items, pagination = paginate(request, queryset, _invite_payload)
-        return success(request, items, pagination=pagination)
+        invites, pagination = paginate(request, queryset, lambda invite: invite)
+        return success(
+            request,
+            [_invite_payload(invite) for invite in attach_status(invites)],
+            pagination=pagination,
+        )
 
     payload = parse_json(request)
-    role = str(payload.get("role") or "").strip().upper()
-    if role not in SELF_SERVICE_ROLES:
-        raise APIError(
-            "validation_error",
-            "Choose a valid staff role.",
-            fields={"role": ["Choose a valid staff role."]},
-        )
-    require_account_change(request.api_user, new_role=role)
-    house_id = payload.get("house_id")
-    house = None
-    if house_id:
-        from core.models import House
-
-        house = House.objects.filter(pk=house_id).first()
-        if house is None:
-            raise APIError(
-                "validation_error",
-                "The selected house was not found.",
-                fields={"house_id": ["The selected house was not found."]},
-            )
-    if role in ONBOARDING_HOUSE_ROLES and house is None:
-        raise APIError(
-            "validation_error",
-            "Housemaster and House Tutor invites require a house.",
-            fields={"house_id": ["This field is required for the selected role."]},
-        )
-
-    phone_number = str(payload.get("phone_number") or "").strip()[:17]
-    if (
-        role in ONBOARDING_HOUSE_ROLES or role == StaffRole.SENIOR_HOUSEMASTER
-    ) and not phone_number:
-        raise APIError(
-            "validation_error",
-            "A phone number is required for house staff.",
-            fields={"phone_number": ["This field is required."]},
-        )
-
-    invite, raw_code = StaffInvite.issue(
-        role=role,
-        created_by=request.api_user,
-        house=house,
-        first_name=str(payload.get("first_name") or "").strip()[:150],
-        last_name=str(payload.get("last_name") or "").strip()[:150],
-        email=str(payload.get("email") or "").strip(),
-        phone_number=phone_number,
-        staff_id=str(payload.get("staff_id") or "").strip()[:30],
-        note=str(payload.get("note") or "").strip()[:200],
+    details = InviteDetails(
+        role=str(payload.get("role") or "").strip().upper(),
+        first_name=str(payload.get("first_name") or ""),
+        last_name=str(payload.get("last_name") or ""),
+        email=str(payload.get("email") or ""),
+        phone_number=str(payload.get("phone_number") or ""),
+        house=_invite_choice(House, payload.get("house_id"), "house_id"),
+        campus=_invite_choice(Campus, payload.get("campus_id"), "campus_id"),
+        all_campuses=payload.get("all_campuses") is True,
+        staff_id=str(payload.get("staff_id") or ""),
+        note=str(payload.get("note") or ""),
+        send_by=str(payload.get("send_by") or StaffInvite.SendBy.CODE).strip().lower(),
     )
-    AuditEvent.record(
-        actor=request.api_user,
-        action=AuditEvent.Action.STAFF_INVITE_CREATED,
-        target_type="StaffInvite",
-        target_id=invite.pk,
-        summary=f"Created {invite.get_role_display()} invite {invite.code_prefix}…",
-        after={"role": role, "house_id": str(house.pk) if house else None},
-    )
-    data = _invite_payload(invite)
-    data["code"] = raw_code
+    try:
+        invite, raw_code = create_invite(
+            details, actor=request.api_user, join_url=join_address(request)
+        )
+    except DjangoValidationError as exc:
+        fields = {
+            INVITE_FIELD_NAMES.get(name, name): messages
+            for name, messages in exc.message_dict.items()
+        }
+        raise APIError(
+            "validation_error",
+            next(iter(fields.values()))[0],
+            fields=fields,
+        )
+    data = _invite_payload(attach_status([invite])[0])
+    # Only a code to be shown on screen is returned, and only this once.
+    if raw_code:
+        data["code"] = raw_code
     return success(request, data, status=201)
 
 
@@ -672,9 +538,8 @@ def revoke_invite(request, invite_id):
         invite = StaffInvite.objects.get(pk=invite_id)
     except (StaffInvite.DoesNotExist, ValueError, DjangoValidationError):
         raise NotFound("That invite was not found.")
-    if invite.accepted_at:
-        raise Conflict("An accepted invite cannot be revoked.")
-    if invite.revoked_at is None:
-        invite.revoked_at = timezone.now()
-        invite.save(update_fields=["revoked_at"])
+    try:
+        cancel_invite(invite, actor=request.api_user)
+    except DjangoValidationError as exc:
+        raise Conflict(exc.messages[0])
     return no_content(request)

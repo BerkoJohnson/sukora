@@ -685,7 +685,7 @@ full endpoint, onboarding and QR-scan contract is in
 | `API_LOGIN_RATE_LIMIT` / `API_LOGIN_RATE_WINDOW` | `10` / `300` | Login attempts per client IP + username; invite validation/redemption per client IP. |
 | `API_PUBLIC_RATE_LIMIT` / `API_PUBLIC_RATE_WINDOW` | `60` / `60` | Public school-directory requests per client IP per window. |
 | `API_PAGE_SIZE` / `API_MAX_PAGE_SIZE` | `25` / `100` | Default and maximum `?page_size=`. |
-| `API_INVITE_TTL_DAYS` | `7` | Lifetime of a hashed, single-use staff onboarding invite. |
+| `API_INVITE_TTL_DAYS` | `7` | Lifetime of a hashed, single-use staff onboarding invite, on the website and in the app. |
 | `API_IDEMPOTENCY_TTL` | `86400` | Replay window for state-changing requests carrying an `Idempotency-Key`. |
 | `API_MIN_APP_VERSION` | *(empty)* | Minimum mobile build. Older clients receive `426 upgrade_required`; empty disables the gate. |
 | `API_MAX_UPLOAD_BYTES` | `10485760` | Upload ceiling for student photos and roster imports (10 MiB). |
@@ -1650,7 +1650,7 @@ Cron setup in section 10.5 uses fixed times instead.
 | :--- | :--- | :--- | :--- |
 | `platform-jobs` | `core.tasks.process_platform_jobs` | 60 s | Runs queued Platform Console jobs, such as creating a new school's schema. |
 | `reconcile-subscription-lifecycle` | `core.tasks.reconcile_subscription_lifecycle` | 1 hour | Moves ended subscriptions into their grace period or suspension and marks unpaid invoices overdue. |
-| `dispatch-queued-sms-deliveries` | `core.tasks.dispatch_queued_sms_deliveries` | 60 s | Recovers stale deliveries and sends queued guardian/gate SMS notifications. |
+| `dispatch-queued-sms-deliveries` | `core.tasks.dispatch_queued_sms_deliveries` | 60 s | Recovers stale deliveries and sends queued SMS. Also sends waiting staff invitation emails. |
 | `dispatch-queued-whatsapp-deliveries` | `core.tasks.dispatch_queued_whatsapp_deliveries` | 60 s | Sends queued WhatsApp notifications. |
 | `expire-unfinished-roll-calls` | `core.tasks.expire_unfinished_roll_calls` | 60 s | Closes and marks roll-call sessions left in progress past the cutoff as `Expired`. |
 | `check-overdue-exeats-for-sms` | `core.tasks.enqueue_overdue_exeat_reminders` | 15 min | Queues daily overdue-return reminders for students still off-campus past curfew. |

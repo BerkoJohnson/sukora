@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+
+{% block title %}Invite many people | SUKORA{% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+  <div>
+    <a href="{% url 'core:staff_invites' %}" class="text-xs font-semibold text-brand-700 hover:text-brand-900">Back to invitations</a>
+    <h1 class="mt-2 text-2xl font-bold text-slate-900">Invite many people</h1>
+    <p class="mt-1 text-sm text-slate-500">Fill in our blank list, upload it, check it, then send. Up to {{ most_people }} people at a time.</p>
+  </div>
+
+  {% if checked %}
+  <section class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm" aria-labelledby="checked-title">
+    <div class="space-y-3 border-b border-slate-100 bg-slate-50 px-5 py-4">
+      <h2 id="checked-title" class="text-sm font-bold text-slate-800">{{ checked.rows|length }} {{ checked.rows|length|pluralize:"person,people" }} in this list</h2>
+      {% for problem in checked.problems %}
+      <p class="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800" role="alert">{{ problem }}</p>
+      {% endfor %}
+      {% if checked.rows_with_problems %}
+      <p class="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800" role="alert">{{ checked.rows_with_problems }} {{ checked.rows_with_problems|pluralize:"row needs,rows need" }} correcting. Nothing has been sent. Correct the file and upload it again.</p>
+      {% elif checked.ready %}
+      <p class="text-sm text-slate-700">{% if checked.text_people %}{{ checked.text_people }} by text message, about {{ checked.sms_count }} SMS in all.{% endif %} {% if checked.email_people %}{{ checked.email_people }} by email.{% endif %} Nothing has been sent yet.</p>
+      <div class="flex flex-wrap items-center gap-3">
+        <form method="post" action="{% url 'core:staff_invites_upload' %}">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="send">
+          <button type="submit" class="inline-flex min-h-11 items-center justify-center rounded-lg bg-brand-600 px-4 py-2 text-xs font-semibold text-white hover:bg-brand-700">Send {{ checked.rows|length }} invitation{{ checked.rows|length|pluralize }}</button>
+        </form>
+        <a href="{% url 'core:staff_invites' %}" class="text-xs font-semibold text-slate-600 hover:text-slate-900">Do not send</a>
+      </div>
+      {% endif %}
+    </div>
+    <ul class="divide-y divide-slate-100">
+      {% for row in checked.rows %}
+      <li class="flex flex-col gap-1 px-5 py-3 text-sm sm:flex-row sm:items-start sm:justify-between sm:gap-6">
+        <div class="min-w-0">
+          <p class="break-words font-semibold text-slate-900"><span class="font-normal text-slate-500">Row {{ row.raw.row }}</span> {{ row.raw.name|default:"No name" }}</p>
+          <p class="mt-0.5 text-xs text-slate-600">{{ row.role_label|default:"No role" }}{% if row.details.house %} · {{ row.details.house.name }}{% elif row.details.campus %} · {{ row.details.campus.name }}{% elif row.details.all_campuses %} · All campuses{% endif %}</p>
+        </div>
+        {% if row.problems %}
+        <ul class="space-y-0.5 text-xs font-medium text-rose-700 sm:max-w-sm">{% for problem in row.problems %}<li>{{ problem }}</li>{% endfor %}</ul>
+        {% else %}
+        <p class="break-all text-xs text-slate-600">{% if row.details.send_by == 'sms' %}Text to {{ row.details.phone_number }}{% else %}Email to {{ row.details.email }}{% endif %}</p>
+        {% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+
+  {% if not checked.ready %}
+  <section class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm" aria-labelledby="upload-title">
+    <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 bg-slate-50 px-5 py-4">
+      <h2 id="upload-title" class="text-sm font-bold text-slate-800">Upload a list</h2>
+      <a href="{% url 'core:staff_invites_template' %}" class="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">Download the blank list</a>
+    </div>
+    <form method="post" action="{% url 'core:staff_invites_upload' %}" enctype="multipart/form-data" class="space-y-4 p-5">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="check">
+      {% include "core/partials/form_fields.html" %}
+      <button type="submit" class="inline-flex min-h-11 items-center justify-center rounded-lg bg-brand-600 px-4 py-2 text-xs font-semibold text-white hover:bg-brand-700">Check the list</button>
+    </form>
+  </section>
+  {% endif %}
+</div>
+{% endblock %}

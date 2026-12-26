@@ -232,7 +232,7 @@ The `TEACHER` role is written out where it applies.
 | `GET` | `/auth/devices/` | Bearer | Any | List active device sessions |
 | `DELETE` | `/auth/devices/<token_id>/` | Bearer | Any | Revoke one device session |
 | `GET` | `/staff/invites/` | Bearer | A | List invites (`?status=open|accepted|revoked|expired`) |
-| `POST` | `/staff/invites/` | Bearer | A | Create an invite; returns raw `code` once |
+| `POST` | `/staff/invites/` | Bearer | A | Create an invite; returns raw `code` once, or sends it |
 | `DELETE` | `/staff/invites/<invite_id>/` | Bearer | A | Revoke an unaccepted invite |
 
 **Invite validation**
@@ -244,7 +244,8 @@ Content-Type: application/json
 {"code": "EDEN-ABCD-EFGH"}
 ```
 
-Returns role, name hints, house (if any), expiry and school identity.
+Returns role, name hints, house and campus (if any), expiry and school identity.
+A wrong, used, expired or revoked code returns `404 invalid_invite`.
 
 **Invite redemption**
 
@@ -265,7 +266,37 @@ Content-Type: application/json
 Returns the same session payload as login with `201`. Invite codes are hashed at
 rest, single-use, and expire after `API_INVITE_TTL_DAYS` (default 7). House
 roles require a house on the invite; house staff and senior housemasters require
-a phone number.
+a phone number. A code also stops when its sender is switched off or is no longer
+an `ADMIN` or `HEADMASTER`. Both endpoints return `403 subscription_read_only`
+while the school's subscription is read-only.
+
+**Creating an invite**
+
+```http
+POST /api/v1/staff/invites/
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{
+  "role": "TEACHER",
+  "first_name": "Ama",
+  "last_name": "Mensah",
+  "phone_number": "0240000000",
+  "email": "",
+  "campus_id": "…",
+  "all_campuses": false,
+  "send_by": "sms"
+}
+```
+
+- `role` cannot be `HEADMASTER`, `ADMIN` or `UNASSIGNED`.
+- In a school with campuses, send `campus_id`, or `"all_campuses": true` on
+  purpose. House roles need `house_id` instead and follow the house's campus.
+- `send_by` is `code` (the default), `sms` or `email`. `code` is in the response
+  only for `code`; a sent code is never returned.
+- Each invite has `status` (`open`, `accepted`, `expired`, `revoked`) and
+  `sending` (`shown`, `waiting`, `sent`, `failed`, `unsure`). A code that stopped
+  because of its sender, role, house or campus is reported as `revoked`.
 
 **Login**
 
@@ -386,7 +417,8 @@ of pagination. This exposes the occupancy data used by the web house register.
 These configuration endpoints are restricted to `ADMIN` and `HEADMASTER`.
 Staff-account management is exposed only through its dedicated endpoints;
 arbitrary model access is not available. Once a school has a `HEADMASTER`
-account, `ADMIN` gets `403` when creating, inviting, changing or deleting one.
+account, `ADMIN` gets `403` when creating, changing or deleting one. Nobody can
+invite a `HEADMASTER` or an `ADMIN`.
 
 | Method | Path | Purpose |
 | :--- | :--- | :--- |

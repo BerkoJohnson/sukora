@@ -1,0 +1,14 @@
+{% autoescape off %}Hello{% if invite.first_name %} {{ invite.first_name }}{% endif %},
+
+{{ school_name }} has invited you to join {{ product_name }} as {{ role }}{% if invite.house %} for {{ invite.house.name }}{% endif %}.
+
+1. Open {{ invite.join_url }}
+2. Enter this code: {{ code }}
+3. Choose your username and password
+
+The code works once, within {{ days }} days. Do not share it with anyone.
+
+If you were not expecting this, you can ignore this email.
+
+{{ school_name }}
+{% endautoescape %}

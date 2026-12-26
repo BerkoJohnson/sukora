@@ -1059,8 +1059,8 @@ final decisions.
 - While a school has no **active** Headmaster, its administrators keep every decision above.
 - An administrator can name the first Headmaster. While **any** Headmaster account exists, even one that is
   switched off, only a Headmaster can give the role or change, reset, switch off or delete that account. This
-  holds on the web, in the app, for invitations and in Django Admin. An administrator who is not a superuser
-  also cannot change a superuser account.
+  holds on the web, in the app and in Django Admin. An administrator who is not a superuser also cannot change a
+  superuser account. Nobody becomes a Headmaster by invitation (`D38`).
 - A Headmaster can name another. If the only one leaves, Eden Sys names the next with
   `create_school_user --role=headmaster`.
 - Nobody is the second person on their own work. An administrator may be the second person only on a group
@@ -1104,6 +1104,43 @@ Headmaster, or an administrator while the school has no active Headmaster (`D36`
 
 **Reason:** The old text, the website and the app gave different answers to the same question. Approvals need a
 second person, and a student's name should reach only the staff who look after that student.
+
+---
+
+## D38 — Staff join with an invitation code
+
+- **Status:** Implemented
+- **Approved by:** Project owner (2026-12-25)
+- **Date:** 2026-12-25
+- **References:** `core/services/staff_invites.py`, `core/services/staff_invite_import.py`,
+  `core/staff_invite_views.py`, `core/test_staff_invites.py`, `core/test_staff_invite_sending.py`, migration
+  `core/0117_staff_invite_sending`
+
+**Old rule:** Only the mobile app could make and use invitation codes. The app could invite a Headmaster or an
+administrator, a code kept working after its sender left, and it did not ask for a campus.
+
+**New rule:** The website and the app follow the same rules.
+
+- The Headmaster and administrators invite staff. The code gives the role, house and campus the sender chose; the
+  new person chooses only their name, username and password.
+- A code works once, for seven days. It stops when it is cancelled, when its sender is switched off or is no longer
+  a Headmaster or administrator, and when the role, house or campus is no longer in use.
+- Wrong, used, expired and cancelled codes get the same answer. The website allows 30 tries in five minutes from
+  one connection; the app allows 10.
+- **Headmaster and System Administrator accounts are never given by invitation.** Older codes for them have stopped.
+- In a school with campuses the sender must choose a campus or "All campuses". House staff follow their house.
+  Older codes made without this choice have stopped.
+- A second Senior Housemaster cannot be invited.
+- Nobody can join while the subscription is read-only or the staff limit is reached.
+- A code is shown on screen once, or sent by SMS or email. A sent code is made at the moment of sending, only its
+  hash is kept, and the SMS history shows it hidden. "Send again" makes a new code and stops the old one.
+- Invitation texts count towards the school's SMS and never go to a number on the opt-out register. They need no
+  Headmaster approval, because they are not group messages.
+- One spreadsheet can invite up to 100 people, on the website only. Nobody is invited unless every row is correct.
+- Making, sending again, cancelling and using an invitation are all in the Activity history, without the code.
+
+**Reason:** Typing passwords for other people means sharing them. A code lets each person set their own, and it
+must never give more access than its sender meant to give.
 
 ---
 
