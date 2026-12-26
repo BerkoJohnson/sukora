@@ -203,8 +203,8 @@
                   </span>
                   {% if exeat.student.dormitory %}· Block {{ exeat.student.dormitory.name }}{% endif %}
                   {% if exeat.student.class_group %}· {{ exeat.student.class_group.name }}{% endif %}
-                  {% if exeat.is_high_risk %}
-                    <span class="px-1.5 py-0.5 rounded text-xs font-bold bg-rose-100 text-rose-800 uppercase tracking-wide">⚠️ High Risk</span>
+                  {% if exeat.departure_notice %}
+                    <span class="px-1.5 py-0.5 rounded text-xs font-bold bg-rose-100 text-rose-800 uppercase tracking-wide">{{ exeat.departure_notice }}</span>
                   {% endif %}
                   {% if exeat.has_placement_gap %}
                     <span class="px-1.5 py-0.5 rounded text-xs font-bold bg-amber-100 text-amber-800 uppercase tracking-wide">📌 Placement Gap</span>

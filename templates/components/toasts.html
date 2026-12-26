@@ -266,6 +266,8 @@
   });
 
   document.body.addEventListener("htmx:response:error", (event) => {
+    // The server already sent its own reason, which htmx shows for us.
+    if (/\bshowToast\b/.test(event.detail?.ctx?.hx?.trigger || "")) return;
     const source = event.detail?.ctx?.sourceElement;
     const customMessage = source && source.getAttribute
       ? source.getAttribute("data-error-message")

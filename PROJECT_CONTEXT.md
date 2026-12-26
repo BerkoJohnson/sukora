@@ -1945,3 +1945,10 @@ core.test_htmx_event_contract` → `Ran 77 tests — OK`. `manage.py check` clea
 - Uploads (`core/services/staff_invite_import.py`) wait in the sender's session between checking and sending, and every row is checked again when sending.
 - A new role is offered for invitation automatically. Add it to `NEVER_INVITED` if it must not be.
 - Tests: `core.test_staff_invites`, `core.test_staff_invite_sending`.
+
+## Pop-up Forms That Keep What Was Typed (2026-12-26)
+- Mark a settings pop-up form with `data-dialog-form` and its view with `@dialog_form` (outermost, `core/dialog_forms.py`). The view still uses `messages.error` and `redirect`; the decorator turns those into JSON for `static/js/config_dialog_forms.js`, which lists the reasons inside the open pop-up. Without JavaScript the redirect still works.
+- Use `add_form_errors(request, form)` to report form errors, so general errors are not shown twice.
+- The rooms list for student registration returns `needs_room`: true when the dormitory has any rooms, even if all are full. The room step uses it to match `StudentRegistrationForm.clean`.
+- "Absent - review required" is still the stored label. Pages show plain "Absent" once no review is pending.
+- Tests: `core.test_small_form_faults`, `static/js/config_dialog_forms.test.mjs`.
