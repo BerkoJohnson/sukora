@@ -13,11 +13,16 @@ from __future__ import annotations
 import re
 from html import unescape
 
+from django.conf import settings
 from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils.html import escape
 from django.utils.text import slugify
 
+from PIL import Image
+
+from core.models import StaffInvite
+from core.services.staff_invite_import import MOST_PEOPLE
 from website import content, legal, pricing
 
 CONTACTS = (
@@ -335,6 +340,29 @@ class WholeSchoolWordingTests(TestCase):
         self.assertEqual(
             [feature["number"] for feature in content.FEATURES],
             [f"{number:02}" for number in range(1, len(content.FEATURES) + 1)],
+        )
+
+    def test_every_picture_exists_and_none_is_left_unused(self):
+        """The template fixes the size, so another shape would look stretched."""
+        folder = settings.BASE_DIR / "static" / "img" / "eden" / "screens"
+        screens = [f["screen"] for f in content.FEATURES if f.get("screen")]
+        used = {screen["src"] for screen in (*screens, *content.HOME_SCREENS)}
+        files = {f"img/eden/screens/{path.name}" for path in folder.iterdir()}
+        self.assertEqual(used, files)
+        for path in folder.iterdir():
+            with self.subTest(picture=path.name), Image.open(path) as picture:
+                self.assertAlmostEqual(
+                    picture.width / picture.height, 1100 / 676, places=2
+                )
+
+    def test_staff_invitations_are_described_with_their_limits(self):
+        features = {feature["key"]: feature for feature in content.FEATURES}
+        points = " ".join(features["staff-invitations"]["points"])
+        self.assertIn(f"up to {MOST_PEOPLE} at a time", points)
+        self.assertIn(f"after {StaffInvite.lifetime_days()} days", points)
+        self.assertIn(
+            "Staff accounts and invitations",
+            [section["heading"] for section in legal.PRIVACY_SECTIONS],
         )
 
     def test_every_faq_feature_link_opens_a_real_section(self):
