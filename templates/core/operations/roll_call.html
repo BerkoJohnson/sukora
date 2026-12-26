@@ -4,20 +4,20 @@
 {% block title %}Roll Call Sessions - {{ school_configuration.name }}{% endblock %}
 
 {% block content %}
-<div class="space-y-4">
+<div class="flex flex-col gap-3 sm:gap-4">
 
   <!-- ROLL CALL HEADER -->
   <header
-    class="flex flex-col gap-3 p-4 bg-white border shadow-xs rounded-xl border-slate-200 sm:flex-row sm:items-center sm:justify-between dark:border-slate-700/80 dark:bg-[#131b2e]">
+    class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 sm:flex-nowrap sm:gap-3 sm:p-4 bg-white border shadow-xs rounded-xl border-slate-200 dark:border-slate-700/80 dark:bg-[#131b2e]">
     <div>
       <div class="flex items-center gap-2">
         <h1 class="text-base font-bold text-slate-900 dark:text-white">Roll Call Sessions</h1>
         <span
-          class="px-2 py-0.5 text-[10px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 rounded-md">
+          class="hidden sm:inline px-2 py-0.5 text-[10px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 rounded-md">
           House Attendance
         </span>
       </div>
-      <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">
+      <p class="hidden text-xs text-slate-500 dark:text-slate-400 mt-1 sm:block">
         Manage roll-call sessions and attendance for boarders in your authorized house scope.
       </p>
     </div>
@@ -31,12 +31,12 @@
       {% endif %}
       <a href="{% url 'core:roll_call_print_sheet' %}{% if current_session and current_session.house_id %}?house={{ current_session.house_id }}{% elif selected_house %}?house={{ selected_house }}{% endif %}"
         target="_blank" title="Print A4 roll-call muster sheet for paper roll call"
-        class="px-3 py-2 text-xs font-semibold border rounded-lg border-slate-300 text-slate-700 hover:bg-slate-50 dark:border-slate-700/80 dark:bg-slate-800/60 dark:text-slate-200 dark:hover:bg-slate-700/60 transition inline-flex items-center gap-1.5">
+        class="min-h-[44px] min-w-[44px] justify-center sm:min-h-0 sm:min-w-0 sm:justify-start px-3 py-2 text-xs font-semibold border rounded-lg border-slate-300 text-slate-700 hover:bg-slate-50 dark:border-slate-700/80 dark:bg-slate-800/60 dark:text-slate-200 dark:hover:bg-slate-700/60 transition inline-flex items-center gap-1.5">
         <svg class="h-3.5 w-3.5 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
             d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
         </svg>
-        <span>Print Muster Sheet</span>
+        <span class="sr-only sm:not-sr-only">Print Muster Sheet</span>
       </a>
       <button type="button" data-modal-open="new-roll-call-dialog"
         class="px-3 py-2 text-xs font-semibold text-white rounded-lg bg-slate-900 hover:bg-slate-800 dark:bg-[#0f172a] dark:border dark:border-slate-700/80 shadow-xs transition inline-flex items-center gap-1.5">
@@ -49,7 +49,8 @@
   </header>
 
   {% if pending_follow_up_count %}
-  <section class="overflow-hidden rounded-xl border border-amber-200 dark:border-amber-800/80 bg-white dark:bg-[#131b2e] shadow-xs">
+  <!-- On phones the queue sits below the roster, so marking can start at once. -->
+  <section class="order-last sm:order-none overflow-hidden rounded-xl border border-amber-200 dark:border-amber-800/80 bg-white dark:bg-[#131b2e] shadow-xs">
     <div class="flex flex-wrap items-center justify-between gap-2 border-b border-amber-100 dark:border-amber-900/60 bg-amber-50/70 dark:bg-amber-950/30 px-4 py-2.5">
       <div>
         <h2 class="text-xs font-bold text-amber-900 dark:text-amber-200">Absence Follow-Up Queue</h2>

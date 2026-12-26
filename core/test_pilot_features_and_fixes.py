@@ -364,7 +364,11 @@ class PilotFeaturesAndFixesTests(TestCase):
 
     # 8. Physical departure semantics on daily digest and gate print sheet
     def test_daily_digest_and_gate_print_sheet_distinguish_departed_vs_awaiting(self):
-        now = timezone.now()
+        # Midday, so the departure below is always on today's sheet.
+        now = timezone.localtime().replace(hour=12, minute=0, second=0, microsecond=0)
+        clock = patch("django.utils.timezone.now", return_value=now)
+        clock.start()
+        self.addCleanup(clock.stop)
         departed_student = create_student(
             "AGG-002",
             full_name="Yaw Boateng",

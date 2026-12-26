@@ -254,6 +254,8 @@ Do not use this as a second task plan or copy unrelated task details into it.
 
 ## Admin Browser QA Follow-up — Housing Placement and Registry Filters (2026-11-30)
 - Dashboard capacity occupancy counts active boarders assigned to a matching dormitory; completed bed placement separately requires matching dormitory, room, and bed assignments. House cards expose both dorm-assigned boarders and room/bed placement gaps.
+- The dashboard's Town/day, Weekend and medical leave figures count only students who are out now, by the same rule as "Currently out" (`confirmed_out_exeat_filter`). They are not totals of past requests.
+- `core/config/hub.html` holds every dialog at once, so each form built in the configuration view needs its own `auto_id` (`config-<dialog>-%s`). Test: `core.test_sms.SMSConfigurationViewTests`.
 - Student Registry filter labels include house, dormitory, and dormitory gender; room labels trim trailing commas for display. Exeat destinations remain free text; no validation rule is defined.
 - **Verification:** `core.test_house_roster_placement core.test_student_registry` passed (77 tests) using the isolated `shs_scratch7_settings`; `manage.py check` passed during the run; `npm run test:js` passed (50 tests); Tailwind compiled successfully to a temporary output file.
 
@@ -343,6 +345,7 @@ Do not use this as a second task plan or copy unrelated task details into it.
 - **Global search** (`core/views.py`, `templates/components/global_search.html`, `templates/components/search_results.html`): Authenticated staff can find basic student details by name, admission number, or index number. Teacher matches remain limited to the active students available through `lookup_teacher_students(..., include_passes=False)`; Housemasters and House Tutors remain house-scoped. Only administrator search roles receive privileged student details and Exeat, conduct, or management results/actions; other roles get read-only basic student information and no Exeat results. The search input has a persistent accessible label and uses a search landmark rather than mismatched combobox semantics.
 - **Form Master dashboard** (`templates/core/teachers/form_master_dashboard.html`): Multiple assigned classes are selected through a labeled native `<select>` and submit button. The attendance table sits in a keyboard-focusable, named horizontal-scroll region on small screens, with a caption and scoped column headers.
 - **Attendance marking** (`templates/core/teachers/form_master_dashboard.html`, `templates/core/operations/partials/entry_row.html`): The Form Master register uses accessible native radio groups for all six class statuses and describes the neutral live status as “No active exception” (no active Exeat or open Sick Bay visit). Roll-call rows provide direct labeled SVG buttons for all six statuses while preserving the existing POST and HTMX update behavior.
+- **Phone layouts:** on phones the roll-call figures sit in two short rows and the absence follow-up queue moves below the roster, so the first student shows without scrolling. All six status buttons stay visible. In `core/exeats/partials/exeat_table.html` (exeat register and dashboard preview) each row becomes a card below `md`; it is the same markup restyled, so do not add a second phone-only copy of the row or its actions menu. Never use `before:` or `after:` with a `text-slate-*` class: the dark-mode groups in `static/src/input.css` then add an empty item before all grey text and shift layouts.
 - **Form Master register and picker** (`templates/core/teachers/form_master_dashboard.html`): The daily register shows 10 rows per client-side page while keeping all attendance controls in the same POST form. The conduct picker shows five full suggestions in a scrollable window; keyboard highlighting scrolls the active option into view.
 - **Pagination/picker verification:** `core.test_timetable_teaching_learning.TimetableAndTeachingViewsTests.test_form_master_dashboard_tabs_and_conduct_dialog` passed. `manage.py check` and `npm run test:js` passed; a live browser check on a 41-student class confirmed pages 1-5, a one-row final page, five visible picker suggestions, keyboard scrolling, and all 41 status and remarks fields remaining in the form on the last page. Tailwind compiled to a temporary output file to avoid overwriting the already-modified generated CSS.
 - **Verification:** Focused search regressions and the Form Master selector workflow passed in isolated scratch test settings; `manage.py check` reported no issues, `npm run test:js` passed 44/44, and `npm run build` regenerated `static/css/output.css`. The broader four-module Django run also surfaced an unrelated missing `SCI` department fixture and a 403 in an HOD workflow; keep those separate from these changes unless independently reproduced.
@@ -424,9 +427,11 @@ Do not use this as a second task plan or copy unrelated task details into it.
   tracks Guardian SMS work; keep unrelated task notes out of it.
 - The public Eden Creative Systems site is the separate `website` app, rendered by
   `website/views.py` and `website/templates/website/`; it must not read school
-  tenant records. Public copy and real, redacted application-screen metadata live
-  in `website/content.py`; captures are in `static/img/eden/screens/`. Do not
-  reintroduce synthetic school/student previews. Build its Tailwind stylesheet with
+  tenant records. Public copy and application-screen metadata live
+  in `website/content.py`; captures are in `static/img/eden/screens/`. They are real
+  app screens filled with made-up people from a private test school (2026-12-26;
+  before that, real screens with details blurred). Never photograph a real school's
+  records, and do not reintroduce drawn mock-ups of the app. Build its Tailwind stylesheet with
   `npm run build:site`; run its tests with
   `python manage.py test website --settings=schoolsystem.settings.test`.
 - **htmx 4 / older iOS invariant:** `static/js/htmx.min.js` is htmx 4.0.0, whose constructor

@@ -82,10 +82,10 @@ FEATURES = (
         "screen": {
             "src": "img/eden/screens/students.webp",
             "alt": (
-                "Student registry with cohort promotion, CSV/Excel import and "
-                "student registration actions."
+                "Student registry listing students with their class and day "
+                "or boarding status, and buttons to register or import."
             ),
-            "caption": "Student registry, with names blurred",
+            "caption": "Student registry",
         },
         "points": (
             "Guided 3-step registration wizard (Identity & Bio, Academics & "
@@ -155,6 +155,14 @@ FEATURES = (
             "report cards come from the same record."
         ),
         "badge": "All levels · Second-person approval",
+        "screen": {
+            "src": "img/eden/screens/report-card.webp",
+            "alt": (
+                "Printable report card for one SHS student, with marks, "
+                "grades and positions for each subject."
+            ),
+            "caption": "Student report card",
+        },
         "points": (
             "Timetables are generated from your subjects, classes and "
             "teachers, and can be adjusted and printed for a class or a "
@@ -184,6 +192,14 @@ FEATURES = (
             "correction shows who approved it."
         ),
         "badge": "All levels · Bursar's own pages",
+        "screen": {
+            "src": "img/eden/screens/fees.webp",
+            "alt": (
+                "Fees page with the money received today, the total still "
+                "owed and a search for a student's account."
+            ),
+            "caption": "School fees for the bursar",
+        },
         "points": (
             "Prices for each term can differ by school level, class year, and "
             "day or boarding students.",
@@ -238,10 +254,10 @@ FEATURES = (
         "screen": {
             "src": "img/eden/screens/roll-call.webp",
             "alt": (
-                "Roll-call session with attendance totals and a dormitory "
-                "roster whose student names are blurred."
+                "Evening roll call for one house, with present and absent "
+                "totals above the list of boarders."
             ),
-            "caption": "Roll-call session with names blurred",
+            "caption": "Evening roll call for one house",
         },
         "points": (
             "Sessions open for a house or assigned dormitory with every "
@@ -278,10 +294,10 @@ FEATURES = (
         "screen": {
             "src": "img/eden/screens/exeat-create.webp",
             "alt": (
-                "New exeat request form with student search, destination, "
-                "departure window and the approval required note."
+                "New exeat request for a boarder, with the type, destination "
+                "and times filled in."
             ),
-            "caption": "New exeat request with approval requirements",
+            "caption": "New exeat request",
         },
         "points": (
             "Numbered exeat passes per academic term carrying category, "
@@ -320,10 +336,10 @@ FEATURES = (
         "screen": {
             "src": "img/eden/screens/gate.webp",
             "alt": (
-                "Gate security terminal with QR pass verification, live "
-                "movement counts and approved passes awaiting exit."
+                "Gate page with QR pass checking, students who are out now "
+                "and approved passes waiting to leave."
             ),
-            "caption": "Gate security and movement terminal",
+            "caption": "Gate and student movement",
         },
         "points": (
             "Built-in camera QR code scanner and fast pass lookup displaying "
@@ -389,12 +405,12 @@ FEATURES = (
         ),
         "badge": "Secondary fallback · Honest delivery trace",
         "screen": {
-            "src": "img/eden/screens/sms-opt-outs.webp",
+            "src": "img/eden/screens/guardian-sms.webp",
             "alt": (
-                "SMS opt-out register where a guardian request to stop text "
-                "messages is recorded and can be reviewed."
+                "Group SMS page with a message to JHS 3 parents and the "
+                "number of phone numbers it will reach."
             ),
-            "caption": "SMS opt-out register, with names blurred",
+            "caption": "Group SMS to parents",
         },
         "points": (
             "Lifecycle SMS events: request received (with online consent "
@@ -435,8 +451,8 @@ FEATURES = (
         "screen": {
             "src": "img/eden/screens/reports.webp",
             "alt": (
-                "Reports and analytics screen grouping boarding operations, "
-                "communications and administration reports."
+                "Reports page with the report list, filters and a summary of "
+                "beds in use."
             ),
             "caption": "Reports and analytics",
         },
@@ -487,50 +503,86 @@ FEATURES = (
             "responsible for student conduct.",
         ),
     },
+    {
+        "key": "staff-invitations",
+        "number": "13",
+        "title": "Staff accounts & invitations",
+        "summary": (
+            "Invite staff with a one-time code, and they create their own "
+            "accounts."
+        ),
+        "benefit": (
+            "A new term's staff can be invited in one go, and nobody has to "
+            "make up or share passwords for other people."
+        ),
+        "badge": "All levels · Headmaster and administrators",
+        "screen": {
+            "src": "img/eden/screens/staff-invitations.webp",
+            "alt": (
+                "Staff invitations page showing who was invited, their role, "
+                "and whether each code was sent or used."
+            ),
+            "caption": "Staff invitations",
+        },
+        "points": (
+            "Invite one person, or up to 100 at a time from an Excel or CSV "
+            "list. The list is checked first, and nothing is sent until you "
+            "confirm.",
+            "Send the code by SMS or email, or show it on screen and hand it "
+            "over yourself.",
+            "Each code works once and stops working after 7 days.",
+            "You choose the person's role, and their house or campus, before "
+            "the code is sent. They cannot change it when they join.",
+            "Headmaster and System Administrator accounts cannot be created "
+            "with a code.",
+            "See which invitations are open, used, expired or not sent, and "
+            "send one again or cancel it.",
+        ),
+    },
 )
 
 # ---------------------------------------------------------------------------
-# Real application screens captured from this project
+# Real application screens. The school and people in them are made up.
 # ---------------------------------------------------------------------------
 HOME_SCREENS = (
     {
         "src": "img/eden/screens/dashboard.webp",
         "alt": (
-            "Campus dashboard showing student population, dorm occupancy, "
-            "student movement and care and discipline counts."
+            "School dashboard with student numbers, beds in use, students "
+            "who are out, and sick bay and conduct counts."
         ),
-        "caption": "Campus dashboard",
-        "detail": "Population, occupancy and movement at a glance",
+        "caption": "School dashboard",
+        "detail": "Students, beds and movement at a glance",
         "feature_key": "reports",
     },
     {
-        "src": "img/eden/screens/roll-call.webp",
+        "src": "img/eden/screens/report-card.webp",
         "alt": (
-            "Roll call session showing present, absent and exeat counts beside "
-            "a dormitory roster with blurred student names."
+            "Report card for one SHS student, with marks, grades and "
+            "positions for each subject."
         ),
-        "caption": "Roll call session",
-        "detail": "Present, absent and on-exeat counts by dormitory",
-        "feature_key": "roll-call",
+        "caption": "Report cards",
+        "detail": "Marks approved by a second person, ready to print",
+        "feature_key": "teaching",
     },
     {
-        "src": "img/eden/screens/gate.webp",
+        "src": "img/eden/screens/fees.webp",
         "alt": (
-            "Gate security terminal with QR scanning, boarders in campus, "
-            "currently out and ready-for-exit counts."
+            "Fees page showing money received today, the total still owed "
+            "and a search for a student's account."
         ),
-        "caption": "Gate security terminal",
-        "detail": "QR verification and live movement counts",
-        "feature_key": "gate",
+        "caption": "School fees",
+        "detail": "Bills, payments and receipts in one place",
+        "feature_key": "fees",
     },
     {
         "src": "img/eden/screens/guardian-sms.webp",
         "alt": (
-            "Guardian Group SMS screen with recipient scope, message body and "
-            "the separate review and approval note."
+            "Group SMS page with a message to JHS 3 parents and the number "
+            "of phone numbers it will reach."
         ),
-        "caption": "Guardian Group SMS",
-        "detail": "Send, review and approve, with emergency broadcast",
+        "caption": "Group SMS to parents",
+        "detail": "Written by one person, approved by another",
         "feature_key": "sms",
     },
 )
@@ -755,6 +807,19 @@ FAQS = (
         ),
         "related_url": "website:how_it_works",
         "related_label": "See the setup steps",
+    },
+    {
+        "question": "How do staff get their accounts?",
+        "category": "Getting started",
+        "answer": (
+            "The Headmaster or an administrator invites them with a one-time "
+            "code, by SMS, by email or in person. Each person uses the code "
+            "to create their own account. Many staff can be invited at once "
+            "from an Excel or CSV list."
+        ),
+        "related_url": "website:features",
+        "related_anchor": "staff-invitations",
+        "related_label": "Staff accounts and invitations",
     },
     {
         "question": "Will our staff be trained?",
