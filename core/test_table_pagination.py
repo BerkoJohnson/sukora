@@ -6,11 +6,13 @@ import re
 from django.urls import reverse
 from django.utils import timezone
 
+from core.api.tests.factories import create_staff
 from core.models import (
     AssessmentReminder,
     DisputeCase,
     LateReturnIncident,
     SickBayVisit,
+    StaffRole,
     TimeTable,
     TimetableGenerationReport,
 )
@@ -64,6 +66,7 @@ class TablePaginationTests(CampusAcademicsBaseTestCase):
             checked_out_by=self.admin,
             checked_out_at=timezone.now(),
         )
+        self.client.force_login(create_staff("nurse", role=StaffRole.MEDICAL))
         self._assert_table("sick_bay_visits", 2)
         self._assert_table("sick_bay_visits", 1, start='aria-label="Table pagination"')
 

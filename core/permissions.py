@@ -452,6 +452,18 @@ def filter_queryset_by_student_campus(user, queryset, student_lookup=""):
     )
 
 
+def is_medical_lead(user):
+    """Whether this account may open the sick bay (D39).
+
+    Only an active Medical Lead may. Administrators, the Headmaster and owner
+    (superuser) accounts may not.
+    """
+    if not user.is_authenticated or not user.is_active or user.is_superuser:
+        return False
+    profile = get_user_profile(user)
+    return bool(profile and profile.role == StaffRole.MEDICAL)
+
+
 def sick_bay_cover_gap(open_visits):
     """Say what is missing when no Medical Lead can look after the sick bay (D35).
 
@@ -1574,8 +1586,8 @@ _WORKSPACE_URL_ROUTE_MAP = {
     "gate_visitors_print": ("admin", "gate"),
     "gate_duty_assignments": ("admin", "gate"),
     "gate_duty_cancel": ("admin", "gate"),
-    "sick_bay_visits": ("admin", "medical"),
-    "sick_bay_visit_checkout": ("admin", "medical"),
+    "sick_bay_visits": "medical",
+    "sick_bay_visit_checkout": "medical",
     "guidance_cases": ("admin", "counsellor"),
     "guidance_case_detail": "counsellor",
     "guidance_case_action": "counsellor",

@@ -325,12 +325,74 @@ class SickBayRollCallTests(TestCase):
         self.assertContains(duplicate, "already has an open sick-bay visit")
         self.assertEqual(SickBayVisit.objects.filter(student=self.student).count(), 1)
 
-    def test_only_medical_and_admin_staff_can_manage_sick_bay_visits(self):
-        self.client.force_login(self.housemaster)
+    def owner(self, role):
+        """An owner (superuser) account that also has a staff role."""
+        user = create_staff(f"sick-bay-owner-{role.lower()}", role=role)
+        get_user_model().objects.filter(pk=user.pk).update(is_superuser=True)
+        user.refresh_from_db()
+        return user
 
-        response = self.client.get(reverse("core:sick_bay_visits"))
+    def test_only_the_medical_lead_can_use_the_sick_bay(self):
+        visit = SickBayVisit.objects.create(
+            student=self.student, checked_in_by=self.medical, notes="Private note"
+        )
+        page = reverse("core:sick_bay_visits")
+        requests = (
+            ("get", page, {}),
+            ("post", page, {"student": str(self.other_student.pk)}),
+            ("post", reverse("core:sick_bay_visit_checkout", args=[visit.pk]), {}),
+        )
+        search = {"q": "Ama", "mode": "sick_bay"}
+        headmaster = create_staff("sick-bay-head", role=StaffRole.HEADMASTER)
+        staff = {
+            "administrator": (self.admin, 302),
+            "headmaster": (headmaster, 302),
+            "housemaster": (self.housemaster, 302),
+            "owner": (self.owner(StaffRole.ADMIN), 403),
+            "owner with the medical role": (self.owner(StaffRole.MEDICAL), 403),
+        }
+        for name, (user, status) in staff.items():
+            self.client.force_login(user)
+            for method, url, data in requests:
+                with self.subTest(name, method=method, url=url):
+                    response = getattr(self.client, method)(url, data)
+                    self.assertEqual(response.status_code, status)
+                    if status == 302:
+                        self.assertEqual(response.url, reverse("core:dashboard"))
+            with self.subTest(name, url="search"):
+                found = self.client.get(reverse("core:student_search"), search)
+                self.assertEqual(found.status_code, 403)
+        visit.refresh_from_db()
+        self.assertIsNone(visit.checked_out_at)
+        self.assertEqual(SickBayVisit.objects.count(), 1)
 
-        self.assertRedirects(response, reverse("core:dashboard"))
+        self.client.force_login(self.medical)
+        self.assertContains(self.client.get(page), "Private note")
+        self.assertRedirects(self.client.post(requests[2][1]), page)
+        visit.refresh_from_db()
+        self.assertEqual(visit.checked_out_by, self.medical)
+
+    def test_administrators_see_the_number_but_no_link(self):
+        SickBayVisit.objects.create(
+            student=self.student, checked_in_by=self.medical, notes="Private note"
+        )
+        headmaster = create_staff("sick-bay-head", role=StaffRole.HEADMASTER)
+        for user in (self.admin, headmaster, self.owner(StaffRole.ADMIN)):
+            self.client.force_login(user)
+            for name in ("dashboard", "roll_call_sessions"):
+                with self.subTest(user=user.username, page=name):
+                    page = self.client.get(reverse(f"core:{name}"))
+                    self.assertEqual(page.status_code, 200)
+                    self.assertNotContains(page, reverse("core:sick_bay_visits"))
+                    self.assertNotContains(page, "Private note")
+                    if name == "dashboard":
+                        self.assertEqual(page.context["open_sick_bay_count"], 1)
+                        self.assertContains(page, "In the sick bay")
+
+    def test_an_owner_with_the_medical_role_is_not_sent_to_a_refusal(self):
+        self.client.force_login(self.owner(StaffRole.MEDICAL))
+        response = self.client.get(reverse("core:dashboard"), follow=True)
+        self.assertEqual(response.status_code, 200)
 
     def test_sick_bay_page_renders_modal_and_trigger(self):
         self.client.force_login(self.medical)
@@ -468,10 +530,7 @@ class SickBayRollCallTests(TestCase):
                 StaffRole.SENIOR_HOUSEMASTER,
                 StaffRole.HOUSEMASTER,
             },
-            "core:sick_bay_visits": {
-                StaffRole.ADMIN,
-                StaffRole.MEDICAL,
-            },
+            "core:sick_bay_visits": {StaffRole.MEDICAL},
         }
         for route_name, allowed_roles in web_matrix.items():
             for role, user in self.staff_by_role.items():
@@ -502,10 +561,7 @@ class SickBayRollCallTests(TestCase):
                 StaffRole.SENIOR_HOUSEMASTER,
                 StaffRole.HOUSEMASTER,
             },
-            "/api/v1/sick-bay/": {
-                StaffRole.ADMIN,
-                StaffRole.MEDICAL,
-            },
+            "/api/v1/sick-bay/": {StaffRole.MEDICAL},
         }
         for path, allowed_roles in api_matrix.items():
             for role, user in self.staff_by_role.items():
@@ -520,26 +576,28 @@ class SickBayRollCallTests(TestCase):
 
     def test_sick_bay_api_mutations_are_medical_only_and_reconcile_roll_call(self):
         session = self.start_roll_call()
-        api_student = create_student(
-            "SICK-API-003",
-            full_name="Yaw Mensah",
-            house=self.house,
-            dormitory=self.student.dormitory,
-        )
-        denied_roles = set(self.staff_by_role) - {
-            StaffRole.ADMIN,
-            StaffRole.MEDICAL,
-        }
-        for role in denied_roles:
-            response = self._api_post(
-                self.staff_by_role[role],
-                "/api/v1/sick-bay/",
-                {"student_id": str(self.student.pk)},
-            )
-            self.assertEqual(response.status_code, 403, response.content)
+        refused = [
+            user
+            for role, user in self.staff_by_role.items()
+            if role != StaffRole.MEDICAL
+        ] + [
+            create_staff("sick-bay-head", role=StaffRole.HEADMASTER),
+            self.owner(StaffRole.ADMIN),
+            self.owner(StaffRole.MEDICAL),
+        ]
+        for user in refused:
+            with self.subTest(user=user.username):
+                listed = self._api_get(user, "/api/v1/sick-bay/")
+                self.assertEqual(listed.status_code, 403, listed.content)
+                response = self._api_post(
+                    user,
+                    "/api/v1/sick-bay/",
+                    {"student_id": str(self.student.pk)},
+                )
+                self.assertEqual(response.status_code, 403, response.content)
 
         clinical_fields = self._api_post(
-            self.admin,
+            self.medical,
             "/api/v1/sick-bay/",
             {
                 "student_id": str(self.student.pk),
@@ -554,47 +612,26 @@ class SickBayRollCallTests(TestCase):
         )
         self.assertFalse(SickBayVisit.objects.exists())
 
-        admin_checkin = self._api_post(
-            self.admin,
+        checkin = self._api_post(
+            self.medical,
             "/api/v1/sick-bay/",
             {"student_id": str(self.student.pk), "notes": "Resting"},
         )
-        medical_checkin = self._api_post(
-            self.medical,
-            "/api/v1/sick-bay/",
-            {"student_id": str(api_student.pk), "notes": "Resting"},
-        )
-        self.assertEqual(admin_checkin.status_code, 201, admin_checkin.content)
-        self.assertEqual(medical_checkin.status_code, 201, medical_checkin.content)
-        self.assertNotIn("diagnosis", admin_checkin.json()["data"])
-        self.assertNotIn("medication", admin_checkin.json()["data"])
+        self.assertEqual(checkin.status_code, 201, checkin.content)
+        self.assertEqual(checkin.json()["data"]["notes"], "Resting")
+        self.assertNotIn("diagnosis", checkin.json()["data"])
+        self.assertNotIn("medication", checkin.json()["data"])
 
-        admin_visit_id = admin_checkin.json()["data"]["id"]
-        medical_visit_id = medical_checkin.json()["data"]["id"]
-        for role in denied_roles:
-            response = self._api_post(
-                self.staff_by_role[role],
-                f"/api/v1/sick-bay/{admin_visit_id}/checkout/",
-            )
-            self.assertEqual(response.status_code, 403, response.content)
+        checkout = f"/api/v1/sick-bay/{checkin.json()['data']['id']}/checkout/"
+        for user in refused:
+            with self.subTest(user=user.username, action="check out"):
+                response = self._api_post(user, checkout)
+                self.assertEqual(response.status_code, 403, response.content)
 
         entry = session.entries.get(student=self.student)
         self.assertEqual(entry.status, RollCallEntry.Status.INFIRMARY)
         self.assertEqual(entry.status_source, RollCallEntry.StatusSource.SICK_BAY)
-        self.assertEqual(
-            self._api_post(
-                self.admin,
-                f"/api/v1/sick-bay/{admin_visit_id}/checkout/",
-            ).status_code,
-            200,
-        )
-        self.assertEqual(
-            self._api_post(
-                self.medical,
-                f"/api/v1/sick-bay/{medical_visit_id}/checkout/",
-            ).status_code,
-            200,
-        )
+        self.assertEqual(self._api_post(self.medical, checkout).status_code, 200)
         entry.refresh_from_db()
         self.assertEqual(entry.status, RollCallEntry.Status.UNMARKED)
         self.assertEqual(entry.status_source, RollCallEntry.StatusSource.STAFF)

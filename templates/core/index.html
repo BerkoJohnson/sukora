@@ -124,7 +124,7 @@
             {% endif %}
             <div{% if school_has_secondary %} class="border-l border-slate-100 pl-3 dark:border-slate-700"{% endif %}>
                 <p class="text-lg font-bold {% if open_sick_bay_count %}text-rose-600 dark:text-rose-300{% else %}text-slate-900 dark:text-white{% endif %}">{{ open_sick_bay_count }}</p>
-                <a href="{% url 'core:sick_bay_visits' %}" class="text-xs text-slate-600 hover:underline dark:text-slate-300">Open sick bay</a>
+                <p class="text-xs text-slate-600 dark:text-slate-300">In the sick bay</p>
             </div>
         </div>
     </article>

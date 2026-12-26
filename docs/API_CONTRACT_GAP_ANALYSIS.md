@@ -29,7 +29,7 @@ actually needs, renders, or retries is an assumption unless it is written in
 | Gate terminal overview | A scoped overview returns presence counts, active and recent movements, awaiting-departure requests, and current-year activity. | Gate officer movement history is account-scoped; external client acceptance remains open. |
 | Housing occupancy and global search | Admin/senior occupancy data and role-scoped cross-workflow search now have API routes with pagination and category-level scope. | These are newly added API read surfaces; client acceptance and performance on representative production-sized data remain open. |
 | Roll-call workflows | Session start/list/detail, marking, bulk present, completion, voiding, absence follow-up resolution, and post-closure correction request/review/cancellation are available in the API. The routes reuse services, retain house/owner scope, and record append-only audit events. The pending queue includes requests awaiting second approval. | External client acceptance remains open. Correction cancellation is limited to the requester or school-wide boarding leadership and only while pending or awaiting second approval. |
-| Sick-bay visits | Web and API access is limited to administrators and medical staff. API check-in/out share roll-call reconciliation and audit behavior with the Web workflow. The current record stores only brief notes and timestamps. | Clinical diagnosis and medication data remain intentionally out of scope until school medical policy is approved. |
+| Sick-bay visits | Web and API access is limited to the Medical Lead (`D39`). API check-in/out share roll-call reconciliation and audit behavior with the Web workflow. The current record stores only brief notes and timestamps. | Clinical diagnosis and medication data remain intentionally out of scope until school medical policy is approved. |
 | Reports and exports | Detailed reports, boarding KPI read/export, point-in-time boarding demographics, SMS usage, administrator-only configuration audit, and CSV/XLSX/PDF export are exposed. Report access is house-scoped where applicable; exports write `DataExportLog` and `AuditEvent`. Staff can manage their own scheduled report email subscriptions through the API. | There is no report-template metadata or asynchronous/signed download flow; scheduled delivery uses the existing background email service. |
 | Report and audit filters | Reports support `report`, `date_from`, `date_to`, and `term`; the `AuditEvent` feed supports `action`, `date_from`, and `date_to`; configuration audit supports `date_from` and `date_to`. Housemasters are scoped to their house on operational reports. | No caller-selected house, form/class, or status report filters. No house/form/status audit filters. Point-in-time reports accept date/term filters but ignore them through the API. |
 | Guardian SMS campaigns | Campaign list and preview, all four recipient scopes, standard admin approval, emergency send and second-person review, paused-SMS guards, shared quota/opt-out resolution, and campaign audit/delivery services are exposed. Preview and campaign responses do not reveal guardian phone numbers. | External client acceptance and tenant-enabled verification remain open; the web workflow remains authoritative for copy and interaction design. |
@@ -373,8 +373,9 @@ The current API work adds:
   opt-out. Repeated keywords do not duplicate transition audit events.
 - `POST /roll-call/corrections/<id>/cancel/` for requester or school-wide
   boarding-leadership cancellation of pending or second-approval corrections.
-- `/sick-bay/` and `/sick-bay/<id>/checkout/` are restricted to ADMIN and
-  MEDICAL roles, and use the same roll-call reconciliation/audit side effects
+- `/sick-bay/` and `/sick-bay/<id>/checkout/` are restricted to the Medical
+  Lead (`D39`); administrators, the Headmaster and superusers receive `403`.
+  They use the same roll-call reconciliation/audit side effects
   as the Web workflow. The payload does not include diagnosis or medication
   fields.
 - `GET/POST /conduct/` and `GET /conduct/<id>/` for scoped conduct register

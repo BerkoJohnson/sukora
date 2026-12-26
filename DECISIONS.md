@@ -1144,6 +1144,35 @@ must never give more access than its sender meant to give.
 
 ---
 
+## D39 — Only the Medical Lead opens the sick bay
+
+- **Status:** Implemented
+- **Approved by:** Project owner (2026-12-25; Headmaster confirmed 2026-12-26)
+- **Date:** 2026-12-26
+- **References:** `core/permissions.py` (`is_medical_lead`), `core/views.py`, `core/api/views/campus_care.py`,
+  `core/test_sick_bay_roll_call.py`
+
+**Old rule:** Administrators and owner accounts could open the sick bay, read the notes and check students in or
+out, as the Medical Lead can.
+
+**New rule:** Only an active Medical Lead can, on the website and in the app.
+
+- Administrators, the Headmaster (`D36`) and owner (superuser) accounts are refused, even an owner account that
+  has the `MEDICAL` role.
+- Administrators and the Headmaster still see how many students are in the sick bay, without a link, and the
+  warning from `D35`.
+- A Medical Lead with a campus reaches only that campus's students (`D11`).
+- Roll call, class registers, student exit checks and reports are unchanged. They show that a student is in the
+  sick bay, or count visits, but never show the notes.
+- A school without a nurse gives its first-aid person a second account in their own name, with the `MEDICAL` role.
+- **Before release:** every school that uses the sick bay needs an active Medical Lead. Without one, nobody can
+  check its students out.
+
+**Reason:** Sick bay notes are about a child's health. Running the school or the system does not require
+reading them.
+
+---
+
 ## Role model
 
 The following role mapping is approved:
@@ -1155,7 +1184,7 @@ The following role mapping is approved:
 | Assistant Head (Academics) | Own `ACADEMIC_HEAD` role; timetable, teaching and marks | Keep |
 | Assistant Head (Domestic) | Own `DOMESTIC_HEAD` role; boarding, override reviews, extra beds and emergency SMS (`D37`) | Keep |
 | Senior Housemaster | Own `SENIOR_HOUSEMASTER` role; approves exeats and authorizes emergencies in every house | Not the Headmaster's delegate; no override reviews (`D37`) |
-| Medical / infirmary lead | Own `MEDICAL` role; medical passes and the sick bay | Never `ADMIN` by default |
+| Medical / infirmary lead | Own `MEDICAL` role; medical passes, and the only role that opens the sick bay (`D39`) | Never `ADMIN` by default |
 | Counsellor | Own `COUNSELLOR` role; guidance cases only (`D31`) | Keep |
 | Bursar | Own `BURSAR` role; fees pages only (`D23`) | Keep; no price changes or approvals |
 | Housemaster | Existing `HOUSEMASTER` role | No approval of exeats they requested (`D37`) |

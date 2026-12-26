@@ -6,7 +6,7 @@ commands. Before exploring a related task, check this file and `git status`; rer
 only where the code changed, an anchor is stale, or the task needs new evidence.
 Do not use this as a second task plan or copy unrelated task details into it.
 
-**Last updated:** 2026-12-25
+**Last updated:** 2026-12-26
 
 ## Option A Commercial & Entitlement Baseline — Decision D10 / P0.3 (2026-12-15)
 - **All Software Modules Included (`DECISIONS.md` `D10`, `tenancy/feature_defaults.py`, `tenancy/migrations/0019_option_a_commercial_catalog.py`):** Core workflows (`academic_features`, `roster_import`) and all six canonical software module groups (`student_identity`, `boarding_management`, `movement_safety`, `student_welfare`, `guardian_communication`, `insights_reporting`, plus legacy aliases) default to `True` at GH₵0 module add-on cost across every tier (`Free`, `Starter`, `Standard`, `Premium`, `Pilot`, `Enterprise`). Individual schools (e.g. pure day schools) may still opt out of unused modules via `revoke_feature_entitlement` or Step 4 onboarding deselection without changing billing rates.
@@ -137,6 +137,11 @@ Do not use this as a second task plan or copy unrelated task details into it.
 - `role_required` lets superusers through, so each case view also calls `_require_counsellor`. Do not register the guidance models in Django admin, and never put a reason or note in a notification, the audit log or an export.
 - A student has at most one unfinished case (`one_active_guidance_case`). A later referral joins it and stays "Waiting for the Counsellor" to the person who sent it until the Counsellor marks it read.
 
+## Sick Bay Access — `D39` (2026-12-26)
+
+- `core/permissions.py:is_medical_lead` is the only rule for opening the sick bay. `role_required` and `api_endpoint` let superusers through, so the web views also call `_require_medical_lead` and the API views use `_medical_lead_only`.
+- Never link to `core:sick_bay_visits` from a page for other roles, and never show visit notes outside the register.
+
 ## Teacher Search and the Medical Lead Warning — `D35` (2026-12-25)
 
 - `lookup_teacher_students` rows have no `dormitory` key. Do not add it back: Student Lookup, quick search and the incident form all use these rows.
@@ -191,7 +196,7 @@ Do not use this as a second task plan or copy unrelated task details into it.
 
 ## Boarding-Pilot Stabilization — Stage 2 (2026-12-15)
 - Roll-call corrections support requester/boarding-leadership cancellation while pending or awaiting second approval; Web and idempotent REST paths retain append-only audit history. Focused API/Web permission coverage includes roll-call, boarding, exeat, gate, corrections, and sick bay.
-- Sick-bay API access is limited to `ADMIN`/`MEDICAL`; diagnosis and medication API fields remain rejected pending school policy. Web/API check-in/out and reconciliation share audit behavior.
+- Sick-bay API access is limited to the Medical Lead (`D39`); diagnosis and medication API fields remain rejected pending school policy. Web/API check-in/out and reconciliation share audit behavior.
 - Inbound SMS STOP/UNSUBSCRIBE and START/UNSTOP are handled by an authenticated webhook with idempotent opt-out state/audit transitions. `SMS_WEBHOOK_SECRET` is environment-backed; the webhook is exempted from read-only middleware so opt-out requests can be processed.
 - `core/migrations/0101_alter_auditevent_action.py` adds named audit action choices only; it does not add or alter physical database columns.
 - **Verification (2026-12-15):** 88 focused Django tests passed; `manage.py check` passed under `schoolsystem.settings.test` and `schoolsystem.settings.tenancy_test`; migration consistency reported no changes; `npm run test:js` passed (61 tests). App/site CSS builds matched tracked assets.
@@ -279,7 +284,7 @@ Do not use this as a second task plan or copy unrelated task details into it.
 - **Isolated Test Runner Note:** Passing `--settings=<custom>` via `manage.py` pre-imports `schoolsystem.settings.development` (`TENANCY_ENABLED=True`) before `execute_from_command_line`; invoke isolated test suites with `$env:DJANGO_SETTINGS_MODULE="<scratch_settings>"` and `python -u -c "from django.core.management import execute_from_command_line; execute_from_command_line(['manage.py', 'test', ...])"`.
 
 ## Domestic Head, Senior Housemaster & Executive Admin Separation (2026-11-27)
-- **Four-Tier Role & Workspace Hierarchy:** `ADMIN_ROLES = (StaffRole.ADMIN,)` owns whole-school configuration, Gate Duty shift scheduling, Sick Bay clinical register (shared with `MEDICAL`), SMS Opt-Outs, Config Audit, SMS Usage report, and student registration/import/promotion/ID cards (`STUDENT_MANAGEMENT_ROLES = (StaffRole.ADMIN,)`). `DOMESTIC_LEADERSHIP_ROLES = (StaffRole.ADMIN, StaffRole.DOMESTIC_HEAD)` adds `StaffRole.DOMESTIC_HEAD` (*Assistant Headmaster, Domestic*; workspace `domestic_head` -> `/domestic/`) as chief of housing & domestic welfare (Dormitory Capacity Exceptions, Exeat Post-Hoc Override Review Queue, Guardian Group SMS compose/emergency send, WhatsApp Parent Help Inbox, House-by-House Occupancy Matrix). `SCHOOL_WIDE_BOARDING_ROLES = (StaffRole.ADMIN, StaffRole.DOMESTIC_HEAD, StaffRole.SENIOR_HOUSEMASTER)` scopes school-wide dormitory rosters/placements, Roll-Call sessions/corrections/staff accounts, Exeat approvals/overrides, Late Returns, Disputes, and Conduct. `HOUSEMASTER` remains scoped to their assigned house.
+- **Four-Tier Role & Workspace Hierarchy:** `ADMIN_ROLES = (StaffRole.ADMIN,)` owns whole-school configuration, Gate Duty shift scheduling, SMS Opt-Outs, Config Audit, SMS Usage report, and student registration/import/promotion/ID cards (`STUDENT_MANAGEMENT_ROLES = (StaffRole.ADMIN,)`). `DOMESTIC_LEADERSHIP_ROLES = (StaffRole.ADMIN, StaffRole.DOMESTIC_HEAD)` adds `StaffRole.DOMESTIC_HEAD` (*Assistant Headmaster, Domestic*; workspace `domestic_head` -> `/domestic/`) as chief of housing & domestic welfare (Dormitory Capacity Exceptions, Exeat Post-Hoc Override Review Queue, Guardian Group SMS compose/emergency send, WhatsApp Parent Help Inbox, House-by-House Occupancy Matrix). `SCHOOL_WIDE_BOARDING_ROLES = (StaffRole.ADMIN, StaffRole.DOMESTIC_HEAD, StaffRole.SENIOR_HOUSEMASTER)` scopes school-wide dormitory rosters/placements, Roll-Call sessions/corrections/staff accounts, Exeat approvals/overrides, Late Returns, Disputes, and Conduct. `HOUSEMASTER` remains scoped to their assigned house.
 - **Three Distinct Dashboards:** `ADMIN` renders `templates/core/index.html` with Whole-School Executive Overview (`is_executive_admin=True`: Programmes, Classes, Teachers, Gate Movements today, Open Sick Bay visits, Active Staff, and boarding KPIs); `DOMESTIC_HEAD` renders `templates/core/domestic_head_dashboard.html` with `house_matrix` and domestic governance metrics; `SENIOR_HOUSEMASTER` renders `templates/core/senior_housemaster_dashboard.html` for daily dormitory muster, roll-call follow-ups/corrections, bed gaps, and escalated exeats/disputes.
 - **Student Registry Update-Only Rule:** Neither `DOMESTIC_HEAD` nor `SENIOR_HOUSEMASTER` can create, CSV-import, promote, or issue/rotate ID cards for students. Both are in `STUDENT_REGISTRY_ROLES` to view and edit existing students via Web & `/api/v1/students/<id>/edit/` with `class_group` disabled/locked.
 - **4-Tier Report & `student_scope` Matrix:** `ADMIN` accesses all 21 reports and `"all" | "boarding" | "day"` `student_scope`. `DOMESTIC_HEAD` accesses 16 boarding reports (`SENIOR_HOUSEMASTER_ALLOWED_REPORT_TYPES` + `boarding_kpi`, `demographics`, `approval_turnaround`, `exeat_analytics`, `conduct_normalized`, `welfare_infirmary`); `SENIOR_HOUSEMASTER` (school-wide) and `HOUSEMASTER` (single-house) access 10 core housing operational registers only; all non-Admin roles are locked to `student_scope="boarding"` across Web and REST API.
@@ -436,11 +441,11 @@ Do not use this as a second task plan or copy unrelated task details into it.
 
 - `core.models.SickBayVisit` records check-in/check-out, staff actors, and optional notes;
   a database constraint permits only one open visit per student.
-- The Sick Bay Register is managed by Medical and Admin roles. Keep visit notes on that
+- The Sick Bay Register is open to the Medical Lead only (`D39`). Keep visit notes on that
   restricted page; roll-call entries expose only the Infirmary status and its source.
 - Sick Bay student check-in uses a dark-navy modal dialog (`#sick-bay-checkin-dialog`) with
   HTMX autocomplete (`/exeats/search-students/?mode=sick_bay`) and an Alpine.js snapshot
-  selection card. Medical and Admin staff find any active student, day or boarding, for sick bay
+  selection card. The Medical Lead finds any active student, day or boarding, for sick bay
   admissions without house-level restriction.
 - `core.services.roll_call.create_roll_call_session` premarks active, unreturned gate
   departures as On Exeat and open sick-bay visits as Infirmary. Approved-but-unused

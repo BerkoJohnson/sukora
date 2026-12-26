@@ -510,7 +510,7 @@ worker/scheduler, and quota controls are verified. "Queued" is not "delivered."
 
 | ID | Requirement | Status | Evidence / gap |
 |---|---|---|---|
-| WEL-01 | Sickbay visit and attendance | Implemented | `SickBayVisit` Web/API check-in/out and reconciliation; API restricted to ADMIN/MEDICAL with audit parity. |
+| WEL-01 | Sickbay visit and attendance | Implemented | `SickBayVisit` Web/API check-in/out and reconciliation; Web and API restricted to the Medical Lead (`D39`) with audit parity. |
 | WEL-02 | Basic clinical encounter record | Partial | Only notes and timestamps; no structured complaint, diagnosis, treatment, or clinician. |
 | WEL-03 | Medication administration record | Missing | No medication model. |
 | WEL-04 | Emergency contact and referral record | Missing | No referral/emergency-contact workflow. |
