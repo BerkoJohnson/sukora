@@ -26,7 +26,7 @@
             <p class="text-xs font-semibold text-slate-900">{{ correction.entry.student.full_name }}</p>
             <p class="mt-1 text-xs text-slate-600">
               {{ correction.previous_status }} → <span class="font-medium text-slate-900">{{ correction.requested_status }}</span>
-              · {{ correction.entry.session.session_date|date:"d M Y" }}
+              · {{ correction.entry.session.date|date:"d M Y" }}
             </p>
             <p class="mt-1 text-xs text-slate-600">{{ correction.reason|truncatewords:30 }}</p>
             <p class="mt-1 text-xs text-slate-500">Requested by {{ correction.requested_by_display }} · {{ correction.created_at|date:"d M Y, H:i" }}</p>

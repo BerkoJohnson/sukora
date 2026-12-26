@@ -9,7 +9,7 @@
     <h1 class="mt-1 text-xl font-bold text-slate-900">{{ correction.entry.student.full_name }}</h1>
     <p class="mt-1 text-sm text-slate-600">
       {{ correction.entry.session.get_session_type_display }} ·
-      {{ correction.entry.session.session_date|date:"d M Y" }} ·
+      {{ correction.entry.session.date|date:"d M Y" }} ·
       {{ correction.previous_status }} → {{ correction.requested_status }}
     </p>
   </div>

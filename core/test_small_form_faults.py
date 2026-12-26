@@ -1,33 +1,40 @@
 """Forms keep what staff typed, and pages say what is really happening."""
 
+from datetime import date
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.contrib.messages import get_messages
 from django.core.exceptions import ValidationError
+from django.db import connection
 from django.test import TestCase
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
 
 from core.models import (
     Campus,
+    DisputeCase,
     DormitoryRoom,
     Exeat,
     GateScanLog,
     House,
     RollCallAbsenceFollowUp,
     RollCallEntry,
+    RollCallSession,
     StaffRole,
     Student,
     UserProfile,
     get_user_profile,
 )
+from core.services.disputes import open_dispute
 from core.services.roll_call import (
     complete_roll_call_session,
     create_roll_call_session,
     resolve_absence_follow_up,
     update_entry_status,
 )
+from core.services.roll_call_corrections import request_roll_call_correction
 from core.test_audit_batch1 import _create_school_fixtures
 
 User = get_user_model()
@@ -302,7 +309,7 @@ class WordingTests(TestCase):
         self.assertContains(page, "activePeriod: 'current'")
         self.assertContains(page, '<option value="current" selected>')
 
-    def test_absent_asks_for_review_only_until_it_is_reviewed(self):
+    def finished_roll_call_with_an_absence(self):
         session = create_roll_call_session(
             house=self.f.house,
             conducted_by=self.f.housemaster,
@@ -319,23 +326,88 @@ class WordingTests(TestCase):
         )
         complete_roll_call_session(session)
         self.client.force_login(self.admin)
+        return session, entry
+
+    def test_absent_asks_for_review_only_until_it_is_reviewed(self):
+        session, entry = self.finished_roll_call_with_an_absence()
+        dispute = self.dispute(entry)
         pages = [
             f"{reverse('core:roll_call_sessions')}?session_id={session.pk}",
             reverse("core:student_record", args=[self.f.boarder_one.pk]),
             reverse("core:roll_call_correction_request", args=[entry.pk]),
+            reverse("core:dispute_detail", args=[dispute.pk]),
+            f"{reverse('core:dispute_roll_call_entries')}?student={entry.student_id}",
         ]
         for url in pages:
             with self.subTest(url=url, reviewed=False):
                 self.assertContains(self.client.get(url), "Absent - review required")
 
-        resolve_absence_follow_up(
+        record = resolve_absence_follow_up(
             entry.absence_follow_ups.get(),
             RollCallAbsenceFollowUp.Status.CONFIRMED,
             self.f.hm_user,
             "Nobody has seen the student.",
         )
+        drawer = self.client.get(
+            reverse("core:incident_detail", args=[record.pk]), HTTP_HX_REQUEST="true"
+        )
+        self.assertContains(drawer, "Entry status")
+        self.assertNotContains(drawer, "review required")
         for url in pages:
             with self.subTest(url=url, reviewed=True):
                 page = self.client.get(url)
                 self.assertContains(page, "Absent")
                 self.assertNotContains(page, "review required")
+
+    def dispute(self, entry):
+        return open_dispute(
+            student=entry.student,
+            category=DisputeCase.Category.ATTENDANCE,
+            details="The student says they were present.",
+            actor=self.admin,
+            roll_call_entry=entry,
+        )
+
+    def test_disputes_and_corrections_show_the_roll_call_date(self):
+        session, entry = self.finished_roll_call_with_an_absence()
+        RollCallSession.objects.filter(pk=session.pk).update(date=date(2026, 3, 9))
+        correction = request_roll_call_correction(
+            entry,
+            requested_status=RollCallEntry.Status.PRESENT,
+            reason="Marked by mistake.",
+            evidence="Seen in the dining hall.",
+            actor=self.f.hm_user,
+        )
+        for url in (
+            reverse("core:dispute_detail", args=[self.dispute(entry).pk]),
+            reverse("core:roll_call_corrections"),
+            reverse("core:roll_call_correction_request", args=[entry.pk]),
+            reverse("core:roll_call_correction_review", args=[correction.pk]),
+        ):
+            with self.subTest(url=url):
+                self.assertContains(self.client.get(url), "09 Mar 2026")
+
+    def test_listing_roll_calls_for_a_dispute_stays_quick(self):
+        _session, entry = self.finished_roll_call_with_an_absence()
+        url = f"{reverse('core:dispute_roll_call_entries')}?student={entry.student_id}"
+
+        def lookups():
+            with CaptureQueriesContext(connection) as queries:
+                self.assertEqual(self.client.get(url).status_code, 200)
+            return len(queries)
+
+        lookups()
+        before = lookups()
+        for day in range(1, 6):
+            earlier = RollCallSession.objects.create(
+                house=self.f.house,
+                dormitory=self.f.dormitory,
+                conducted_by=self.f.housemaster,
+                date=date(2026, 3, day),
+            )
+            RollCallEntry.objects.create(
+                session=earlier,
+                student=entry.student,
+                status=RollCallEntry.Status.ABSENT,
+            )
+        self.assertEqual(lookups(), before)
