@@ -46,7 +46,7 @@
            @focus="if (query.trim().length >= 2) isOpen = true"
            @input="if (query.trim().length >= 2) isOpen = true; else isOpen = false"
            aria-controls="global-search-results"
-           placeholder="{% if staff_sees_secondary %}Search student, admission no, house, dormitory...{% else %}Search student or admission number...{% endif %}" 
+           placeholder="{% if can_search_dormitories %}Search student, admission no, house, dormitory...{% else %}Search student or admission number...{% endif %}"
            autocomplete="off"
            spellcheck="false"
            hx-get="{% url 'core:global_search' %}"

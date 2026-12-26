@@ -467,7 +467,7 @@
       <div>
         <label for="ah-assign-fm-class" class="block text-[10px] font-semibold uppercase tracking-wider text-slate-400 mb-1">Class Group</label>
         <select id="ah-assign-fm-class" name="class_group" required class="w-full rounded-xl border border-slate-700/80 bg-[#0f172a]/60 px-3.5 py-2.5 text-xs text-white focus:border-sky-500 focus:ring-1 focus:ring-sky-500">
-          {% for row in class_rows %}<option value="{{ row.class_group.pk }}">{{ row.class_group.name }}{% if row.class_group.programme %} ({{ row.class_group.programme.code }}){% endif %}</option>{% endfor %}
+          {% for row in class_rows %}<option value="{{ row.class_group.pk }}">{{ row.class_group.name }}{% if row.class_group.programme %} ({{ row.class_group.programme.code|default:row.class_group.programme.name }}){% endif %}</option>{% endfor %}
         </select>
       </div>
       <div>

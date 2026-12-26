@@ -2058,11 +2058,12 @@ class TimetableAndTeachingViewsTests(TestCase):
         for route_name in (
             "core:timetable_curriculum",
             "core:timetable_settings",
-            "core:hod_dashboard",
             "core:academic_head_dashboard",
             "core:print_all_timetables",
         ):
             self.assertIn(reverse(route_name), dash_body)
+        # Department allocations refuse an Academic Head, so the page must not link to them.
+        self.assertNotIn(reverse("core:hod_dashboard"), dash_body)
         self.assertNotIn(reverse("core:teacher_preferences"), dash_body)
         self.assertNotIn("Teaching &amp; Learning Hub", dash_body)
         self.assertLess(dash_body.index("1A2"), dash_body.index("1A10"))
