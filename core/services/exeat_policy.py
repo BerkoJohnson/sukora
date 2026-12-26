@@ -1,6 +1,5 @@
 """Policy evaluation for academic-period restrictions on exeat requests."""
 
-from django.db.models import Q
 from django.utils import timezone
 
 from core.models import AcademicPeriod, Exeat, ExeatConfirmation
@@ -53,8 +52,34 @@ def resolve_category(exeat):
     return category
 
 
-def evaluate_exeat_policy(exeat):
-    """Return a structured policy result for one exeat request."""
+def active_periods():
+    """Return the current year's calendar periods, in the order they are shown."""
+    return list(
+        AcademicPeriod.objects.filter(
+            is_active=True, academic_year__is_current=True
+        ).order_by("start_date", "name")
+    )
+
+
+def _period_applies(period, exeat, *, departure_date, return_date, level):
+    if period.start_date > return_date or period.end_date < departure_date:
+        return False
+    if (
+        exeat.academic_term_id
+        and period.academic_term_id
+        # A request that was just made may still hold its term as text.
+        and str(period.academic_term_id) != str(exeat.academic_term_id)
+    ):
+        return False
+    return not level or period.applies_to_level in ("ALL", level)
+
+
+def evaluate_exeat_policy(exeat, *, periods=None):
+    """Return a structured policy result for one exeat request.
+
+    Pass ``active_periods()`` as ``periods`` when checking several requests, so
+    the calendar is read once.
+    """
     category = resolve_category(exeat)
     departure = exeat.expected_departure
     expected_return = exeat.expected_return
@@ -83,23 +108,20 @@ def evaluate_exeat_policy(exeat):
     departure_date = departure_local.date()
     return_date = return_local.date()
     student_level = getattr(getattr(exeat, "student", None), "level", None)
-    periods = AcademicPeriod.objects.filter(
-        is_active=True,
-        academic_year__is_current=True,
-        start_date__lte=return_date,
-        end_date__gte=departure_date,
-    )
-    if exeat.academic_term_id:
-        periods = periods.filter(
-            Q(academic_term_id=exeat.academic_term_id)
-            | Q(academic_term__isnull=True)
-        )
-    if student_level:
-        periods = periods.filter(applies_to_level__in=["ALL", student_level])
+    if periods is None:
+        periods = active_periods()
 
     conflicts = []
     has_restricted_conflict = False
-    for period in periods.order_by("start_date", "name"):
+    for period in periods:
+        if not _period_applies(
+            period,
+            exeat,
+            departure_date=departure_date,
+            return_date=return_date,
+            level=student_level,
+        ):
+            continue
         if period.period_type in {
             AcademicPeriod.PeriodType.TERM,
             AcademicPeriod.PeriodType.SEMESTER,
