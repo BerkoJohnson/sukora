@@ -15,7 +15,7 @@
   </header>
 
   <div class="grid gap-4 lg:grid-cols-5">
-    <form method="post" class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs lg:col-span-2" onsubmit="return confirm('Approve this time-limited capacity exception?');">
+    <form method="post" class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs lg:col-span-2" data-confirm-title="Approve exception" data-confirm-message="Approve this time-limited capacity exception?" data-confirm-button="Approve exception">
       {% csrf_token %}
       <div class="border-b border-slate-200 bg-slate-50/60 px-4 py-3">
         <h2 class="text-sm font-bold text-slate-900">Record exception</h2>

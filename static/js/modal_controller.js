@@ -29,17 +29,37 @@
     );
   }
 
+  const UNSAVED_MESSAGE =
+    "You have unsaved changes. If you leave this form now, your entered data will be lost.";
+
+  function discardChanges(dialog) {
+    dialog.querySelectorAll("form").forEach((form) => {
+      form.dataset.dirty = "false";
+    });
+  }
+
+  // Returns true when the dialog may close now. Otherwise the shared
+  // confirmation dialog is asking, and closes this dialog if the user accepts.
   function confirmClose(dialog) {
     if (!hasUnsavedChanges(dialog)) return true;
-    const accepted = window.confirm(
-      "You have unsaved changes. If you leave this form now, your entered data will be lost.",
-    );
-    if (accepted) {
-      dialog.querySelectorAll("form").forEach((form) => {
-        form.dataset.dirty = "false";
+    if (document.getElementById("shared-confirm-dialog")) {
+      const source = {
+        dataset: { confirmTitle: "Unsaved changes", confirmButton: "Discard changes" },
+      };
+      openConfirmDialog(source, UNSAVED_MESSAGE, () => {
+        discardChanges(dialog);
+        close(dialog, { force: true });
       });
+      return false;
     }
+    const accepted = window.confirm(UNSAVED_MESSAGE);
+    if (accepted) discardChanges(dialog);
     return accepted;
+  }
+
+  function isConfirmDialogOpen() {
+    const dialog = document.getElementById("shared-confirm-dialog");
+    return Boolean(dialog && dialog.open);
   }
 
   function isCompactDialog(dialog) {
@@ -68,7 +88,7 @@
     } catch (_err) {
       // Ignore storage access errors
     }
-    return "popover";
+    return "centered";
   }
 
   function isDesktopViewport() {
@@ -334,7 +354,10 @@
       return;
     }
 
-    if (activeAnchoredDialog && activeAnchoredDialog.open) {
+    // Clicks on the confirmation dialog are not clicks outside the popover below it.
+    const isOnConfirmDialog = isConfirmDialogOpen() &&
+      isInsideDialog(document.getElementById("shared-confirm-dialog"), target);
+    if (activeAnchoredDialog && activeAnchoredDialog.open && !isOnConfirmDialog) {
       if (event === openedOnEvent) {
         openedOnEvent = null;
         if (currentClickEvent === event) currentClickEvent = null;
@@ -358,9 +381,20 @@
   }
 
   function handleKeydown(event) {
+    // Escape belongs to the confirmation dialog while it is on top.
+    if (isConfirmDialogOpen()) return;
     if (event.key === "Escape" && activeAnchoredDialog && activeAnchoredDialog.open) {
       if (typeof event.preventDefault === "function") event.preventDefault();
       close(activeAnchoredDialog);
+      return;
+    }
+    if (event.key !== "Escape") return;
+    // Browsers force a modal dialog shut on a repeated Escape, whatever its
+    // cancel event says, so ask about unsaved changes before that happens.
+    const dirtyDialog = Array.from(document.querySelectorAll("dialog[open]")).find(hasUnsavedChanges);
+    if (dirtyDialog) {
+      event.preventDefault();
+      close(dirtyDialog);
     }
   }
 
