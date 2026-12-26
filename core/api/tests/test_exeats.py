@@ -654,6 +654,46 @@ class ExeatLifecycleTests(TestCase):
             ).exists()
         )
 
+    def test_the_person_who_asked_can_withdraw_a_pending_request(self):
+        exeat = self._create_exeat("tutor")
+        path = f"/api/v1/exeats/{exeat['id']}/"
+
+        def can_withdraw(username):
+            response = self.client.get(path, **auth(self._token(username)))
+            return response.json()["data"]["can_withdraw"]
+
+        self.assertTrue(can_withdraw("tutor"))
+        self.assertFalse(can_withdraw("hm"))
+        refused = self._post("hm", f"{path}withdraw/")
+        self.assertEqual(refused.status_code, 409, refused.content)
+        self.assertEqual(self._post("other-hm", f"{path}withdraw/").status_code, 404)
+        self.assertEqual(self._post("gate", f"{path}withdraw/").status_code, 403)
+
+        response = self._post("tutor", f"{path}withdraw/")
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(response.json()["data"]["status"], Exeat.Status.CANCELLED)
+        event = AuditEvent.objects.get(
+            action=AuditEvent.Action.EXEAT_CANCELLED, target_id=exeat["id"]
+        )
+        self.assertEqual(event.actor, self.tutor)
+        self.assertTrue(event.summary.startswith("Withdrew"))
+        self.assertFalse(can_withdraw("tutor"))
+
+    def test_a_decided_request_cannot_be_withdrawn(self):
+        exeat = self._approved_exeat()
+        Exeat.objects.filter(pk=exeat.pk).update(created_by=self.tutor)
+        response = self._post("tutor", f"/api/v1/exeats/{exeat.pk}/withdraw/")
+        self.assertEqual(response.status_code, 409, response.content)
+        self.assertEqual(response.json()["error"]["code"], "invalid_state")
+        exeat.refresh_from_db()
+        self.assertEqual(exeat.status, Exeat.Status.APPROVED)
+
+    def test_house_staff_can_withdraw_a_request_for_another_house(self):
+        exeat = self._create_exeat("tutor")
+        Exeat.objects.filter(pk=exeat["id"]).update(created_by=self.other_hm)
+        response = self._post("other-hm", f"/api/v1/exeats/{exeat['id']}/withdraw/")
+        self.assertEqual(response.status_code, 200, response.content)
+
     def test_cancel_approved_pass(self):
         exeat = self._approved_exeat()
         response = self._post("hm", f"/api/v1/exeats/{exeat.pk}/cancel/")
