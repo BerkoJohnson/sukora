@@ -254,7 +254,7 @@
              x-transition:enter-end="opacity-100 translate-x-0"
              class="flex flex-col overflow-hidden">
           <span class="font-bold text-white text-xs tracking-wide leading-tight truncate">{{ school_configuration.name }}</span>
-          <span class="text-[10px] text-slate-400 font-medium tracking-wider uppercase truncate">School Management</span>
+          <span class="text-xs text-slate-400 font-medium truncate">School Management</span>
         </div>
       </div>
 
@@ -322,7 +322,7 @@
          title="Transfers and withdrawals" aria-label="Transfers and withdrawals"
          {% if current_url_name in 'student_status_requests student_status_request_create student_status_request_detail' %}aria-current="page"{% endif %}
          x-show="!sidebarCollapsed"
-         class="group relative ml-7 flex items-center gap-3 rounded-lg px-2.5 py-2 text-[11px] font-medium transition-all {% if current_url_name in 'student_status_requests student_status_request_create student_status_request_detail' %}bg-slate-800 text-white font-semibold{% else %}text-slate-400 hover:bg-slate-800/70 hover:text-white{% endif %}">
+         class="group relative ml-7 flex items-center gap-3 rounded-lg px-2.5 py-2 text-xs font-medium transition-all {% if current_url_name in 'student_status_requests student_status_request_create student_status_request_detail' %}bg-slate-800 text-white font-semibold{% else %}text-slate-400 hover:bg-slate-800/70 hover:text-white{% endif %}">
         {% if current_url_name in 'student_status_requests student_status_request_create student_status_request_detail' %}<span class="absolute left-0 top-1.5 bottom-1.5 w-1 bg-brand-500 rounded-r"></span>{% endif %}
         <span class="truncate">Transfers &amp; withdrawals</span>
       </a>
@@ -331,7 +331,7 @@
          title="Admissions" aria-label="Admissions"
          {% if current_url_name in 'admissions admission_create admission_detail admission_decide admission_document_update admission_register' %}aria-current="page"{% endif %}
          x-show="!sidebarCollapsed"
-         class="group relative ml-7 flex items-center gap-3 rounded-lg px-2.5 py-2 text-[11px] font-medium transition-all {% if current_url_name in 'admissions admission_create admission_detail admission_decide admission_document_update admission_register' %}bg-slate-800 text-white font-semibold{% else %}text-slate-400 hover:bg-slate-800/70 hover:text-white{% endif %}">
+         class="group relative ml-7 flex items-center gap-3 rounded-lg px-2.5 py-2 text-xs font-medium transition-all {% if current_url_name in 'admissions admission_create admission_detail admission_decide admission_document_update admission_register' %}bg-slate-800 text-white font-semibold{% else %}text-slate-400 hover:bg-slate-800/70 hover:text-white{% endif %}">
         {% if current_url_name in 'admissions admission_create admission_detail admission_decide admission_document_update admission_register' %}<span class="absolute left-0 top-1.5 bottom-1.5 w-1 bg-brand-500 rounded-r"></span>{% endif %}
         <span class="truncate">Admissions</span>
       </a>
@@ -339,7 +339,7 @@
          title="Admission document requirements" aria-label="Admission document requirements"
          {% if current_url_name in 'admission_requirements admission_requirement_edit' %}aria-current="page"{% endif %}
          x-show="!sidebarCollapsed"
-         class="group relative ml-7 flex items-center gap-3 rounded-lg px-2.5 py-2 text-[11px] font-medium transition-all {% if current_url_name in 'admission_requirements admission_requirement_edit' %}bg-slate-800 text-white font-semibold{% else %}text-slate-400 hover:bg-slate-800/70 hover:text-white{% endif %}">
+         class="group relative ml-7 flex items-center gap-3 rounded-lg px-2.5 py-2 text-xs font-medium transition-all {% if current_url_name in 'admission_requirements admission_requirement_edit' %}bg-slate-800 text-white font-semibold{% else %}text-slate-400 hover:bg-slate-800/70 hover:text-white{% endif %}">
         {% if current_url_name in 'admission_requirements admission_requirement_edit' %}<span class="absolute left-0 top-1.5 bottom-1.5 w-1 bg-brand-500 rounded-r"></span>{% endif %}
         <span class="truncate">Document requirements</span>
       </a>
@@ -437,10 +437,10 @@
         {% for nav_house in sidebar_houses %}
         <a href="{% url 'core:house_roster' nav_house.pk %}"
            title="{{ nav_house.name }} Boarding Roster"
-           class="group relative flex items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-[11px] font-medium transition-all {% if house and house.pk == nav_house.pk and current_url_name in 'house_roster house_student_roster house_student_assignment' %}bg-slate-800/90 text-white font-semibold{% else %}text-slate-400 hover:bg-slate-800/60 hover:text-slate-200{% endif %}">
+           class="group relative flex items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-all {% if house and house.pk == nav_house.pk and current_url_name in 'house_roster house_student_roster house_student_assignment' %}bg-slate-800/90 text-white font-semibold{% else %}text-slate-400 hover:bg-slate-800/60 hover:text-slate-200{% endif %}">
           <span class="truncate">{{ nav_house.name }}</span>
           {% if nav_house.unplaced_count > 0 %}
-          <span class="shrink-0 rounded-full bg-amber-500/20 px-1.5 py-0.2 text-[9px] font-bold text-amber-300 border border-amber-500/30" title="{{ nav_house.unplaced_count }} unplaced boarder(s)">{{ nav_house.unplaced_count }}</span>
+          <span class="shrink-0 rounded-full bg-amber-500/20 px-1.5 py-0.2 text-[11px] font-bold text-amber-300 border border-amber-500/30" title="{{ nav_house.unplaced_count }} unplaced boarder(s)">{{ nav_house.unplaced_count }}</span>
           {% endif %}
         </a>
         {% endfor %}
@@ -701,7 +701,7 @@
          title="Bill a class" aria-label="Bill a class"
          {% if current_url_name in 'fees_bill_run' %}aria-current="page"{% endif %}
          x-show="!sidebarCollapsed"
-         class="group relative ml-7 flex items-center gap-3 rounded-lg px-2.5 py-2 text-[11px] font-medium transition-all {% if current_url_name in 'fees_bill_run' %}bg-slate-800 text-white font-semibold{% else %}text-slate-400 hover:bg-slate-800/70 hover:text-white{% endif %}">
+         class="group relative ml-7 flex items-center gap-3 rounded-lg px-2.5 py-2 text-xs font-medium transition-all {% if current_url_name in 'fees_bill_run' %}bg-slate-800 text-white font-semibold{% else %}text-slate-400 hover:bg-slate-800/70 hover:text-white{% endif %}">
         {% if current_url_name in 'fees_bill_run' %}<span class="absolute left-0 top-1.5 bottom-1.5 w-1 bg-brand-500 rounded-r"></span>{% endif %}
         <span class="truncate">Bill a class</span>
       </a>
@@ -709,7 +709,7 @@
          title="Who owes" aria-label="Who owes"
          {% if current_url_name in 'fees_owing' %}aria-current="page"{% endif %}
          x-show="!sidebarCollapsed"
-         class="group relative ml-7 flex items-center gap-3 rounded-lg px-2.5 py-2 text-[11px] font-medium transition-all {% if current_url_name in 'fees_owing' %}bg-slate-800 text-white font-semibold{% else %}text-slate-400 hover:bg-slate-800/70 hover:text-white{% endif %}">
+         class="group relative ml-7 flex items-center gap-3 rounded-lg px-2.5 py-2 text-xs font-medium transition-all {% if current_url_name in 'fees_owing' %}bg-slate-800 text-white font-semibold{% else %}text-slate-400 hover:bg-slate-800/70 hover:text-white{% endif %}">
         {% if current_url_name in 'fees_owing' %}<span class="absolute left-0 top-1.5 bottom-1.5 w-1 bg-brand-500 rounded-r"></span>{% endif %}
         <span class="truncate">Who owes</span>
       </a>
@@ -717,7 +717,7 @@
          title="Fee approvals" aria-label="Fee approvals"
          {% if current_url_name in 'fees_requests' %}aria-current="page"{% endif %}
          x-show="!sidebarCollapsed"
-         class="group relative ml-7 flex items-center gap-3 rounded-lg px-2.5 py-2 text-[11px] font-medium transition-all {% if current_url_name in 'fees_requests' %}bg-slate-800 text-white font-semibold{% else %}text-slate-400 hover:bg-slate-800/70 hover:text-white{% endif %}">
+         class="group relative ml-7 flex items-center gap-3 rounded-lg px-2.5 py-2 text-xs font-medium transition-all {% if current_url_name in 'fees_requests' %}bg-slate-800 text-white font-semibold{% else %}text-slate-400 hover:bg-slate-800/70 hover:text-white{% endif %}">
         {% if current_url_name in 'fees_requests' %}<span class="absolute left-0 top-1.5 bottom-1.5 w-1 bg-brand-500 rounded-r"></span>{% endif %}
         <span class="truncate">Fee approvals</span>
       </a>
@@ -725,7 +725,7 @@
          title="Cash closing" aria-label="Cash closing"
          {% if current_url_name in 'fees_cash_closing' %}aria-current="page"{% endif %}
          x-show="!sidebarCollapsed"
-         class="group relative ml-7 flex items-center gap-3 rounded-lg px-2.5 py-2 text-[11px] font-medium transition-all {% if current_url_name in 'fees_cash_closing' %}bg-slate-800 text-white font-semibold{% else %}text-slate-400 hover:bg-slate-800/70 hover:text-white{% endif %}">
+         class="group relative ml-7 flex items-center gap-3 rounded-lg px-2.5 py-2 text-xs font-medium transition-all {% if current_url_name in 'fees_cash_closing' %}bg-slate-800 text-white font-semibold{% else %}text-slate-400 hover:bg-slate-800/70 hover:text-white{% endif %}">
         {% if current_url_name in 'fees_cash_closing' %}<span class="absolute left-0 top-1.5 bottom-1.5 w-1 bg-brand-500 rounded-r"></span>{% endif %}
         <span class="truncate">Cash closing</span>
       </a>
@@ -733,7 +733,7 @@
          title="Fee prices" aria-label="Fee prices"
          {% if current_url_name in 'fees_prices fees_price_create fees_price_edit' %}aria-current="page"{% endif %}
          x-show="!sidebarCollapsed"
-         class="group relative ml-7 flex items-center gap-3 rounded-lg px-2.5 py-2 text-[11px] font-medium transition-all {% if current_url_name in 'fees_prices fees_price_create fees_price_edit' %}bg-slate-800 text-white font-semibold{% else %}text-slate-400 hover:bg-slate-800/70 hover:text-white{% endif %}">
+         class="group relative ml-7 flex items-center gap-3 rounded-lg px-2.5 py-2 text-xs font-medium transition-all {% if current_url_name in 'fees_prices fees_price_create fees_price_edit' %}bg-slate-800 text-white font-semibold{% else %}text-slate-400 hover:bg-slate-800/70 hover:text-white{% endif %}">
         {% if current_url_name in 'fees_prices fees_price_create fees_price_edit' %}<span class="absolute left-0 top-1.5 bottom-1.5 w-1 bg-brand-500 rounded-r"></span>{% endif %}
         <span class="truncate">Fee prices</span>
       </a>
@@ -750,7 +750,7 @@
         <button type="button" x-show="!sidebarCollapsed" @click="open = !open" :aria-expanded="open" aria-controls="nav-group-communication"
                 class="flex min-h-11 w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left font-semibold text-slate-300 transition hover:bg-slate-800/70 hover:text-white">
           <span class="truncate">Communication</span>{% if whatsapp_needs_reply_count > 0 %}
-          <span class="rounded-full bg-emerald-600 px-1.5 py-0.5 text-[10px] font-bold text-white">{{ whatsapp_needs_reply_count }}<span class="sr-only"> messages to answer</span></span>{% endif %}
+          <span class="rounded-full bg-emerald-600 px-1.5 py-0.5 text-[11px] font-bold text-white">{{ whatsapp_needs_reply_count }}<span class="sr-only"> messages to answer</span></span>{% endif %}
           <svg class="ml-auto h-3.5 w-3.5 shrink-0 text-slate-400 transition-transform" :class="open ? 'rotate-180' : ''" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
         </button>
         <div id="nav-group-communication" x-show="open || sidebarCollapsed" x-cloak class="space-y-1">
@@ -766,8 +766,8 @@
         <svg class="w-4 h-4 shrink-0 transition-colors {% if not sms_enabled %}text-slate-700{% elif current_url_name == 'group_sms' %}text-sky-400{% else %}text-slate-400 group-hover:text-slate-200{% endif %}" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.05-4.03 7.34-9 7.34a9.8 9.8 0 01-3.2-.53L4 21l1.35-3.16A7.05 7.05 0 013 12C3 7.95 7.03 4.66 12 4.66S21 7.95 21 12z"/>
         </svg>
-        <span x-show="!sidebarCollapsed" class="truncate">Message Guardians</span>
-        {% if not sms_enabled %}<span x-show="!sidebarCollapsed" class="ml-auto shrink-0 rounded bg-slate-800 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-slate-400">SMS paused</span>{% endif %}
+        <span x-show="!sidebarCollapsed" class="{% if sms_enabled %}truncate{% else %}leading-tight{% endif %}">Message Guardians</span>
+        {% if not sms_enabled %}<span x-show="!sidebarCollapsed" class="ml-auto shrink-0 rounded bg-slate-800 px-1.5 py-0.5 text-xs font-semibold text-slate-400">SMS paused</span>{% endif %}
       </a>
       {% endif %}
 
@@ -782,7 +782,7 @@
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 8h10M7 12h6m-5 8l-4 1 1-4a8 8 0 113 3z"/>
         </svg>
         <span x-show="!sidebarCollapsed" class="truncate">WhatsApp Help</span>
-        {% if whatsapp_needs_reply_count > 0 %}<span x-show="!sidebarCollapsed" class="ml-auto shrink-0 rounded-full bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-bold text-amber-300">{{ whatsapp_needs_reply_count }}</span>{% elif not whatsapp_enabled %}<span x-show="!sidebarCollapsed" class="ml-auto shrink-0 rounded bg-slate-800 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-slate-400">Paused</span>{% endif %}
+        {% if whatsapp_needs_reply_count > 0 %}<span x-show="!sidebarCollapsed" class="ml-auto shrink-0 rounded-full bg-amber-500/20 px-1.5 py-0.5 text-[11px] font-bold text-amber-300">{{ whatsapp_needs_reply_count }}</span>{% elif not whatsapp_enabled %}<span x-show="!sidebarCollapsed" class="ml-auto shrink-0 rounded bg-slate-800 px-1.5 py-0.5 text-xs font-semibold text-slate-400">Paused</span>{% endif %}
       </a>
       {% endif %}
 
@@ -881,7 +881,7 @@
             <div class="font-semibold text-white truncate text-xs group-hover:text-sky-300 transition-colors">
               {{ request.user.get_full_name|default:request.user.username }}
             </div>
-            <div class="text-[10px] text-slate-400 truncate flex items-center gap-1">
+            <div class="text-xs text-slate-400 truncate flex items-center gap-1">
               <span>{{ user_role_display|default:"School Administration" }}</span>
             </div>
           </div>
@@ -920,10 +920,10 @@
             <h4 class="font-bold text-slate-900 text-xs truncate">
               {{ request.user.get_full_name|default:request.user.username }}
             </h4>
-            <div class="text-[11px] text-slate-500 truncate">
+            <div class="text-xs text-slate-500 truncate">
               Staff ID: <span class="font-medium text-slate-700">{{ user_staff_id|default:request.user.username }}</span>
             </div>
-            <div class="text-[10px] text-emerald-600 font-medium flex items-center gap-1 mt-0.5">
+            <div class="text-xs text-emerald-600 font-medium flex items-center gap-1 mt-0.5">
               <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
               Active Session
             </div>
@@ -931,9 +931,9 @@
         </div>
 
         <!-- Role & Scope Details -->
-        <div class="py-2.5 space-y-2 text-[11px]">
+        <div class="py-2.5 space-y-2 text-xs">
           <div>
-            <div class="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Institutional Role</div>
+            <div class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Institutional Role</div>
             <div class="font-semibold text-slate-800 mt-0.5 flex items-center gap-1.5">
               <span class="w-2 h-2 rounded-full bg-sky-500"></span>
               {{ user_role_display|default:"School Administration" }}
@@ -942,7 +942,7 @@
 
           {% if user_assigned_house and school_has_secondary %}
           <div>
-            <div class="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Assigned Jurisdiction</div>
+            <div class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Assigned Jurisdiction</div>
             <div class="text-slate-700 font-medium mt-0.5">
               {{ user_assigned_house.name }}
               {% if user_assigned_dormitory %}
@@ -953,7 +953,7 @@
           {% endif %}
 
           <div>
-            <div class="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Operational Authority</div>
+            <div class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Operational Authority</div>
             <div class="text-slate-600 mt-0.5 flex items-center gap-1">
               <svg class="w-3.5 h-3.5 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/>
@@ -964,7 +964,7 @@
 
           {% if user_phone %}
           <div>
-            <div class="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Contact Phone</div>
+            <div class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Contact Phone</div>
             <div class="text-slate-700 font-medium mt-0.5">
               {{ user_phone }}
             </div>
@@ -973,11 +973,11 @@
         </div>
 
         <!-- Quick Links in Profile Card -->
-        <div class="pt-2 border-t border-slate-100 flex items-center justify-between text-2xs">
+        <div class="pt-2 border-t border-slate-100 flex items-center justify-between text-xs">
           {% if request.user.is_superuser %}
           <a href="{% url 'admin:index' %}" target="_blank" class="text-sky-600 hover:text-sky-800 font-medium">Platform Admin →</a>
           {% else %}
-          <span class="text-slate-400">{{ school_configuration.name }}</span>
+          <span class="text-slate-500">{{ school_configuration.name }}</span>
           {% endif %}
           {% if active_workspace == 'admin' or active_workspace == 'domestic_head' or active_workspace == 'boarding' %}
           {% if can_view_house_overview %}
@@ -1031,25 +1031,25 @@
           <form method="post" action="{% url 'core:switch_workspace' %}" class="m-0">
             {% csrf_token %}
             <input type="hidden" name="workspace" value="{{ ws.key }}">
-            <button type="submit" class="rounded-lg px-2.5 py-1 text-[11px] font-semibold transition cursor-pointer {% if ws.key == active_workspace %}bg-[#0f172a] text-white shadow-xs dark:bg-sky-600{% else %}text-slate-600 hover:bg-white hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-700/70 dark:hover:text-white{% endif %}">{{ ws.label }}</button>
+            <button type="submit" class="rounded-lg px-2.5 py-1 text-xs font-semibold transition cursor-pointer {% if ws.key == active_workspace %}bg-[#0f172a] text-white shadow-xs dark:bg-sky-600{% else %}text-slate-600 hover:bg-white hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-700/70 dark:hover:text-white{% endif %}">{{ ws.label }}</button>
           </form>
           {% endfor %}
         </div>
         <div class="relative lg:hidden" x-data="{ workspaceSwitcherOpen: false }" @click.outside="workspaceSwitcherOpen = false" @keydown.escape.window="workspaceSwitcherOpen = false">
-          <button type="button" @click="workspaceSwitcherOpen = !workspaceSwitcherOpen" :aria-expanded="workspaceSwitcherOpen" class="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-100 px-2.5 py-1.5 text-[11px] font-semibold text-slate-800 hover:bg-slate-200 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 transition cursor-pointer">
+          <button type="button" @click="workspaceSwitcherOpen = !workspaceSwitcherOpen" :aria-expanded="workspaceSwitcherOpen" class="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-100 px-2.5 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-200 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 transition cursor-pointer">
             <span class="h-1.5 w-1.5 rounded-full bg-emerald-500"></span>
             <span class="max-w-28 truncate" title="{{ active_workspace_label }}">{{ active_workspace_label }}</span>
             <svg class="h-3 w-3 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
           </button>
           <div x-show="workspaceSwitcherOpen" x-cloak class="absolute right-0 mt-1.5 w-64 rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl z-50 space-y-1 dark:border-slate-700 dark:bg-[#131b2e]">
-            <div class="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">Switch Workspace</div>
+            <div class="px-2 py-1 text-xs font-semibold uppercase tracking-wider text-slate-500">Switch Workspace</div>
             {% for ws in available_workspaces %}
             <form method="post" action="{% url 'core:switch_workspace' %}" class="m-0">
               {% csrf_token %}
               <input type="hidden" name="workspace" value="{{ ws.key }}">
               <button type="submit" class="w-full flex items-center justify-between rounded-lg px-2.5 py-1.5 text-xs font-semibold transition cursor-pointer {% if ws.key == active_workspace %}bg-slate-900 text-white dark:bg-sky-600{% else %}text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800{% endif %}">
                 <span>{{ ws.label }}</span>
-                {% if ws.key == active_workspace %}<span class="text-[10px] text-emerald-300">Active</span>{% endif %}
+                {% if ws.key == active_workspace %}<span class="text-xs text-emerald-300">Active</span>{% endif %}
               </button>
             </form>
             {% endfor %}
@@ -1152,7 +1152,7 @@
         </span>
         <div>
           <h3 id="shared-confirm-title" class="text-base font-bold tracking-tight text-white">Confirm Action</h3>
-          <p class="text-[11px] text-slate-400">Please review before continuing</p>
+          <p class="text-xs text-slate-400">Please review before continuing</p>
         </div>
       </div>
       <button type="button" data-modal-close aria-label="Close confirmation dialog" class="rounded-lg p-1 text-slate-400 hover:text-white transition">

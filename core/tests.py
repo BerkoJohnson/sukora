@@ -1,6 +1,7 @@
 import re
 from unittest.mock import patch
 
+from django.conf import settings
 from django.test import TestCase, override_settings
 from django.contrib.auth import get_user_model
 from django.urls import reverse
@@ -576,7 +577,26 @@ class ExeatCreateViewTests(TestCase):
         response = self.client.get("/exeats/")
 
         self.assertContains(response, "<span>New Exeat</span>", count=1)
+        self.assertContains(response, "min-h-11 sm:min-h-0")
         self.assertNotContains(response, 'aria-label="Quick actions"')
+
+    def test_shared_and_exeat_templates_have_no_tiny_text(self):
+        templates = [
+            "base.html",
+            "components/header_notifications.html",
+            "components/header_user_menu.html",
+            "components/global_search.html",
+            "components/search_results.html",
+            "core/exeats/list.html",
+            "core/exeats/approvals_hub.html",
+            "core/exeats/partials/exeat_table.html",
+            "core/exeats/partials/create_form.html",
+        ]
+        for name in templates:
+            with self.subTest(template=name):
+                source = (settings.BASE_DIR / "templates" / name).read_text(encoding="utf-8")
+                source = re.sub(r"{% comment %}.*?{% endcomment %}", "", source, flags=re.S)
+                self.assertNotRegex(source, r"(?<![\w-])text-(?:2xs|\[(?:9|10)px\])")
 
     def test_student_search_autocomplete(self):
         """GET /exeats/search-students/?q=Kofi returns Kofi Badu with select action."""
