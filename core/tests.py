@@ -344,6 +344,7 @@ class HouseOperationsViewTests(TestCase):
         self.assertEqual(house.health_label, "Healthy")
         self.assertContains(response, "House Health")
         self.assertContains(response, "Inspect dormitories and staff")
+        self.assertContains(response, "<title>House Operations | SUKORA</title>")
 
     def test_house_overview_supports_named_houses_without_numeric_identifiers(self):
         self.house.display_order = 2
@@ -562,6 +563,20 @@ class ExeatCreateViewTests(TestCase):
         self.assertNotContains(response, "Save & Issue Pass")
         self.assertNotContains(response, "Request Routing & Status")
         self.assertContains(response, 'hx-trigger="input changed delay:250ms"')
+        # The category box is drawn like the fields beside it, and its label opens it.
+        self.assertContains(response, '<label for="id_category"')
+        self.assertIn(
+            "w-full", response.context["form"].fields["category"].widget.attrs["class"]
+        )
+
+    def test_exeat_list_shows_one_new_exeat_button(self):
+        dashboard = self.client.get("/")
+        self.assertContains(dashboard, 'aria-label="Quick actions"', count=1)
+
+        response = self.client.get("/exeats/")
+
+        self.assertContains(response, "<span>New Exeat</span>", count=1)
+        self.assertNotContains(response, 'aria-label="Quick actions"')
 
     def test_student_search_autocomplete(self):
         """GET /exeats/search-students/?q=Kofi returns Kofi Badu with select action."""
@@ -1319,6 +1334,8 @@ class ConductViewTests(TestCase):
         )
         response = self.client.get("/conduct/")
         self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "<h1", count=1)
+        self.assertContains(response, "Conduct Register</h1>")
         self.assertIn(b"Student Conduct", response.content)
         self.assertEqual(response.context["total_incidents"], 1)
         self.assertEqual(response.context["major_count"], 1)
@@ -3488,6 +3505,27 @@ class RollCallAndGateTests(TestCase):
         self.assertNotContains(response, "Reason for exeat")
         self.assertNotContains(response, "entry-remarks-")
 
+    def test_phone_void_button_sits_below_the_roster(self):
+        session = create_roll_call_session(
+            house=self.house,
+            conducted_by=self.hm,
+            created_by=self.user_hm,
+            dormitory=self.dorm,
+        )
+        self.client.force_login(self.user_hm)
+
+        page = self.client.get(
+            reverse("core:roll_call_sessions"), {"session_id": session.pk}
+        ).content.decode()
+
+        # Laptops keep Void beside the other actions; phones get it after the
+        # last student. Only one of the two forms is ever visible.
+        void_url = reverse("core:roll_call_delete", args=[session.pk])
+        self.assertEqual(page.count(void_url), 2)
+        last_student = page.rindex('id="entry-row-')
+        self.assertLess(page.index('class="hidden sm:block" action="' + void_url), last_student)
+        self.assertGreater(page.index('class="sm:hidden" action="' + void_url), last_student)
+
     def test_legacy_flag_action_only_queues_absence_for_review(self):
         session = create_roll_call_session(
             house=self.house,
@@ -3541,7 +3579,7 @@ class RollCallAndGateTests(TestCase):
         self.assertContains(
             response, 'disabled title="Mark all students before finalizing"'
         )
-        self.assertContains(response, "col-span-12 sm:col-span-5 min-w-0 w-full")
+        self.assertContains(response, "col-span-12 sm:col-span-6 xl:col-span-5 min-w-0 w-full")
         self.assertContains(response, "grid-cols-12")
         self.assertContains(response, "break-words")
         self.assertContains(response, 'name="status"')

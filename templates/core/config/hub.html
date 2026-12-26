@@ -10,7 +10,7 @@
   </div>
 
   <div>
-    <div class="overflow-x-auto border-b border-slate-200 bg-slate-50">
+    <div class="overflow-x-auto overflow-y-hidden border-b border-slate-200 bg-slate-50">
       <div role="tablist" aria-label="Configuration sections" class="flex min-w-max gap-2 px-4 sm:px-6">
         <button id="configuration-tab-academic" type="button" role="tab" aria-selected="true"
           aria-controls="configuration-panel-academic" tabindex="0" data-configuration-tab
@@ -1034,10 +1034,10 @@
           {% if school_has_departments %}
           <div id="staff-headed-depts-container" class="hidden flex flex-col gap-2">
             <div class="flex items-center justify-between">
-              <label class="block text-xs font-semibold text-slate-300">Head of Department (HOD) Assignment</label>
+              <p id="staff-headed-depts-list-label" class="block text-xs font-semibold text-slate-300">Head of Department (HOD) Assignment</p>
               <span class="text-[10px] text-slate-400">Select department(s) to head</span>
             </div>
-            <div id="staff-headed-depts-list" class="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-36 overflow-y-auto p-2 rounded-xl border border-slate-800 bg-[#0f172a]/40">
+            <div id="staff-headed-depts-list" role="group" aria-labelledby="staff-headed-depts-list-label" class="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-36 overflow-y-auto p-2 rounded-xl border border-slate-800 bg-[#0f172a]/40">
               {% for dept in departments %}
               <label class="flex items-center gap-2 p-2 rounded-lg bg-[#0f172a]/80 border border-slate-700/60 hover:border-slate-500 cursor-pointer text-xs transition">
                 <input type="checkbox" name="headed_departments" value="{{ dept.pk }}" class="h-3.5 w-3.5 rounded border-slate-700 bg-slate-800 text-amber-500 focus:ring-amber-500">
@@ -1052,10 +1052,10 @@
           {% endif %}
           <div id="staff-form-master-container" class="hidden flex flex-col gap-2">
             <div class="flex items-center justify-between">
-              <label class="block text-xs font-semibold text-slate-300">{{ form_master_label }} Class(es) (Optional)</label>
+              <p id="staff-form-master-list-label" class="block text-xs font-semibold text-slate-300">{{ form_master_label }} Class(es) (Optional)</p>
               <span class="text-[10px] text-slate-400">{% if active_academic_year %}{{ active_academic_year.name }}{% else %}Current year{% endif %}</span>
             </div>
-            <div id="staff-form-master-list" class="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-36 overflow-y-auto p-2 rounded-xl border border-slate-800 bg-[#0f172a]/40">
+            <div id="staff-form-master-list" role="group" aria-labelledby="staff-form-master-list-label" class="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-36 overflow-y-auto p-2 rounded-xl border border-slate-800 bg-[#0f172a]/40">
               {% for cg in all_classgroups %}
               <label class="flex items-center gap-2 p-2 rounded-lg bg-[#0f172a]/80 border border-slate-700/60 hover:border-slate-500 cursor-pointer text-xs transition">
                 <input type="checkbox" name="form_master_classes" value="{{ cg.pk }}" class="h-3.5 w-3.5 rounded border-slate-700 bg-slate-800 text-purple-500 focus:ring-purple-500">
@@ -1107,10 +1107,10 @@
 
           <div id="staff-dorm-picker-container" class="flex flex-col gap-2">
             <div class="flex items-center justify-between">
-              <label class="block text-xs font-semibold text-slate-300">Mandated Dormitories <span class="text-rose-400">*</span></label>
+              <p id="staff-dormitories-list-label" class="block text-xs font-semibold text-slate-300">Mandated Dormitories <span class="text-rose-400">*</span></p>
               <span class="text-[10px] text-slate-400">Select one or more blocks</span>
             </div>
-            <div id="staff-dormitories-list" class="grid grid-cols-1 sm:grid-cols-2 gap-2 min-h-[4rem] max-h-48 overflow-y-auto p-2 rounded-xl border border-slate-800 bg-[#0f172a]/40">
+            <div id="staff-dormitories-list" role="group" aria-labelledby="staff-dormitories-list-label" class="grid grid-cols-1 sm:grid-cols-2 gap-2 min-h-[4rem] max-h-48 overflow-y-auto p-2 rounded-xl border border-slate-800 bg-[#0f172a]/40">
               <!-- Dynamically populated when house is selected -->
             </div>
             <p id="staff-dorm-empty-message" class="hidden text-[11px] text-amber-300 bg-amber-950/30 border border-amber-900/50 rounded-lg p-2">
