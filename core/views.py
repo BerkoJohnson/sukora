@@ -350,7 +350,11 @@ from .services.exeat_workflow import (
     reschedule_exeat,
     reject_exeat,
 )
-from .services.exeat_policy import ensure_required_confirmations, evaluate_exeat_policy
+from .services.exeat_policy import (
+    active_periods,
+    ensure_required_confirmations,
+    evaluate_exeat_policy,
+)
 from .services.gate_movements import (
     get_gate_officer_personal_stats,
     get_student_last_exeat_summary,
@@ -961,15 +965,7 @@ def _boarding_dashboard_context(request, house_scope, profile):
 
     recent_exeats = list(exeats_qs[:5])
     _attach_gate_departure_availability(recent_exeats)
-    for exeat in recent_exeats:
-        exeat.user_can_approve_exeat = can_approve_exeat_check(
-            request.user,
-            exeat,
-            profile=profile,
-        ) and not (
-            exeat.status == Exeat.Status.PENDING
-            and needs_another_approver(request.user, exeat)
-        )
+    _mark_exeat_buttons(request, recent_exeats, profile)
     if len(recent_exeats) < 5:
         total_matching_exeats = len(recent_exeats)
     elif not query and status_filter == "all":
@@ -1443,15 +1439,7 @@ def exeat_list_view(request):
 
     exeats_page, pagination_query = paginate_queryset(exeats, request)
     _attach_gate_departure_availability(exeats_page)
-    for exeat in exeats_page:
-        exeat.user_can_approve_exeat = can_approve_exeat_check(
-            request.user,
-            exeat,
-            profile=profile,
-        ) and not (
-            exeat.status == Exeat.Status.PENDING
-            and needs_another_approver(request.user, exeat)
-        )
+    _mark_exeat_buttons(request, exeats_page, profile)
 
     context = {
         "exeats": exeats_page,
@@ -1684,6 +1672,7 @@ def exeat_approvals_hub_view(request):
     )
 
     now = timezone.now()
+    periods = active_periods()
     for exeat in exeats_page:
         # Approvers should see at a glance that a departure is close or missed.
         if exeat.expected_departure <= now:
@@ -1691,7 +1680,7 @@ def exeat_approvals_hub_view(request):
         elif exeat.expected_departure - now < timezone.timedelta(hours=2):
             exeat.departure_notice = "Leaving soon"
         exeat.has_placement_gap = not exeat.student.house_id or not exeat.student.dormitory_id
-        exeat.policy_evaluation = evaluate_exeat_policy(exeat)
+        exeat.policy_evaluation = evaluate_exeat_policy(exeat, periods=periods)
         if exeat.policy_evaluation.get("missing_confirmations"):
             missing = missing_sign_offs(exeat, actor=request.user)
             exeat.sign_off_message = (
@@ -1708,10 +1697,16 @@ def exeat_approvals_hub_view(request):
     if house_scope is not None:
         houses = houses.filter(pk=house_scope.pk)
 
-    hub_profile = get_user_profile(request.user)
-    can_update_guardian_decision = request.user.is_superuser or bool(
-        hub_profile and hub_profile.has_role(*SCHOOL_WIDE_BOARDING_ROLES)
+    guardian_answer_opens = _opens_in_workspace(
+        request, "exeat_record_guardian_decision"
     )
+    for exeat in exeats_page:
+        can_record, can_replace = _guardian_consent_permissions(request.user, exeat)
+        exeat.user_can_record_guardian_answer = (
+            guardian_answer_opens
+            and can_record
+            and (can_replace or not exeat.guardian_decision)
+        )
     active_filters_count = sum(1 for v in [query, house_id] if v)
 
     context = {
@@ -1724,7 +1719,6 @@ def exeat_approvals_hub_view(request):
         "active_filters_count": active_filters_count,
         "stats": stats,
         "current_hm": current_hm,
-        "can_update_guardian_decision": can_update_guardian_decision,
         "houses": houses,
         # Breadcrumb context
         "page_subtitle": "Step 2 desk sign-offs for requests in your jurisdiction.",
@@ -6054,6 +6048,21 @@ def _delivery_channel_label(deliveries) -> str:
     if has_whatsapp:
         return "WhatsApp"
     return ""
+
+
+def _mark_exeat_buttons(request, exeats, profile):
+    """Record which row-menu buttons work for this person where they are now."""
+    can_act = _opens_in_workspace(request, "exeat_action")
+    can_override = _opens_in_workspace(request, "exeat_override")
+    for exeat in exeats:
+        may_decide = can_approve_exeat_check(
+            request.user, exeat, profile=profile
+        ) and not (
+            exeat.status == Exeat.Status.PENDING
+            and needs_another_approver(request.user, exeat)
+        )
+        exeat.user_can_approve_exeat = may_decide and can_act
+        exeat.user_can_override_exeat = may_decide and can_override
 
 
 def _guardian_consent_permissions(user, exeat):

@@ -367,7 +367,7 @@
 
             <div class="ml-auto flex items-center gap-2 flex-wrap">
               {% include "core/exeats/partials/guardian_answer.html" %}
-              {% if not exeat.guardian_decision or can_update_guardian_decision %}
+              {% if exeat.user_can_record_guardian_answer %}
               <button type="button"
                       @click="openPhoneConsent{{ forloop.counter }} = !openPhoneConsent{{ forloop.counter }}; if (openPhoneConsent{{ forloop.counter }}) openReject{{ forloop.counter }} = false"
                       class="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-slate-800 hover:bg-slate-700 text-white text-xs font-semibold inline-flex items-center gap-1 transition shadow-2xs">
@@ -435,7 +435,7 @@
             </div>
           </form>
 
-          {% if not exeat.guardian_decision or can_update_guardian_decision %}
+          {% if exeat.user_can_record_guardian_answer %}
           <!-- Collapsible inline phone consent form -->
           <form method="post" data-lock-submit action="{% url 'core:exeat_record_guardian_decision' exeat.id %}"
                 x-show="openPhoneConsent{{ forloop.counter }}" x-cloak

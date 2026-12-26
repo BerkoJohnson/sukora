@@ -1,12 +1,14 @@
 """Each portal offers only what the person can do there, and stays quick."""
 
 import re
+from datetime import timedelta
 
 from django.contrib.messages import get_messages
 from django.core.cache import cache
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
+from django.utils import timezone
 
 from core.models import (
     SCHOOL_LEVELS_CACHE_KEY,
@@ -250,5 +252,94 @@ class PageCostTests(RoleFlowFixture):
 
     def test_exeat_approvals(self):
         user = self.staff("house", StaffRole.HOUSEMASTER, house=self.house)
-        # Each request is still checked once against the school calendar.
-        self.assertLessEqual(self.growth(user, reverse("core:exeat_approvals")), 23)
+        self.assertLessEqual(self.growth(user, reverse("core:exeat_approvals")), 3)
+
+
+class ExeatListButtonTests(RoleFlowFixture):
+    """The exeat list, dashboard and approvals page offer only what will open."""
+
+    def list_page(self, client):
+        response = client.get(reverse("core:exeat_list"))
+        self.assertEqual(response.status_code, 200)
+        return response.content.decode()
+
+    def address(self, name, exeat, *args):
+        return reverse(f"core:{name}", args=[exeat.pk, *args])
+
+    def exeat(self, **changes):
+        exeat = self.make_exeat(self.staff("requester", StaffRole.TEACHER))
+        Exeat.objects.filter(pk=exeat.pk).update(**changes)
+        exeat.refresh_from_db()
+        return exeat
+
+    def missed_departure(self, exeat_type):
+        now = timezone.now()
+        return self.exeat(
+            exeat_type=exeat_type,
+            status=Exeat.Status.APPROVED,
+            expected_departure=now - timedelta(hours=1),
+            expected_return=now + timedelta(hours=4),
+        )
+
+    def test_emergency_override_shows_only_where_it_opens(self):
+        user = self.staff(
+            "senior", StaffRole.SENIOR_HOUSEMASTER, senior=True, teaches=True
+        )
+        exeat = self.exeat(exeat_type=Exeat.ExeatType.EMERGENCY)
+        override = self.address("exeat_override", exeat)
+        self.assertFalse(override in self.list_page(self.signed_in(user, "teaching")))
+        boarding = self.signed_in(user, "boarding")
+        self.assertTrue(override in self.list_page(boarding))
+        self.assertTrue(
+            override in boarding.get(reverse("core:dashboard")).content.decode()
+        )
+        self.assertEqual(boarding.get(override).status_code, 200)
+
+    def test_form_master_view_offers_no_decisions(self):
+        user = self.staff("both", StaffRole.HOUSEMASTER, house=self.house, teaches=True)
+        FormMasterAssignment.objects.create(
+            academic_year=self.year,
+            class_group=self.class_group,
+            teacher=user.profile,
+        )
+        exeat = self.exeat()
+        approve = self.address("exeat_action", exeat, "approve")
+        self.assertFalse(approve in self.list_page(self.signed_in(user, "form_master")))
+        self.assertTrue(approve in self.list_page(self.signed_in(user, "boarding")))
+
+    def test_people_with_one_job_can_still_reconcile(self):
+        exeat = self.missed_departure(Exeat.ExeatType.MEDICAL)
+        link = self.address("exeat_reconcile", exeat)
+        for user in (
+            self.staff("nurse", StaffRole.MEDICAL),
+            self.staff("domestic", StaffRole.DOMESTIC_HEAD),
+        ):
+            with self.subTest(user.username):
+                client = self.signed_in(user)
+                self.assertTrue(link in self.list_page(client))
+                self.assertEqual(client.get(link).status_code, 200)
+
+    def test_phone_answer_is_offered_only_to_people_who_can_record_it(self):
+        exeat = self.exeat(exeat_type=Exeat.ExeatType.MEDICAL)
+        link = self.address("exeat_record_guardian_decision", exeat)
+        nurse = self.staff("nurse", StaffRole.MEDICAL)
+        housemaster = self.staff("house", StaffRole.HOUSEMASTER, house=self.house)
+        senior = self.staff("senior", StaffRole.SENIOR_HOUSEMASTER, senior=True)
+
+        def offered(user):
+            page = self.signed_in(user).get(reverse("core:exeat_approvals"))
+            self.assertContains(page, exeat.exeat_number)
+            return link in page.content.decode()
+
+        self.assertEqual(
+            [offered(user) for user in (nurse, housemaster, senior)],
+            [False, True, True],
+        )
+        Exeat.objects.filter(pk=exeat.pk).update(
+            guardian_decision=Exeat.GuardianDecision.APPROVED,
+            guardian_decided_at=timezone.now(),
+        )
+        self.assertEqual(
+            [offered(user) for user in (nurse, housemaster, senior)],
+            [False, False, True],
+        )
