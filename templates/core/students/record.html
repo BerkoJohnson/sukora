@@ -282,7 +282,7 @@
               <div><dt class="text-[10px] font-semibold text-slate-400">Description</dt><dd class="whitespace-pre-line text-xs text-slate-700">{{ record.description|default:"Not recorded" }}</dd></div>
               <div><dt class="text-[10px] font-semibold text-slate-400">Action taken</dt><dd class="text-xs text-slate-700">{{ record.action_taken }}</dd></div>
               <div><dt class="text-[10px] font-semibold text-slate-400">Logged by</dt><dd class="text-xs text-slate-700">{{ record.logged_by_display }}</dd></div>
-              {% if record.roll_call_entry %}<div><dt class="text-[10px] font-semibold text-slate-400">Related roll call</dt><dd class="text-xs text-slate-700">{{ record.roll_call_entry.session.get_session_type_display }} · {{ record.roll_call_entry.session.date }} · {{ record.roll_call_entry.get_status_display }}</dd></div>{% endif %}
+              {% if record.roll_call_entry %}<div><dt class="text-[10px] font-semibold text-slate-400">Related roll call</dt><dd class="text-xs text-slate-700">{{ record.roll_call_entry.session.get_session_type_display }} · {{ record.roll_call_entry.session.date }} · {% if record.roll_call_entry.status == 'Absent' and record.roll_call_entry.absence_follow_ups.all.0.status != 'Pending' %}Absent{% else %}{{ record.roll_call_entry.get_status_display }}{% endif %}</dd></div>{% endif %}
               {% if record.correction_note %}<div class="sm:col-span-2"><dt class="text-[10px] font-semibold text-slate-400">Correction note{% if record.corrected_at %} · {{ record.corrected_by_display }}{% endif %}</dt><dd class="whitespace-pre-line text-xs text-slate-700">{{ record.correction_note }}</dd></div>{% endif %}
             </dl>
           </article>
@@ -307,7 +307,7 @@
                 <h3 class="text-xs font-bold text-slate-900">{{ entry.session.get_session_type_display }} · {{ entry.session.date }}</h3>
                 <p class="mt-0.5 text-[11px] text-slate-500">{{ entry.session.house.name }}{% if entry.session.dormitory %} / {{ entry.session.dormitory.name }}{% endif %} · {{ entry.session.get_status_display }}</p>
               </div>
-              <span class="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-700">{{ entry.get_status_display }}</span>
+              <span class="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-700">{% if entry.status == 'Absent' and entry.absence_follow_ups.all.0.status != 'Pending' %}Absent{% else %}{{ entry.get_status_display }}{% endif %}</span>
             </div>
             <dl class="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
               <div><dt class="text-[10px] font-semibold text-slate-400">Conducted by</dt><dd class="text-xs text-slate-700">{% if entry.session.conducted_by %}{{ entry.session.conducted_by.full_name }}{% else %}Not recorded{% endif %}</dd></div>

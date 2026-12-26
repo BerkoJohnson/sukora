@@ -50,7 +50,7 @@
 <div class="bg-white dark:bg-[#131b2e] border border-slate-200/90 dark:border-slate-700/80 rounded-xl shadow-2xs overflow-hidden mt-3.5" 
      x-data="{ 
          showFilters: {% if active_filters_count %}true{% else %}false{% endif %},
-         activePeriod: '{% if period_kind == 'all' and period == 'all' %}all{% elif period_kind == 'current' or not period %}current{% else %}custom{% endif %}',
+         activePeriod: '{% if period_kind == 'all' %}all{% elif period_kind == 'current' %}current{% else %}custom{% endif %}',
          selectedStudent: null,
          searchQuery: '',
          selectStudent(id, name, admission_no, house, dorm, classGroup) {
@@ -148,13 +148,13 @@
                 <button type="button"
                         @click="activePeriod = 'current'; setPeriodFilter('current')"
                         :class="activePeriod === 'current' ? 'bg-brand-50 text-brand-700 font-semibold dark:bg-brand-900/40 dark:text-brand-300' : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'"
-                        class="px-2.5 py-1 text-2xs font-medium rounded-md transition {% if period_kind == 'current' or not period %}bg-brand-50 text-brand-700 font-semibold dark:bg-brand-900/40 dark:text-brand-300{% else %}text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200{% endif %}">
+                        class="px-2.5 py-1 text-2xs font-medium rounded-md transition {% if period_kind == 'current' %}bg-brand-50 text-brand-700 font-semibold dark:bg-brand-900/40 dark:text-brand-300{% else %}text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200{% endif %}">
                     Current Term{{ active_terms|length|pluralize }}
                 </button>
                 <button type="button"
                         @click="activePeriod = 'all'; setPeriodFilter('all')"
                         :class="activePeriod === 'all' ? 'bg-brand-50 text-brand-700 font-semibold dark:bg-brand-900/40 dark:text-brand-300' : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'"
-                        class="px-2.5 py-1 text-2xs font-medium rounded-md transition {% if period_kind == 'all' and period == 'all' %}bg-brand-50 text-brand-700 font-semibold dark:bg-brand-900/40 dark:text-brand-300{% else %}text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200{% endif %}">
+                        class="px-2.5 py-1 text-2xs font-medium rounded-md transition {% if period_kind == 'all' %}bg-brand-50 text-brand-700 font-semibold dark:bg-brand-900/40 dark:text-brand-300{% else %}text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200{% endif %}">
                     All Time
                 </button>
             </div>
@@ -191,9 +191,9 @@
                         id="filter_period"
                         @change="activePeriod = $event.target.value === 'all' ? 'all' : ($event.target.value === 'current' ? 'current' : 'custom')"
                         class="w-full pl-2.5 pr-8 py-1.5 bg-white dark:bg-[#0f172a]/60 text-xs font-medium text-slate-700 dark:text-white rounded-lg border border-slate-200 dark:border-slate-700/80 focus:outline-none focus:ring-1 focus:ring-brand-500 cursor-pointer shadow-2xs">
-                    <option value="all" {% if period_kind == 'all' and period == 'all' %}selected{% endif %}>All Time</option>
+                    <option value="all" {% if period_kind == 'all' %}selected{% endif %}>All Time</option>
                     {% if active_terms %}
-                    <option value="current" {% if period_kind == 'current' or not period %}selected{% endif %}>
+                    <option value="current" {% if period_kind == 'current' %}selected{% endif %}>
                         Current Term{{ active_terms|length|pluralize }} ({{ active_terms_label }})
                     </option>
                     {% endif %}

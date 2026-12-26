@@ -100,6 +100,7 @@
             {{ recent_scans|length }}
           </span>
         {% endif %}
+        <span class="text-[10px] text-slate-500 dark:text-slate-400">Shows each student's status when scanned</span>
       </div>
       <span class="text-[10px] text-slate-500 dark:text-slate-400">Logged by {{ request.user.get_full_name|default:request.user.username }}</span>
     </div>
@@ -131,15 +132,15 @@
           <div class="flex items-center gap-2 shrink-0">
             {% if scan.scan_result == 'awaiting_exit' %}
               <span class="px-2 py-0.5 text-[10px] font-semibold rounded-full bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
-                Departed / Ready
+                Cleared to leave
               </span>
             {% elif scan.scan_result == 'currently_out' %}
               <span class="px-2 py-0.5 text-[10px] font-semibold rounded-full bg-sky-50 dark:bg-sky-950/50 text-sky-700 dark:text-sky-300 border border-sky-200 dark:border-sky-800">
-                Returned / Out
+                Was out
               </span>
             {% elif scan.scan_result == 'returned' %}
               <span class="px-2 py-0.5 text-[10px] font-semibold rounded-full bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-600">
-                Completed
+                Already returned
               </span>
             {% elif scan.scan_result == 'not_found' %}
               <span class="px-2 py-0.5 text-[10px] font-semibold rounded-full bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800">

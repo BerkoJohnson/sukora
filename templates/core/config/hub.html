@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load static %}
 
 {% block title %}System Configuration - {{ school_configuration.name }}{% endblock %}
 
@@ -372,7 +373,7 @@
                   <span class="font-semibold text-slate-900">{{ staff.get_full_name|default:staff.username }}</span>
                   <span class="ml-1.5 text-xs text-slate-400">@{{ staff.username }}</span>
                 </div>
-              <div class="flex flex-wrap shrink-0 items-center gap-1.5">
+              <div class="flex min-w-0 flex-wrap items-center gap-1.5">
                 <span class="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700">{{ staff.profile.get_role_display|default:"Unassigned" }}</span>
                 {% for sr_label in staff.profile.additional_role_labels %}
                   <span class="rounded-full bg-indigo-50 px-2 py-0.5 text-[11px] font-medium text-indigo-700">+ {{ sr_label }}</span>
@@ -387,9 +388,13 @@
                   <span class="rounded-full bg-purple-50 px-2 py-0.5 text-[11px] font-semibold text-purple-700">{% if school_has_secondary %}FM{% else %}Class{% endif %}: {{ mc.name }}</span>
                 {% endfor %}
                 {% if school_has_secondary %}
-                <span class="rounded-full bg-sky-50 px-2 py-0.5 text-xs text-sky-700">
-                  {% if staff.profile.is_admin or staff.profile.is_domestic_head or staff.profile.is_senior_housemaster %}All dormitories{% else %}{% for dormitory in staff.profile.roll_call_dormitories.all %}{% if not forloop.first %}, {% endif %}{{ dormitory.name }}{% empty %}No dormitory assigned{% endfor %}{% endif %}
-                </span>
+                {% if staff.profile.is_admin or staff.profile.is_domestic_head or staff.profile.is_senior_housemaster %}
+                <span class="rounded-full bg-sky-50 px-2 py-0.5 text-xs text-sky-700">All dormitories</span>
+                {% elif staff.profile.roll_call_dormitories.all %}
+                <span class="rounded-full bg-sky-50 px-2 py-0.5 text-xs text-sky-700">{% for dormitory in staff.profile.roll_call_dormitories.all %}{% if not forloop.first %}, {% endif %}{{ dormitory.name }}{% endfor %}</span>
+                {% elif staff.profile.role == 'HOUSEMASTER' or staff.profile.role == 'HOUSE_TUTOR' %}
+                <span class="rounded-full bg-amber-50 px-2 py-0.5 text-xs text-amber-800">No dormitory assigned</span>
+                {% endif %}
                 {% endif %}
                 {% if staff.profile.role == 'HEADMASTER' and not can_change_headmaster %}
                 <span class="text-xs text-slate-500" title="Only a Headmaster can change this account">Protected account</span>
@@ -818,7 +823,7 @@
   </div>
 
   <dialog id="config-modal-year" data-modal-compact class="w-[calc(100%-2rem)] max-w-lg rounded-2xl border border-slate-700/80 bg-[#131b2e] p-0 text-white shadow-2xl backdrop:bg-slate-950/85 backdrop:backdrop-blur-md">
-    <form method="post" action="{% url 'core:configuration_entity_create' 'year' %}" class="space-y-0">
+    <form method="post" data-dialog-form action="{% url 'core:configuration_entity_create' 'year' %}" class="space-y-0">
       {% csrf_token %}
       <div class="flex items-center justify-between border-b border-slate-800 px-6 py-4">
         <div><h2 class="text-base font-bold text-white tracking-tight">Add school year</h2></div>
@@ -829,7 +834,7 @@
     </form>
   </dialog>
   <dialog id="config-modal-period" class="w-[calc(100%-2rem)] max-w-lg rounded-2xl border border-slate-700/80 bg-[#131b2e] p-0 text-white shadow-2xl backdrop:bg-slate-950/85 backdrop:backdrop-blur-md">
-    <form method="post" action="{% url 'core:configuration_entity_create' 'period' %}" class="space-y-0">{% csrf_token %}
+    <form method="post" data-dialog-form action="{% url 'core:configuration_entity_create' 'period' %}" class="space-y-0">{% csrf_token %}
       <div class="flex items-center justify-between border-b border-slate-800 px-6 py-4">
         <div><h2 class="text-base font-bold text-white tracking-tight">Add calendar period</h2></div>
         <button type="button" data-close-config-modal class="p-1 text-slate-400 hover:text-white rounded-lg transition" title="Close"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg></button>
@@ -840,7 +845,7 @@
   </dialog>
   {% if school_has_secondary %}
   <dialog id="config-modal-house" data-modal-compact class="w-[calc(100%-2rem)] max-w-lg rounded-2xl border border-slate-700/80 bg-[#131b2e] p-0 text-white shadow-2xl backdrop:bg-slate-950/85 backdrop:backdrop-blur-md">
-    <form method="post" action="{% url 'core:configuration_entity_create' 'house' %}" class="space-y-0">{% csrf_token %}
+    <form method="post" data-dialog-form action="{% url 'core:configuration_entity_create' 'house' %}" class="space-y-0">{% csrf_token %}
       <div class="flex items-center justify-between border-b border-slate-800 px-6 py-4">
         <div><h2 class="text-base font-bold text-white tracking-tight">Add house</h2></div>
         <button type="button" data-close-config-modal class="p-1 text-slate-400 hover:text-white rounded-lg transition" title="Close"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg></button>
@@ -851,7 +856,7 @@
   </dialog>
   {% endif %}
   <dialog id="config-modal-campus" data-modal-compact class="w-[calc(100%-2rem)] max-w-lg rounded-2xl border border-slate-700/80 bg-[#131b2e] p-0 text-white shadow-2xl backdrop:bg-slate-950/85 backdrop:backdrop-blur-md">
-    <form method="post" action="{% url 'core:configuration_entity_create' 'campus' %}" class="space-y-0">{% csrf_token %}
+    <form method="post" data-dialog-form action="{% url 'core:configuration_entity_create' 'campus' %}" class="space-y-0">{% csrf_token %}
       <div class="flex items-center justify-between border-b border-slate-800 px-6 py-4">
         <div><h2 class="text-base font-bold text-white tracking-tight">Add campus</h2></div>
         <button type="button" data-close-config-modal class="p-1 text-slate-400 hover:text-white rounded-lg transition" title="Close"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg></button>
@@ -862,7 +867,7 @@
   </dialog>
   {% if school_has_secondary %}
   <dialog id="config-modal-dormitory" class="w-[calc(100%-2rem)] max-w-lg rounded-2xl border border-slate-700/80 bg-[#131b2e] p-0 text-white shadow-2xl backdrop:bg-slate-950/85 backdrop:backdrop-blur-md">
-    <form method="post" action="{% url 'core:configuration_entity_create' 'dormitory' %}" class="space-y-0">{% csrf_token %}
+    <form method="post" data-dialog-form action="{% url 'core:configuration_entity_create' 'dormitory' %}" class="space-y-0">{% csrf_token %}
       <div class="flex items-center justify-between border-b border-slate-800 px-6 py-4">
         <div><h2 class="text-base font-bold text-white tracking-tight">Add dormitory</h2></div>
         <button type="button" data-close-config-modal class="p-1 text-slate-400 hover:text-white rounded-lg transition" title="Close"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg></button>
@@ -872,7 +877,7 @@
     </form>
   </dialog>
   <dialog id="config-modal-room" class="w-[calc(100%-2rem)] max-w-lg rounded-2xl border border-slate-700/80 bg-[#131b2e] p-0 text-white shadow-2xl backdrop:bg-slate-950/85 backdrop:backdrop-blur-md">
-    <form method="post" action="{% url 'core:configuration_entity_create' 'room' %}" class="space-y-0">{% csrf_token %}
+    <form method="post" data-dialog-form action="{% url 'core:configuration_entity_create' 'room' %}" class="space-y-0">{% csrf_token %}
       <div class="flex items-center justify-between border-b border-slate-800 px-6 py-4">
         <div><h2 class="text-base font-bold text-white tracking-tight">Add room</h2></div>
         <button type="button" data-close-config-modal class="p-1 text-slate-400 hover:text-white rounded-lg transition" title="Close"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg></button>
@@ -882,7 +887,7 @@
     </form>
   </dialog>
   <dialog id="config-modal-programme" data-modal-compact class="w-[calc(100%-2rem)] max-w-lg rounded-2xl border border-slate-700/80 bg-[#131b2e] p-0 text-white shadow-2xl backdrop:bg-slate-950/85 backdrop:backdrop-blur-md">
-    <form method="post" action="{% url 'core:configuration_entity_create' 'programme' %}" class="space-y-0">{% csrf_token %}
+    <form method="post" data-dialog-form action="{% url 'core:configuration_entity_create' 'programme' %}" class="space-y-0">{% csrf_token %}
       <div class="flex items-center justify-between border-b border-slate-800 px-6 py-4">
         <div><h2 class="text-base font-bold text-white tracking-tight">Add programme</h2></div>
         <button type="button" data-close-config-modal class="p-1 text-slate-400 hover:text-white rounded-lg transition" title="Close"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg></button>
@@ -893,7 +898,7 @@
   </dialog>
   {% endif %}
   <dialog id="config-modal-classgroup" class="w-[calc(100%-2rem)] max-w-lg rounded-2xl border border-slate-700/80 bg-[#131b2e] p-0 text-white shadow-2xl backdrop:bg-slate-950/85 backdrop:backdrop-blur-md">
-    <form method="post" action="{% url 'core:configuration_entity_create' 'classgroup' %}" class="space-y-0">{% csrf_token %}
+    <form method="post" data-dialog-form action="{% url 'core:configuration_entity_create' 'classgroup' %}" class="space-y-0">{% csrf_token %}
       <div class="flex items-center justify-between border-b border-slate-800 px-6 py-4">
         <div>
           <h2 class="text-base font-bold text-white tracking-tight">Add class group</h2>
@@ -916,7 +921,7 @@
     </form>
   </dialog>
   <dialog id="config-modal-department" class="w-[calc(100%-2rem)] max-w-2xl rounded-2xl border border-slate-700/80 bg-[#131b2e] p-0 text-white shadow-2xl backdrop:bg-slate-950/85 backdrop:backdrop-blur-md">
-    <form method="post" action="{% url 'core:configuration_entity_create' 'department' %}" class="space-y-0">
+    <form method="post" data-dialog-form action="{% url 'core:configuration_entity_create' 'department' %}" class="space-y-0">
       {% csrf_token %}
       <div class="flex items-center justify-between border-b border-slate-800 px-6 py-4">
         <div><h2 class="text-base font-bold text-white tracking-tight">Add department</h2><p class="mt-0.5 text-xs text-slate-400">{% if school_has_secondary %}Assign programmes and an optional head of department.{% elif school_has_departments %}Name it and choose an optional head.{% else %}Group related subjects together.{% endif %}</p></div>
@@ -930,7 +935,7 @@
   </dialog>
   {% if school_has_secondary %}
   <dialog id="config-bulk-rooms-modal" class="w-[calc(100%-2rem)] max-w-lg rounded-2xl border border-slate-700/80 bg-[#131b2e] p-0 text-white shadow-2xl backdrop:bg-slate-950/85 backdrop:backdrop-blur-md">
-    <form method="post" action="{% url 'core:configuration_rooms_bulk_create' %}" class="space-y-0">
+    <form method="post" data-dialog-form action="{% url 'core:configuration_rooms_bulk_create' %}" class="space-y-0">
       {% csrf_token %}
       <div class="flex items-center justify-between border-b border-slate-800 px-6 py-4">
         <div><h2 class="text-base font-bold text-white tracking-tight">Add multiple rooms</h2><p class="mt-0.5 text-xs text-slate-400">Create up to 100 rooms in one dormitory.</p></div>
@@ -952,7 +957,7 @@
   </template>
 
   <dialog id="config-modal-staff" class="w-[calc(100%-2rem)] max-w-2xl rounded-2xl border border-slate-700/80 bg-[#131b2e] p-0 text-white shadow-2xl backdrop:bg-slate-950/85 backdrop:backdrop-blur-md">
-    <form method="post" action="{% url 'core:configuration_entity_create' 'staff' %}" class="space-y-0" id="staff-config-form">
+    <form method="post" data-dialog-form action="{% url 'core:configuration_entity_create' 'staff' %}" class="space-y-0" id="staff-config-form">
       {% csrf_token %}
       <input type="hidden" name="academic_duties_submitted" value="1">
       <div class="flex items-center justify-between border-b border-slate-800 px-6 py-4">
@@ -1161,7 +1166,7 @@
   </dialog>
   <form id="staff-modal-reset-form" method="post" action="" class="hidden">{% csrf_token %}</form>
   <dialog id="config-modal-disciplinary_code" class="w-[calc(100%-2rem)] max-w-lg rounded-2xl border border-slate-700/80 bg-[#131b2e] p-0 text-white shadow-2xl backdrop:bg-slate-950/85 backdrop:backdrop-blur-md">
-    <form method="post" action="{% url 'core:configuration_entity_create' 'disciplinary_code' %}" class="space-y-0">
+    <form method="post" data-dialog-form action="{% url 'core:configuration_entity_create' 'disciplinary_code' %}" class="space-y-0">
       {% csrf_token %}
       <div class="flex items-center justify-between border-b border-slate-800 px-6 py-4">
         <div><h2 class="text-base font-bold text-white tracking-tight">Add conduct category</h2></div>
@@ -1173,7 +1178,7 @@
   </dialog>
   {% if whatsapp_available %}
   <dialog id="config-modal-whatsapp_help_topic" class="w-[calc(100%-2rem)] max-w-lg rounded-2xl border border-slate-700/80 bg-[#131b2e] p-0 text-white shadow-2xl backdrop:bg-slate-950/85 backdrop:backdrop-blur-md">
-    <form method="post" action="{% url 'core:configuration_entity_create' 'whatsapp_help_topic' %}" class="space-y-0">
+    <form method="post" data-dialog-form action="{% url 'core:configuration_entity_create' 'whatsapp_help_topic' %}" class="space-y-0">
       {% csrf_token %}
       <div class="flex items-center justify-between border-b border-slate-800 px-6 py-4">
         <div>
@@ -1189,7 +1194,7 @@
   {% endif %}
   {% if school_has_secondary %}
   <dialog id="config-operational-modal" class="w-[calc(100%-2rem)] max-w-lg rounded-2xl border border-slate-700/80 bg-[#131b2e] p-0 text-white shadow-2xl backdrop:bg-slate-950/85 backdrop:backdrop-blur-md">
-    <form method="post" action="{% url 'core:operational_settings' %}" class="space-y-0">
+    <form method="post" data-dialog-form action="{% url 'core:operational_settings' %}" class="space-y-0">
       {% csrf_token %}
       <div class="flex items-center justify-between border-b border-slate-800 px-6 py-4">
         <div>
@@ -1206,7 +1211,7 @@
     </form>
   </dialog>
   <dialog id="config-capacity-modal" class="w-[calc(100%-2rem)] max-w-lg rounded-2xl border border-slate-700/80 bg-[#131b2e] p-0 text-white shadow-2xl backdrop:bg-slate-950/85 backdrop:backdrop-blur-md">
-    <form method="post" action="{% url 'core:dormitory_capacity_exceptions' %}" class="space-y-0">
+    <form method="post" data-dialog-form action="{% url 'core:dormitory_capacity_exceptions' %}" class="space-y-0">
       {% csrf_token %}
       <input type="hidden" name="next" value="{% url 'core:configuration' %}">
       <div class="flex items-center justify-between border-b border-slate-800 px-6 py-4">
@@ -1225,7 +1230,7 @@
   </dialog>
   {% endif %}
   <dialog id="config-school-identity-modal" class="w-[calc(100%-2rem)] max-w-lg rounded-2xl border border-slate-700/80 bg-[#131b2e] p-0 text-white shadow-2xl backdrop:bg-slate-950/85 backdrop:backdrop-blur-md">
-    <form method="post" action="{% url 'core:school_identity_settings' %}" enctype="multipart/form-data" class="space-y-0" data-confirm-message="Save these school-wide identity and contact changes?" data-confirm-title="Save School Identity">
+    <form method="post" data-dialog-form action="{% url 'core:school_identity_settings' %}" enctype="multipart/form-data" class="space-y-0" data-confirm-message="Save these school-wide identity and contact changes?" data-confirm-title="Save School Identity">
       {% csrf_token %}
       <div class="flex items-center justify-between border-b border-slate-800 px-6 py-4">
         <div>
@@ -1243,7 +1248,7 @@
   </dialog>
   {% if school_has_secondary %}
   <dialog id="config-modal-exeat_category" data-modal-compact class="w-[calc(100%-2rem)] max-w-lg rounded-2xl border border-slate-700/80 bg-[#131b2e] p-0 text-white shadow-2xl backdrop:bg-slate-950/85 backdrop:backdrop-blur-md">
-    <form method="post" action="{% url 'core:configuration_entity_create' 'exeat_category' %}" class="space-y-0">{% csrf_token %}
+    <form method="post" data-dialog-form action="{% url 'core:configuration_entity_create' 'exeat_category' %}" class="space-y-0">{% csrf_token %}
       <div class="flex items-center justify-between border-b border-slate-800 px-6 py-4">
         <div><h2 class="text-base font-bold text-white tracking-tight">Add leave type</h2></div>
         <button type="button" data-close-config-modal class="p-1 text-slate-400 hover:text-white rounded-lg transition" title="Close"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg></button>
@@ -1253,7 +1258,7 @@
     </form>
   </dialog>
   <dialog id="config-modal-gate_assignment" class="w-[calc(100%-2rem)] max-w-lg rounded-2xl border border-slate-700/80 bg-[#131b2e] p-0 text-white shadow-2xl backdrop:bg-slate-950/85 backdrop:backdrop-blur-md">
-    <form method="post" action="{% url 'core:configuration_entity_create' 'gate_assignment' %}" class="space-y-0">{% csrf_token %}
+    <form method="post" data-dialog-form action="{% url 'core:configuration_entity_create' 'gate_assignment' %}" class="space-y-0">{% csrf_token %}
       <div class="flex items-center justify-between border-b border-slate-800 px-6 py-4">
         <div><h2 class="text-base font-bold text-white tracking-tight">Add gate duty</h2></div>
         <button type="button" data-close-config-modal class="p-1 text-slate-400 hover:text-white rounded-lg transition" title="Close"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg></button>
@@ -1286,6 +1291,7 @@
 {% endblock %}
 
 {% block extra_scripts %}
+<script nonce="{{ request.csp_nonce }}" src="{% static 'js/config_dialog_forms.js' %}" defer></script>
 <script nonce="{{ request.csp_nonce }}">
   (() => {
     // Staff modal logic: single Teacher checkbox + single official role & conditional sections
@@ -1423,6 +1429,10 @@
       });
     }
 
+    // What this person's record says, or what the user ticked. The box is also
+    // ticked while "Teacher" is chosen, which must not carry over to other roles.
+    let alsoTeaches = false;
+
     function updateStaffRoleAndHouseUI(selectedDormIds = null) {
       if (!roleSelect) return;
       const preservedDormIds = selectedDormIds !== null ? selectedDormIds : getCheckedDormIds();
@@ -1455,6 +1465,7 @@
       } else {
         if (isTeacherContainer) isTeacherContainer.classList.remove("hidden");
         if (isTeacherCheckbox) {
+          isTeacherCheckbox.checked = alsoTeaches;
           isTeacherCheckbox.disabled = false;
         }
         if (isTeacherHelp) {
@@ -1496,7 +1507,10 @@
       roleSelect.addEventListener("change", () => updateStaffRoleAndHouseUI());
     }
     if (isTeacherCheckbox) {
-      isTeacherCheckbox.addEventListener("change", () => updateStaffRoleAndHouseUI());
+      isTeacherCheckbox.addEventListener("change", () => {
+        alsoTeaches = isTeacherCheckbox.checked;
+        updateStaffRoleAndHouseUI();
+      });
     }
     if (houseSelect) {
       houseSelect.addEventListener("change", () => {
@@ -1566,7 +1580,7 @@
           const titleEl = document.getElementById("staff-modal-title");
           if (titleEl) titleEl.textContent = "Add staff member";
           if (roleSelect) roleSelect.value = "TEACHER";
-          if (isTeacherCheckbox) isTeacherCheckbox.checked = true;
+          alsoTeaches = false;
           if (departmentSelect) departmentSelect.value = "";
           if (houseSelect) houseSelect.value = "";
           headedDeptCheckboxes.forEach((cb) => { cb.checked = false; });
@@ -1647,9 +1661,7 @@
           }
           const titleEl = document.getElementById("staff-modal-title");
           if (titleEl) titleEl.textContent = `Edit staff member: ${editBtn.dataset.first_name || ''} ${editBtn.dataset.last_name || ''}`.trim();
-          if (isTeacherCheckbox) {
-            isTeacherCheckbox.checked = (editBtn.dataset.is_teacher === "true" || editBtn.dataset.role === "TEACHER");
-          }
+          alsoTeaches = editBtn.dataset.is_teacher === "true" || editBtn.dataset.role === "TEACHER";
           const selectedHeadedDepts = new Set((editBtn.dataset.headed_departments || "").split(",").filter(Boolean));
           headedDeptCheckboxes.forEach((cb) => {
             cb.checked = selectedHeadedDepts.has(String(cb.value));

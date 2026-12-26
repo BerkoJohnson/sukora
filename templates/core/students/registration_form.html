@@ -903,10 +903,21 @@
           const residencyEl = form.elements.namedItem("residency");
           if (!this.academicChoice(form)) return false;
           if (residencyEl && (!residencyEl.value || !residencyEl.value.trim())) return false;
-          return true;
+          return !this.roomMissing(form);
         }
 
         return true;
+      },
+
+      // Saving refuses a boarder whose dormitory has rooms but who has none.
+      roomMissing(form) {
+        const dormitoryEl = form.elements.namedItem("dormitory");
+        const roomEl = form.elements.namedItem("room");
+        if (!dormitoryEl || !dormitoryEl.value || !roomEl || roomEl.value) return false;
+        const residencyEl = form.elements.namedItem("residency");
+        if (!residencyEl || residencyEl.value !== "Boarding") return false;
+        return form.dataset.dormitoryNeedsRoom === "true"
+          || (!roomEl.disabled && roomEl.options.length > 1);
       },
 
       // A programme is required, except where a basic-level class stands in for it.
@@ -995,6 +1006,22 @@
               }
               return false;
             }
+          }
+
+          if (this.roomMissing(form)) {
+            if (report) {
+              this.currentStep = 2;
+              this.$nextTick(() => {
+                const roomEl = form.elements.namedItem("room");
+                const status = form.querySelector('[data-options-status="room"]');
+                if (status && roomEl.options.length > 1) {
+                  status.textContent = "Choose a room for this boarder before you continue.";
+                }
+                roomEl.scrollIntoView({ behavior: "smooth", block: "center" });
+                roomEl.focus();
+              });
+            }
+            return false;
           }
 
           return true;
@@ -1157,6 +1184,7 @@
 
     function resetSelect(select, message = "---------", disable = true) {
       if (!select) return;
+      if (select === roomSelect) delete registrationForm.dataset.dormitoryNeedsRoom;
       const pendingRequest = activeRequests.get(select);
       if (pendingRequest) pendingRequest.abort();
       activeRequests.delete(select);
@@ -1205,6 +1233,14 @@
           select.add(new Option(option.name, option.id));
         }
         select.disabled = false;
+        if (select === roomSelect) {
+          registrationForm.dataset.dormitoryNeedsRoom = String(payload.needs_room === true);
+          if (payload.needs_room === false) {
+            emptyMessage = "No rooms are set up for this dormitory yet. You can continue without one.";
+          }
+          // Let the steps check again now that the rooms are known.
+          registrationForm.dispatchEvent(new Event("input"));
+        }
         if (payload.results.length === 0) {
           setStatus(select.name, emptyMessage);
         }
@@ -1280,7 +1316,7 @@
             roomSelect,
             "rooms",
             parameters,
-            "No available rooms are configured for this dormitory."
+            "Every room in this dormitory is full. Choose another dormitory."
           );
         }
       });
@@ -1289,6 +1325,7 @@
     if (roomSelect) {
       roomSelect.addEventListener("change", (event) => {
         resetSelect(bedSelect);
+        setStatus("room");
         setStatus("bed_number");
         if (event.target.value) {
           const params = { room_id: event.target.value };

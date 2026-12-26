@@ -118,7 +118,7 @@
           {% elif entry.status == 'Infirmary' %}
             <span>+</span>
           {% endif %}
-          <span>{{ entry.get_status_display|default:entry.status }}</span>
+          <span>{% if entry.status == 'Absent' and not entry.pending_absence_follow_ups %}Absent{% else %}{{ entry.get_status_display|default:entry.status }}{% endif %}</span>
         </span>
 
         <span class="inline-flex items-center gap-1 text-slate-500 text-xs font-medium bg-slate-50 px-2 py-1 rounded-md border border-slate-100">

@@ -64,3 +64,12 @@ class HtmxEventContractTests(SimpleTestCase):
                     ctx_usage,
                     f"{path.name} does not read the bundled detail.ctx payload",
                 )
+
+    def test_bundle_still_exposes_the_trigger_header_the_toasts_read(self):
+        # toasts.html stays quiet when ``ctx.hx.trigger`` carries a showToast.
+        bundle = BUNDLE.read_text(encoding="utf-8")
+        self.assertRegex(bundle, r"\.hx\?*\.?\.trigger")
+        toasts = (REPO_ROOT / "templates" / "components" / "toasts.html").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("ctx?.hx?.trigger", toasts)
