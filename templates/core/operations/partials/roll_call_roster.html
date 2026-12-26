@@ -4,28 +4,28 @@
     <div class="bg-white dark:bg-[#131b2e] rounded-xl border border-slate-200 dark:border-slate-700/80 p-4 shadow-xs">
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
         <div>
-          <div class="flex items-center gap-2">
+          <div class="flex flex-wrap items-center gap-2">
             <h2 class="text-sm font-bold text-slate-900 dark:text-white">{{ current_session.house.name }}</h2>
             {% if current_session.dormitory %}
-              <span class="px-2 py-0.5 text-[10px] font-semibold rounded bg-purple-50 dark:bg-purple-950/50 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800">
+              <span class="px-2 py-0.5 text-xs font-semibold rounded bg-purple-50 dark:bg-purple-950/50 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800">
                 {{ current_session.dormitory.name }}
               </span>
             {% else %}
-              <span class="px-2 py-0.5 text-[10px] font-semibold rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+              <span class="px-2 py-0.5 text-xs font-semibold rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
                 Legacy session
               </span>
             {% endif %}
             
             {% if current_session.status == 'Expired' or current_session.is_expired %}
-              <span class="px-2 py-0.5 text-[10px] font-bold rounded-full bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800">
+              <span class="px-2 py-0.5 text-xs font-bold rounded-full bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800">
                 ! Expired
               </span>
             {% elif current_session.status == 'In Progress' %}
-              <span class="px-2 py-0.5 text-[10px] font-bold rounded-full bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800 animate-pulse">
+              <span class="px-2 py-0.5 text-xs font-bold rounded-full bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800 animate-pulse">
                 ● In Progress
               </span>
             {% else %}
-              <span class="px-2 py-0.5 text-[10px] font-bold rounded-full bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
+              <span class="px-2 py-0.5 text-xs font-bold rounded-full bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
                 ✓ Completed
               </span>
             {% endif %}
@@ -41,7 +41,7 @@
         <!-- Session Command Actions -->
         {% include "core/operations/partials/roll_call_actions.html" with current_session=current_session %}
         {% if can_delete_session and current_session.status == 'In Progress' and not current_session.is_expired %}
-          <form method="post" action="{% url 'core:roll_call_delete' current_session.id %}"
+          <form method="post" class="hidden sm:block" action="{% url 'core:roll_call_delete' current_session.id %}"
                 data-confirm-message="Void this roll call? Its attendance records are kept for audit but hidden from lists and reports.">
             {% csrf_token %}
             <button type="submit" class="px-2.5 py-1.5 rounded-lg border border-rose-200 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/40 text-xs font-semibold text-rose-700 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-900/50">
@@ -56,7 +56,7 @@
           {% if current_session.is_expired %}
             This roll call has expired. Its attendance records are preserved below for review.
           {% else %}
-            Complete within the configured window. Time remaining:
+            <span class="hidden sm:inline">Complete within the configured window.</span> Time remaining:
             <strong data-roll-call-countdown data-expires-at="{{ current_session.expires_at|date:'c' }}">Calculating…</strong>
           {% endif %}
         </p>
@@ -96,25 +96,25 @@
       <div class="px-4 py-3 bg-slate-50 dark:bg-[#0f172a]/60 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
         <span class="text-xs font-semibold text-slate-700 dark:text-slate-200">Dormitory Roster ({{ session_entries.paginator.count }} Students)</span>
         {% if current_session.status == 'Expired' or current_session.is_expired %}
-          <span class="text-[11px] text-rose-500 font-medium">Session expired &mdash; records preserved and locked</span>
+          <span class="text-xs text-rose-500 font-medium">Session expired &mdash; records preserved and locked</span>
         {% elif current_session.status == 'In Progress' %}
-          <span class="text-[11px] text-slate-400">Entries start unmarked. Verify each student before finalizing.</span>
+          <span class="hidden text-xs text-slate-500 sm:inline">Entries start unmarked. Verify each student before finalizing.</span>
         {% else %}
-          <span class="text-[11px] text-slate-400 font-medium">Session finalized &mdash; records are locked</span>
+          <span class="text-xs text-slate-500 font-medium">Session finalized &mdash; records are locked</span>
         {% endif %}
       </div>
 
       <div class="overflow-hidden">
-        <div class="hidden sm:grid grid-cols-12 gap-3 px-4 py-3 bg-slate-50 dark:bg-[#0f172a]/60 text-[10px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider border-b border-slate-200 dark:border-slate-800">
-          <div class="col-span-7 min-w-0">Student / Dorm / Class</div>
-          <div class="col-span-5 min-w-0">Attendance Status</div>
+        <div class="hidden sm:grid grid-cols-12 gap-3 px-4 py-3 bg-slate-50 dark:bg-[#0f172a]/60 text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider border-b border-slate-200 dark:border-slate-800">
+          <div class="col-span-6 xl:col-span-7 min-w-0">Student / Dorm / Class</div>
+          <div class="col-span-6 xl:col-span-5 min-w-0">Attendance Status</div>
         </div>
 
         <div class="divide-y divide-slate-100 dark:divide-slate-800 flex flex-col">
           {% for entry in session_entries %}
             {% include "core/operations/partials/entry_row.html" with entry=entry %}
           {% empty %}
-            <div class="py-8 text-center text-slate-400">
+            <div class="py-8 text-center text-slate-500">
               No student records loaded for this session.
             </div>
           {% endfor %}
@@ -122,6 +122,16 @@
       </div>
     </div>
     {% include "core/partials/pagination_controls.html" with pagination_page=session_entries_page pagination_query=pagination_query pagination_parameter=pagination_parameter pagination_target="#roll-call-roster" %}
+    {% if can_delete_session and current_session.status == 'In Progress' and not current_session.is_expired %}
+      <!-- On phones Void sits below the roster, so marking can start at once. -->
+      <form method="post" class="sm:hidden" action="{% url 'core:roll_call_delete' current_session.id %}"
+            data-confirm-message="Void this roll call? Its attendance records are kept for audit but hidden from lists and reports.">
+        {% csrf_token %}
+        <button type="submit" class="min-h-[44px] w-full rounded-lg border border-rose-200 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/40 px-2.5 py-1.5 text-xs font-semibold text-rose-700 dark:text-rose-300">
+          Void Roll Call
+        </button>
+      </form>
+    {% endif %}
   {% else %}
     <!-- Empty State: No active session selected -->
     <div class="bg-white dark:bg-[#131b2e] rounded-xl border border-slate-200/90 dark:border-slate-700/80 p-12 text-center shadow-xs">
