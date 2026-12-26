@@ -441,7 +441,7 @@ def update_entry(request, session_id, entry_id):
 def mark_session_present(request, session_id):
     session = _get_session(request.api_user, session_id)
     try:
-        updated = mark_all_present(session, corrected_by=request.api_user)
+        updated = mark_all_present(session)
     except ValueError as error:
         raise Conflict(str(error), code="roll_call_state_error")
     session = _get_session(request.api_user, session_id)

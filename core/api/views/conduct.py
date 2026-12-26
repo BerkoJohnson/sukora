@@ -202,6 +202,7 @@ def _create_conduct_record(request):
             record.logged_by = HouseMaster.objects.filter(
                 user=request.api_user
             ).first()
+            record.logged_by_user = request.api_user
             record.save()
             AuditEvent.record(
                 actor=request.api_user,

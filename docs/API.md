@@ -1177,7 +1177,7 @@ does not add one.
 | `POST` | `/roll-call/sessions/` | A/S/H/T | Start (or reuse) a session |
 | `GET` | `/roll-call/sessions/<id>/` | A/S/H/T | Session plus every roster entry |
 | `POST` | `/roll-call/sessions/<id>/entries/<entry_id>/` | A/S/H/T | Set one entry's status |
-| `POST` | `/roll-call/sessions/<id>/mark-all-present/` | A/S/H/T | Mark eligible `Unmarked` and `Absent` entries `Present` |
+| `POST` | `/roll-call/sessions/<id>/mark-all-present/` | A/S/H/T | Mark eligible `Unmarked` entries `Present` |
 | `POST` | `/roll-call/sessions/<id>/complete/` | A/S/H/T | Finalize the muster |
 | `POST` | `/roll-call/sessions/<id>/void/` | A/S/H/T | Void a session without deleting its attendance records |
 | `POST` | `/roll-call/absence-follow-ups/<id>/resolve/` | A/S/H/T | Review an absence and optionally create a conduct incident |
@@ -1209,11 +1209,13 @@ Entry update:
 
 Valid statuses: `Unmarked`, `Present`, `Absent`, `On Exeat`, `Infirmary`,
 `Activity`. The API wraps `core.services.roll_call.update_entry_status`, so gate
-conflicts and absence follow-ups keep their existing semantics. A completed or
-expired session returns `409 roll_call_state_error`.
+conflicts and absence follow-ups keep their existing semantics. `On Exeat` is
+accepted only while the student is out, or holds an approved, unused exeat that
+covers the present time. Otherwise it returns `409 roll_call_state_error`, as
+does a completed or expired session.
 
-`mark-all-present` marks eligible `Unmarked` and `Absent` entries `Present`.
-Excused statuses and unresolved gate discrepancies remain unchanged, and the
+`mark-all-present` marks eligible `Unmarked` entries `Present`. Absences, excused
+statuses and unresolved gate discrepancies remain unchanged, and the
 response's `updated` count reports how many entries changed. `complete` refuses
 while any entry is `Unmarked` or has an unreviewed gate conflict (`409`).
 House tutors can run a muster only for their assigned dormitories and cannot
@@ -1224,9 +1226,11 @@ Entries include the latest `absence_follow_up` summary (or `null`) so clients
 can identify pending reviews. Resolve with `resolution` (`Confirmed`, `Excused`,
 or `Corrected`), a required `resolution_note` (up to 1000 characters), and
 `resulting_status` when excusing/correcting. The existing roll-call service
-enforces eligible attendance statuses and locked/voided session rules. A
-confirmed absence creates a linked conduct record; the other outcomes update
-attendance without creating a conduct incident. Resolutions are
+enforces eligible attendance statuses and locked/voided session rules. Once a
+session is completed or expired, only `Confirmed` is accepted (unless an approved
+correction set the entry to `Absent`); changing the mark takes a post-closure
+correction. A confirmed absence creates a linked conduct record; the other
+outcomes update attendance without creating a conduct incident. Resolutions are
 house-scoped and accept `Idempotency-Key`.
 
 Voiding is limited to the session creator (or its recorded conductor when no

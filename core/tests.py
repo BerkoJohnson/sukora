@@ -3493,6 +3493,18 @@ class RollCallAndGateTests(TestCase):
             dormitory=self.dorm,
         )
         entry = session.entries.get(student=self.boarder1)
+        now = timezone.now()
+        Exeat.objects.create(
+            student=self.boarder1,
+            academic_term=self.term,
+            exeat_type=Exeat.ExeatType.TOWN,
+            expected_departure=now - timezone.timedelta(hours=1),
+            expected_return=now + timezone.timedelta(hours=2),
+            destination="Town",
+            reason="Authorized visit",
+            status=Exeat.Status.APPROVED,
+            approved_by=self.hm,
+        )
         self.client.force_login(self.user_hm)
 
         for status in (
@@ -3647,8 +3659,8 @@ class RollCallAndGateTests(TestCase):
         )
         self.assertContains(response, "Absence follow-up pending")
 
-    def test_roll_call_mark_all_present_marks_unmarked_and_preserves_exeat(self):
-        """Bulk action marks unmarked entries and preserves excused entries."""
+    def test_roll_call_mark_all_present_changes_only_unmarked_entries(self):
+        """Bulk action leaves absent and excused entries alone."""
         session = create_roll_call_session(
             house=self.house,
             session_type=RollCallSession.SessionType.EVENING,
@@ -3718,13 +3730,12 @@ class RollCallAndGateTests(TestCase):
         entry3.refresh_from_db()
         entry4.refresh_from_db()
         infraction.refresh_from_db()
-        self.assertEqual(entry1.status, RollCallEntry.Status.PRESENT)
+        self.assertEqual(entry1.status, RollCallEntry.Status.ABSENT)
         self.assertEqual(entry2.status, RollCallEntry.Status.ON_EXEAT)
         self.assertEqual(entry3.status, RollCallEntry.Status.PRESENT)
         self.assertEqual(entry4.status, RollCallEntry.Status.UNMARKED)
         self.assertIsNone(entry4.gate_conflict_reviewed_at)
-        self.assertIsNotNone(infraction.corrected_at)
-        self.assertEqual(infraction.corrected_by, self.user_hm)
+        self.assertIsNone(infraction.corrected_at)
 
     def test_attendance_report_counts_unmarked_entries(self):
         session = create_roll_call_session(

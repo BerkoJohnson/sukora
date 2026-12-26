@@ -5571,6 +5571,7 @@ def incident_create_view(request):
             # Validating the form has already set the student's own term.
             record = form.save(commit=False)
             record.logged_by = HouseMaster.objects.filter(user=request.user).first()
+            record.logged_by_user = request.user
             record.save()
 
             messages.success(
@@ -8171,7 +8172,7 @@ def roll_call_complete_session_view(request, session_pk):
 @role_required(*ROLL_CALL_ROLES)
 @tenant_feature_required("roll_call")
 def roll_call_mark_all_present_view(request, session_pk):
-    """Bulk action marks unmarked and eligible absent students PRESENT."""
+    """Bulk action marks the students not yet marked PRESENT."""
     session = get_object_or_404(
         filter_queryset_by_roll_call_dormitory(
             request.user, RollCallSession.objects.all()
@@ -8183,15 +8184,14 @@ def roll_call_mark_all_present_view(request, session_pk):
         messages.error(request, "Cannot modify a finalized roll call session.")
         return redirect(f"{reverse('core:roll_call_sessions')}?session_id={session.id}")
     try:
-        count = mark_all_present(session, request.user)
+        count = mark_all_present(session)
     except ValueError as error:
         messages.error(request, str(error))
         return redirect(f"{reverse('core:roll_call_sessions')}?session_id={session.id}")
     messages.success(
         request,
-        f"Marked {count} unmarked or eligible absent students present. Excused "
-        "statuses and unresolved gate discrepancies were left unchanged; any linked "
-        "conduct records were retained and marked corrected.",
+        f"Marked {count} unmarked student(s) present. Absences, excused statuses and "
+        "unresolved gate discrepancies were left unchanged.",
     )
     return redirect(f"{reverse('core:roll_call_sessions')}?session_id={session.id}")
 

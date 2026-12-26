@@ -142,6 +142,21 @@ Do not use this as a second task plan or copy unrelated task details into it.
 - `core/permissions.py:is_medical_lead` is the only rule for opening the sick bay. `role_required` and `api_endpoint` let superusers through, so the web views also call `_require_medical_lead` and the API views use `_medical_lead_only`.
 - Never link to `core:sick_bay_visits` from a page for other roles, and never show visit notes outside the register.
 
+## Roll Call, Registers and Conduct Records (2026-12-26)
+
+- **Closed roll call:** `resolve_absence_follow_up` still accepts `Confirmed` on a completed or
+  expired session, because that changes no mark. Every other answer needs a roll-call correction,
+  so the closed page offers only "Confirm absence" and "Request correction".
+- **On Exeat:** `update_entry_status` and absence reviews refuse On Exeat unless the student is out,
+  or holds an approved, unused pass that covers the present time. A correction request does not
+  check for a pass, because a second person reviews its evidence.
+- **Class and lesson registers:** today's register locks a student only while they are out through
+  the gate or in the sick bay. A pass not yet used locks nobody. Past days still look at the whole
+  day.
+- **Who recorded it:** the web conduct form, the conduct API and confirmed absences save
+  `logged_by_user`, so staff without a `HouseMaster` record are named.
+- Focused tests: `core.test_form_faults`.
+
 ## Dormitories on Exeat Pages — `D40` (2026-12-26)
 
 - `core/views.py:_can_see_dormitory` decides, by account and not by workspace. It is passed as `show_dormitory` to the exeat search, request form and detail page. `student_search_results.html` is shared with the gate, sick bay and incident forms, so any view that renders it must pass `show_dormitory`, or the dormitory disappears.
@@ -1285,15 +1300,15 @@ core.test_htmx_event_contract` → `Ran 77 tests — OK`. `manage.py check` clea
 
 ## Roll-call bulk present action
 
-- `core/services/roll_call.py` `mark_all_present` marks unmarked entries and eligible
-  absent entries present. It preserves excused statuses and unresolved gate
-  discrepancies; absent-related conduct corrections continue through
-  `update_entry_status`.
+- `core/services/roll_call.py` `mark_all_present` marks only unmarked entries present
+  (changed 2026-12-26; it used to include absent entries). It preserves absences,
+  excused statuses and unresolved gate discrepancies; absent-related conduct
+  corrections continue through `update_entry_status`.
 - The web action and API both use this shared service. The web action wording and
   success message describe the eligible statuses.
 - Focused coverage: the web regression in `core.tests.RollCallAndGateTests` and API
   coverage in `core.api.tests.test_roll_call`. Run them with
-  `manage.py test core.tests.RollCallAndGateTests.test_roll_call_mark_all_present_marks_unmarked_and_preserves_exeat core.api.tests.test_roll_call --settings=<isolated settings> --noinput`,
+  `manage.py test core.tests.RollCallAndGateTests.test_roll_call_mark_all_present_changes_only_unmarked_entries core.api.tests.test_roll_call --settings=<isolated settings> --noinput`,
   using a unique test database as described in §6.
 - **Verified 2026-11-06:** 13 roll-call API tests and the web bulk-action regression
   passed against a uniquely named isolated PostgreSQL test database; Django system

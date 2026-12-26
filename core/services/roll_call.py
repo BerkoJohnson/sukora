@@ -112,6 +112,34 @@ def _ensure_not_blocked_from_present(student_id) -> None:
         )
 
 
+def _ensure_on_exeat_is_true(student_id) -> None:
+    """Reject On Exeat unless the student is out, or holds a pass that covers now."""
+    if _active_exeat_student_ids([student_id]):
+        return
+    now = timezone.now()
+    has_pass = (
+        Exeat.objects.filter(
+            student_id=student_id,
+            status=Exeat.Status.APPROVED,
+            expected_departure__lte=now,
+            expected_return__gte=now,
+            movement__actual_return__isnull=True,
+        )
+        .exclude(
+            reconciliation__outcome__in=(
+                ExeatReconciliation.Outcome.UNUSED,
+                ExeatReconciliation.Outcome.RETURNED,
+            )
+        )
+        .exists()
+    )
+    if not has_pass:
+        raise ValueError(
+            "This student has no approved exeat for this time and cannot be "
+            "marked On Exeat."
+        )
+
+
 def resolve_roll_call_conductor(user, house: House) -> Optional[HouseMaster]:
     """Return the actor's HouseMaster profile when scoped to this house or school-wide."""
     housemaster = getattr(user, "housemaster", None)
@@ -385,6 +413,8 @@ def update_entry_status(
 
         if new_status == RollCallEntry.Status.PRESENT:
             _ensure_not_blocked_from_present(entry.student_id)
+        elif new_status == RollCallEntry.Status.ON_EXEAT:
+            _ensure_on_exeat_is_true(entry.student_id)
 
         previous_status = entry.status
         entry.session = session
@@ -640,10 +670,10 @@ def void_roll_call_session(session: RollCallSession, actor=None) -> RollCallSess
     return locked_session
 
 
-def mark_all_present(session: RollCallSession, corrected_by) -> int:
+def mark_all_present(session: RollCallSession) -> int:
     """
-    Marks unmarked entries and eligible absent entries PRESENT without changing
-    excused statuses or unresolved gate discrepancies.
+    Marks unmarked entries PRESENT. Every mark staff have already made, absences
+    included, and unresolved gate discrepancies stay as they are.
 
     Args:
         session: Active RollCallSession.
@@ -665,12 +695,7 @@ def mark_all_present(session: RollCallSession, corrected_by) -> int:
             raise ValueError("This roll call session has expired.")
 
         eligible_entries = list(
-            locked_session.entries.filter(
-                status__in=(
-                    RollCallEntry.Status.ABSENT,
-                    RollCallEntry.Status.UNMARKED,
-                )
-            )
+            locked_session.entries.filter(status=RollCallEntry.Status.UNMARKED)
             .filter(
                 Q(gate_conflict_at__isnull=True)
                 | Q(gate_conflict_reviewed_at__isnull=False)
@@ -693,35 +718,10 @@ def mark_all_present(session: RollCallSession, corrected_by) -> int:
             return 0
 
         eligible_ids = [entry.pk for entry in eligible_entries]
-        now = timezone.now()
         RollCallEntry.objects.filter(pk__in=eligible_ids).update(
             status=RollCallEntry.Status.PRESENT,
             status_source=RollCallEntry.StatusSource.STAFF,
-            updated_at=now,
-        )
-        RollCallAbsenceFollowUp.objects.filter(
-            entry_id__in=eligible_ids,
-            status=RollCallAbsenceFollowUp.Status.PENDING,
-        ).update(
-            status=RollCallAbsenceFollowUp.Status.CORRECTED,
-            resolved_by=corrected_by,
-            resolved_by_name_snapshot=(
-                corrected_by.get_full_name() or corrected_by.get_username()
-                if corrected_by is not None
-                else ""
-            ),
-            resolved_at=now,
-            resolution_note="Marked present during bulk muster completion.",
-            updated_at=now,
-        )
-        DisciplinaryRecord.objects.filter(
-            roll_call_entry_id__in=eligible_ids,
-            corrected_at__isnull=True,
-        ).update(
-            corrected_by=corrected_by,
-            corrected_at=now,
-            correction_note="Roll-call entry corrected to Present in bulk muster.",
-            updated_at=now,
+            updated_at=timezone.now(),
         )
         return len(eligible_ids)
 
@@ -787,6 +787,7 @@ def convert_absence_to_disciplinary_record(
             "severity": DisciplinaryRecord.Severity.MINOR,
             "action_taken": "Internal campus gating / House duty reprimand",
             "logged_by": staff,
+            "logged_by_user": follow_up.resolved_by,
         },
     )
     return record, created
@@ -858,25 +859,28 @@ def resolve_absence_follow_up(
         locked_session = RollCallSession.objects.select_for_update().get(
             pk=follow_up.entry.session_id
         )
-        # Completed and expired records are immutable in this batch. A separate
-        # audited post-closure correction workflow is required before reopening
-        # either state (F-12 in the audit report).
+        # Confirming an absence changes no mark, so it stays possible once roll
+        # call is closed. Any other answer changes a locked mark, which takes an
+        # audited correction (F-12 in the audit report).
         _reject_voided(locked_session)
         has_approved_absent_correction = RollCallCorrection.objects.filter(
             entry=follow_up.entry,
             status=RollCallCorrection.Status.APPROVED,
             requested_status=RollCallEntry.Status.ABSENT,
         ).exists()
-        if not has_approved_absent_correction:
+        if (
+            resolution != RollCallAbsenceFollowUp.Status.CONFIRMED
+            and not has_approved_absent_correction
+        ):
             if locked_session.status == RollCallSession.Status.COMPLETED:
                 raise ValueError(
                     "Cannot resolve an absence on a completed roll call session; "
-                    "records are locked for audit integrity."
+                    "its marks are locked. Request a correction to change this one."
                 )
             if locked_session.is_expired:
                 raise ValueError(
                     "Cannot resolve an absence on an expired roll call session; "
-                    "attendance records are locked for audit integrity."
+                    "its marks are locked. Request a correction to change this one."
                 )
         locked_follow_up = (
             RollCallAbsenceFollowUp.objects.select_for_update()
@@ -892,6 +896,11 @@ def resolve_absence_follow_up(
             and resulting_status == RollCallEntry.Status.PRESENT
         ):
             _ensure_not_blocked_from_present(locked_follow_up.entry.student_id)
+        elif (
+            resolution != RollCallAbsenceFollowUp.Status.CONFIRMED
+            and resulting_status == RollCallEntry.Status.ON_EXEAT
+        ):
+            _ensure_on_exeat_is_true(locked_follow_up.entry.student_id)
 
         locked_follow_up.status = resolution
         locked_follow_up.resolved_by = resolved_by
