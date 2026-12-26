@@ -1191,6 +1191,27 @@ class ExeatCreateViewTests(TestCase):
             resp_htmx, "Showing <strong>1</strong> of <strong>1</strong> records"
         )
 
+    def test_exeat_actions_button_names_its_student_and_opens_a_menu(self):
+        now = timezone.now()
+        Exeat.objects.create(
+            student=self.boarder,
+            exeat_type=Exeat.ExeatType.TOWN,
+            expected_departure=now + timezone.timedelta(hours=1),
+            expected_return=now + timezone.timedelta(hours=3),
+            destination="Town",
+            reason="Errand",
+            status=Exeat.Status.PENDING,
+        )
+
+        response = self.client.get("/exeats/")
+
+        # One button per request: phones restyle the same row, not a second copy.
+        self.assertContains(
+            response, f'aria-label="Actions for {self.boarder.full_name}"', count=1
+        )
+        self.assertContains(response, ':aria-expanded="menuOpen.toString()"', count=1)
+        self.assertContains(response, "View Pass Slip", count=1)
+
     def test_exeat_register_paginates_all_matching_records(self):
         """Exeat Register paginates the full matching queryset and keeps accurate totals."""
         now = timezone.now()
@@ -3462,6 +3483,7 @@ class RollCallAndGateTests(TestCase):
             'aria-label="Reset to Unmarked"',
         ):
             self.assertContains(response, action)
+        self.assertContains(response, "min-h-[44px] min-w-0", count=6 * session.entries.count())
         self.assertNotContains(response, "More attendance options")
         self.assertNotContains(response, "Reason for exeat")
         self.assertNotContains(response, "entry-remarks-")
