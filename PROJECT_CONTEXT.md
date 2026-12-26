@@ -419,9 +419,11 @@ Do not use this as a second task plan or copy unrelated task details into it.
   tracks Guardian SMS work; keep unrelated task notes out of it.
 - The public Eden Creative Systems site is the separate `website` app, rendered by
   `website/views.py` and `website/templates/website/`; it must not read school
-  tenant records. Public copy and real, redacted application-screen metadata live
-  in `website/content.py`; captures are in `static/img/eden/screens/`. Do not
-  reintroduce synthetic school/student previews. Build its Tailwind stylesheet with
+  tenant records. Public copy and application-screen metadata live
+  in `website/content.py`; captures are in `static/img/eden/screens/`. They are real
+  app screens filled with made-up people from a private test school (2026-12-26;
+  before that, real screens with details blurred). Never photograph a real school's
+  records, and do not reintroduce drawn mock-ups of the app. Build its Tailwind stylesheet with
   `npm run build:site`; run its tests with
   `python manage.py test website --settings=schoolsystem.settings.test`.
 - **htmx 4 / older iOS invariant:** `static/js/htmx.min.js` is htmx 4.0.0, whose constructor

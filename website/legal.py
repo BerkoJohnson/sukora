@@ -120,6 +120,19 @@ PRIVACY_SECTIONS = (
         ),
     },
     {
+        "heading": "Staff accounts and invitations",
+        "body": (
+            "A school can invite its staff to create accounts. To do that it "
+            "enters each person's name and role, and a phone number or email "
+            "address if the code is to be sent. We use those details only to "
+            "send the code and set up the account. SMS and email are handled "
+            "by communications providers. The code works once, for up to 7 "
+            "days, and is not shown in the message history. The school's "
+            "Headmaster and administrators can see its invitations, which "
+            "stay in the school's records."
+        ),
+    },
+    {
         "heading": "Cookies and sessions",
         "body": (
             "This public website sets no tracking or advertising cookies and "
