@@ -4,14 +4,15 @@
 </span>
 {% endif %}
 
-<div class="relative min-h-[340px] overflow-x-auto pb-16 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-brand-600 dark:focus-visible:outline-sky-400" role="region" aria-label="Exeat register table; scroll horizontally to view all columns" tabindex="0">
+<div class="relative min-h-[340px] overflow-x-auto pb-16 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-brand-600 dark:focus-visible:outline-sky-400" role="region" aria-label="Exeat register table" tabindex="0">
 
-    <table class="w-full min-w-[760px] text-left">
+    <!-- Below md each row becomes a card, so nothing sits off the side of a phone. -->
+    <table class="block w-full text-left md:table md:min-w-[760px]">
         <caption class="sr-only">
             {% if dashboard_preview %}Recent student exeat and gate activity{% else %}Student exeat and gate register{% endif %}
         </caption>
 
-        <thead class="border-b border-slate-200 bg-slate-50 text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:border-slate-800 dark:bg-[#0f172a]/60 dark:text-slate-400">
+        <thead class="hidden border-b border-slate-200 bg-slate-50 text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:border-slate-800 dark:bg-[#0f172a]/60 dark:text-slate-400 md:table-header-group">
 
             <tr>
 
@@ -27,15 +28,15 @@
 
         </thead>
 
-        <tbody class="divide-y divide-slate-100 text-xs dark:divide-slate-800">
+        <tbody class="block divide-y md:table-row-group divide-slate-100 text-xs dark:divide-slate-800">
 
             {% for exeat in exeats %}
 
-            <tr class="transition hover:bg-slate-50/70 focus-within:bg-slate-50/70 motion-reduce:transition-none dark:hover:bg-slate-800/40 dark:focus-within:bg-slate-800/40">
+            <tr class="relative grid grid-cols-2 gap-x-3 gap-y-3 p-4 md:static md:table-row md:p-0 transition hover:bg-slate-50/70 focus-within:bg-slate-50/70 motion-reduce:transition-none dark:hover:bg-slate-800/40 dark:focus-within:bg-slate-800/40">
 
-                <td class="whitespace-nowrap px-4 py-3">
+                <td class="order-4 block min-w-0 before:block before:text-xs before:opacity-75 before:content-['Pass'] md:before:hidden md:table-cell md:whitespace-nowrap md:px-4 md:py-3">
 
-                    <div class="font-medium text-slate-800 dark:text-slate-100">
+                    <div class="break-words font-medium text-slate-800 dark:text-slate-100">
                         {{ exeat.exeat_number }}
                     </div>
 
@@ -46,9 +47,9 @@
                 </td>
 
 
-                <td class="px-4 py-3">
+                <td class="order-1 col-span-2 block min-w-0 pr-12 md:table-cell md:px-4 md:py-3">
 
-                    <div class="font-medium text-slate-900 dark:text-slate-100">
+                    <div class="break-words text-sm font-medium text-slate-900 dark:text-slate-100 md:text-xs">
                         {% if can_view_student_records %}
                         <a href="{% url 'core:student_record' exeat.student.pk %}" class="hover:text-brand-700 dark:hover:text-brand-300">{{ exeat.student.full_name }}</a>
                         {% else %}
@@ -63,12 +64,12 @@
                 </td>
 
 
-                <td class="whitespace-nowrap px-4 py-3 text-sm text-slate-700 dark:text-slate-200">
+                <td class="order-3 block min-w-0 before:block before:text-xs before:opacity-75 before:content-['Category'] md:before:hidden text-sm text-slate-700 dark:text-slate-200 md:table-cell md:whitespace-nowrap md:px-4 md:py-3">
                     {{ exeat.category.name|default:exeat.get_exeat_type_display }}
                 </td>
 
 
-                <td class="whitespace-nowrap px-4 py-3">
+                <td class="order-5 block min-w-0 before:block before:text-xs before:opacity-75 before:content-['Departure'] md:before:hidden md:table-cell md:whitespace-nowrap md:px-4 md:py-3">
 
                     <div class="text-sm text-slate-800 dark:text-slate-100">
                         {{ exeat.expected_departure|date:"d M Y" }}
@@ -81,7 +82,7 @@
                 </td>
 
 
-                <td class="whitespace-nowrap px-4 py-3">
+                <td class="order-6 block min-w-0 before:block before:text-xs before:opacity-75 before:content-['Return'] md:before:hidden md:table-cell md:whitespace-nowrap md:px-4 md:py-3">
 
                     <div class="text-sm text-slate-800 dark:text-slate-100">
                         {{ exeat.expected_return|date:"d M Y" }}
@@ -94,7 +95,7 @@
                 </td>
 
 
-                <td class="whitespace-nowrap px-4 py-3">
+                <td class="order-2 col-span-2 block min-w-0 md:table-cell md:whitespace-nowrap md:px-4 md:py-3">
 
                     {% if exeat.movement.actual_departure and not exeat.movement.actual_return and exeat.expected_return <= current_time %}
 
@@ -173,28 +174,29 @@
                 </td>
 
 
-                <td class="px-3 py-2 text-right relative" x-data="{
+                <td class="absolute right-2 top-2 block text-right md:relative md:right-auto md:top-auto md:table-cell md:px-3 md:py-2" x-data="{
                     menuOpen: false,
                     rejectOpen: false,
                     menuStyle: {},
                     toggleMenu(button) {
                         this.menuOpen = !this.menuOpen;
                         this.rejectOpen = false;
-                        if (this.menuOpen) {
-                            this.$nextTick(() => {
-                                const buttonRect = button.getBoundingClientRect();
-                                const menuRect = this.$refs.actionMenu.getBoundingClientRect();
-                                const dropUp = window.innerHeight - buttonRect.bottom < menuRect.height + 8;
-                                const top = dropUp
-                                    ? Math.max(8, buttonRect.top - menuRect.height - 6)
-                                    : Math.min(buttonRect.bottom + 6, window.innerHeight - menuRect.height - 8);
-                                const left = Math.max(8, Math.min(
-                                    buttonRect.right - menuRect.width,
-                                    window.innerWidth - menuRect.width - 8
-                                ));
-                                this.menuStyle = { top: `${top}px`, left: `${left}px` };
-                            });
-                        }
+                        if (this.menuOpen) this.placeMenu(button);
+                    },
+                    placeMenu(button) {
+                        this.$nextTick(() => {
+                            const buttonRect = button.getBoundingClientRect();
+                            const menuRect = this.$refs.actionMenu.getBoundingClientRect();
+                            const dropUp = window.innerHeight - buttonRect.bottom < menuRect.height + 8;
+                            const top = dropUp
+                                ? Math.max(8, buttonRect.top - menuRect.height - 6)
+                                : Math.min(buttonRect.bottom + 6, window.innerHeight - menuRect.height - 8);
+                            const left = Math.max(8, Math.min(
+                                buttonRect.right - menuRect.width,
+                                window.innerWidth - menuRect.width - 8
+                            ));
+                            this.menuStyle = { top: `${top}px`, left: `${left}px` };
+                        });
                     }
                 }" 
                 @scroll.window="if (!rejectOpen) { menuOpen = false }"
@@ -202,9 +204,13 @@
                 :class="menuOpen ? 'z-50' : ''">
                     <div class="inline-block relative text-left">
                         <button @click="toggleMenu($el)"
+                                x-ref="menuButton"
                                 @click.outside="menuOpen = false; rejectOpen = false"
                                 type="button"
-                                class="p-1 text-slate-400 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200 rounded hover:bg-slate-100 dark:hover:bg-slate-800 transition focus:outline-none"
+                                aria-label="Actions for {{ exeat.student.full_name }}"
+                                aria-expanded="false"
+                                :aria-expanded="menuOpen.toString()"
+                                class="inline-flex h-11 w-11 items-center justify-center md:inline-block md:h-auto md:w-auto p-1 text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200 rounded hover:bg-slate-100 dark:hover:bg-slate-800 transition focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-600 dark:focus-visible:outline-sky-400"
                                 title="Actions">
                             •••
                         </button>
@@ -221,7 +227,7 @@
                              x-transition:leave-end="transform opacity-0 scale-95"
                              x-ref="actionMenu"
                              :style="menuStyle"
-                             class="fixed w-60 bg-white dark:bg-[#131b2e] rounded-lg shadow-xl border border-slate-200 dark:border-slate-700/80 py-1 z-50 text-left">
+                             class="fixed w-60 max-md:[&_a]:min-h-[44px] max-md:[&_button]:min-h-[44px] bg-white dark:bg-[#131b2e] rounded-lg shadow-xl border border-slate-200 dark:border-slate-700/80 py-1 z-50 text-left">
                             
                             <div class="px-3 py-1.5 border-b border-slate-100 dark:border-slate-800 text-[10px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-400">
                                 Pass {{ exeat.exeat_number }}
@@ -314,7 +320,7 @@
                                     </form>
                                 {% endif %}
                                 <button type="button"
-                                        @click.stop="rejectOpen = !rejectOpen"
+                                        @click.stop="rejectOpen = !rejectOpen; placeMenu($refs.menuButton)"
                                         class="w-full flex items-center gap-2 px-3 py-1.5 text-xs text-rose-700 dark:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition text-left">
                                     <svg class="w-3.5 h-3.5 text-rose-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2m7-2a9 9 0 11-18 0 9 9 0 0118 0z"/>
@@ -367,8 +373,8 @@
 
             {% empty %}
 
-            <tr>
-                <td colspan="7" class="px-6 py-12 text-center text-slate-500 dark:text-slate-400">
+            <tr class="block md:table-row">
+                <td colspan="7" class="block md:table-cell px-6 py-12 text-center text-slate-500 dark:text-slate-400">
                     <div class="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-slate-100 text-slate-400 dark:bg-slate-800 dark:text-slate-400">
                         <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
