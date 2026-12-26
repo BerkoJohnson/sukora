@@ -5706,6 +5706,13 @@ def _can_see_guardian_phone(user) -> bool:
     return has_entitled_role(user, *STUDENT_RECORD_ROLES, StaffRole.MEDICAL)
 
 
+def _can_see_dormitory(user) -> bool:
+    """Staff who only teach see a student's house on exeat pages, not the dormitory (D40)."""
+    return has_entitled_role(
+        user, *STUDENT_RECORD_ROLES, StaffRole.MEDICAL, StaffRole.GATE_OFFICER
+    )
+
+
 @login_required
 @role_required(
     *EXEAT_ROLES, StaffRole.FORM_MASTER, *GATE_ROLES, StaffRole.ACADEMIC_HEAD
@@ -5830,6 +5837,7 @@ def student_search_view(request):
             "is_sick_bay_lookup": is_sick_bay_lookup,
             "is_incident_lookup": is_incident_lookup,
             "show_guardian_phone": _can_see_guardian_phone(request.user),
+            "show_dormitory": _can_see_dormitory(request.user),
         },
     )
 
@@ -6016,6 +6024,7 @@ def exeat_create_view(request):
         "routing_target": routing_target,
         "user_house_scope": house_scope,
         "show_guardian_phone": _can_see_guardian_phone(request.user),
+        "show_dormitory": _can_see_dormitory(request.user),
         "modal_mode": bool(request.htmx),
     }
     template_name = (
@@ -6138,6 +6147,7 @@ def exeat_detail_view(request, pk):
             "can_manage_guardian_consent": can_manage_guardian_consent,
             "can_update_guardian_decision": can_update_guardian_decision,
             "show_guardian_phone": _can_see_guardian_phone(request.user),
+            "show_dormitory": _can_see_dormitory(request.user),
             "current_time": timezone.now(),
             "exeat_policy": policy,
             "latest_requested_sms": latest_requested_sms,
