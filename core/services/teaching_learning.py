@@ -1969,54 +1969,62 @@ def get_department_teacher_attendance_summary(
 # ==============================================================================
 
 
+def _register_window(target_date: Optional[date]) -> tuple:
+    """
+    The span a register asks about, as (start, end, is_past_day).
+
+    A past day is looked at as a whole. Today is looked at as it stands now, so a
+    student who has come back is no longer locked.
+    """
+    day = target_date or timezone.localdate()
+    if day >= timezone.localdate():
+        now = timezone.now()
+        return now, now, False
+    tz = timezone.get_current_timezone()
+    return (
+        timezone.make_aware(timezone.datetime.combine(day, time.min), tz),
+        timezone.make_aware(timezone.datetime.combine(day, time.max), tz),
+        True,
+    )
+
+
 def _active_exeat_ids_for_students(
     student_ids: Sequence[Any], target_date: Optional[date] = None
 ) -> set:
     if not student_ids:
         return set()
-    day = target_date or timezone.localdate()
-    tz = timezone.get_current_timezone()
-    day_start = timezone.make_aware(
-        timezone.datetime.combine(day, time.min),
-        tz,
-    )
-    day_end = timezone.make_aware(
-        timezone.datetime.combine(day, time.max),
-        tz,
-    )
-    today = timezone.localdate()
-    cutoff = day_end if day < today else timezone.now()
+    start, end, is_past_day = _register_window(target_date)
 
     movement_ids = ExeatMovement.objects.filter(
+        Q(actual_return__isnull=True) | Q(actual_return__gt=start),
         exeat__student_id__in=student_ids,
-        actual_departure__isnull=False,
-        actual_departure__lte=day_end,
-    ).filter(
-        Q(actual_return__isnull=True) | Q(actual_return__gte=day_start)
-    ).filter(
-        actual_departure__lte=cutoff,
+        actual_departure__lte=end,
     ).values_list("exeat__student_id", flat=True)
     reconciled_ids = ExeatReconciliation.objects.filter(
+        Q(actual_return__isnull=True) | Q(actual_return__gt=start),
         exeat__student_id__in=student_ids,
         outcome=ExeatReconciliation.Outcome.STUDENT_OUT,
-        actual_departure__lte=day_end,
-    ).filter(
-        Q(actual_return__isnull=True) | Q(actual_return__gte=day_start)
+        actual_departure__lte=end,
     ).values_list("exeat__student_id", flat=True)
+    out_ids = set(movement_ids).union(reconciled_ids)
+    if not is_past_day:
+        # Holding a pass is not the same as having left with it.
+        return out_ids
+
     approved_ids = Exeat.objects.filter(
         student_id__in=student_ids,
         status=Exeat.Status.APPROVED,
-        expected_departure__lte=cutoff,
-        expected_return__gte=day_start,
+        expected_departure__lte=end,
+        expected_return__gte=start,
     ).exclude(
-        movement__actual_return__lt=day_start
+        movement__actual_return__lt=start
     ).exclude(
         reconciliation__outcome__in=(
             ExeatReconciliation.Outcome.RETURNED,
             ExeatReconciliation.Outcome.UNUSED,
         )
     ).values_list("student_id", flat=True)
-    return set(movement_ids).union(reconciled_ids).union(approved_ids)
+    return out_ids.union(approved_ids)
 
 
 def _active_infirmary_ids_for_students(
@@ -2025,22 +2033,12 @@ def _active_infirmary_ids_for_students(
 ) -> set:
     if not student_ids:
         return set()
-    day = target_date or timezone.localdate()
-    tz = timezone.get_current_timezone()
-    day_start = timezone.make_aware(
-        timezone.datetime.combine(day, time.min),
-        tz,
-    )
-    day_end = timezone.make_aware(
-        timezone.datetime.combine(day, time.max),
-        tz,
-    )
+    start, end, _is_past_day = _register_window(target_date)
     return set(
         SickBayVisit.objects.filter(
+            Q(checked_out_at__isnull=True) | Q(checked_out_at__gt=start),
             student_id__in=student_ids,
-            checked_in_at__lte=day_end,
-        ).filter(
-            Q(checked_out_at__isnull=True) | Q(checked_out_at__gte=day_start)
+            checked_in_at__lte=end,
         ).values_list("student_id", flat=True)
     )
 

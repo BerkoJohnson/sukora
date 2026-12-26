@@ -5,6 +5,7 @@ from unittest.mock import patch
 from django.core.cache import cache
 from django.core.exceptions import ValidationError
 from django.test import TestCase
+from django.utils import timezone
 
 from core.api.tests.factories import (
     auth,
@@ -21,6 +22,7 @@ from core.models import (
     AuditEvent,
     Dormitory,
     DisciplinaryRecord,
+    Exeat,
     RollCallAbsenceFollowUp,
     RollCallEntry,
     RollCallSession,
@@ -414,7 +416,7 @@ class RollCallApiTests(TestCase):
         self.assertEqual(response.status_code, 400)
         self.assertIn("status", response.json()["error"]["fields"])
 
-    def test_mark_all_present_marks_unmarked_and_corrects_absent_entries(self):
+    def test_mark_all_present_changes_only_unmarked_entries(self):
         session = self._start()
         first = session["entries"][0]
         self._post(
@@ -429,8 +431,9 @@ class RollCallApiTests(TestCase):
         )
         self.assertEqual(response.status_code, 200, response.content)
         data = response.json()["data"]
-        self.assertEqual(data["updated"], 2)
-        self.assertEqual(data["session"]["counts"]["present"], 2)
+        self.assertEqual(data["updated"], 1)
+        self.assertEqual(data["session"]["counts"]["present"], 1)
+        self.assertEqual(data["session"]["counts"]["absent"], 1)
         self.assertEqual(data["session"]["counts"]["unmarked"], 0)
 
     def test_complete_requires_every_entry_marked(self):
@@ -516,6 +519,17 @@ class RollCallApiTests(TestCase):
         self.assertEqual(marked.status_code, 200, marked.content)
         follow_up = marked.json()["data"]["entry"]["absence_follow_up"]
         self.assertEqual(follow_up["status"], RollCallAbsenceFollowUp.Status.PENDING)
+
+        now = timezone.now()
+        Exeat.objects.create(
+            student_id=RollCallEntry.objects.get(pk=entry["id"]).student_id,
+            expected_departure=now - timezone.timedelta(hours=1),
+            expected_return=now + timezone.timedelta(hours=2),
+            destination="Town",
+            reason="Authorized visit",
+            status=Exeat.Status.APPROVED,
+            approved_by=self.hm.housemaster,
+        )
 
         response = self._post(
             "hm",

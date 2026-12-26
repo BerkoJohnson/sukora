@@ -4,7 +4,7 @@
       {% csrf_token %}
       <button type="submit"
               {% if current_session.is_expired %}disabled{% endif %}
-              title="{% if current_session.is_expired %}This roll call has expired{% else %}Marks unmarked and eligible absent students present; excused statuses and unresolved gate discrepancies are unchanged{% endif %}"
+              title="{% if current_session.is_expired %}This roll call has expired{% else %}Marks the students not yet marked as present; absences, excused statuses and unresolved gate discrepancies are unchanged{% endif %}"
               class="min-h-[44px] w-full px-2.5 py-1.5 sm:min-h-0 sm:w-auto bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-semibold rounded-lg text-xs border border-emerald-200 transition shadow-2xs">
         Mark Eligible Present
       </button>

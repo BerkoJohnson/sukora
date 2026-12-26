@@ -128,6 +128,28 @@ class ConductAndDisputeApiTests(TestCase):
             AuditEvent.objects.filter(action=AuditEvent.Action.CONDUCT).count(), 1
         )
 
+    def test_conduct_create_names_staff_who_are_not_house_staff(self):
+        self.admin.first_name, self.admin.last_name = "Yaw", "Darko"
+        self.admin.save()
+        self.assertFalse(hasattr(self.admin, "housemaster"))
+
+        response = self._post(
+            "admin",
+            "/api/v1/conduct/",
+            {
+                "student_id": str(self.student_a.pk),
+                "offense": "Noise after lights out",
+                "severity": DisciplinaryRecord.Severity.MINOR,
+                "action_taken": "Warning",
+            },
+        )
+
+        self.assertEqual(response.status_code, 201, response.content)
+        self.assertEqual(response.json()["data"]["logged_by"], "Yaw Darko")
+        record = DisciplinaryRecord.objects.get()
+        self.assertEqual(record.logged_by_user, self.admin)
+        self.assertEqual(record.logged_by_role_snapshot, StaffRole.ADMIN)
+
     def test_conduct_create_rejects_student_outside_house(self):
         response = self._post(
             "hm-a",
