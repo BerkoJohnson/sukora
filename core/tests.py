@@ -1,6 +1,7 @@
 import re
 from unittest.mock import patch
 
+from django.conf import settings
 from django.test import TestCase, override_settings
 from django.contrib.auth import get_user_model
 from django.urls import reverse
@@ -576,7 +577,47 @@ class ExeatCreateViewTests(TestCase):
         response = self.client.get("/exeats/")
 
         self.assertContains(response, "<span>New Exeat</span>", count=1)
+        self.assertContains(response, "min-h-11 sm:min-h-0")
         self.assertNotContains(response, 'aria-label="Quick actions"')
+
+    def test_shared_and_exeat_templates_have_no_tiny_text(self):
+        templates = [
+            "base.html",
+            "components/header_notifications.html",
+            "components/header_user_menu.html",
+            "components/global_search.html",
+            "components/search_results.html",
+            "core/exeats/list.html",
+            "core/exeats/approvals_hub.html",
+            "core/exeats/partials/exeat_table.html",
+            "core/exeats/partials/create_form.html",
+        ]
+        for name in templates:
+            with self.subTest(template=name):
+                source = (settings.BASE_DIR / "templates" / name).read_text(encoding="utf-8")
+                source = re.sub(r"{% comment %}.*?{% endcomment %}", "", source, flags=re.S)
+                self.assertNotRegex(source, r"(?<![\w-])text-(?:2xs|\[(?:9|10)px\])")
+
+    def test_configuration_uses_brand_blue_and_operations_dates_start_with_the_day(self):
+        templates = settings.BASE_DIR / "templates" / "core"
+        for name in ["config/hub.html", "config/partials/classgroups_panel.html"]:
+            with self.subTest(template=name):
+                source = (templates / name).read_text(encoding="utf-8")
+                # Green stays only on status badges and the bulk-add success message.
+                source, badges = re.subn(r'bg-emerald-100[^"{}<]*text-emerald-700', "", source)
+                self.assertEqual(badges, 6 if name == "config/hub.html" else 0)
+                self.assertNotIn("emerald", source.replace("text-emerald-300", ""))
+        for name in [
+            "config/hub.html",
+            "operations/roll_call.html",
+            "operations/gate_dashboard.html",
+            "operations/sick_bay.html",
+            "operations/partials/roll_call_roster.html",
+            "operations/partials/gate_verification_card.html",
+        ]:
+            with self.subTest(template=name):
+                source = (templates / name).read_text(encoding="utf-8")
+                self.assertNotRegex(source, r"""\|date:["'][^"']*M [dj]""")
 
     def test_student_search_autocomplete(self):
         """GET /exeats/search-students/?q=Kofi returns Kofi Badu with select action."""

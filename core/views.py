@@ -235,6 +235,7 @@ from .permissions import (
     filter_queryset_by_campus,
     can_access_campus,
     filter_queryset_by_student_campus,
+    is_medical_lead,
     sick_bay_cover_gap,
     filter_whatsapp_conversations_by_campus,
     filter_queryset_by_house,
@@ -5725,8 +5726,8 @@ def student_search_view(request):
     same endpoint for a read-only lookup that exposes only basic school data and
     never creates or authorizes an exeat. Authorized gate/admin staff may also
     pass ``?mode=visitor`` to link a campus visitor to any active student.
-    Authorized medical/admin staff may pass ``?mode=sick_bay`` to check in any
-    active student into the sick bay. Conduct staff pass ``?mode=incident`` to
+    The Medical Lead may pass ``?mode=sick_bay`` to check any active student
+    in to the sick bay. Conduct staff pass ``?mode=incident`` to
     find any student in their scope, day students included.
     """
     mode = request.GET.get("mode")
@@ -5758,17 +5759,9 @@ def student_search_view(request):
         mode == "visitor"
         and _is_gate_visitor_authorized(request.user)
     )
-    is_sick_bay_lookup = (
-        mode == "sick_bay"
-        and (
-            request.user.is_superuser
-            or (profile and profile.has_role(StaffRole.ADMIN, StaffRole.MEDICAL))
-        )
-    )
-    if mode == "sick_bay" and not is_sick_bay_lookup:
-        raise PermissionDenied(
-            "Only medical and administrative staff can perform sick-bay student lookups."
-        )
+    is_sick_bay_lookup = mode == "sick_bay"
+    if is_sick_bay_lookup:
+        _require_medical_lead(request)
 
     students = []
     if len(query) >= 2:
@@ -7444,12 +7437,19 @@ def roll_call_sessions_view(request):
     return render(request, "core/operations/roll_call.html", context)
 
 
+def _require_medical_lead(request):
+    # role_required lets superusers through; sick bay notes are not for them.
+    if not is_medical_lead(request.user):
+        raise PermissionDenied("Only the Medical Lead can open the sick bay.")
+
+
 @login_required
 @tenant_feature_required("student_welfare")
 @require_http_methods(["GET", "POST"])
-@role_required(StaffRole.ADMIN, StaffRole.MEDICAL)
+@role_required(StaffRole.MEDICAL)
 def sick_bay_visits_view(request):
     """Record sick-bay arrivals and show open and recent visits."""
+    _require_medical_lead(request)
     form = SickBayVisitForm(
         request.POST if request.method == "POST" else None
     )
@@ -7530,9 +7530,10 @@ def sick_bay_visits_view(request):
 @login_required
 @tenant_feature_required("student_welfare")
 @require_POST
-@role_required(StaffRole.ADMIN, StaffRole.MEDICAL)
+@role_required(StaffRole.MEDICAL)
 def sick_bay_visit_checkout_view(request, visit_pk):
     """Record a student's departure from the sick bay."""
+    _require_medical_lead(request)
     with transaction.atomic():
         visit = get_object_or_404(
             filter_queryset_by_campus(

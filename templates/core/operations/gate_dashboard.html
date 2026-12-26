@@ -117,7 +117,7 @@
                   <span class="font-mono text-[9px] text-slate-400 dark:text-slate-500 block">{{ row.exeat_number }}</span>
                 </td>
                 <td class="px-4 py-3 whitespace-nowrap text-slate-600 dark:text-slate-300">
-                  {{ row.actual_departure|date:"M d, H:i" }}
+                  {{ row.actual_departure|date:"d M, H:i" }}
                 </td>
                 <td class="px-4 py-3 whitespace-nowrap">
                   {% if row.expected_return and row.expected_return < current_time %}
@@ -125,11 +125,11 @@
                       <svg class="w-3 h-3 text-rose-500 shrink-0" fill="currentColor" viewBox="0 0 20 20">
                         <path fill-rule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clip-rule="evenodd"/>
                       </svg>
-                      {{ row.expected_return|date:"M d, H:i" }}
+                      {{ row.expected_return|date:"d M, H:i" }}
                     </span>
                     <span class="block text-[9px] font-bold uppercase text-rose-600 dark:text-rose-400 tracking-wider">Overdue</span>
                   {% else %}
-                    <span class="text-slate-600 dark:text-slate-300">{{ row.expected_return|date:"M d, H:i" }}</span>
+                    <span class="text-slate-600 dark:text-slate-300">{{ row.expected_return|date:"d M, H:i" }}</span>
                   {% endif %}
                 </td>
                 <td class="px-4 py-3 text-right">
@@ -204,7 +204,7 @@
                   <span class="text-[10px] text-slate-500 dark:text-slate-400 truncate block max-w-[120px]">{{ exeat.destination|default:"Campus Area" }}</span>
                 </td>
                 <td class="px-4 py-3 whitespace-nowrap text-slate-600 dark:text-slate-300">
-                  <div>{{ exeat.expected_departure|date:"M d, H:i" }}</div>
+                  <div>{{ exeat.expected_departure|date:"d M, H:i" }}</div>
                   {% if exeat.gate_departure_available_at <= current_time and exeat.expected_return > current_time %}
                     <span class="text-[9px] font-bold text-emerald-600 dark:text-emerald-400 uppercase tracking-wider block">Window Active</span>
                   {% elif exeat.gate_departure_available_at > current_time %}
@@ -337,7 +337,7 @@
               </td>
               <td class="px-4 py-3 text-slate-600 dark:text-slate-300">
                 {% if m.actual_departure %}
-                  <span class="font-medium text-slate-800 dark:text-slate-200">{{ m.actual_departure|date:"M d, Y H:i" }}</span>
+                  <span class="font-medium text-slate-800 dark:text-slate-200">{{ m.actual_departure|date:"d M Y, H:i" }}</span>
                   {% if m.departure_recorded_by %}
                     <span class="text-[10px] text-slate-500 dark:text-slate-400 block">by {{ m.departure_recorded_by }}</span>
                   {% endif %}
@@ -347,7 +347,7 @@
               </td>
               <td class="px-4 py-3 text-slate-600 dark:text-slate-300">
                 {% if m.actual_return %}
-                  <span class="font-medium text-emerald-700 dark:text-emerald-400">{{ m.actual_return|date:"M d, Y H:i" }}</span>
+                  <span class="font-medium text-emerald-700 dark:text-emerald-400">{{ m.actual_return|date:"d M Y, H:i" }}</span>
                   {% if m.return_recorded_by %}
                     <span class="text-[10px] text-slate-500 dark:text-slate-400 block">by {{ m.return_recorded_by }}</span>
                   {% endif %}

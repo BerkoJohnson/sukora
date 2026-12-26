@@ -120,7 +120,7 @@ class HeadmasterAccessTests(HeadmasterFixture):
             "core:exeat_review_queue", "core:gate_dashboard", "core:reports",
             "core:group_sms", "core:roll_call_sessions", "core:dispute_cases",
             "core:dormitory_capacity_exceptions", "core:gate_duty_assignments",
-            "core:sick_bay_visits", "core:admissions", "core:sms_usage",
+            "core:admissions", "core:sms_usage",
             "finance:fees_dashboard", "finance:fees_price_create",
         ):
             with self.subTest(name):
@@ -128,6 +128,12 @@ class HeadmasterAccessTests(HeadmasterFixture):
         home = client.get(reverse("core:dashboard"))
         self.assertContains(home, "Headmaster")
         self.assertContains(home, "School Administration Dashboard")
+
+    def test_the_sick_bay_is_not_open_to_a_headmaster(self):
+        client = self.signed_in(self.name_headmaster())
+        self.assertRedirects(
+            client.get(reverse("core:sick_bay_visits")), reverse("core:dashboard")
+        )
 
     def test_the_app_treats_a_headmaster_as_an_administrator(self):
         head = self.name_headmaster()

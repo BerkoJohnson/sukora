@@ -1,5 +1,5 @@
 {% if request.htmx and not dashboard_preview %}
-<span id="exeat-total-count" hx-swap-oob="true" class="px-2 py-0.5 text-[10px] font-bold rounded-full bg-slate-100 text-slate-600 border border-slate-200 dark:bg-slate-800 dark:border-slate-700/80 dark:text-slate-300">
+<span id="exeat-total-count" hx-swap-oob="true" class="px-2 py-0.5 text-xs font-bold rounded-full bg-slate-100 text-slate-600 border border-slate-200 dark:bg-slate-800 dark:border-slate-700/80 dark:text-slate-300">
     {{ total_count }} Total
 </span>
 {% endif %}
@@ -12,7 +12,7 @@
             {% if dashboard_preview %}Recent student exeat and gate activity{% else %}Student exeat and gate register{% endif %}
         </caption>
 
-        <thead class="hidden border-b border-slate-200 bg-slate-50 text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:border-slate-800 dark:bg-[#0f172a]/60 dark:text-slate-400 md:table-header-group">
+        <thead class="hidden border-b border-slate-200 bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:border-slate-800 dark:bg-[#0f172a]/60 dark:text-slate-400 md:table-header-group">
 
             <tr>
 
@@ -229,7 +229,7 @@
                              :style="menuStyle"
                              class="fixed w-60 max-md:[&_a]:min-h-[44px] max-md:[&_button]:min-h-[44px] bg-white dark:bg-[#131b2e] rounded-lg shadow-xl border border-slate-200 dark:border-slate-700/80 py-1 z-50 text-left">
                             
-                            <div class="px-3 py-1.5 border-b border-slate-100 dark:border-slate-800 text-[10px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-400">
+                            <div class="px-3 py-1.5 border-b border-slate-100 dark:border-slate-800 text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                                 Pass {{ exeat.exeat_number }}
                             </div>
 
@@ -267,7 +267,7 @@
                                         </button>
                                     </form>
                                     {% else %}
-                                    <div class="px-3 py-1.5 text-xs text-slate-400">
+                                    <div class="px-3 py-1.5 text-xs text-slate-500">
                                         Departure available {{ exeat.gate_departure_available_at|date:"d M, H:i" }}
                                     </div>
                                     {% endif %}
@@ -334,15 +334,15 @@
                                       action="{% url 'core:exeat_action' exeat.pk 'reject' %}"
                                       class="px-3 py-2 border-t border-slate-100 dark:border-slate-800 bg-rose-50/50 dark:bg-rose-950/20 space-y-1.5">
                                     {% csrf_token %}
-                                    <label class="block text-[10px] font-bold text-rose-800 dark:text-rose-200">Reason for Rejection *</label>
+                                    <label class="block text-xs font-bold text-rose-800 dark:text-rose-200">Reason for Rejection *</label>
                                     <textarea name="approval_remarks"
                                               rows="2"
                                               required
                                               placeholder="Enter reason..."
                                               class="w-full px-2 py-1 text-xs rounded border border-rose-200 dark:border-rose-700 bg-white dark:bg-[#0f172a]/60 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-rose-500"></textarea>
                                     <div class="flex justify-end gap-1.5">
-                                        <button type="button" @click.stop="rejectOpen = false" class="px-2 py-1 text-[10px] font-medium text-slate-600 dark:text-slate-300 hover:text-slate-900">Back</button>
-                                        <button type="submit" class="px-2.5 py-1 bg-rose-600 hover:bg-rose-500 text-white rounded text-[10px] font-bold">Confirm Reject</button>
+                                        <button type="button" @click.stop="rejectOpen = false" class="px-2 py-1 text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-slate-900">Back</button>
+                                        <button type="submit" class="px-2.5 py-1 bg-rose-600 hover:bg-rose-500 text-white rounded text-xs font-bold">Confirm Reject</button>
                                     </div>
                                 </form>
                             {% endif %}

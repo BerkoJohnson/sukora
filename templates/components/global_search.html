@@ -54,7 +54,7 @@
            hx-sync="this:replace"
            hx-target="#global-search-results"
            hx-indicator="#search-spinner"
-           class="w-full pl-9 pr-20 py-1.5 bg-slate-50/80 text-xs text-slate-800 placeholder-slate-400 rounded-lg border border-slate-200 focus:outline-none focus:bg-white focus:border-brand-500 focus:ring-2 focus:ring-brand-100 transition-all shadow-2xs">
+           class="w-full pl-9 pr-20 py-1.5 bg-slate-50/80 text-xs text-slate-800 placeholder-slate-500 rounded-lg border border-slate-200 focus:outline-none focus:bg-white focus:border-brand-500 focus:ring-2 focus:ring-brand-100 transition-all shadow-2xs">
 
     <!-- Search Magnifying Glass Icon -->
     <svg aria-hidden="true" class="w-4 h-4 text-slate-400 absolute left-2.5 top-2 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -76,7 +76,7 @@
               x-show="query.length > 0" 
               x-cloak 
               @click="clearSearch()"
-              class="text-slate-400 hover:text-slate-600 p-0.5 rounded transition"
+              class="text-slate-500 hover:text-slate-600 p-0.5 rounded transition"
               aria-label="Clear search">
         <svg aria-hidden="true" class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
@@ -84,7 +84,7 @@
       </button>
 
       <!-- Keyboard Shortcut Badge -->
-      <span class="hidden sm:inline-flex px-1.5 py-0.5 text-[10px] font-medium text-slate-400 bg-slate-200/70 rounded select-none pointer-events-none">/</span>
+      <span class="hidden sm:inline-flex px-1.5 py-0.5 text-xs font-medium text-slate-600 bg-slate-200/70 rounded select-none pointer-events-none">/</span>
     </div>
   </div>
 
@@ -103,7 +103,7 @@
        class="absolute top-full -left-12 sm:left-0 mt-2 w-[calc(100vw-1rem)] sm:w-[580px] sm:max-w-[calc(100vw-2rem)] bg-white rounded-xl shadow-2xl border border-slate-200/90 z-50 overflow-hidden">
     <div id="global-search-results" class="max-h-[460px] overflow-y-auto">
       <!-- Search results loaded dynamically via HTMX -->
-      <div class="p-6 text-center text-slate-400 text-xs">
+      <div class="p-6 text-center text-slate-500 text-xs">
         Searching across school records...
       </div>
     </div>

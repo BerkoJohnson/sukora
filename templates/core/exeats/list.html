@@ -12,7 +12,7 @@
             <div class="flex items-center gap-2">
                 <h1 class="text-base font-bold text-slate-900 dark:text-white">Exeat Register</h1>
                 <span id="exeat-total-count"
-                    class="px-2 py-0.5 text-[10px] font-semibold rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
+                    class="px-2 py-0.5 text-xs font-semibold rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
                     {{ total_count }} Total
                 </span>
             </div>
@@ -26,12 +26,12 @@
             <a href="{% url 'core:exeat_approvals' %}"
                 class="px-3 py-2 text-xs font-semibold border rounded-lg border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100 dark:bg-amber-950/40 dark:border-amber-800 dark:text-amber-300 transition inline-flex items-center gap-1.5">
                 <span>Pending Approvals</span>
-                <span class="rounded-full bg-amber-200 dark:bg-amber-900 px-1.5 py-0.5 text-[9px] font-bold">{{ count_pending_approvals }}</span>
+                <span class="rounded-full bg-amber-200 dark:bg-amber-900 px-1.5 py-0.5 text-[11px] font-bold">{{ count_pending_approvals }}</span>
             </a>
             {% endif %}
             {% if can_create_exeat %}
             <a href="{% url 'core:exeat_create' %}"
-                class="px-3 py-2 text-xs font-semibold text-white rounded-lg bg-slate-900 hover:bg-slate-800 dark:bg-[#0f172a] dark:border dark:border-slate-700/80 shadow-xs transition inline-flex items-center gap-1.5">
+                class="min-h-11 sm:min-h-0 px-3 py-2 text-xs font-semibold text-white rounded-lg bg-slate-900 hover:bg-slate-800 dark:bg-[#0f172a] dark:border dark:border-slate-700/80 shadow-xs transition inline-flex items-center gap-1.5">
                 <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
                 </svg>
@@ -56,7 +56,7 @@
                 <div class="relative flex-1">
                     <input type="text" name="q" value="{{ query }}"
                         placeholder="Search exeat number, student, admission no, or destination..."
-                        class="w-full px-3 py-2 text-xs bg-white border rounded-lg border-slate-300 text-slate-800 placeholder-slate-400 focus:border-brand-500 dark:bg-[#0f172a]/60 dark:border-slate-700/80 dark:text-white dark:placeholder-slate-500">
+                        class="w-full px-3 py-2 text-xs bg-white border rounded-lg border-slate-300 text-slate-800 placeholder-slate-500 focus:border-brand-500 dark:bg-[#0f172a]/60 dark:border-slate-700/80 dark:text-white dark:placeholder-slate-500">
                 </div>
 
                 <a href="{% url 'core:exeat_list' %}{% if request.GET %}?{{ request.GET.urlencode }}{% endif %}"
@@ -80,7 +80,7 @@
                     <span>Filters</span>
                     {% if active_filters_count %}
                     <span
-                        class="w-4 h-4 rounded-full bg-brand-600 text-white font-bold text-[9px] flex items-center justify-center">
+                        class="w-[18px] h-[18px] rounded-full bg-brand-600 text-white font-bold text-[11px] flex items-center justify-center">
                         {{ active_filters_count }}
                     </span>
                     {% endif %}
@@ -209,7 +209,7 @@
                 <!-- Filter: Exeat Type -->
                 <div>
                     <label
-                        class="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">Leave
+                        class="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">Leave
                         Category</label>
                     <select name="type"
                         class="w-full px-3 py-2 bg-white text-xs font-medium text-slate-800 dark:bg-[#0f172a]/60 dark:border-slate-700/80 dark:text-white rounded-lg border border-slate-300 focus:outline-none focus:border-brand-500 cursor-pointer transition">
@@ -229,7 +229,7 @@
                 <!-- Filter: Status & Gate State -->
                 <div>
                     <label
-                        class="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">State
+                        class="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">State
                         & Status</label>
                     <select name="status"
                         class="w-full px-3 py-2 bg-white text-xs font-medium text-slate-800 dark:bg-[#0f172a]/60 dark:border-slate-700/80 dark:text-white rounded-lg border border-slate-300 focus:outline-none focus:border-brand-500 cursor-pointer transition">
@@ -258,7 +258,7 @@
                 <!-- Filter: House -->
                 <div>
                     <label
-                        class="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">House</label>
+                        class="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">House</label>
                     <select name="house"
                         class="w-full px-3 py-2 bg-white text-xs font-medium text-slate-800 dark:bg-[#0f172a]/60 dark:border-slate-700/80 dark:text-white rounded-lg border border-slate-300 focus:outline-none focus:border-brand-500 cursor-pointer transition">
                         <option value="">All Houses</option>

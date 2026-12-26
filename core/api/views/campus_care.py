@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import uuid
+from functools import wraps
 
 from django.db import transaction
 from django.db.models import Q
@@ -10,6 +11,7 @@ from django.utils import timezone
 from core.api.base import (
     APIError,
     Conflict,
+    Forbidden,
     NotFound,
     api_endpoint,
     idempotent,
@@ -31,6 +33,7 @@ from core.permissions import (
     filter_queryset_by_campus,
     filter_queryset_by_house,
     get_campus_scope,
+    is_medical_lead,
 )
 from core.services.roll_call import (
     reconcile_sick_bay_checkout_with_roll_calls,
@@ -38,7 +41,21 @@ from core.services.roll_call import (
 )
 
 
-MEDICAL_ROLES = (StaffRole.ADMIN, StaffRole.MEDICAL)
+MEDICAL_ROLES = (StaffRole.MEDICAL,)
+
+
+def _medical_lead_only(view):
+    """Refuse superusers too, whom the endpoint's role check lets through."""
+
+    @wraps(view)
+    def wrapper(request, *args, **kwargs):
+        if not is_medical_lead(request.api_user):
+            raise Forbidden(
+                "Only the Medical Lead can open the sick bay.", code="role_forbidden"
+            )
+        return view(request, *args, **kwargs)
+
+    return wrapper
 
 
 def _scoped_visitors(user, queryset=None):
@@ -88,6 +105,7 @@ def _visitor_payload(log):
 
 
 @api_endpoint(["GET", "POST"], roles=MEDICAL_ROLES, features=("student_welfare",))
+@_medical_lead_only
 @idempotent
 def sick_bay_visits(request):
     if request.method == "GET":
@@ -162,6 +180,7 @@ def sick_bay_visits(request):
 
 
 @api_endpoint(["POST"], roles=MEDICAL_ROLES, features=("student_welfare",))
+@_medical_lead_only
 @idempotent
 def sick_bay_checkout(request, visit_id):
     with transaction.atomic():
