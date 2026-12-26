@@ -14,27 +14,27 @@
       <div role="tablist" aria-label="Configuration sections" class="flex min-w-max gap-2 px-4 sm:px-6">
         <button id="configuration-tab-academic" type="button" role="tab" aria-selected="true"
           aria-controls="configuration-panel-academic" tabindex="0" data-configuration-tab
-          class="-mb-px min-h-11 border-b-2 border-emerald-500 px-3 py-3 text-sm font-semibold text-emerald-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600 sm:px-4">
+          class="-mb-px min-h-11 border-b-2 border-brand-500 px-3 py-3 text-sm font-semibold text-brand-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 sm:px-4">
           School Calendar
         </button>
         <button id="configuration-tab-system" type="button" role="tab" aria-selected="false"
           aria-controls="configuration-panel-system" tabindex="-1" data-configuration-tab
-          class="-mb-px min-h-11 border-b-2 border-transparent px-3 py-3 text-sm font-medium text-slate-600 hover:text-slate-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600 sm:px-4">
+          class="-mb-px min-h-11 border-b-2 border-transparent px-3 py-3 text-sm font-medium text-slate-600 hover:text-slate-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 sm:px-4">
           System Settings
         </button>
         <button id="configuration-tab-structure" type="button" role="tab" aria-selected="false"
           aria-controls="configuration-panel-structure" tabindex="-1" data-configuration-tab
-          class="-mb-px min-h-11 border-b-2 border-transparent px-3 py-3 text-sm font-medium text-slate-600 hover:text-slate-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600 sm:px-4">
+          class="-mb-px min-h-11 border-b-2 border-transparent px-3 py-3 text-sm font-medium text-slate-600 hover:text-slate-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 sm:px-4">
           School Structure
         </button>
         <button id="configuration-tab-people" type="button" role="tab" aria-selected="false"
           aria-controls="configuration-panel-people" tabindex="-1" data-configuration-tab
-          class="-mb-px min-h-11 border-b-2 border-transparent px-3 py-3 text-sm font-medium text-slate-600 hover:text-slate-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600 sm:px-4">
+          class="-mb-px min-h-11 border-b-2 border-transparent px-3 py-3 text-sm font-medium text-slate-600 hover:text-slate-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 sm:px-4">
           People
         </button>
         <button id="configuration-tab-advanced" type="button" role="tab" aria-selected="false"
           aria-controls="configuration-panel-advanced" tabindex="-1" data-configuration-tab
-          class="-mb-px min-h-11 border-b-2 border-transparent px-3 py-3 text-sm font-medium text-slate-600 hover:text-slate-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600 sm:px-4">
+          class="-mb-px min-h-11 border-b-2 border-transparent px-3 py-3 text-sm font-medium text-slate-600 hover:text-slate-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 sm:px-4">
           IDs & Tools
         </button>
       </div>
@@ -43,7 +43,7 @@
     <section id="configuration-panel-academic" role="tabpanel" aria-labelledby="configuration-tab-academic" tabindex="0" class="mt-6 grid gap-6 lg:grid-cols-2">
       <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
         <div class="px-5 py-4 border-b border-slate-100 bg-slate-50">
-          <div class="flex items-center justify-between gap-3"><div><h2 class="text-sm font-bold text-slate-800">School Years</h2><p class="mt-0.5 text-xs text-slate-500">Choose the school year used for attendance, leave, conduct, and messages.</p></div><button type="button" data-open-config-modal="year" aria-label="Add academic year" title="Add academic year" class="inline-flex w-9 h-9 shrink-0 items-center justify-center rounded-lg bg-emerald-600 text-white hover:bg-emerald-700"><svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-5 h-5"><path d="M12 5v14M5 12h14"/></svg></button></div>
+          <div class="flex items-center justify-between gap-3"><div><h2 class="text-sm font-bold text-slate-800">School Years</h2><p class="mt-0.5 text-xs text-slate-500">Choose the school year used for attendance, leave, conduct, and messages.</p></div><button type="button" data-open-config-modal="year" aria-label="Add academic year" title="Add academic year" class="inline-flex w-9 h-9 shrink-0 items-center justify-center rounded-lg bg-brand-600 text-white hover:bg-brand-700"><svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-5 h-5"><path d="M12 5v14M5 12h14"/></svg></button></div>
         </div>
         {% if not active_academic_year %}
           <div class="p-4 border-b border-amber-100 bg-amber-50 text-xs text-amber-800">
@@ -60,7 +60,7 @@
                     <span class="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-700">ACTIVE</span>
                   {% endif %}
                 </div>
-                <div class="mt-1 text-xs text-slate-500">{{ year.start_date|date:"M d, Y" }} to {{ year.end_date|date:"M d, Y" }}</div>
+                <div class="mt-1 text-xs text-slate-500">{{ year.start_date|date:"d M Y" }} to {{ year.end_date|date:"d M Y" }}</div>
               </div>
               {% if not year.is_current %}
                 <form method="post" action="{% url 'core:set_active_year' year.id %}" hx-post="{% url 'core:set_active_year' year.id %}" hx-swap="none">
@@ -71,7 +71,7 @@
                 </form>
               {% endif %}
               <div class="flex gap-1">
-                <button type="button" data-edit-config-modal="year" data-id="{{ year.pk }}" data-start_date="{{ year.start_date|date:'Y-m-d' }}" data-end_date="{{ year.end_date|date:'Y-m-d' }}" data-is_current="{{ year.is_current|yesno:'true,false' }}" aria-label="Edit {{ year.name }}" title="Edit" class="inline-flex w-9 h-9 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-700"><svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button>
+                <button type="button" data-edit-config-modal="year" data-id="{{ year.pk }}" data-start_date="{{ year.start_date|date:'Y-m-d' }}" data-end_date="{{ year.end_date|date:'Y-m-d' }}" data-is_current="{{ year.is_current|yesno:'true,false' }}" aria-label="Edit {{ year.name }}" title="Edit" class="inline-flex w-9 h-9 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:border-brand-300 hover:bg-brand-50 hover:text-brand-700"><svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button>
                 <button type="button" data-delete-config-modal="year" data-id="{{ year.pk }}" data-name="{{ year.name }}" aria-label="Remove {{ year.name }}" title="Remove" class="inline-flex w-9 h-9 items-center justify-center rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50"><svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v5M14 11v5"/></svg></button>
               </div>
             </div>
@@ -86,7 +86,7 @@
 
       <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
         <div class="px-5 py-4 border-b border-slate-100 bg-slate-50">
-          <div class="flex items-center justify-between gap-3"><div><h2 class="text-sm font-bold text-slate-800">School Calendar Periods</h2><p class="mt-0.5 text-xs text-slate-500">Set terms, semesters, exams, holidays, and other periods.</p></div><button type="button" data-open-config-modal="period" aria-label="Add calendar period" title="Add calendar period" class="inline-flex w-9 h-9 shrink-0 items-center justify-center rounded-lg bg-emerald-600 text-white hover:bg-emerald-700"><svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-5 h-5"><path d="M12 5v14M5 12h14"/></svg></button></div>
+          <div class="flex items-center justify-between gap-3"><div><h2 class="text-sm font-bold text-slate-800">School Calendar Periods</h2><p class="mt-0.5 text-xs text-slate-500">Set terms, semesters, exams, holidays, and other periods.</p></div><button type="button" data-open-config-modal="period" aria-label="Add calendar period" title="Add calendar period" class="inline-flex w-9 h-9 shrink-0 items-center justify-center rounded-lg bg-brand-600 text-white hover:bg-brand-700"><svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-5 h-5"><path d="M12 5v14M5 12h14"/></svg></button></div>
         </div>
         <div class="divide-y divide-slate-100">
           {% for period in academic_periods %}
@@ -98,11 +98,11 @@
                   {% if period.is_current %}<span class="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-700">CURRENT</span>{% endif %}
                 </div>
                 <div class="mt-1 text-xs text-slate-500">
-                  {{ period.academic_year.name }} · {{ period.start_date|date:"M d" }}–{{ period.end_date|date:"M d, Y" }} · {{ period.get_applies_to_level_display }}
+                  {{ period.academic_year.name }} · {{ period.start_date|date:"d M" }}–{{ period.end_date|date:"d M Y" }} · {{ period.get_applies_to_level_display }}
                 </div>
               </div>
               <div class="flex shrink-0 gap-1">
-                <button type="button" data-edit-config-modal="period" data-id="{{ period.pk }}" data-academic_year="{{ period.academic_year_id }}" data-name="{{ period.name }}" data-period_type="{{ period.period_type }}" data-start_date="{{ period.start_date|date:'Y-m-d' }}" data-end_date="{{ period.end_date|date:'Y-m-d' }}" data-applies_to_level="{{ period.applies_to_level }}" data-is_active="{{ period.is_active|yesno:'true,false' }}" data-is_current="{{ period.is_current|yesno:'true,false' }}" aria-label="Edit {{ period.name }}" title="Edit" class="inline-flex w-9 h-9 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-700"><svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button>
+                <button type="button" data-edit-config-modal="period" data-id="{{ period.pk }}" data-academic_year="{{ period.academic_year_id }}" data-name="{{ period.name }}" data-period_type="{{ period.period_type }}" data-start_date="{{ period.start_date|date:'Y-m-d' }}" data-end_date="{{ period.end_date|date:'Y-m-d' }}" data-applies_to_level="{{ period.applies_to_level }}" data-is_active="{{ period.is_active|yesno:'true,false' }}" data-is_current="{{ period.is_current|yesno:'true,false' }}" aria-label="Edit {{ period.name }}" title="Edit" class="inline-flex w-9 h-9 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:border-brand-300 hover:bg-brand-50 hover:text-brand-700"><svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button>
                 <button type="button" data-delete-config-modal="period" data-id="{{ period.pk }}" data-name="{{ period.name }}" aria-label="Remove {{ period.name }}" title="Remove" class="inline-flex w-9 h-9 items-center justify-center rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50"><svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v5M14 11v5"/></svg></button>
               </div>
             </div>
@@ -116,7 +116,7 @@
       <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
         <div class="flex items-center justify-between border-b border-slate-100 bg-slate-50 px-5 py-4">
           <div><h2 class="text-sm font-bold text-slate-800">Types of Leave</h2><p class="text-xs text-slate-500">Set reasons and rules for leaving school.</p></div>
-          <button type="button" data-open-config-modal="exeat_category" aria-label="Add exeat category" title="Add exeat category" class="inline-flex w-9 h-9 items-center justify-center rounded-lg bg-emerald-600 text-white hover:bg-emerald-700"><svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-5 h-5"><path d="M12 5v14M5 12h14"/></svg></button>
+          <button type="button" data-open-config-modal="exeat_category" aria-label="Add exeat category" title="Add exeat category" class="inline-flex w-9 h-9 items-center justify-center rounded-lg bg-brand-600 text-white hover:bg-brand-700"><svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-5 h-5"><path d="M12 5v14M5 12h14"/></svg></button>
         </div>
         <div class="divide-y divide-slate-100">
           {% for item in exeat_categories %}
@@ -124,7 +124,7 @@
               <div><span class="font-semibold">{{ item.name }}</span></div>
               <div class="flex shrink-0 items-center gap-2">
                 {% if item.is_active %}<span class="rounded-full bg-emerald-100 px-2 py-1 text-[10px] font-bold text-emerald-700">AVAILABLE</span>{% else %}<span class="rounded-full bg-slate-100 px-2 py-1 text-[10px] font-bold text-slate-600">PAUSED</span>{% endif %}
-                <button type="button" data-edit-config-modal="exeat_category" data-id="{{ item.pk }}" data-code="{{ item.code }}" data-name="{{ item.name }}" data-description="{{ item.description }}" data-allows_restricted_override="{{ item.allows_restricted_override|yesno:'true,false' }}" data-maximum_duration_hours="{{ item.maximum_duration_hours }}" data-guardian_consent_required="{{ item.guardian_consent_required|yesno:'true,false' }}" data-is_active="{{ item.is_active|yesno:'true,false' }}" aria-label="Edit {{ item.name }}" title="Edit" class="inline-flex w-9 h-9 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-emerald-50 hover:text-emerald-700"><svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button>
+                <button type="button" data-edit-config-modal="exeat_category" data-id="{{ item.pk }}" data-code="{{ item.code }}" data-name="{{ item.name }}" data-description="{{ item.description }}" data-allows_restricted_override="{{ item.allows_restricted_override|yesno:'true,false' }}" data-maximum_duration_hours="{{ item.maximum_duration_hours }}" data-guardian_consent_required="{{ item.guardian_consent_required|yesno:'true,false' }}" data-is_active="{{ item.is_active|yesno:'true,false' }}" aria-label="Edit {{ item.name }}" title="Edit" class="inline-flex w-9 h-9 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-brand-50 hover:text-brand-700"><svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button>
                 <button type="button" data-delete-config-modal="exeat_category" data-id="{{ item.pk }}" data-name="{{ item.name }}" aria-label="Remove {{ item.name }}" title="Remove" class="inline-flex w-9 h-9 items-center justify-center rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50"><svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v5M14 11v5"/></svg></button>
               </div>
             </div>
@@ -141,9 +141,9 @@
       <div class="grid gap-4 md:grid-cols-[180px_minmax(0,1fr)]">
         <div role="tablist" aria-label="School structure sections" aria-orientation="vertical" class="flex gap-2 overflow-x-auto rounded-xl border border-slate-200 bg-slate-50 p-2 md:flex-col md:overflow-visible">
           {% if school_has_secondary %}
-          <button type="button" role="tab" aria-selected="true" aria-controls="structure-panel-houses" data-structure-tab data-structure-section="houses" tabindex="0" class="min-h-11 rounded-lg bg-white px-3 py-2 text-left text-sm font-semibold text-emerald-700 shadow-sm ring-1 ring-slate-200">Houses</button>
+          <button type="button" role="tab" aria-selected="true" aria-controls="structure-panel-houses" data-structure-tab data-structure-section="houses" tabindex="0" class="min-h-11 rounded-lg bg-white px-3 py-2 text-left text-sm font-semibold text-brand-700 shadow-sm ring-1 ring-slate-200">Houses</button>
           {% endif %}
-          <button type="button" role="tab" aria-selected="{% if school_has_secondary %}false{% else %}true{% endif %}" aria-controls="structure-panel-campuses" data-structure-tab data-structure-section="campuses" tabindex="{% if school_has_secondary %}-1{% else %}0{% endif %}" class="min-h-11 rounded-lg px-3 py-2 text-left text-sm {% if school_has_secondary %}font-medium text-slate-600 hover:bg-white hover:text-slate-900{% else %}bg-white font-semibold text-emerald-700 shadow-sm ring-1 ring-slate-200{% endif %}">Campuses</button>
+          <button type="button" role="tab" aria-selected="{% if school_has_secondary %}false{% else %}true{% endif %}" aria-controls="structure-panel-campuses" data-structure-tab data-structure-section="campuses" tabindex="{% if school_has_secondary %}-1{% else %}0{% endif %}" class="min-h-11 rounded-lg px-3 py-2 text-left text-sm {% if school_has_secondary %}font-medium text-slate-600 hover:bg-white hover:text-slate-900{% else %}bg-white font-semibold text-brand-700 shadow-sm ring-1 ring-slate-200{% endif %}">Campuses</button>
           {% if school_has_secondary %}
           <button type="button" role="tab" aria-selected="false" aria-controls="structure-panel-dormitories" data-structure-tab data-structure-section="dormitories" tabindex="-1" class="min-h-11 rounded-lg px-3 py-2 text-left text-sm font-medium text-slate-600 hover:bg-white hover:text-slate-900">Dormitories</button>
           <button type="button" role="tab" aria-selected="false" aria-controls="structure-panel-rooms" data-structure-tab data-structure-section="rooms" tabindex="-1" class="min-h-11 rounded-lg px-3 py-2 text-left text-sm font-medium text-slate-600 hover:bg-white hover:text-slate-900">Rooms</button>
@@ -155,22 +155,22 @@
         <div>
           {% if school_has_secondary %}
           <div id="structure-panel-houses" role="tabpanel" class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
-            <div class="flex items-center justify-between border-b border-slate-100 bg-slate-50 px-5 py-4"><div><h2 class="text-sm font-bold text-slate-800">Houses</h2><p class="text-xs text-slate-500">Names and order</p></div><button type="button" data-open-config-modal="house" aria-label="Add house" title="Add house" class="inline-flex w-9 h-9 items-center justify-center rounded-lg bg-emerald-600 text-white hover:bg-emerald-700"><svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-5 h-5"><path d="M12 5v14M5 12h14"/></svg></button></div>
-            <div class="divide-y divide-slate-100">{% for item in houses %}<div class="flex items-center justify-between gap-3 px-5 py-3 text-sm"><div><span class="font-semibold">{{ item.name }}</span><span class="ml-2 text-xs text-slate-500">{{ item.motto|default:"No motto" }}{% if item.campus %} · {{ item.campus.name }}{% endif %}</span></div><div class="flex shrink-0 gap-1"><button type="button" data-edit-config-modal="house" data-id="{{ item.pk }}" data-name="{{ item.name }}" data-display_order="{{ item.display_order }}" data-motto="{{ item.motto|default:'' }}" data-campus="{{ item.campus_id|default:'' }}" aria-label="Edit {{ item.name }}" title="Edit" class="inline-flex w-9 h-9 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-emerald-50 hover:text-emerald-700"><svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button><button type="button" data-delete-config-modal="house" data-id="{{ item.pk }}" data-name="{{ item.name }}" aria-label="Remove {{ item.name }}" title="Remove" class="inline-flex w-9 h-9 items-center justify-center rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50"><svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v5M14 11v5"/></svg></button></div></div>{% empty %}<p class="px-5 py-6 text-center text-sm text-slate-500">No houses yet.</p>{% endfor %}</div>
+            <div class="flex items-center justify-between border-b border-slate-100 bg-slate-50 px-5 py-4"><div><h2 class="text-sm font-bold text-slate-800">Houses</h2><p class="text-xs text-slate-500">Names and order</p></div><button type="button" data-open-config-modal="house" aria-label="Add house" title="Add house" class="inline-flex w-9 h-9 items-center justify-center rounded-lg bg-brand-600 text-white hover:bg-brand-700"><svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-5 h-5"><path d="M12 5v14M5 12h14"/></svg></button></div>
+            <div class="divide-y divide-slate-100">{% for item in houses %}<div class="flex items-center justify-between gap-3 px-5 py-3 text-sm"><div><span class="font-semibold">{{ item.name }}</span><span class="ml-2 text-xs text-slate-500">{{ item.motto|default:"No motto" }}{% if item.campus %} · {{ item.campus.name }}{% endif %}</span></div><div class="flex shrink-0 gap-1"><button type="button" data-edit-config-modal="house" data-id="{{ item.pk }}" data-name="{{ item.name }}" data-display_order="{{ item.display_order }}" data-motto="{{ item.motto|default:'' }}" data-campus="{{ item.campus_id|default:'' }}" aria-label="Edit {{ item.name }}" title="Edit" class="inline-flex w-9 h-9 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-brand-50 hover:text-brand-700"><svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button><button type="button" data-delete-config-modal="house" data-id="{{ item.pk }}" data-name="{{ item.name }}" aria-label="Remove {{ item.name }}" title="Remove" class="inline-flex w-9 h-9 items-center justify-center rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50"><svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v5M14 11v5"/></svg></button></div></div>{% empty %}<p class="px-5 py-6 text-center text-sm text-slate-500">No houses yet.</p>{% endfor %}</div>
             {% include "core/partials/pagination_controls.html" with pagination_page=houses pagination_parameter="houses_page" only %}
           </div>
           {% endif %}
           <div id="structure-panel-campuses" role="tabpanel" {% if school_has_secondary %}hidden class="hidden {% else %}class="{% endif %}overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
             <div class="flex items-center justify-between border-b border-slate-100 bg-slate-50 px-5 py-4">
               <div><h2 class="text-sm font-bold text-slate-800">Campuses</h2><p class="text-xs text-slate-500">School locations{% if school_has_secondary %} and local residency settings{% endif %}</p></div>
-              <button type="button" data-open-config-modal="campus" aria-label="Add campus" title="Add campus" class="inline-flex w-9 h-9 items-center justify-center rounded-lg bg-emerald-600 text-white hover:bg-emerald-700"><svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-5 h-5"><path d="M12 5v14M5 12h14"/></svg></button>
+              <button type="button" data-open-config-modal="campus" aria-label="Add campus" title="Add campus" class="inline-flex w-9 h-9 items-center justify-center rounded-lg bg-brand-600 text-white hover:bg-brand-700"><svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-5 h-5"><path d="M12 5v14M5 12h14"/></svg></button>
             </div>
             <div class="divide-y divide-slate-100">
               {% for item in campuses %}
                 <div class="flex items-center justify-between gap-3 px-5 py-3 text-sm">
                   <div class="min-w-0"><span class="font-semibold">{{ item.name }}</span><span class="ml-2 text-xs text-slate-500">{{ item.code }}</span><p class="mt-1 text-xs text-slate-500">{{ item.residency_mode|default:"Inherit school mode" }}{% if item.is_main %} · Main campus{% endif %}</p></div>
                   <div class="flex shrink-0 gap-1">
-                    <button type="button" data-edit-config-modal="campus" data-id="{{ item.pk }}" data-name="{{ item.name }}" data-code="{{ item.code }}" data-address="{{ item.address }}" data-contact="{{ item.contact }}" data-residency_mode="{{ item.residency_mode }}" data-is_main="{{ item.is_main|yesno:'true,false' }}" data-is_active="{{ item.is_active|yesno:'true,false' }}" aria-label="Edit {{ item.name }}" title="Edit" class="inline-flex w-9 h-9 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-emerald-50 hover:text-emerald-700"><svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button>
+                    <button type="button" data-edit-config-modal="campus" data-id="{{ item.pk }}" data-name="{{ item.name }}" data-code="{{ item.code }}" data-address="{{ item.address }}" data-contact="{{ item.contact }}" data-residency_mode="{{ item.residency_mode }}" data-is_main="{{ item.is_main|yesno:'true,false' }}" data-is_active="{{ item.is_active|yesno:'true,false' }}" aria-label="Edit {{ item.name }}" title="Edit" class="inline-flex w-9 h-9 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-brand-50 hover:text-brand-700"><svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button>
                     <button type="button" data-delete-config-modal="campus" data-id="{{ item.pk }}" data-name="{{ item.name }}" aria-label="Remove {{ item.name }}" title="Remove" class="inline-flex w-9 h-9 items-center justify-center rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50"><svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v5M14 11v5"/></svg></button>
                   </div>
                 </div>
@@ -185,7 +185,7 @@
                 <h2 class="text-sm font-bold text-slate-800">Dormitories</h2>
                 <p class="text-xs text-slate-500">Blocks, capacity, and house supervision</p>
               </div>
-              <button type="button" data-open-config-modal="dormitory" aria-label="Add dormitory" title="Add dormitory" class="inline-flex w-9 h-9 items-center justify-center rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 transition">
+              <button type="button" data-open-config-modal="dormitory" aria-label="Add dormitory" title="Add dormitory" class="inline-flex w-9 h-9 items-center justify-center rounded-lg bg-brand-600 text-white hover:bg-brand-700 transition">
                 <svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-5 h-5"><path d="M12 5v14M5 12h14"/></svg>
               </button>
             </div>
@@ -196,11 +196,11 @@
                 <span class="text-xs font-semibold text-slate-500">Filter House:</span>
                 <div class="flex flex-wrap gap-1.5" id="dormitory-house-filter-bar">
                   <a href="?configuration_tab=structure&structure_section=dormitories"
-                     class="rounded-lg px-2.5 py-1 text-xs font-medium transition {% if not selected_dormitory_house %}bg-emerald-600 text-white shadow-sm{% else %}bg-white text-slate-600 border border-slate-200 hover:bg-slate-100{% endif %}"
+                     class="rounded-lg px-2.5 py-1 text-xs font-medium transition {% if not selected_dormitory_house %}bg-brand-600 text-white shadow-sm{% else %}bg-white text-slate-600 border border-slate-200 hover:bg-slate-100{% endif %}"
                      data-house-id="">All Houses</a>
                   {% for h in all_houses %}
                     <a href="?configuration_tab=structure&dormitory_house={{ h.pk }}"
-                       class="rounded-lg px-2.5 py-1 text-xs font-medium transition {% if selected_dormitory_house == h.pk|stringformat:'s' %}bg-emerald-600 text-white shadow-sm{% else %}bg-white text-slate-600 border border-slate-200 hover:bg-slate-100{% endif %}"
+                       class="rounded-lg px-2.5 py-1 text-xs font-medium transition {% if selected_dormitory_house == h.pk|stringformat:'s' %}bg-brand-600 text-white shadow-sm{% else %}bg-white text-slate-600 border border-slate-200 hover:bg-slate-100{% endif %}"
                        data-house-id="{{ h.pk }}">{{ h.name }}</a>
                   {% endfor %}
                 </div>
@@ -241,7 +241,7 @@
                     </div>
                   </div>
                   <div class="flex shrink-0 items-center gap-1">
-                    <button type="button" data-edit-config-modal="dormitory" data-id="{{ item.pk }}" data-house="{{ item.house_id }}" data-name="{{ item.name }}" data-gender="{{ item.gender }}" data-capacity="{{ item.capacity }}" aria-label="Edit {{ item.name }}" title="Edit" class="inline-flex w-9 h-9 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-emerald-50 hover:text-emerald-700 transition"><svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button>
+                    <button type="button" data-edit-config-modal="dormitory" data-id="{{ item.pk }}" data-house="{{ item.house_id }}" data-name="{{ item.name }}" data-gender="{{ item.gender }}" data-capacity="{{ item.capacity }}" aria-label="Edit {{ item.name }}" title="Edit" class="inline-flex w-9 h-9 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-brand-50 hover:text-brand-700 transition"><svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button>
                     <button type="button" data-delete-config-modal="dormitory" data-id="{{ item.pk }}" data-name="{{ item.name }}" aria-label="Remove {{ item.name }}" title="Remove" class="inline-flex w-9 h-9 items-center justify-center rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50 transition"><svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v5M14 11v5"/></svg></button>
                   </div>
                 </div>
@@ -260,8 +260,8 @@
                 <p class="text-xs text-slate-500">Beds and room distribution across dormitories</p>
               </div>
               <div class="flex items-center gap-2">
-                <button type="button" data-open-bulk-rooms class="rounded-lg border border-emerald-200 bg-white px-3 py-2 text-xs font-semibold text-emerald-700 hover:bg-emerald-50">Add multiple</button>
-                <button type="button" data-open-config-modal="room" aria-label="Add room" title="Add room" class="inline-flex w-9 h-9 items-center justify-center rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 transition">
+                <button type="button" data-open-bulk-rooms class="rounded-lg border border-brand-200 bg-white px-3 py-2 text-xs font-semibold text-brand-700 hover:bg-brand-50">Add multiple</button>
+                <button type="button" data-open-config-modal="room" aria-label="Add room" title="Add room" class="inline-flex w-9 h-9 items-center justify-center rounded-lg bg-brand-600 text-white hover:bg-brand-700 transition">
                   <svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-5 h-5"><path d="M12 5v14M5 12h14"/></svg>
                 </button>
               </div>
@@ -273,7 +273,7 @@
               <div class="flex flex-wrap items-center gap-3">
                 <div class="flex items-center gap-1.5">
                   <label for="room-house-filter" class="text-xs font-semibold text-slate-600">House:</label>
-                  <select name="room_house" id="room-house-filter" class="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs text-slate-800 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500 transition">
+                  <select name="room_house" id="room-house-filter" class="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs text-slate-800 focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500 transition">
                     <option value="">All Houses</option>
                     {% for h in all_houses %}
                       <option value="{{ h.pk }}" {% if selected_room_house == h.pk|stringformat:'s' %}selected{% endif %}>{{ h.name }}</option>
@@ -283,7 +283,7 @@
 
                 <div class="flex items-center gap-1.5">
                   <label for="room-dormitory-filter" class="text-xs font-semibold text-slate-600">Dormitory:</label>
-                  <select name="room_dormitory" id="room-dormitory-filter" class="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs text-slate-800 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500 transition">
+                  <select name="room_dormitory" id="room-dormitory-filter" class="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs text-slate-800 focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500 transition">
                     <option value="">All Dormitories</option>
                   </select>
                 </div>
@@ -308,7 +308,7 @@
                     </div>
                   </div>
                   <div class="flex shrink-0 items-center gap-1">
-                    <button type="button" data-edit-config-modal="room" data-id="{{ item.pk }}" data-dormitory="{{ item.dormitory_id }}" data-name="{{ item.name }}" data-capacity="{{ item.capacity }}" aria-label="Edit {{ item.name }}" title="Edit" class="inline-flex w-9 h-9 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-emerald-50 hover:text-emerald-700 transition"><svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button>
+                    <button type="button" data-edit-config-modal="room" data-id="{{ item.pk }}" data-dormitory="{{ item.dormitory_id }}" data-name="{{ item.name }}" data-capacity="{{ item.capacity }}" aria-label="Edit {{ item.name }}" title="Edit" class="inline-flex w-9 h-9 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-brand-50 hover:text-brand-700 transition"><svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button>
                     <button type="button" data-delete-config-modal="room" data-id="{{ item.pk }}" data-name="{{ item.name }}" aria-label="Remove {{ item.name }}" title="Remove" class="inline-flex w-9 h-9 items-center justify-center rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50 transition"><svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v5M14 11v5"/></svg></button>
                   </div>
                 </div>
@@ -318,12 +318,12 @@
             </div>
             {% include "core/partials/pagination_controls.html" with pagination_page=rooms pagination_parameter="rooms_page" pagination_query=rooms_pagination_query|default:"" only %}
           </div>
-          <div id="structure-panel-programmes" role="tabpanel" hidden class="hidden overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm"><div class="flex items-center justify-between border-b border-slate-100 bg-slate-50 px-5 py-4"><div><h2 class="text-sm font-bold text-slate-800">Programmes</h2><p class="text-xs text-slate-500">Academic programmes</p></div><button type="button" data-open-config-modal="programme" aria-label="Add programme" title="Add programme" class="inline-flex w-9 h-9 items-center justify-center rounded-lg bg-emerald-600 text-white hover:bg-emerald-700"><svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-5 h-5"><path d="M12 5v14M5 12h14"/></svg></button></div><div class="divide-y divide-slate-100">{% for item in programmes %}<div class="flex items-center justify-between gap-3 px-5 py-3 text-sm"><span class="font-semibold">{{ item.name }}</span><div class="flex shrink-0 items-center gap-2"><span class="text-xs text-slate-500">{{ item.code|default:"No code" }}</span><button type="button" data-edit-config-modal="programme" data-id="{{ item.pk }}" data-name="{{ item.name }}" data-code="{{ item.code|default:'' }}" aria-label="Edit {{ item.name }}" title="Edit" class="inline-flex w-9 h-9 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-emerald-50 hover:text-emerald-700"><svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button><button type="button" data-delete-config-modal="programme" data-id="{{ item.pk }}" data-name="{{ item.name }}" aria-label="Remove {{ item.name }}" title="Remove" class="inline-flex w-9 h-9 items-center justify-center rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50"><svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v5M14 11v5"/></svg></button></div></div>{% empty %}<p class="px-5 py-4 text-center text-sm text-slate-500">No programmes yet.</p>{% endfor %}</div>{% include "core/partials/pagination_controls.html" with pagination_page=programmes pagination_parameter="programmes_page" only %}</div>
+          <div id="structure-panel-programmes" role="tabpanel" hidden class="hidden overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm"><div class="flex items-center justify-between border-b border-slate-100 bg-slate-50 px-5 py-4"><div><h2 class="text-sm font-bold text-slate-800">Programmes</h2><p class="text-xs text-slate-500">Academic programmes</p></div><button type="button" data-open-config-modal="programme" aria-label="Add programme" title="Add programme" class="inline-flex w-9 h-9 items-center justify-center rounded-lg bg-brand-600 text-white hover:bg-brand-700"><svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-5 h-5"><path d="M12 5v14M5 12h14"/></svg></button></div><div class="divide-y divide-slate-100">{% for item in programmes %}<div class="flex items-center justify-between gap-3 px-5 py-3 text-sm"><span class="font-semibold">{{ item.name }}</span><div class="flex shrink-0 items-center gap-2"><span class="text-xs text-slate-500">{{ item.code|default:"No code" }}</span><button type="button" data-edit-config-modal="programme" data-id="{{ item.pk }}" data-name="{{ item.name }}" data-code="{{ item.code|default:'' }}" aria-label="Edit {{ item.name }}" title="Edit" class="inline-flex w-9 h-9 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-brand-50 hover:text-brand-700"><svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button><button type="button" data-delete-config-modal="programme" data-id="{{ item.pk }}" data-name="{{ item.name }}" aria-label="Remove {{ item.name }}" title="Remove" class="inline-flex w-9 h-9 items-center justify-center rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50"><svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v5M14 11v5"/></svg></button></div></div>{% empty %}<p class="px-5 py-4 text-center text-sm text-slate-500">No programmes yet.</p>{% endfor %}</div>{% include "core/partials/pagination_controls.html" with pagination_page=programmes pagination_parameter="programmes_page" only %}</div>
           {% endif %}
           <div id="structure-panel-departments" role="tabpanel" hidden class="hidden overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
             <div class="flex items-center justify-between border-b border-slate-100 bg-slate-50 px-5 py-4">
               <div><h2 class="text-sm font-bold text-slate-800">Departments</h2><p class="text-xs text-slate-500">{% if school_has_secondary %}Academic departments, HODs, and programmes{% elif school_has_departments %}Academic departments and their heads{% else %}Groups of related subjects{% endif %}</p></div>
-              <button type="button" data-open-config-modal="department" aria-label="Add department" title="Add department" class="inline-flex w-9 h-9 items-center justify-center rounded-lg bg-emerald-600 text-white hover:bg-emerald-700">
+              <button type="button" data-open-config-modal="department" aria-label="Add department" title="Add department" class="inline-flex w-9 h-9 items-center justify-center rounded-lg bg-brand-600 text-white hover:bg-brand-700">
                 <svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-5 h-5"><path d="M12 5v14M5 12h14"/></svg>
               </button>
             </div>
@@ -336,7 +336,7 @@
                     {% if item.head and school_has_departments %}<p class="mt-1 text-xs text-slate-500">Head: {{ item.head.user.get_full_name|default:item.head.user.username }}</p>{% endif %}
                   </div>
                   <div class="flex shrink-0 items-center gap-1">
-                    <button type="button" data-edit-config-modal="department" data-id="{{ item.pk }}" data-name="{{ item.name }}" data-code="{{ item.code }}" data-head="{{ item.head_id|default_if_none:'' }}" data-description="{{ item.description }}" data-programmes="{% for programme in item.programmes.all %}{{ programme.pk }}{% if not forloop.last %},{% endif %}{% endfor %}" aria-label="Edit {{ item.name }}" title="Edit" class="inline-flex w-9 h-9 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-emerald-50 hover:text-emerald-700">
+                    <button type="button" data-edit-config-modal="department" data-id="{{ item.pk }}" data-name="{{ item.name }}" data-code="{{ item.code }}" data-head="{{ item.head_id|default_if_none:'' }}" data-description="{{ item.description }}" data-programmes="{% for programme in item.programmes.all %}{{ programme.pk }}{% if not forloop.last %},{% endif %}{% endfor %}" aria-label="Edit {{ item.name }}" title="Edit" class="inline-flex w-9 h-9 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-brand-50 hover:text-brand-700">
                       <svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
                     </button>
                     <button type="button" data-delete-config-modal="department" data-id="{{ item.pk }}" data-name="{{ item.name }}" aria-label="Remove {{ item.name }}" title="Remove" class="inline-flex w-9 h-9 items-center justify-center rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50">
@@ -362,7 +362,7 @@
             <div class="flex flex-wrap items-center justify-end gap-2">
               <a href="{% url 'core:staff_invites' %}" class="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">Invitations</a>
               {% if school_has_secondary %}<a href="{% url 'core:roll_call_staff_assignments' %}" class="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">Roll-call access</a>{% endif %}
-              <button type="button" data-open-config-modal="staff" aria-label="Add staff member" title="Add staff member" class="inline-flex w-9 h-9 items-center justify-center rounded-lg bg-emerald-600 text-white hover:bg-emerald-700"><svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-5 h-5"><path d="M12 5v14M5 12h14"/></svg></button>
+              <button type="button" data-open-config-modal="staff" aria-label="Add staff member" title="Add staff member" class="inline-flex w-9 h-9 items-center justify-center rounded-lg bg-brand-600 text-white hover:bg-brand-700"><svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-5 h-5"><path d="M12 5v14M5 12h14"/></svg></button>
             </div>
           </div>
           <div class="divide-y divide-slate-100">
@@ -378,7 +378,7 @@
                   <span class="rounded-full bg-indigo-50 px-2 py-0.5 text-[11px] font-medium text-indigo-700">+ {{ sr_label }}</span>
                 {% endfor %}
                 {% if staff.profile.department %}
-                  <span class="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700">{{ staff.profile.department.code }}</span>
+                  <span class="rounded-full bg-brand-50 px-2 py-0.5 text-[11px] font-medium text-brand-700">{{ staff.profile.department.code }}</span>
                 {% endif %}
                 {% for hd in staff.profile.headed_departments.all %}
                   <span class="rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800">HOD: {{ hd.code }}</span>
@@ -426,7 +426,7 @@
                         data-is_active="{{ staff.is_active|yesno:'true,false' }}"
                         aria-label="Edit {{ staff.get_full_name|default:staff.username }}"
                         title="Edit"
-                        class="inline-flex w-9 h-9 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-emerald-50 hover:text-emerald-700">
+                        class="inline-flex w-9 h-9 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-brand-50 hover:text-brand-700">
                   <svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
                 </button>
                 <button type="button" data-delete-config-modal="staff" data-id="{{ staff.pk }}" data-name="{{ staff.get_full_name|default:staff.username }}" aria-label="Remove {{ staff.get_full_name|default:staff.username }}" title="Remove" class="inline-flex w-9 h-9 items-center justify-center rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50"><svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v5M14 11v5"/></svg></button>
@@ -473,15 +473,15 @@
       <div class="mt-6 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
         <div class="flex items-center justify-between border-b border-slate-100 bg-slate-50 px-5 py-4">
           <div><h2 class="text-sm font-bold text-slate-800">Gate Duty</h2><p class="text-xs text-slate-500">Assign staff to gate shifts</p></div>
-          <button type="button" data-open-config-modal="gate_assignment" aria-label="Add gate duty" title="Add gate duty" class="inline-flex w-9 h-9 items-center justify-center rounded-lg bg-emerald-600 text-white hover:bg-emerald-700"><svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-5 h-5"><path d="M12 5v14M5 12h14"/></svg></button>
+          <button type="button" data-open-config-modal="gate_assignment" aria-label="Add gate duty" title="Add gate duty" class="inline-flex w-9 h-9 items-center justify-center rounded-lg bg-brand-600 text-white hover:bg-brand-700"><svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-5 h-5"><path d="M12 5v14M5 12h14"/></svg></button>
         </div>
         <div class="divide-y divide-slate-100">
           {% for item in gate_assignments %}
             <div class="flex items-center justify-between gap-3 px-5 py-3 text-sm">
-              <div><span class="font-semibold">{{ item.user.get_full_name|default:item.user.username }}</span><span class="ml-2 text-xs text-slate-500">{{ item.gate_name }} · {{ item.starts_at|date:"M d, H:i" }}–{{ item.ends_at|date:"M d, H:i" }}</span></div>
+              <div><span class="font-semibold">{{ item.user.get_full_name|default:item.user.username }}</span><span class="ml-2 text-xs text-slate-500">{{ item.gate_name }} · {{ item.starts_at|date:"d M, H:i" }}–{{ item.ends_at|date:"d M, H:i" }}</span></div>
               <div class="flex shrink-0 items-center gap-2">
                 {% if item.cancelled_at %}<span class="rounded-full bg-rose-100 px-2 py-1 text-[10px] font-bold text-rose-700">CANCELLED</span>{% elif item.is_temporary %}<span class="rounded-full bg-amber-100 px-2 py-1 text-[10px] font-bold text-amber-700">TEMPORARY</span>{% else %}<span class="rounded-full bg-emerald-100 px-2 py-1 text-[10px] font-bold text-emerald-700">ACTIVE</span>{% endif %}
-                <button type="button" data-edit-config-modal="gate_assignment" data-id="{{ item.pk }}" data-user="{{ item.user_id }}" data-gate_name="{{ item.gate_name }}" data-starts_at="{{ item.starts_at|date:'Y-m-d\\TH:i' }}" data-ends_at="{{ item.ends_at|date:'Y-m-d\\TH:i' }}" data-is_temporary="{{ item.is_temporary|yesno:'true,false' }}" data-reason="{{ item.reason }}" aria-label="Edit gate duty for {{ item.user }}" title="Edit" class="inline-flex w-9 h-9 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-emerald-50 hover:text-emerald-700"><svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button>
+                <button type="button" data-edit-config-modal="gate_assignment" data-id="{{ item.pk }}" data-user="{{ item.user_id }}" data-gate_name="{{ item.gate_name }}" data-starts_at="{{ item.starts_at|date:'Y-m-d\\TH:i' }}" data-ends_at="{{ item.ends_at|date:'Y-m-d\\TH:i' }}" data-is_temporary="{{ item.is_temporary|yesno:'true,false' }}" data-reason="{{ item.reason }}" aria-label="Edit gate duty for {{ item.user }}" title="Edit" class="inline-flex w-9 h-9 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-brand-50 hover:text-brand-700"><svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button>
                 {% if not item.cancelled_at %}<button type="button" data-delete-config-modal="gate_assignment" data-id="{{ item.pk }}" data-name="gate duty for {{ item.user }}" aria-label="Cancel gate duty for {{ item.user }}" title="Cancel" class="inline-flex w-9 h-9 items-center justify-center rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50"><svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v5M14 11v5"/></svg></button>{% endif %}
               </div>
             </div>
@@ -523,7 +523,7 @@
                 <button type="submit" class="rounded-lg border border-rose-300 bg-white px-3 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-50">Disable SMS</button>
               {% else %}
                 <input type="hidden" name="enabled" value="true">
-                <button type="submit" class="rounded-lg border border-emerald-600 bg-emerald-600 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-700">Enable SMS</button>
+                <button type="submit" class="rounded-lg border border-brand-600 bg-brand-600 px-3 py-2 text-xs font-semibold text-white hover:bg-brand-700">Enable SMS</button>
               {% endif %}
             </form>
           </div>
@@ -566,7 +566,7 @@
                 <button type="submit" class="rounded-lg border border-rose-300 bg-white px-3 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-50">Disable WhatsApp</button>
               {% else %}
                 <input type="hidden" name="enabled" value="true">
-                <button type="submit" {% if not whatsapp_ready %}disabled{% endif %} class="rounded-lg border border-emerald-600 bg-emerald-600 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50">Enable WhatsApp</button>
+                <button type="submit" {% if not whatsapp_ready %}disabled{% endif %} class="rounded-lg border border-brand-600 bg-brand-600 px-3 py-2 text-xs font-semibold text-white hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-50">Enable WhatsApp</button>
               {% endif %}
             </form>
             <form method="post" action="{% url 'core:set_whatsapp_two_way' %}" class="flex items-center gap-3">
@@ -602,7 +602,7 @@
             <h2 class="text-sm font-bold text-slate-800">Pre-Defined WhatsApp Help Questions</h2>
             <p class="mt-0.5 text-xs text-slate-500">Menu topics shown to parents automatically{% if school_has_secondary %} alongside live Child Exeat Status and Housemaster Contacts{% endif %}.</p>
           </div>
-          <button type="button" data-open-config-modal="whatsapp_help_topic" aria-label="Add WhatsApp help question" title="Add WhatsApp help question" class="inline-flex h-9 w-9 items-center justify-center rounded-lg bg-emerald-600 text-white hover:bg-emerald-700"><svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg></button>
+          <button type="button" data-open-config-modal="whatsapp_help_topic" aria-label="Add WhatsApp help question" title="Add WhatsApp help question" class="inline-flex h-9 w-9 items-center justify-center rounded-lg bg-brand-600 text-white hover:bg-brand-700"><svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg></button>
         </div>
         <div x-data="tablePagination({{ whatsapp_help_topics|length }})">
           <div class="divide-y divide-slate-100">
@@ -618,7 +618,7 @@
                   <p class="mt-0.5 truncate text-xs text-slate-500">{{ topic.short_description|default:topic.answer_text|truncatechars:100 }}</p>
                 </div>
                 <div class="flex shrink-0 gap-1">
-                  <button type="button" data-edit-config-modal="whatsapp_help_topic" data-id="{{ topic.pk }}" data-title="{{ topic.title }}" data-short_description="{{ topic.short_description }}" data-answer_text="{{ topic.answer_text }}" data-display_order="{{ topic.display_order }}" data-requires_verified_guardian="{{ topic.requires_verified_guardian|yesno:'true,false' }}" data-is_active="{{ topic.is_active|yesno:'true,false' }}" aria-label="Edit {{ topic.title }}" title="Edit" class="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-emerald-50"><svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button>
+                  <button type="button" data-edit-config-modal="whatsapp_help_topic" data-id="{{ topic.pk }}" data-title="{{ topic.title }}" data-short_description="{{ topic.short_description }}" data-answer_text="{{ topic.answer_text }}" data-display_order="{{ topic.display_order }}" data-requires_verified_guardian="{{ topic.requires_verified_guardian|yesno:'true,false' }}" data-is_active="{{ topic.is_active|yesno:'true,false' }}" aria-label="Edit {{ topic.title }}" title="Edit" class="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-brand-50"><svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button>
                   <button type="button" data-delete-config-modal="whatsapp_help_topic" data-id="{{ topic.pk }}" data-name="{{ topic.title }}" aria-label="Remove {{ topic.title }}" title="Remove" class="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50"><svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v5M14 11v5"/></svg></button>
                 </div>
               </div>
@@ -634,14 +634,14 @@
       <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
         <div class="flex items-center justify-between border-b border-slate-100 bg-slate-50 px-5 py-4">
           <div><h2 class="text-sm font-bold text-slate-800">Conduct Categories</h2><p class="mt-0.5 text-xs text-slate-500">Common offences and suggested responses.</p></div>
-          <button type="button" data-open-config-modal="disciplinary_code" aria-label="Add conduct category" title="Add conduct category" class="inline-flex h-9 w-9 items-center justify-center rounded-lg bg-emerald-600 text-white hover:bg-emerald-700"><svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg></button>
+          <button type="button" data-open-config-modal="disciplinary_code" aria-label="Add conduct category" title="Add conduct category" class="inline-flex h-9 w-9 items-center justify-center rounded-lg bg-brand-600 text-white hover:bg-brand-700"><svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg></button>
         </div>
         <div class="divide-y divide-slate-100">
           {% for code in disciplinary_codes %}
             <div class="flex items-center justify-between gap-3 px-5 py-3">
               <div class="min-w-0"><p class="truncate text-sm font-semibold text-slate-800">{{ code.name }}</p><p class="text-xs text-slate-500">{{ code.severity }}{% if code.default_action %} · {{ code.default_action }}{% endif %}</p></div>
               <div class="flex shrink-0 gap-1">
-                <button type="button" data-edit-config-modal="disciplinary_code" data-id="{{ code.pk }}" data-code="{{ code.code }}" data-name="{{ code.name }}" data-severity="{{ code.severity }}" data-default_action="{{ code.default_action }}" data-description="{{ code.description }}" data-is_active="{{ code.is_active|yesno:'true,false' }}" aria-label="Edit {{ code.name }}" title="Edit" class="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-emerald-50"><svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button>
+                <button type="button" data-edit-config-modal="disciplinary_code" data-id="{{ code.pk }}" data-code="{{ code.code }}" data-name="{{ code.name }}" data-severity="{{ code.severity }}" data-default_action="{{ code.default_action }}" data-description="{{ code.description }}" data-is_active="{{ code.is_active|yesno:'true,false' }}" aria-label="Edit {{ code.name }}" title="Edit" class="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-brand-50"><svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button>
                 <button type="button" data-delete-config-modal="disciplinary_code" data-id="{{ code.pk }}" data-name="{{ code.name }}" aria-label="Remove {{ code.name }}" title="Remove" class="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50"><svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v5M14 11v5"/></svg></button>
               </div>
             </div>
@@ -652,7 +652,7 @@
 
       {% if school_has_secondary %}
       <button type="button" data-modal-open="config-capacity-modal"
-        class="block w-full overflow-hidden rounded-xl border border-slate-200 bg-white text-left shadow-sm hover:border-emerald-300 hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600">
+        class="block w-full overflow-hidden rounded-xl border border-slate-200 bg-white text-left shadow-sm hover:border-brand-300 hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600">
         <div class="border-b border-slate-100 bg-slate-50 px-5 py-4">
           <h2 class="text-sm font-bold text-slate-800">Extra Dormitory Places</h2>
           <p class="mt-0.5 text-xs text-slate-500">Allow temporary places above the normal dormitory limit.</p>
@@ -676,14 +676,14 @@
               <p class="mt-1 truncate text-xs text-slate-500">{{ school_configuration.address|default:"No address set" }}</p>
               <p class="mt-1 text-xs text-slate-500">Levels: {{ school_configuration.enabled_levels|join:", " }} {% if school_has_secondary %}· {{ school_configuration.residency_mode|title }} {% endif %}· {{ school_configuration.currency }} · {{ school_configuration.timezone }}</p>
             </div>
-            <button type="button" data-modal-open="config-school-identity-modal" aria-label="Edit school identity" title="Edit school identity" class="inline-flex w-10 h-10 shrink-0 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-700">
+            <button type="button" data-modal-open="config-school-identity-modal" aria-label="Edit school identity" title="Edit school identity" class="inline-flex w-10 h-10 shrink-0 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:border-brand-300 hover:bg-brand-50 hover:text-brand-700">
               <svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-5 h-5"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
             </button>
           </div>
         </div>
         {% if school_has_secondary %}
         <button type="button" data-modal-open="config-operational-modal"
-          class="block w-full overflow-hidden rounded-xl border border-slate-200 bg-white text-left shadow-sm hover:border-emerald-300 hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600">
+          class="block w-full overflow-hidden rounded-xl border border-slate-200 bg-white text-left shadow-sm hover:border-brand-300 hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600">
           <div class="border-b border-slate-100 bg-slate-50 px-5 py-4">
             <h2 class="text-sm font-bold text-slate-800">Operational Settings</h2>
             <p class="mt-0.5 text-xs text-slate-500">Set timing and staff alerts.</p>
@@ -711,7 +711,7 @@
                 <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <div>
                     <label for="layout" class="mb-1 block text-xs font-semibold text-slate-600">Card layout</label>
-                    <select id="layout" name="layout" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100">
+                    <select id="layout" name="layout" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-brand-500 focus:ring-2 focus:ring-brand-100">
                       {% for option in id_export_layouts %}
                         <option value="{{ option.value }}" {% if option.value == school_configuration.student_id_default_layout %}selected{% endif %}>{{ option.label }}</option>
                       {% endfor %}
@@ -719,7 +719,7 @@
                   </div>
                   <div>
                     <label for="image_format" class="mb-1 block text-xs font-semibold text-slate-600">Picture type</label>
-                    <select id="image_format" name="image_format" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100">
+                    <select id="image_format" name="image_format" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-brand-500 focus:ring-2 focus:ring-brand-100">
                       {% for option in id_export_formats %}
                         <option value="{{ option.value }}" {% if option.value == school_configuration.student_id_default_format %}selected{% endif %}>{{ option.label }}</option>
                       {% endfor %}
@@ -728,7 +728,7 @@
                 </div>
                 <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                   <p class="text-xs text-slate-500">The cards are prepared and kept ready to download for 7 days.</p>
-                  <button type="submit" class="min-h-10 rounded-lg border border-emerald-600 bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-700">Prepare cards</button>
+                  <button type="submit" class="min-h-10 rounded-lg border border-brand-600 bg-brand-600 px-4 py-2 text-xs font-semibold text-white hover:bg-brand-700">Prepare cards</button>
                 </div>
               </form>
               {% if export_jobs %}
@@ -774,16 +774,16 @@
               <p class="mt-0.5 text-xs text-slate-500">Manage school settings without opening another system.</p>
             </div>
             <div class="grid grid-cols-2 gap-2 p-2 sm:grid-cols-3">
-              <button type="button" data-open-config-modal="year" aria-label="Add academic year" title="Add academic year" class="inline-flex min-h-16 flex-col items-center justify-center gap-1 rounded-lg border border-slate-200 text-xs font-medium text-slate-700 hover:bg-slate-50"><svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-5 h-5 text-emerald-600"><path d="M12 5v14M5 12h14"/></svg><span>Academic year</span></button>
-              <button type="button" data-open-config-modal="period" aria-label="Add calendar period" title="Add calendar period" class="inline-flex min-h-16 flex-col items-center justify-center gap-1 rounded-lg border border-slate-200 text-xs font-medium text-slate-700 hover:bg-slate-50"><svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-5 h-5 text-emerald-600"><path d="M12 5v14M5 12h14"/></svg><span>Calendar period</span></button>
+              <button type="button" data-open-config-modal="year" aria-label="Add academic year" title="Add academic year" class="inline-flex min-h-16 flex-col items-center justify-center gap-1 rounded-lg border border-slate-200 text-xs font-medium text-slate-700 hover:bg-slate-50"><svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-5 h-5 text-brand-600"><path d="M12 5v14M5 12h14"/></svg><span>Academic year</span></button>
+              <button type="button" data-open-config-modal="period" aria-label="Add calendar period" title="Add calendar period" class="inline-flex min-h-16 flex-col items-center justify-center gap-1 rounded-lg border border-slate-200 text-xs font-medium text-slate-700 hover:bg-slate-50"><svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-5 h-5 text-brand-600"><path d="M12 5v14M5 12h14"/></svg><span>Calendar period</span></button>
               {% if school_has_secondary %}
-              <button type="button" data-open-config-modal="house" aria-label="Add house" title="Add house" class="inline-flex min-h-16 flex-col items-center justify-center gap-1 rounded-lg border border-slate-200 text-xs font-medium text-slate-700 hover:bg-slate-50"><svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-5 h-5 text-emerald-600"><path d="M12 5v14M5 12h14"/></svg><span>House</span></button>
-              <button type="button" data-open-config-modal="dormitory" aria-label="Add dormitory" title="Add dormitory" class="inline-flex min-h-16 flex-col items-center justify-center gap-1 rounded-lg border border-slate-200 text-xs font-medium text-slate-700 hover:bg-slate-50"><svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-5 h-5 text-emerald-600"><path d="M12 5v14M5 12h14"/></svg><span>Dormitory</span></button>
-              <button type="button" data-open-config-modal="room" aria-label="Add room" title="Add room" class="inline-flex min-h-16 flex-col items-center justify-center gap-1 rounded-lg border border-slate-200 text-xs font-medium text-slate-700 hover:bg-slate-50"><svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-5 h-5 text-emerald-600"><path d="M12 5v14M5 12h14"/></svg><span>Room</span></button>
-              <button type="button" data-open-config-modal="programme" aria-label="Add programme" title="Add programme" class="inline-flex min-h-16 flex-col items-center justify-center gap-1 rounded-lg border border-slate-200 text-xs font-medium text-slate-700 hover:bg-slate-50"><svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-5 h-5 text-emerald-600"><path d="M12 5v14M5 12h14"/></svg><span>Programme</span></button>
+              <button type="button" data-open-config-modal="house" aria-label="Add house" title="Add house" class="inline-flex min-h-16 flex-col items-center justify-center gap-1 rounded-lg border border-slate-200 text-xs font-medium text-slate-700 hover:bg-slate-50"><svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-5 h-5 text-brand-600"><path d="M12 5v14M5 12h14"/></svg><span>House</span></button>
+              <button type="button" data-open-config-modal="dormitory" aria-label="Add dormitory" title="Add dormitory" class="inline-flex min-h-16 flex-col items-center justify-center gap-1 rounded-lg border border-slate-200 text-xs font-medium text-slate-700 hover:bg-slate-50"><svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-5 h-5 text-brand-600"><path d="M12 5v14M5 12h14"/></svg><span>Dormitory</span></button>
+              <button type="button" data-open-config-modal="room" aria-label="Add room" title="Add room" class="inline-flex min-h-16 flex-col items-center justify-center gap-1 rounded-lg border border-slate-200 text-xs font-medium text-slate-700 hover:bg-slate-50"><svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-5 h-5 text-brand-600"><path d="M12 5v14M5 12h14"/></svg><span>Room</span></button>
+              <button type="button" data-open-config-modal="programme" aria-label="Add programme" title="Add programme" class="inline-flex min-h-16 flex-col items-center justify-center gap-1 rounded-lg border border-slate-200 text-xs font-medium text-slate-700 hover:bg-slate-50"><svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-5 h-5 text-brand-600"><path d="M12 5v14M5 12h14"/></svg><span>Programme</span></button>
               {% endif %}
-              <button type="button" data-open-config-modal="classgroup" aria-label="Add class group" title="Add class group" class="inline-flex min-h-16 flex-col items-center justify-center gap-1 rounded-lg border border-slate-200 text-xs font-medium text-slate-700 hover:bg-slate-50"><svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-5 h-5 text-emerald-600"><path d="M12 5v14M5 12h14"/></svg><span>Class group</span></button>
-              <button type="button" data-open-config-modal="staff" aria-label="Add staff member" title="Add staff member" class="inline-flex min-h-16 flex-col items-center justify-center gap-1 rounded-lg border border-slate-200 text-xs font-medium text-slate-700 hover:bg-slate-50"><svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-5 h-5 text-emerald-600"><path d="M12 5v14M5 12h14"/></svg><span>Staff member</span></button>
+              <button type="button" data-open-config-modal="classgroup" aria-label="Add class group" title="Add class group" class="inline-flex min-h-16 flex-col items-center justify-center gap-1 rounded-lg border border-slate-200 text-xs font-medium text-slate-700 hover:bg-slate-50"><svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-5 h-5 text-brand-600"><path d="M12 5v14M5 12h14"/></svg><span>Class group</span></button>
+              <button type="button" data-open-config-modal="staff" aria-label="Add staff member" title="Add staff member" class="inline-flex min-h-16 flex-col items-center justify-center gap-1 rounded-lg border border-slate-200 text-xs font-medium text-slate-700 hover:bg-slate-50"><svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-5 h-5 text-brand-600"><path d="M12 5v14M5 12h14"/></svg><span>Staff member</span></button>
             </div>
           </div>
         {% endif %}
@@ -805,7 +805,7 @@
                     · {{ audit_event.get_event_display }}
                   </p>
                 </div>
-                <time class="text-xs text-slate-500" datetime="{{ audit_event.created_at|date:'c' }}">{{ audit_event.created_at|date:"M d, Y H:i" }}</time>
+                <time class="text-xs text-slate-500" datetime="{{ audit_event.created_at|date:'c' }}">{{ audit_event.created_at|date:"d M Y, H:i" }}</time>
               </div>
             {% empty %}
               <p class="px-5 py-4 text-sm text-slate-500">No configuration changes have been recorded yet.</p>
@@ -993,7 +993,7 @@
             <label for="staff-field-phone_number" class="block text-xs font-semibold text-slate-300 mb-1.5">Phone number</label>
             <input type="text" name="phone_number" id="staff-field-phone_number" placeholder="e.g. +233201234567" class="w-full rounded-xl border border-slate-700/80 bg-[#0f172a]/60 px-3.5 py-2.5 text-xs text-white placeholder-slate-500 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500 transition">
             <label for="staff-field-whatsapp_opt_in" class="mt-2.5 flex items-start gap-2 text-[11px] text-slate-300">
-              <input type="checkbox" name="whatsapp_opt_in" id="staff-field-whatsapp_opt_in" class="mt-0.5 h-4 w-4 rounded border-slate-600 text-emerald-600">
+              <input type="checkbox" name="whatsapp_opt_in" id="staff-field-whatsapp_opt_in" class="mt-0.5 h-4 w-4 rounded border-slate-600 text-brand-600">
               <span>Staff member explicitly agreed to receive school WhatsApp notifications at this number. Changing the number resets consent.</span>
             </label>
           </div>
@@ -1721,7 +1721,7 @@
         candidate.tabIndex = selected ? 0 : -1;
         candidate.classList.toggle("bg-white", selected);
         candidate.classList.toggle("font-semibold", selected);
-        candidate.classList.toggle("text-emerald-700", selected);
+        candidate.classList.toggle("text-brand-700", selected);
         candidate.classList.toggle("shadow-sm", selected);
         candidate.classList.toggle("ring-1", selected);
         candidate.classList.toggle("ring-slate-200", selected);
@@ -1760,8 +1760,8 @@
 
         candidate.setAttribute("aria-selected", String(selected));
         candidate.tabIndex = selected ? 0 : -1;
-        candidate.classList.toggle("border-emerald-500", selected);
-        candidate.classList.toggle("text-emerald-700", selected);
+        candidate.classList.toggle("border-brand-500", selected);
+        candidate.classList.toggle("text-brand-700", selected);
         candidate.classList.toggle("font-semibold", selected);
         candidate.classList.toggle("border-transparent", !selected);
         candidate.classList.toggle("text-slate-600", !selected);

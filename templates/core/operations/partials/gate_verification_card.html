@@ -35,7 +35,7 @@
             <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">
               Pass <strong class="font-mono text-slate-700 dark:text-slate-200">{{ match.exeat_number }}</strong>
               · {{ match.get_exeat_type_display }}
-              · {{ match.expected_departure|date:"M d, H:i" }} to {{ match.expected_return|date:"M d, H:i" }}
+              · {{ match.expected_departure|date:"d M, H:i" }} to {{ match.expected_return|date:"d M, H:i" }}
               {% if match.destination %}· {{ match.destination }}{% endif %}
             </p>
           </button>
@@ -144,11 +144,11 @@
         </div>
         <div>
           <span class="text-xs text-slate-500 dark:text-slate-400 uppercase font-bold block">Scheduled Depart</span>
-          <span class="font-semibold text-slate-700 dark:text-slate-200">{{ exeat.expected_departure|date:"M d, H:i" }}</span>
+          <span class="font-semibold text-slate-700 dark:text-slate-200">{{ exeat.expected_departure|date:"d M, H:i" }}</span>
         </div>
         <div>
           <span class="text-xs text-slate-500 dark:text-slate-400 uppercase font-bold block">Expected Return</span>
-          <span class="font-semibold text-slate-700 dark:text-slate-200">{{ exeat.expected_return|date:"M d, H:i" }}</span>
+          <span class="font-semibold text-slate-700 dark:text-slate-200">{{ exeat.expected_return|date:"d M, H:i" }}</span>
         </div>
       </div>
 
@@ -198,11 +198,11 @@
           {% if exeat.reconciliation and exeat.reconciliation.outcome == 'unused' %}
             <span>Pass declared unused. No gate movement permitted.</span>
           {% elif exeat.reconciliation and exeat.reconciliation.actual_return %}
-            <span>Returned to campus at: <strong class="text-emerald-700 dark:text-emerald-400">{{ exeat.reconciliation.actual_return|date:"M d, H:i" }}</strong> (Reconciled)</span>
+            <span>Returned to campus at: <strong class="text-emerald-700 dark:text-emerald-400">{{ exeat.reconciliation.actual_return|date:"d M, H:i" }}</strong> (Reconciled)</span>
           {% elif exeat.movement.actual_departure and not exeat.movement.actual_return %}
-            <span>Exited campus at: <strong class="text-slate-800 dark:text-slate-100">{{ exeat.movement.actual_departure|date:"M d, H:i" }}</strong> (Recorded by {{ exeat.movement.departure_recorded_by|default:"Gate" }})</span>
+            <span>Exited campus at: <strong class="text-slate-800 dark:text-slate-100">{{ exeat.movement.actual_departure|date:"d M, H:i" }}</strong> (Recorded by {{ exeat.movement.departure_recorded_by|default:"Gate" }})</span>
           {% elif exeat.movement.actual_return %}
-            <span>Returned to campus at: <strong class="text-emerald-700 dark:text-emerald-400">{{ exeat.movement.actual_return|date:"M d, H:i" }}</strong> (Completed by {{ exeat.movement.return_recorded_by|default:"Gate" }})</span>
+            <span>Returned to campus at: <strong class="text-emerald-700 dark:text-emerald-400">{{ exeat.movement.actual_return|date:"d M, H:i" }}</strong> (Completed by {{ exeat.movement.return_recorded_by|default:"Gate" }})</span>
           {% elif exeat.status == 'Approved' and not exeat.reconciliation and exeat.expected_return <= current_time %}
             <span>Pass expired. Ask the housemaster to reschedule it.</span>
           {% else %}
