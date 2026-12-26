@@ -773,6 +773,32 @@ audit event and returns the student summary. Admission/index numbers typed by
 older staff follow the same endpoint. Never trust a name or URL embedded in a
 QR code.
 
+#### Transfers, withdrawals and re-admissions
+
+For the Headmaster, administrators, both Assistant Heads and Senior
+Housemasters, within their campus. The rules are the website's (`D22`, `D36`).
+
+| Method | Path | Purpose |
+| :--- | :--- | :--- |
+| `GET` | `/students/former/?q=` | Find students who left |
+| `GET` | `/students/<id>/status-requests/` | What can be asked for this student, its blockers and warnings, and past requests |
+| `POST` | `/students/<id>/status-requests/` | Ask for a transfer, withdrawal or re-admission |
+| `GET` | `/students/status-requests/` | Waiting requests. `status=all` or one status, and `q`, narrow the list |
+| `GET` | `/students/status-requests/<request_id>/` | Detail, with `can_finalise`, `can_cancel` and, for a re-admission, `placement_options` |
+| `POST` | `/students/status-requests/<request_id>/decision/` | `action`: `finalise`, `reject` or `cancel` |
+
+Ask with `kind` (`transfer_out`, `withdrawal` or `readmission`), `reason`,
+`effective_on` (`YYYY-MM-DD`), optional `details`, and `destination_school` for a
+transfer. Use the `kinds` and `reasons` returned by `GET`. A second request for the
+same student returns `409 request_pending`.
+
+Only the final approver can finalise or reject (`403 forbidden` otherwise). The
+person who asked can cancel. `reject` needs a `note`. Finalising a re-admission
+also takes `class_group_id`, `residency`, and for a boarder `dormitory_id`,
+`room_id` and `bed_number`. Finalising before the date, or while `blockers` is not
+empty, returns `400 validation_error`. A request that was already decided returns
+`409 invalid_state`.
+
 ### 4.4 Conduct and disputes
 
 Conduct and dispute records use the existing server-side validation and
@@ -938,6 +964,7 @@ access to the school-wide duty roster.
 | `POST` | `/exeats/<id>/reject/` | A/S/H/M | Reject with a required reason |
 | `POST` | `/exeats/<id>/override/` | A/S/M | Emergency approval + 24h review |
 | `POST` | `/exeats/<id>/cancel/` | A/S/H/M | Cancel an approved/pending pass |
+| `POST` | `/exeats/<id>/withdraw/` | A/S/H/T/M/Form Master | Take back your own pending request |
 | `POST` | `/exeats/<id>/reschedule/` | A/S/H/M | Change departure/return times |
 | `POST` | `/exeats/<id>/reconcile/` | A/S/H/M | Reconcile a missed gate scan |
 | `POST` | `/exeats/<id>/review/` | A/Domestic Head | Decide an exeat review case |
@@ -1032,6 +1059,10 @@ refuse it too. `reconcile` requires `outcome` (`student_out` or
 `returned`), a reason, and the actual return time when applicable; see the
 endpoint's validation errors for the exact shape. `review` accepts `outcome`
 and `notes` and is limited to administrators and senior housemasters.
+
+`withdraw` is only for the person who made the request, and only while it is
+pending; otherwise it returns `409 invalid_state`. Exeat detail returns
+`can_withdraw` for the signed-in person.
 
 Guardian consent uses the single-use token sent in the request SMS and does not
 require staff authentication. `GET` previews only the student name and leave

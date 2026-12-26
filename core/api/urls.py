@@ -21,6 +21,7 @@ from core.api.views import (
     roll_call,
     scheduled_reports,
     search,
+    student_status,
     sms,
     sms_optouts,
     campus_care,
@@ -159,6 +160,27 @@ urlpatterns = [
         "students/<uuid:student_id>/edit/",
         students.update_student,
         name="student_edit",
+    ),
+    path("students/former/", student_status.former_students, name="former_students"),
+    path(
+        "students/status-requests/",
+        student_status.status_requests,
+        name="student_status_requests",
+    ),
+    path(
+        "students/status-requests/<uuid:request_id>/",
+        student_status.status_request_detail,
+        name="student_status_request_detail",
+    ),
+    path(
+        "students/status-requests/<uuid:request_id>/decision/",
+        student_status.decide_status_request,
+        name="student_status_request_decide",
+    ),
+    path(
+        "students/<uuid:student_id>/status-requests/",
+        student_status.student_status_requests,
+        name="student_status_request_create",
     ),
     path("students/search/", students.student_search, name="student_search"),
     path("students/lookup/", students.student_lookup, name="student_lookup"),
@@ -308,6 +330,11 @@ urlpatterns = [
         "exeats/<uuid:exeat_id>/cancel/",
         exeats.cancel_exeat_view,
         name="exeat_cancel",
+    ),
+    path(
+        "exeats/<uuid:exeat_id>/withdraw/",
+        exeats.withdraw_exeat_view,
+        name="exeat_withdraw",
     ),
     path(
         "exeats/<uuid:exeat_id>/reschedule/",
