@@ -156,6 +156,18 @@
   </div>
   {% endif %}
 
+  {% if subjects_without_teacher %}
+  <section aria-labelledby="needs-teacher-title" class="rounded-xl border border-amber-300 bg-amber-50 p-4 text-xs text-amber-900 dark:border-amber-800/60 dark:bg-amber-950/40 dark:text-amber-200">
+    <h2 id="needs-teacher-title" class="font-bold">Needs a new teacher ({{ subjects_without_teacher|length }})</h2>
+    <p class="mt-1">These subjects still belong to staff who no longer teach. Give each one to another teacher in {% if is_hod_user and active_workspace == 'hod' or is_hod_user and active_workspace == 'admin' %}<a href="{% url 'core:hod_dashboard' %}{% if selected_year %}?year={{ selected_year.pk }}{% endif %}" class="font-semibold underline">{% if school_has_departments %}HOD {% else %}Teacher {% endif %}Allocations</a>{% else %}{% if school_has_departments %}HOD {% else %}Teacher {% endif %}Allocations{% endif %}.</p>
+    <ul class="mt-2 max-h-60 space-y-1 overflow-y-auto">
+      {% for item in subjects_without_teacher %}
+      <li><strong>{{ item.class_group.name }} · {{ item.subject.name }}</strong> ({{ item.teacher.user.get_full_name|default:item.teacher.user.username }})</li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+
   <!-- Classrooms & Teachers Directory -->
   <div class="grid gap-6 lg:grid-cols-2">
     <section class="rounded-xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-700/80 dark:bg-[#131b2e]">

@@ -248,6 +248,7 @@ from .permissions import (
     get_gate_house_scope,
     get_roll_call_dormitories,
     get_available_workspaces,
+    get_workspaces_for_route,
     is_active_workspace,
     can_submit_classroom_conduct,
 )
@@ -1650,7 +1651,7 @@ def exeat_approvals_hub_view(request):
         "student__class_group",
         "student__guardian",
         "student__secondary_guardian",
-        "academic_term",
+        "academic_term__academic_year",
         "category",
         "created_by",
     )
@@ -6056,6 +6057,24 @@ def _guardian_consent_permissions(user, exeat):
     return (is_admin_or_senior or is_house_hm), is_admin_or_senior
 
 
+def _opens_in_workspace(request, route_name):
+    """Tell whether ActiveWorkspaceMiddleware lets this person open the page now.
+
+    Someone with two jobs keeps the authority of both, but each page opens only
+    in its own workspaces. Buttons for the other job must not be offered.
+    """
+    if request.user.is_superuser:
+        return True
+    held = [workspace["key"] for workspace in get_available_workspaces(request.user)]
+    allowed = set(get_workspaces_for_route(route_name)).intersection(held)
+    if not allowed:
+        return True
+    active = request.session.get("active_workspace")
+    if active == "teacher":
+        active = "teaching"
+    return (active if active in held else held[0]) in allowed
+
+
 @login_required
 @role_required(*EXEAT_ROLES, StaffRole.FORM_MASTER)
 @tenant_feature_required("exeat_gate")
@@ -6084,6 +6103,12 @@ def exeat_detail_view(request, pk):
     can_approve_exeat = can_approve_exeat_check(request.user, exeat)
     can_manage_guardian_consent, can_update_guardian_decision = (
         _guardian_consent_permissions(request.user, exeat)
+    )
+    can_manage_guardian_consent = can_manage_guardian_consent and (
+        _opens_in_workspace(request, "exeat_reissue_guardian_link")
+    )
+    can_update_guardian_decision = can_update_guardian_decision and (
+        _opens_in_workspace(request, "exeat_record_guardian_decision")
     )
     ensure_required_confirmations(exeat)
     policy = evaluate_exeat_policy(exeat)
@@ -6134,7 +6159,11 @@ def exeat_detail_view(request, pk):
         "core/exeats/detail.html",
         {
             "exeat": exeat,
-            "can_approve_exeat": can_approve_exeat,
+            "can_approve_exeat": (
+                can_approve_exeat and _opens_in_workspace(request, "exeat_action")
+            ),
+            "can_open_reschedule": _opens_in_workspace(request, "exeat_reschedule"),
+            "can_open_override": _opens_in_workspace(request, "exeat_override"),
             "needs_another_approver": (
                 can_approve_exeat and needs_another_approver(request.user, exeat)
             ),
@@ -11070,7 +11099,11 @@ def save_configuration_entity_view(request, entity, entity_id=None):
 @require_POST
 def bulk_create_configuration_rooms_view(request):
     """Create several rooms in one dormitory as a single all-or-nothing action."""
-    dormitory = get_object_or_404(Dormitory, pk=request.POST.get("dormitory"))
+    dormitory_id = parse_uuid_parameter(request.POST.get("dormitory"), "dormitory")
+    if dormitory_id is None or isinstance(dormitory_id, HttpResponse):
+        messages.error(request, "Choose a dormitory for the new rooms.")
+        return redirect(_configuration_return_url(request, "room"))
+    dormitory = get_object_or_404(Dormitory, pk=dormitory_id)
     names = [
         line.strip()
         for line in (request.POST.get("room_names") or "").splitlines()

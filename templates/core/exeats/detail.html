@@ -66,6 +66,7 @@
             <!-- Approve + Cancel quick action buttons -->
             <div class="flex flex-wrap items-center gap-2 pt-1">
                 {% if exeat.exeat_type == 'Emergency' %}
+                {% if can_open_override %}
                 {% if user_profile.has_final_say or user_profile.role == 'DOMESTIC_HEAD' or user_profile.role == 'SENIOR_HOUSEMASTER' %}
                 <a href="{% url 'core:exeat_override' exeat.id %}"
                    class="min-h-11 px-3.5 py-1.5 bg-rose-600 hover:bg-rose-500 text-white rounded-lg text-xs font-bold inline-flex items-center gap-1.5 transition shadow-xs">
@@ -74,6 +75,7 @@
                     </svg>
                     Authorize emergency
                 </a>
+                {% endif %}
                 {% endif %}
                 {% else %}
                 <form method="post" action="{% url 'core:exeat_action' exeat.id 'approve' %}">
@@ -102,23 +104,29 @@
                         Cancel Request
                     </button>
                 </form>
+                {% if can_open_reschedule %}
                 <a href="{% url 'core:exeat_reschedule' exeat.pk %}"
                    class="px-3 py-1.5 border border-sky-200 bg-sky-50 text-sky-800 rounded-lg text-xs font-medium transition hover:bg-sky-100">
                     Reschedule
                 </a>
+                {% endif %}
                 {% if exeat.exeat_type == 'Emergency' %}
+                {% if can_open_override %}
                 {% if user_profile.has_final_say or user_profile.role == 'DOMESTIC_HEAD' or user_profile.role == 'SENIOR_HOUSEMASTER' %}
                 <a href="{% url 'core:exeat_override' exeat.pk %}"
                    class="px-3 py-1.5 border border-rose-200 bg-white text-rose-700 rounded-lg text-xs font-medium transition hover:bg-rose-50">
                     Emergency Override
                 </a>
                 {% endif %}
+                {% endif %}
                 {% elif exeat.exeat_type == 'Medical' %}
+                {% if can_open_override %}
                 {% if user_profile.has_final_say or user_profile.role == 'DOMESTIC_HEAD' or user_profile.role == 'SENIOR_HOUSEMASTER' or user_profile.role == 'MEDICAL' %}
                 <a href="{% url 'core:exeat_override' exeat.pk %}"
                    class="px-3 py-1.5 border border-rose-200 bg-white text-rose-700 rounded-lg text-xs font-medium transition hover:bg-rose-50">
                     Emergency Override
                 </a>
+                {% endif %}
                 {% endif %}
                 {% endif %}
             </div>
@@ -163,7 +171,7 @@
             <h3 class="text-sm font-bold text-amber-900 tracking-tight">{% if needs_another_approver %}Waiting for someone else to approve{% else %}Waiting for Housemaster review{% endif %}</h3>
             <p class="text-[11px] text-amber-800/90 mt-0.5">
                 {% if needs_another_approver %}You made this request, so you cannot approve it yourself. If it was a mistake, withdraw it.
-                {% if exeat.exeat_type == 'Medical' and user_profile.role != 'HOUSEMASTER' %}If the student cannot wait, use <a href="{% url 'core:exeat_override' exeat.pk %}" class="font-semibold underline">Emergency Override</a>. Someone else reviews it within 24 hours.{% endif %}<br>{% endif %}
+                {% if can_open_override and exeat.exeat_type == 'Medical' and user_profile.role != 'HOUSEMASTER' %}If the student cannot wait, use <a href="{% url 'core:exeat_override' exeat.pk %}" class="font-semibold underline">Emergency Override</a>. Someone else reviews it within 24 hours.{% endif %}<br>{% endif %}
                 This request is pending sign-off by the assigned Housemaster for <strong>{{ exeat.student.house.name|default:"Unassigned House" }}</strong> and the Senior Housemaster.
                 No gate pass is valid, and the student <strong>cannot depart</strong> until this request is Approved.
                 {% if exeat.created_by %}<br>Requested by <strong>{{ exeat.created_by.get_full_name|default:exeat.created_by.username }}</strong> · {{ exeat.created_at|date:"d M Y, H:i" }}{% endif %}
@@ -239,9 +247,11 @@
                 </a>
                 {% endif %}
                 {% if can_approve_exeat and not exeat.movement.actual_departure and not exeat.reconciliation %}
+                {% if can_open_reschedule %}
                 <a href="{% url 'core:exeat_reschedule' exeat.pk %}" class="px-3 py-1.5 bg-sky-50 hover:bg-sky-100 text-sky-800 rounded-lg text-xs font-semibold border border-sky-200">
                     Reschedule
                 </a>
+                {% endif %}
                 <form method="post" action="{% url 'core:exeat_action' exeat.pk 'cancel' %}" data-confirm-message="Cancel this approved pass? The student will not be allowed to depart on it.">
                     {% csrf_token %}
                     <button type="submit" class="px-3 py-1.5 border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-800 dark:border-rose-700/60 dark:bg-rose-950/50 dark:hover:bg-rose-900/60 dark:text-rose-200 rounded-lg text-xs font-semibold transition">

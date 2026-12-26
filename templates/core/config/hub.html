@@ -650,7 +650,7 @@
         {% include "core/partials/pagination_controls.html" with pagination_page=disciplinary_codes pagination_parameter="disciplinary_codes_page" only %}
       </div>
 
-      {% if school_has_secondary %}
+      {% if school_has_secondary and can_manage_capacity_exceptions %}
       <button type="button" data-modal-open="config-capacity-modal"
         class="block w-full overflow-hidden rounded-xl border border-slate-200 bg-white text-left shadow-sm hover:border-brand-300 hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600">
         <div class="border-b border-slate-100 bg-slate-50 px-5 py-4">

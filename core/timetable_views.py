@@ -283,11 +283,19 @@ def timetable_dashboard_view(request):
     notified_count = classifications_qs.filter(notified_at__isnull=False).count()
     unnotified_count = max(0, allocation_count - notified_count)
 
+    # People who moved to another job or left keep their subjects until someone
+    # else is given them, so those subjects are listed apart from the timetables.
+    current_teachers = get_teaching_eligible_profiles_queryset().order_by()
+    subjects_without_teacher = list(
+        classifications_qs.exclude(teacher__in=current_teachers.values("pk"))
+        .select_related("teacher__user", "subject", "class_group")
+        .order_by("class_group__name", "subject__name")
+    )
     assigned_teachers = list(
         _campus_teachers(
             request.user,
             selected_year,
-            UserProfile.objects.filter(
+            current_teachers.filter(
                 teaching_classifications__academic_year=selected_year
             ),
         )
@@ -344,6 +352,7 @@ def timetable_dashboard_view(request):
             "class_groups": class_groups,
             "print_years": print_years,
             "assigned_teachers": assigned_teachers,
+            "subjects_without_teacher": subjects_without_teacher,
             "allocation_count": allocation_count,
             "notified_count": notified_count,
             "unnotified_count": unnotified_count,
@@ -484,22 +493,26 @@ def curriculum_setup_view(request):
         if timetable_for_caps
         else 5
     )
-    class_group_form = ClassGroupForm(user=request.user)
-    dept_form = DepartmentForm()
+    # These forms share one page, so each needs its own ids for its labels.
+    class_group_form = ClassGroupForm(user=request.user, auto_id="id_class_%s")
+    dept_form = DepartmentForm(auto_id="id_department_%s")
     dept_form.fields["head"].queryset = get_hod_eligible_profiles_queryset()
     subject_form = SubjectForm(
         initial={"is_double_period_preferred": True, "is_examinable": True},
         max_weekly_slots=max_weekly_slots,
         academic_year=selected_year,
+        auto_id="id_subject_%s",
     )
-    bulk_class_form = BulkClassGroupGeneratorForm()
+    bulk_class_form = BulkClassGroupGeneratorForm(auto_id="id_bulk_%s")
     allocation_form = SubjectAllocationForm(
         initial={"academic_year": selected_year.pk if selected_year else None},
         max_weekly_slots=max_weekly_slots,
+        auto_id="id_allocation_%s",
     )
     parallel_form = ParallelSubjectGroupForm(
         initial={"academic_year": selected_year.pk if selected_year else None},
         user=request.user,
+        auto_id="id_parallel_%s",
     )
 
     if request.method == "POST":

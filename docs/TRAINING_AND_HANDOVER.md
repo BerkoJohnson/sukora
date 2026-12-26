@@ -60,6 +60,10 @@ A participant is ready for the pilot when they can, without prompting:
 - Android device accessibility testing is pending target-device access; see
   `ACCESSIBILITY_CHECKLIST.md`.
 - Video recordings and screenshots are not yet produced.
-- Bursar/finance and Headmaster-specific role accounts are not implemented in
-  the pilot; the Headmaster uses the named `ADMIN` account and the assistant
-  head uses `SENIOR_HOUSEMASTER` plus `ADMIN` only for configuration/finance.
+- Quick-start guides exist only for the System Administrator, Senior
+  Housemaster, Housemaster, Gate Officer and Medical Lead. Train the Headmaster,
+  both Assistant Heads, Heads of Department, Form Masters, teachers, House
+  Tutors, the Counsellor and the Bursar from `USER_MANUAL.md`.
+
+The Headmaster, the Bursar and both Assistant Heads have their own roles. Give
+each person their own account with that role, not a shared or `ADMIN` account.
