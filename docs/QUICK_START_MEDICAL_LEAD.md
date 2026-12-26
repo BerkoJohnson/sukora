@@ -1,6 +1,6 @@
 # Medical / Infirmary Lead — one-page quick start
 
-**Goal:** authorize only medical movements within your scope.
+**Goal:** look after students in the sick bay, and authorize only medical movements within your scope.
 
 1. Sign in with your named medical account.
 2. Open **Exeats → Pending approvals**. The queue is limited to **Medical**
@@ -17,6 +17,16 @@
    departure.
 7. Keep medical details out of SMS, general notes, dispute summaries, and
    exported reports unless the school has approved that specific use.
+
+**Sick bay**
+
+1. Your **Dashboard** opens the **Sick Bay Register**. Check in any student there, day or boarding.
+   If you have a campus, you see only its students.
+2. Check the student out when they leave. Until then, roll call and class registers show them as in
+   the sick bay.
+3. Only a Medical Lead can open the register or read its notes. Administrators and the Headmaster see
+   the number of students, nothing more. If you will be away, ask the administrator to give another
+   person a Medical Lead account, or nobody can check students out.
 
 **Escalate** suspected abuse, a request outside medical scope, or a conflict of
 interest to the Headmaster. Do not use another staff member's account.

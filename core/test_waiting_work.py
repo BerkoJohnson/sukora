@@ -337,7 +337,6 @@ class WaitingWorkPageTests(WaitingWorkFixture):
             "domestic_head_dashboard",
             "academic_head_dashboard",
             "hod_dashboard",
-            "sick_bay_visits",
         ):
             with self.subTest(name):
                 page = client.get(reverse(f"core:{name}"))

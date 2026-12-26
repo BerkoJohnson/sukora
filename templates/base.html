@@ -653,20 +653,6 @@
       {% endif %}
       {% endif %}
 
-      {% if welfare_entitled and active_workspace == 'admin' %}
-      <a href="{% url 'core:sick_bay_visits' %}" title="Sick Bay Register" aria-label="Sick Bay Register"
-         {% if current_url_name in 'sick_bay_visits sick_bay_visit_checkout' %}aria-current="page"{% endif %}
-         class="group flex items-center gap-3 px-2.5 py-2.5 rounded-lg text-slate-300 hover:bg-slate-800/70 hover:text-white font-medium transition-all relative {% if current_url_name in 'sick_bay_visits sick_bay_visit_checkout' %}bg-slate-800 text-white font-semibold shadow-sm{% endif %}">
-        {% if current_url_name in 'sick_bay_visits sick_bay_visit_checkout' %}
-          <span class="absolute left-0 top-1.5 bottom-1.5 w-1 bg-brand-500 rounded-r"></span>
-        {% endif %}
-        <svg class="w-4 h-4 shrink-0 transition-colors {% if current_url_name in 'sick_bay_visits sick_bay_visit_checkout' %}text-sky-400{% else %}text-slate-400 group-hover:text-slate-200{% endif %}" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 5v14m7-7H5m7-7a7 7 0 100 14 7 7 0 000-14z"/>
-        </svg>
-        <span x-show="!sidebarCollapsed" class="truncate">Sick Bay Register</span>
-      </a>
-      {% endif %}
-
       {% if active_workspace == 'admin' and welfare_entitled %}
         </div>
       </div>
