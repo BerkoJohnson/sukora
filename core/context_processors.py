@@ -3,6 +3,7 @@ Context processor supplying top command bar notifications and authenticated user
 """
 from types import SimpleNamespace
 from typing import Dict, Any, List
+from django.conf import settings
 from django.core.cache import cache
 from django.db import DatabaseError
 from django.urls import Resolver404, resolve, reverse
@@ -254,6 +255,8 @@ def _guest_context(school_configuration: SchoolConfiguration) -> Dict[str, Any]:
         "school_configuration": school_configuration,
         **_school_level_flags(school_configuration),
         "staff_sees_secondary": False,
+        "can_search_dormitories": False,
+        "support_desk_available": False,
         "notifications": [],
         "notification_count": 0,
         "overdue_count": 0,
@@ -1123,6 +1126,18 @@ def _staff_context(request, configuration) -> Dict[str, Any]:
         "school_configuration": school_configuration,
         **_school_level_flags(configuration),
         "staff_sees_secondary": works_with_secondary_students(user),
+        # Mirrors global_search_view, which finds houses and dormitories only for these.
+        "can_search_dormitories": boarding_entitled
+        and works_with_secondary_students(user)
+        and (
+            is_super
+            or (
+                bool(profile and profile.has_role(*SCHOOL_WIDE_BOARDING_ROLES))
+                and active_workspace not in ("teaching", "form_master", "hod")
+            )
+        ),
+        # The support desk only exists on the hosted, multi-school service.
+        "support_desk_available": settings.TENANCY_ENABLED,
         "notifications": notifications,
         "notification_count": total_notifications,
         "movement_switch_workspace": _workspace_to_open(

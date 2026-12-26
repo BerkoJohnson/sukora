@@ -835,6 +835,7 @@
       {% endif %}
 
       <!-- Help & Support -->
+      {% if support_desk_available %}
       <a href="{% url 'core:tenant_support' %}" title="Help &amp; Support" aria-label="Help &amp; Support"
          {% if current_url_name in 'tenant_support tenant_support_ticket_detail tenant_support_articles tenant_support_article_detail' %}aria-current="page"{% endif %}
          class="group flex items-center gap-3 px-2.5 py-2.5 rounded-lg font-medium transition-all relative {% if current_url_name in 'tenant_support tenant_support_ticket_detail tenant_support_articles tenant_support_article_detail' %}bg-slate-800 text-white font-semibold shadow-sm{% else %}text-slate-300 hover:bg-slate-800/70 hover:text-white{% endif %}">
@@ -846,6 +847,7 @@
         </svg>
         <span x-show="!sidebarCollapsed" class="truncate">Help &amp; Support</span>
       </a>
+      {% endif %}
 
       {% endwith %}
     </nav>

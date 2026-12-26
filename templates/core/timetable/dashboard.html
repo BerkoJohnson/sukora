@@ -168,7 +168,7 @@
         <div class="flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50/70 px-3 py-2 dark:border-slate-700/80 dark:bg-[#0f172a]/50">
           <div class="min-w-0">
             <a href="{% url 'core:classroom_timetable' cg.pk %}{% if selected_year %}?year={{ selected_year.pk }}{% endif %}" class="text-xs font-bold text-slate-900 hover:text-brand-600 dark:text-white dark:hover:text-sky-400">{{ cg.name }}</a>
-            {% if cg.programme %}<div class="truncate text-[10px] text-slate-500 dark:text-slate-400">{{ cg.programme.code }}</div>{% endif %}
+            {% if cg.programme %}<div class="truncate text-[10px] text-slate-500 dark:text-slate-400">{{ cg.programme.code|default:cg.programme.name }}</div>{% endif %}
           </div>
           <a href="{% url 'core:print_classroom_timetable' cg.pk %}{% if selected_year %}?year={{ selected_year.pk }}{% endif %}" target="_blank" title="Print {{ cg.name }}" class="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"><svg class="h-3.5 w-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2M6 14h12v8H6z"/></svg><span>Print</span></a>
         </div>
@@ -196,7 +196,7 @@
           </div>
         </div>
         {% empty %}
-        <p class="py-4 text-center text-xs text-slate-500 dark:text-slate-400">No teachers assigned yet. {% if school_has_departments %}HODs assign{% else %}Assign{% endif %} teachers via <a href="{% url 'core:hod_dashboard' %}{% if selected_year %}?year={{ selected_year.pk }}{% endif %}" class="underline">{% if school_has_departments %}HOD {% else %}Teacher {% endif %}Allocations</a>.</p>
+        <p class="py-4 text-center text-xs text-slate-500 dark:text-slate-400">No teachers assigned yet. {% if school_has_departments %}HODs assign{% else %}Assign{% endif %} teachers via {% if is_hod_user and active_workspace == 'hod' or is_hod_user and active_workspace == 'admin' %}<a href="{% url 'core:hod_dashboard' %}{% if selected_year %}?year={{ selected_year.pk }}{% endif %}" class="underline">{% if school_has_departments %}HOD {% else %}Teacher {% endif %}Allocations</a>{% else %}{% if school_has_departments %}HOD {% else %}Teacher {% endif %}Allocations{% endif %}.</p>
         {% endfor %}
       </div>
     </section>
