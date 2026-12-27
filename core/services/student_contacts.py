@@ -11,7 +11,7 @@ from dataclasses import dataclass
 
 from django.core.exceptions import ValidationError
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import F, Q
 from django.utils import timezone
 
 from core.models import (
@@ -227,7 +227,8 @@ def contact_history(student):
             metadata__event__startswith=HISTORY_PREFIX,
         )
         .select_related("actor")
-        .order_by("-created_at")
+        # Changes saved together can share a time, so their number decides.
+        .order_by("-created_at", F("metadata__number").desc(nulls_last=True))
     )
 
 
@@ -266,7 +267,11 @@ def _record(student, actor, event, summary, before=None, after=None, **metadata)
         target_id=student.pk,
         before=before,
         after=after,
-        metadata={"event": f"{HISTORY_PREFIX}{event}", **metadata},
+        metadata={
+            "event": f"{HISTORY_PREFIX}{event}",
+            "number": contact_history(student).count() + 1,
+            **metadata,
+        },
     )
 
 
