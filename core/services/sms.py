@@ -91,14 +91,25 @@ def _sms_sender_id() -> str:
 
 
 def normalize_phone_number(value: str | None) -> str:
+    """Return the number in full international form, or "" when it cannot be one.
+
+    Excel drops the 0 at the start of a number, so nine digits that could be a
+    Ghana number are read as one.
+    """
     if not value:
         return ""
 
     digits = "".join(
         character for character in str(value).strip() if character.isdigit()
     )
+    if digits.startswith("00"):
+        digits = digits[2:]
     if digits.startswith("0"):
         digits = f"233{digits[1:]}"
+    elif digits.startswith("2330") and len(digits) == 13:
+        digits = f"233{digits[4:]}"
+    elif len(digits) == 9 and digits[0] in "235":
+        digits = f"233{digits}"
     if not 9 <= len(digits) <= 15:
         return ""
     return f"+{digits}"

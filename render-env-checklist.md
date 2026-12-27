@@ -247,7 +247,9 @@ Safe defaults already exist for all of these; set them only if you want to tune 
 | `LOG_LEVEL` | `INFO` | Console log threshold |
 | `SMS_TIME_ZONE` / `SMS_HTTP_TIMEOUT` / `SMS_MAX_ATTEMPTS` | `UTC` / `10` / `5` | School SMS dispatch |
 | `DEMO_REQUEST_RATE_LIMIT` / `DEMO_REQUEST_RATE_WINDOW` | `5` / `3600` | Demo-form throttle per IP |
-| `LOGIN_RATE_LIMIT` / `LOGIN_RATE_WINDOW` | `10` / `300` | Login throttle |
+| `LOGIN_RATE_LIMIT` / `LOGIN_RATE_WINDOW` | `10` / `300` | Login throttle per IP + username |
+| `LOGIN_IP_RATE_LIMIT` | `200` | Login throttle for everyone on one IP |
+| `API_INVITE_RATE_LIMIT` | `60` | Mobile invite-code throttle per IP |
 | `PUBLIC_REPORT_RATE_LIMIT` / `PUBLIC_REPORT_RATE_WINDOW` | `5` / `3600` | Public report throttle |
 | `STUDENT_ID_PUBLIC_TOKEN_TTL_DAYS` | `180` | Public student QR token lifetime; production requires a positive value |
 | `SMS_STALE_DELIVERY_HOURS` | `24` | Expiry of queued SMS quota reservations |

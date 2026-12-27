@@ -811,6 +811,7 @@ def _enqueue_overdue_exeat_reminders_for_current_tenant() -> int:
         SMSConfiguration,
         SMSDelivery,
         WhatsAppConfiguration,
+        WhatsAppDelivery,
     )
     from core.services.late_returns import (
         notify_missed_return,

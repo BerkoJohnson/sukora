@@ -319,6 +319,7 @@ from .services.sms_optout import (
 from .services.scheduled_reports import next_report_run
 from .services.student_import import (
     commit_student_roster,
+    template_workbook,
     validate_student_roster,
 )
 from .services.student_id import make_qr_data_uri
@@ -426,12 +427,19 @@ class StaffLoginView(auth_views.LoginView):
     redirect_authenticated_user = True
 
     def post(self, request, *args, **kwargs):
+        username = request.POST.get("username", "").strip()
+        address = client_ip(request)
+        window = settings.LOGIN_RATE_WINDOW
         try:
+            # A whole school often shares one connection, so the strict limit is
+            # for each username and the connection gets a much higher one.
             rate_limited = is_rate_limited(
                 "login",
-                client_ip(request),
+                f"{address}:{username.lower()}",
                 settings.LOGIN_RATE_LIMIT,
-                settings.LOGIN_RATE_WINDOW,
+                window,
+            ) or is_rate_limited(
+                "login-connection", address, settings.LOGIN_IP_RATE_LIMIT, window
             )
         except RateLimitUnavailable:
             return HttpResponse(
@@ -439,10 +447,13 @@ class StaffLoginView(auth_views.LoginView):
                 status=503,
             )
         if rate_limited:
-            return HttpResponse(
-                "Too many login attempts. Please wait and try again.",
-                status=429,
+            # An unbound form: a bound one would check the password.
+            form = self.get_form_class()(request, initial={"username": username})
+            response = self.render_to_response(
+                self.get_context_data(form=form, rate_limited=True), status=429
             )
+            response["Retry-After"] = str(window)
+            return response
         return super().post(request, *args, **kwargs)
 
     def form_valid(self, form):
@@ -4575,11 +4586,13 @@ def student_import_template_view(request):
         secondary_only = {"Programme", "Residency", "House", "Dormitory", "Room"}
         columns = [name for name in columns if name not in secondary_only]
     response = HttpResponse(
-        ",".join(columns) + "\r\n",
-        content_type="text/csv; charset=utf-8",
+        template_workbook(columns),
+        content_type=(
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        ),
     )
     response["Content-Disposition"] = (
-        'attachment; filename="student-import-template.csv"'
+        'attachment; filename="student-import-template.xlsx"'
     )
     return response
 

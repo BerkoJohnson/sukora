@@ -26,24 +26,21 @@ logger = logging.getLogger(__name__)
 
 
 def _house_owner(exeat):
-    """Return the house's housemaster with a working login, if there is one."""
+    """Return the house's housemaster with a working login, if there is one.
+
+    House Tutors are linked to the house in the same way, but may not follow up
+    late returns, so they are never the one alerted.
+    """
     if not exeat.student.house_id:
         return None
     return (
         HouseMaster.objects.filter(
             house_id=exeat.student.house_id,
             user__is_active=True,
-            is_senior_housemaster=False,
         )
+        .exclude(user__profile__role=StaffRole.HOUSE_TUTOR)
         .select_related("user")
-        .order_by("full_name", "pk")
-        .first()
-        or HouseMaster.objects.filter(
-            house_id=exeat.student.house_id,
-            user__is_active=True,
-        )
-        .select_related("user")
-        .order_by("full_name", "pk")
+        .order_by("is_senior_housemaster", "full_name", "pk")
         .first()
     )
 

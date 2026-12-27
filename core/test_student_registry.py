@@ -18,7 +18,7 @@ from django.test import (
     override_settings,
 )
 from django.urls import reverse
-from openpyxl import Workbook
+from openpyxl import Workbook, load_workbook
 from PIL import Image
 
 from core.forms import StudentRegistrationForm
@@ -2057,8 +2057,13 @@ class StudentRegistryTests(TestCase):
     def test_template_download_and_form_errors_render(self):
         response = self.client.get(reverse("core:student_import_template"))
         self.assertEqual(response.status_code, 200)
-        self.assertIn("text/csv", response["Content-Type"])
-        self.assertIn("Admission No.", response.content.decode())
+        self.assertIn("student-import-template.xlsx", response["Content-Disposition"])
+        header = next(
+            load_workbook(io.BytesIO(response.content)).active.iter_rows(
+                values_only=True
+            )
+        )
+        self.assertIn("Admission No.", header)
 
         response = self.client.post(
             reverse("core:student_import"),
