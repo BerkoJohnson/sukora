@@ -222,6 +222,19 @@ class ContactRuleTests(ContactsTestCase):
         self.assertEqual(history[1].before["can_collect"], YES)
         self.assertEqual(history[1].after["can_collect"], NO)
 
+    def test_changes_saved_at_the_same_moment_keep_their_order(self):
+        with patch("django.utils.timezone.now", return_value=timezone.now()):
+            row = self.add()
+            for _ in range(10):
+                confirm_phone(self.student, row.guardian_id, actor=self.admin)
+            remove_contact(self.student, row.guardian_id, actor=self.admin)
+        history = list(contact_history(self.student))
+        self.assertEqual(len({event.created_at for event in history}), 1)
+        self.assertEqual(
+            [event.metadata["event"].removeprefix("student_contact_") for event in history],
+            ["removed", *["phone_checked"] * 10, "added"],
+        )
+
     def test_a_whole_class_is_read_in_two_queries(self):
         students = [
             create_student(f"SC-P{n}", house=self.house, guardian=self.main)
