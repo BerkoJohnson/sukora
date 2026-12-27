@@ -429,7 +429,7 @@ class InviteOnboardingTests(TestCase):
         )
         self.assertEqual(response.status_code, 404)
 
-    @override_settings(API_LOGIN_RATE_LIMIT=1, API_LOGIN_RATE_WINDOW=60)
+    @override_settings(API_INVITE_RATE_LIMIT=1, API_LOGIN_RATE_WINDOW=60)
     def test_invite_probing_is_rate_limited_before_lookup(self):
         first = self.client.post(
             "/api/v1/auth/invites/validate/",

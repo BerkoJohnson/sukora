@@ -289,8 +289,11 @@ _default_session_engine = (
 )
 SESSION_ENGINE = os.getenv("SESSION_ENGINE", "").strip() or _default_session_engine
 
-# Login throttling: max attempts per client IP within the window (seconds).
+# Login throttling within the window (seconds): max attempts for one username
+# from one connection, and for everyone on that connection together. Correct
+# logins count, and a school often shares one connection.
 LOGIN_RATE_LIMIT = env_int("LOGIN_RATE_LIMIT", 10)
+LOGIN_IP_RATE_LIMIT = env_int("LOGIN_IP_RATE_LIMIT", 200)
 LOGIN_RATE_WINDOW = env_int("LOGIN_RATE_WINDOW", 300)
 
 # Public "report a concern" throttling: max reports per client IP per window.
@@ -326,6 +329,8 @@ API_TOKEN_TOUCH_INTERVAL = env_int("API_TOKEN_TOUCH_INTERVAL", 300)
 
 API_LOGIN_RATE_LIMIT = env_int("API_LOGIN_RATE_LIMIT", 10)
 API_LOGIN_RATE_WINDOW = env_int("API_LOGIN_RATE_WINDOW", 300)
+# Checking and using a staff invite code, for everyone on one connection.
+API_INVITE_RATE_LIMIT = env_int("API_INVITE_RATE_LIMIT", 60)
 API_PUBLIC_RATE_LIMIT = env_int("API_PUBLIC_RATE_LIMIT", 60)
 API_PUBLIC_RATE_WINDOW = env_int("API_PUBLIC_RATE_WINDOW", 60)
 

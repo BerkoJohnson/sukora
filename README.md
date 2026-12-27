@@ -595,7 +595,8 @@ CACHE_LOCATION=redis://<your-shared-redis-host>:6379/1
 ```
 
 | `TRUSTED_PROXY_COUNT` | `1` | Number of proxy hops used to read the client IP from `X-Forwarded-For`. Render adds one hop, so `1` is correct. |
-| `LOGIN_RATE_LIMIT` / `LOGIN_RATE_WINDOW` | `10` / `300` | Max login attempts per IP per window (seconds). |
+| `LOGIN_RATE_LIMIT` / `LOGIN_RATE_WINDOW` | `10` / `300` | Max login attempts per IP + username per window (seconds). |
+| `LOGIN_IP_RATE_LIMIT` | `200` | Max login attempts for everyone on one IP in the same window. A school often shares one IP. |
 | `PUBLIC_REPORT_RATE_LIMIT` / `PUBLIC_REPORT_RATE_WINDOW` | `5` / `3600` | Max public "report a concern" submissions per IP per window. |
 | `STUDENT_ID_PUBLIC_TOKEN_TTL_DAYS` | `0` | Lifetime of public student-ID QR links in days (`0` = never expire). |
 
@@ -691,7 +692,8 @@ full endpoint, onboarding and QR-scan contract is in
 | `API_TOKEN_TTL_DAYS` | `30` | Bearer-token lifetime. Refresh rotates the token. |
 | `API_TOKEN_MAX_PER_USER` | `8` | Maximum active device tokens per staff member. The oldest is revoked on login. |
 | `API_TOKEN_TOUCH_INTERVAL` | `300` | Seconds between `last_used_at` writes on a busy token. |
-| `API_LOGIN_RATE_LIMIT` / `API_LOGIN_RATE_WINDOW` | `10` / `300` | Login attempts per client IP + username; invite validation/redemption per client IP. |
+| `API_LOGIN_RATE_LIMIT` / `API_LOGIN_RATE_WINDOW` | `10` / `300` | Login attempts per client IP + username. |
+| `API_INVITE_RATE_LIMIT` | `60` | Invite validation/redemption per client IP, in the same window as API logins. |
 | `API_PUBLIC_RATE_LIMIT` / `API_PUBLIC_RATE_WINDOW` | `60` / `60` | Public school-directory requests per client IP per window. |
 | `API_PAGE_SIZE` / `API_MAX_PAGE_SIZE` | `25` / `100` | Default and maximum `?page_size=`. |
 | `API_INVITE_TTL_DAYS` | `7` | Lifetime of a hashed, single-use staff onboarding invite, on the website and in the app. |

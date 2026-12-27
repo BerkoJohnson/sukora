@@ -343,7 +343,7 @@ def _enforce_invite_rate_limit(request):
         limited = is_rate_limited(
             "api-invite",
             client_ip(request),
-            getattr(settings, "API_LOGIN_RATE_LIMIT", 10),
+            getattr(settings, "API_INVITE_RATE_LIMIT", 60),
             window,
         )
     except RateLimitUnavailable:

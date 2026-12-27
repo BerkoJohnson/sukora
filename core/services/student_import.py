@@ -12,7 +12,8 @@ from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
 from django.db.models import Count, Q, Sum
 from django.utils import timezone
-from openpyxl import load_workbook
+from openpyxl import Workbook, load_workbook
+from openpyxl.styles import Font
 from openpyxl.utils.exceptions import InvalidFileException
 
 from core.models import (
@@ -138,6 +139,15 @@ def _text(value):
     return str(value).strip()
 
 
+def _cell_text(value):
+    """Return a cell as text, writing a real Excel date the way we read one."""
+    if isinstance(value, datetime):
+        value = value.date()
+    if isinstance(value, date):
+        return value.isoformat()
+    return _text(value)
+
+
 def _normalized_header(value):
     return re.sub(r"[^a-z0-9]", "", _text(value).lower())
 
@@ -163,7 +173,7 @@ def _row_values(headers, values, sheet_name, row_number, errors):
                 f"the {canonical.replace('_', ' ')} column."
             )
             continue
-        mapped[canonical] = _text(values[index] if index < len(values) else "")
+        mapped[canonical] = _cell_text(values[index] if index < len(values) else "")
     return mapped
 
 
@@ -209,6 +219,29 @@ def _read_xlsx(data):
     if not rows:
         raise ValueError("The Excel workbook has no student rows.")
     return rows
+
+
+def template_workbook(columns):
+    """Return a blank student list whose format protects what people type."""
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet.title = "Students"
+    sheet.append(columns)
+    for cell in sheet[1]:
+        cell.font = Font(bold=True)
+        column = sheet.column_dimensions[cell.column_letter]
+        column.width = 22
+        if cell.value == "Date of Birth":
+            column.number_format = "dd/mm/yyyy"
+        elif cell.value.endswith("Contact") or cell.value in {
+            "Admission No.",
+            "Index Number",
+        }:
+            # Text, so Excel keeps the 0 at the start of a number.
+            column.number_format = "@"
+    data = io.BytesIO()
+    workbook.save(data)
+    return data.getvalue()
 
 
 def _reference_index(objects, attribute):
@@ -768,6 +801,12 @@ def validate_student_roster(
                 errors.append(
                     f"{location}: {label} name and phone must be provided together."
                 )
+            for number in (phone, alt_phone):
+                if number.startswith("+233") and len(number) != 13:
+                    errors.append(
+                        f"{location}: {label} phone '{number}' is not a complete "
+                        "Ghana number."
+                    )
             if not phone:
                 continue
             try:
