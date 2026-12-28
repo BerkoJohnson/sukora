@@ -139,8 +139,8 @@
                   x-transition:enter-end="opacity-100 translate-y-0"
                   class="mt-2 p-3 bg-white rounded-xl border border-rose-200 space-y-2 shadow-xs">
                 {% csrf_token %}
-                <label class="block text-2xs font-bold text-rose-800 mb-0.5">Reason for Rejection <span class="text-rose-500">*</span></label>
-                <textarea name="approval_remarks" rows="3" required
+                <label for="reject-remarks" class="block text-2xs font-bold text-rose-800 mb-0.5">Reason for Rejection <span class="text-rose-500">*</span></label>
+                <textarea id="reject-remarks" name="approval_remarks" rows="3" required
                     placeholder="e.g. Midterm restriction active — no weekend town exeats permitted / Insufficient guardian confirmation / Reschedule to after assessment week..."
                     class="w-full px-3 py-2 text-xs rounded-lg border border-rose-200 focus:outline-none focus:ring-1 focus:ring-rose-500 bg-white text-slate-800 placeholder-rose-300 transition"></textarea>
                 <div class="flex justify-end gap-2 pt-0.5">
@@ -347,8 +347,8 @@
         {% if exeat_policy.status == 'exception_required' and can_approve_exeat %}
         <form method="post" action="{% url 'core:exeat_action' exeat.id 'approve' %}" class="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3">
             {% csrf_token %}
-            <label class="block text-xs font-bold text-amber-900 mb-1">Authorized exception reason <span class="text-rose-600">*</span></label>
-            <textarea name="policy_override_reason" rows="2" required placeholder="Record why the restricted-period exception is authorized..." class="w-full px-3 py-2 text-xs rounded-lg border border-amber-200 bg-white"></textarea>
+            <label for="policy-override-reason" class="block text-xs font-bold text-amber-900 mb-1">Authorized exception reason <span class="text-rose-600">*</span></label>
+            <textarea id="policy-override-reason" name="policy_override_reason" rows="2" required placeholder="Record why the restricted-period exception is authorized..." class="w-full px-3 py-2 text-xs rounded-lg border border-amber-200 bg-white"></textarea>
             <button type="submit" class="mt-2 px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-bold">Approve with exception</button>
         </form>
         {% endif %}
@@ -706,11 +706,11 @@
                             <form method="post" action="{% url 'core:exeat_record_guardian_decision' exeat.pk %}" class="space-y-4">
                                 {% csrf_token %}
                                 <div>
-                                    <label class="block text-xs font-semibold text-slate-300 mb-1.5">Guardian Contact Phone <span class="text-rose-400">*</span></label>
-                                    <input type="tel" name="phone_number" required value="{% if exeat.guardian_decision_phone %}{{ exeat.guardian_decision_phone }}{% elif exeat.student.guardian and exeat.student.guardian.phone_number %}{{ exeat.student.guardian.phone_number }}{% elif exeat.student.secondary_guardian and exeat.student.secondary_guardian.phone_number %}{{ exeat.student.secondary_guardian.phone_number }}{% endif %}" class="w-full text-xs px-3.5 py-2.5 border border-slate-700/80 bg-[#0f172a]/60 text-white placeholder-slate-500 rounded-xl focus:ring-1 focus:ring-sky-500 focus:border-sky-500 focus:outline-none transition">
+                                    <label for="guardian-call-phone" class="block text-xs font-semibold text-slate-300 mb-1.5">Guardian Contact Phone <span class="text-rose-400">*</span></label>
+                                    <input id="guardian-call-phone" type="tel" name="phone_number" required value="{% if exeat.guardian_decision_phone %}{{ exeat.guardian_decision_phone }}{% elif exeat.student.guardian and exeat.student.guardian.phone_number %}{{ exeat.student.guardian.phone_number }}{% elif exeat.student.secondary_guardian and exeat.student.secondary_guardian.phone_number %}{{ exeat.student.secondary_guardian.phone_number }}{% endif %}" class="w-full text-xs px-3.5 py-2.5 border border-slate-700/80 bg-[#0f172a]/60 text-white placeholder-slate-500 rounded-xl focus:ring-1 focus:ring-sky-500 focus:border-sky-500 focus:outline-none transition">
                                 </div>
                                 <div>
-                                    <label class="block text-xs font-semibold text-slate-300 mb-1.5">Decision <span class="text-rose-400">*</span></label>
+                                    <p class="block text-xs font-semibold text-slate-300 mb-1.5">Decision <span class="text-rose-400">*</span></p>
                                     <div class="grid grid-cols-2 gap-2.5">
                                         <label class="flex items-center gap-2.5 p-2.5 border border-emerald-800/80 bg-emerald-950/40 rounded-xl cursor-pointer">
                                             <input type="radio" name="decision" value="approved" {% if not exeat.guardian_decision or exeat.guardian_decision == 'rejected' %}checked{% endif %} class="text-emerald-500 focus:ring-emerald-500">
@@ -723,8 +723,8 @@
                                     </div>
                                 </div>
                                 <div>
-                                    <label class="block text-xs font-semibold text-slate-300 mb-1.5">Notes / Call Summary{% if exeat.guardian_decision %} <span class="text-rose-400">* (required to update)</span>{% endif %}</label>
-                                    <textarea name="notes" rows="2" {% if exeat.guardian_decision %}required{% endif %} placeholder="{% if exeat.guardian_decision %}Explain why the earlier guardian response is being updated...{% else %}Spoke with parent; confirmed permission...{% endif %}" class="w-full text-xs px-3.5 py-2.5 border border-slate-700/80 bg-[#0f172a]/60 text-white placeholder-slate-500 rounded-xl focus:ring-1 focus:ring-sky-500 focus:border-sky-500 focus:outline-none transition"></textarea>
+                                    <label for="guardian-call-notes" class="block text-xs font-semibold text-slate-300 mb-1.5">Notes / Call Summary{% if exeat.guardian_decision %} <span class="text-rose-400">* (required to update)</span>{% endif %}</label>
+                                    <textarea id="guardian-call-notes" name="notes" rows="2" {% if exeat.guardian_decision %}required{% endif %} placeholder="{% if exeat.guardian_decision %}Explain why the earlier guardian response is being updated...{% else %}Spoke with parent; confirmed permission...{% endif %}" class="w-full text-xs px-3.5 py-2.5 border border-slate-700/80 bg-[#0f172a]/60 text-white placeholder-slate-500 rounded-xl focus:ring-1 focus:ring-sky-500 focus:border-sky-500 focus:outline-none transition"></textarea>
                                 </div>
                                 <div class="flex justify-end items-center gap-2.5 pt-4 border-t border-slate-800">
                                     <button type="button" data-modal-close class="px-4 py-2 text-xs font-medium text-slate-300 hover:text-white bg-slate-800/60 hover:bg-slate-800 border border-slate-700/80 rounded-xl transition">Cancel</button>

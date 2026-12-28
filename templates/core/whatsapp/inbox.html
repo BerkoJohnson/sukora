@@ -42,7 +42,7 @@
     </div>
     <form method="get" action="{% url 'core:whatsapp_inbox' %}" class="flex items-center gap-2">
       <input type="hidden" name="filter" value="{{ active_filter }}">
-      <input type="search" name="q" value="{{ search_query }}" placeholder="Search phone, parent, student..." class="w-full sm:w-64 px-3 py-2 text-xs bg-white border rounded-lg border-slate-300 text-slate-800 placeholder-slate-400 focus:border-brand-500 focus:outline-none dark:bg-[#0f172a]/60 dark:border-slate-700/80 dark:text-white dark:placeholder-slate-500">
+      <input type="search" name="q" value="{{ search_query }}" placeholder="Search phone, parent, student..." aria-label="Search conversations" class="w-full sm:w-64 px-3 py-2 text-xs bg-white border rounded-lg border-slate-300 text-slate-800 placeholder-slate-400 focus:border-brand-500 focus:outline-none dark:bg-[#0f172a]/60 dark:border-slate-700/80 dark:text-white dark:placeholder-slate-500">
       <button type="submit" class="px-3 py-2 text-xs font-semibold text-white rounded-lg bg-slate-900 hover:bg-slate-800 dark:bg-[#0f172a] dark:border dark:border-slate-700/80 transition">Search</button>
     </form>
   </div>

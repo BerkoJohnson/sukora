@@ -1158,6 +1158,28 @@ def is_form_master_user(user) -> bool:
     return bool(profile and profile.is_form_master)
 
 
+def form_class_ids(user):
+    """Return the ids of the classes this person is Form Master of this year."""
+    from core.models import AcademicYear, ClassGroup, FormMasterAssignment
+
+    profile = get_user_profile(user)
+    if profile is None or not is_form_master_user(user):
+        return set()
+    assignments = FormMasterAssignment.objects.filter(is_active=True)
+    if AcademicYear.objects.filter(is_current=True).exists():
+        assignments = assignments.filter(academic_year__is_current=True)
+    own = set(
+        assignments.filter(teacher=profile).values_list("class_group_id", flat=True)
+    )
+    # The class record may still name last year's Form Master.
+    own.update(
+        ClassGroup.objects.filter(form_master=profile)
+        .exclude(pk__in=assignments.values("class_group_id"))
+        .values_list("pk", flat=True)
+    )
+    return own
+
+
 def is_form_master_for_class(user, class_group, academic_year=None) -> bool:
     """Return True strictly if `user` is assigned as Form Master of `class_group` for the given year."""
     if (
@@ -1410,6 +1432,7 @@ _REFERRER_WORKSPACES = (
     "boarding",
     "academic_head",
     "form_master",
+    "hod",
     "teaching",
     "medical",
 )
@@ -1450,7 +1473,7 @@ _WORKSPACE_URL_ROUTE_MAP = {
         "hod",
         "academic_head",
     ),
-    "teacher_incident_create": ("admin", "boarding", "teaching", "form_master"),
+    "teacher_incident_create": ("admin", "boarding", "teaching", "form_master", "hod"),
     "teacher_incident_detail": (
         "admin",
         "domestic_head",

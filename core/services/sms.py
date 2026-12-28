@@ -219,9 +219,9 @@ def build_exeat_event_message(
         ).strip() or "Guardian"
         student_name = exeat.student.full_name
         short_name = _school_short_name()
+        school_zone = ZoneInfo(getattr(settings, "SMS_TIME_ZONE", settings.TIME_ZONE))
         return_by = timezone.localtime(
-            exeat.expected_return,
-            ZoneInfo(getattr(settings, "SMS_TIME_ZONE", settings.TIME_ZONE)),
+            exeat.expected_return, school_zone
         ).strftime("%d %b %Y %H:%M")
         guardian_messages = {
             SMSDelivery.EventType.REQUESTED: (
@@ -248,6 +248,19 @@ def build_exeat_event_message(
                 "Student remains on campus."
             ),
         }
+        if event_type == SMSDelivery.EventType.RESCHEDULED:
+            leaves_at = timezone.localtime(
+                exeat.expected_departure, school_zone
+            ).strftime("%d %b %Y %H:%M")
+            record = (
+                "leave request"
+                if exeat.status == Exeat.Status.PENDING
+                else "approved leave"
+            )
+            guardian_messages[event_type] = (
+                f"{short_name}: Dear {guardian_name}, Your ward '{student_name}' {record} "
+                f"has new dates. Leaves {leaves_at}. Return by {return_by}."
+            )
         try:
             message = guardian_messages[event_type]
         except KeyError as error:
@@ -277,6 +290,7 @@ def build_exeat_event_message(
         SMSDelivery.EventType.RETURN: "Student returned to campus",
         SMSDelivery.EventType.OVERDUE: "Exeat overdue: student has not returned",
         SMSDelivery.EventType.CANCELLED: "Exeat cancelled: student remains on campus",
+        SMSDelivery.EventType.RESCHEDULED: "Exeat moved to new dates",
     }
     try:
         prefix = event_messages[event_type]

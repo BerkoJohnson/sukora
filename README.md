@@ -1654,8 +1654,9 @@ automatically from `schoolsystem/__init__.py`. That is why every command uses `-
 Defined in `schoolsystem/settings/base.py` (`CELERY_BEAT_SCHEDULE`). In multi-school mode each task
 fans out to every active tenant, except `platform-jobs` and `reconcile-subscription-lifecycle`, which
 run once for the whole platform. The system defines 12 scheduled background jobs. Celery Beat runs
-them at an interval, so a "24 h" job runs a day after its last run, not at a fixed time. The Linux
-Cron setup in section 10.5 uses fixed times instead.
+most of them at an interval, so a "24 h" job runs a day after its last run, not at a fixed time. The
+morning digest and the backup run at a fixed time in the school's time zone (`SMS_TIME_ZONE`). The
+Linux Cron setup in section 10.5 uses fixed times for every daily job.
 
 | Scheduler key | Task | Interval | What it does |
 | :--- | :--- | :--- | :--- |
@@ -1667,8 +1668,8 @@ Cron setup in section 10.5 uses fixed times instead.
 | `check-overdue-exeats-for-sms` | `core.tasks.enqueue_overdue_exeat_reminders` | 15 min | Queues daily overdue-return reminders for students still off-campus past curfew. |
 | `send-scheduled-report-emails` | `core.tasks.send_scheduled_report_emails` | 15 min | Dispatches recurring boarding and attendance reports to subscribed staff. |
 | `check-sms-quota-low` | `core.tasks.check_sms_quota_low` | 1 hour | Alerts administrators when a school's monthly SMS quota is running low. |
-| `send-daily-boarding-digest` | `core.tasks.send_daily_boarding_digest` | 24 h | Compiles morning boarding metrics (unplaced students, active exeats) for housemasters. |
-| `backup-active-tenants` | `core.tasks.backup_active_tenants` | 24 h | Triggers automated schema-isolated backups across all active school tenants. |
+| `send-daily-boarding-digest` | `core.tasks.send_daily_boarding_digest` | Daily at 05:30 | Compiles morning boarding metrics (unplaced students, active exeats) for housemasters. |
+| `backup-active-tenants` | `core.tasks.backup_active_tenants` | Daily at 02:00 | Triggers automated schema-isolated backups across all active school tenants. |
 | `cleanup-expired-student-id-exports` | `core.tasks.cleanup_expired_student_id_exports` | 24 h | Deletes expired temporary student ID card export archives and QR ZIP artifacts. |
 | `phase-out-shs3-students-after-academic-year` | `core.tasks.phase_out_shs3_students` | 24 h | Marks enrolled final-year students completed after an academic year's configured end date. |
 

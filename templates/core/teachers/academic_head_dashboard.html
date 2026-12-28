@@ -141,7 +141,7 @@
 
   <!-- Tab 1: Class Health, Classroom Conduct & Department Progress -->
   <section id="ah-panel-overview" role="tabpanel" aria-labelledby="ah-tab-overview" tabindex="0" x-show="activeTab === 'overview'" class="space-y-6">
-    <div class="grid gap-6 lg:grid-cols-3">
+    <div class="grid grid-cols-1 gap-6 lg:grid-cols-3">
       <div class="lg:col-span-2 rounded-xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-700/80 dark:bg-[#131b2e]">
         <div class="flex items-center justify-between gap-2 border-b border-slate-200 pb-3 dark:border-slate-800">
           <div class="flex items-center gap-2">
@@ -151,7 +151,7 @@
           <span class="text-[11px] text-slate-500 dark:text-slate-400">{{ overview.class_health_rows|length }} class(es)</span>
         </div>
         <div x-data="tablePagination({{ overview.class_health_rows|length }})" class="mt-3">
-          <div class="overflow-x-auto">
+          <div class="relative overflow-x-auto">
             <table class="w-full text-left text-xs">
               <thead class="border-b border-slate-200 bg-slate-50 text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:border-slate-800 dark:bg-[#0f172a]/60 dark:text-slate-400">
                 <tr>
@@ -233,7 +233,7 @@
         <span class="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">Read-only · {{ overview.teacher_classgroup_rows|length }} assignment(s)</span>
       </div>
       <div x-data="tablePagination({{ overview.teacher_classgroup_rows|length }})" class="mt-3">
-        <div class="overflow-x-auto">
+        <div class="relative overflow-x-auto">
           <table class="w-full text-left text-xs">
             <thead class="border-b border-slate-200 bg-slate-50 text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:border-slate-800 dark:bg-[#0f172a]/60 dark:text-slate-400">
               <tr>
@@ -283,7 +283,7 @@
       </div>
       <p class="mt-3 text-xs text-slate-500 dark:text-slate-400">Read-only report of subject coverage, teacher allocations, and notification progress by department. This summary does not provide access to HOD operational actions.</p>
       <div x-data="tablePagination({{ overview.departments|length }})" class="mt-3">
-        <div class="overflow-x-auto">
+        <div class="relative overflow-x-auto">
           <table class="w-full text-left text-xs">
             <thead class="border-b border-slate-200 bg-slate-50 text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:border-slate-800 dark:bg-[#0f172a]/60 dark:text-slate-400">
               <tr>
@@ -327,11 +327,11 @@
       <form method="get" class="flex flex-wrap items-center gap-2 text-xs">
         <input type="hidden" name="tab" value="attendance">
         {% if selected_year %}<input type="hidden" name="year" value="{{ selected_year.pk }}">{% endif %}
-        <select name="department" class="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-800 dark:border-slate-700 dark:bg-[#0f172a]/60 dark:text-white">
+        <select name="department" aria-label="Department" class="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-800 dark:border-slate-700 dark:bg-[#0f172a]/60 dark:text-white">
           <option value="">All Departments</option>
           {% for dept in departments %}<option value="{{ dept.pk }}" {% if selected_department and selected_department.pk == dept.pk %}selected{% endif %}>{{ dept.name }}</option>{% endfor %}
         </select>
-        <input type="date" name="attendance_date" value="{{ attendance_date_iso }}" class="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-800 dark:border-slate-700 dark:bg-[#0f172a]/60 dark:text-white">
+        <input type="date" name="attendance_date" aria-label="Attendance date" value="{{ attendance_date_iso }}" class="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-800 dark:border-slate-700 dark:bg-[#0f172a]/60 dark:text-white">
         <button type="submit" class="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">Filter</button>
       </form>
     </div>
@@ -342,7 +342,7 @@
       {% if selected_year %}<input type="hidden" name="year" value="{{ selected_year.pk }}">{% endif %}
       {% if selected_department %}<input type="hidden" name="department" value="{{ selected_department.pk }}">{% endif %}
       <input type="hidden" name="attendance_date" value="{{ attendance_date_iso }}">
-      <div class="overflow-x-auto">
+      <div class="relative overflow-x-auto">
         <table class="w-full text-left text-xs">
           <thead class="border-b border-slate-200 bg-slate-50 text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:border-slate-800 dark:bg-[#0f172a]/60 dark:text-slate-400">
             <tr>
@@ -363,7 +363,7 @@
               <td class="px-3 py-2.5 text-slate-600 dark:text-slate-300">{{ row.lessons_logged_count }} log(s) · {{ row.sba_assessments_count }} SBA</td>
               <td class="px-3 py-2.5 text-[11px] text-slate-500 dark:text-slate-400">{{ row.present_count }}P / {{ row.late_count }}L / {{ row.absent_count }}A</td>
               <td class="px-3 py-2.5">
-                <select name="status_{{ row.teacher.pk }}" class="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-800 dark:border-slate-700 dark:bg-[#0f172a]/60 dark:text-white">
+                <select name="status_{{ row.teacher.pk }}" aria-label="Attendance status for {{ row.teacher.user.get_full_name|default:row.teacher.user.username }}" class="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-800 dark:border-slate-700 dark:bg-[#0f172a]/60 dark:text-white">
                   <option value="">-- Select --</option>
                   {% for val, label in teacher_attendance_statuses %}
                   <option value="{{ val }}" {% if row.today_status == val %}selected{% endif %}>{{ label }}</option>
@@ -374,7 +374,7 @@
                 <input type="time" name="check_in_time_{{ row.teacher.pk }}" value="{{ row.today_check_in_time }}" aria-label="Check-in time for {{ row.teacher.user.get_full_name|default:row.teacher.user.username }}" class="rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs text-slate-800 dark:border-slate-700 dark:bg-[#0f172a]/60 dark:text-white">
               </td>
               <td class="px-3 py-2.5">
-                <input type="text" name="remarks_{{ row.teacher.pk }}" value="{{ row.today_remarks }}" placeholder="Note" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-800 dark:border-slate-700 dark:bg-[#0f172a]/60 dark:text-white">
+                <input type="text" name="remarks_{{ row.teacher.pk }}" aria-label="Attendance note for {{ row.teacher.user.get_full_name|default:row.teacher.user.username }}" value="{{ row.today_remarks }}" placeholder="Note" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-800 dark:border-slate-700 dark:bg-[#0f172a]/60 dark:text-white">
               </td>
             </tr>
             {% empty %}
@@ -420,7 +420,7 @@
     </div>
 
     <div x-data="tablePagination({{ class_rows|length }})" class="mt-3">
-      <div class="overflow-x-auto">
+      <div class="relative overflow-x-auto">
         <table class="w-full text-left text-xs">
           <thead class="border-b border-slate-200 bg-slate-50 text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:border-slate-800 dark:bg-[#0f172a]/60 dark:text-slate-400">
             <tr>

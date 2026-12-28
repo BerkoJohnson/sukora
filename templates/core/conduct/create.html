@@ -119,11 +119,11 @@
                         
                         <!-- Search Student (Hidden when student is selected) -->
                         <div x-show="!selectedStudent" class="relative">
-                            <label class="block text-2xs font-semibold text-slate-700 mb-1">
+                            <label for="conduct-student-search" class="block text-2xs font-semibold text-slate-700 mb-1">
                                 Search Student by Name or Admission No. <span class="text-rose-500">*</span>
                             </label>
                             <div class="relative">
-                                <input type="text" 
+                                <input id="conduct-student-search" type="text" 
                                        x-model="searchQuery"
                                        name="q"
                                        placeholder="Type student name (e.g. Kwame) or admission number..." 
@@ -184,9 +184,9 @@
                         
                         <!-- Quick-Select Conduct Categories -->
                         <div>
-                            <label class="block text-[10px] font-semibold uppercase tracking-wider text-slate-400 mb-1.5">
+                            <p class="block text-[10px] font-semibold uppercase tracking-wider text-slate-400 mb-1.5">
                                 Quick conduct categories (click to fill)
-                            </label>
+                            </p>
                             <div class="flex flex-wrap gap-1.5">
                                 {% for code in disciplinary_codes %}
                                 <button type="button" 
@@ -203,14 +203,14 @@
                         <!-- Offense Title & Severity Level -->
                         <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
                             <div class="sm:col-span-2">
-                                <label class="block text-2xs font-semibold text-slate-700 mb-1">
+                                <label for="{{ form.offense.id_for_label }}" class="block text-2xs font-semibold text-slate-700 mb-1">
                                     Offense / Infraction Title <span class="text-rose-500">*</span>
                                 </label>
                                 {{ form.offense }}
                             </div>
 
                             <div>
-                                <label class="block text-2xs font-semibold text-slate-700 mb-1">
+                                <label for="{{ form.severity.id_for_label }}" class="block text-2xs font-semibold text-slate-700 mb-1">
                                     Severity Level <span class="text-rose-500">*</span>
                                 </label>
                                 {{ form.severity }}
@@ -219,7 +219,7 @@
 
                         <!-- Action Taken / Sanction Penalty -->
                         <div>
-                            <label class="block text-2xs font-semibold text-slate-700 mb-1">
+                            <label for="{{ form.action_taken.id_for_label }}" class="block text-2xs font-semibold text-slate-700 mb-1">
                                 Action Taken / Sanction Imposed <span class="text-rose-500">*</span>
                             </label>
                             {{ form.action_taken }}
@@ -228,7 +228,7 @@
 
                         <!-- Detailed Description / Incident Notes -->
                         <div>
-                            <label class="block text-2xs font-semibold text-slate-700 mb-1">
+                            <label for="{{ form.description.id_for_label }}" class="block text-2xs font-semibold text-slate-700 mb-1">
                                 Incident Notes & Observations
                             </label>
                             {{ form.description }}

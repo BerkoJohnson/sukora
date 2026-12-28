@@ -45,12 +45,12 @@
 
         <!-- 1. Student Selection -->
         <div>
-            <label class="block text-xs font-semibold text-slate-300 mb-1.5">
+            <label for="modal-conduct-student-search" class="block text-xs font-semibold text-slate-300 mb-1.5">
                 Student <span class="text-rose-400">*</span>
             </label>
             <!-- Search Input -->
             <div x-show="!selectedStudent" class="relative">
-                <input type="text"
+                <input id="modal-conduct-student-search" type="text"
                        x-model="searchQuery"
                        name="q"
                        placeholder="Type student name or admission number..."
@@ -84,9 +84,9 @@
 
         <!-- Quick Code Selector -->
         <div>
-            <label class="block text-[10px] font-semibold uppercase tracking-wider text-slate-400 mb-1.5">
+            <p class="block text-[10px] font-semibold uppercase tracking-wider text-slate-400 mb-1.5">
                 Quick conduct category (click to populate)
-            </label>
+            </p>
             <div class="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto p-2 bg-[#0f172a]/40 rounded-xl border border-slate-800">
                 {% for code in disciplinary_codes %}
                 <button type="button"
@@ -103,13 +103,13 @@
         <!-- Offense & Severity -->
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div class="sm:col-span-2">
-                <label class="block text-xs font-semibold text-slate-300 mb-1.5">
+                <label for="{{ form.offense.id_for_label }}" class="block text-xs font-semibold text-slate-300 mb-1.5">
                     Offense / Infraction <span class="text-rose-400">*</span>
                 </label>
                 {{ form.offense }}
             </div>
             <div>
-                <label class="block text-xs font-semibold text-slate-300 mb-1.5">
+                <label for="{{ form.severity.id_for_label }}" class="block text-xs font-semibold text-slate-300 mb-1.5">
                     Severity Level <span class="text-rose-400">*</span>
                 </label>
                 {{ form.severity }}
@@ -118,7 +118,7 @@
 
         <!-- Action Taken -->
         <div>
-            <label class="block text-xs font-semibold text-slate-300 mb-1.5">
+            <label for="{{ form.action_taken.id_for_label }}" class="block text-xs font-semibold text-slate-300 mb-1.5">
                 Action Taken / Sanction <span class="text-rose-400">*</span>
             </label>
             {{ form.action_taken }}
@@ -126,7 +126,7 @@
 
         <!-- Description -->
         <div>
-            <label class="block text-xs font-semibold text-slate-300 mb-1.5">
+            <label for="{{ form.description.id_for_label }}" class="block text-xs font-semibold text-slate-300 mb-1.5">
                 Description / Notes
             </label>
             {{ form.description }}

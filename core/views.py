@@ -235,6 +235,7 @@ from .permissions import (
     filter_queryset_by_campus,
     can_access_campus,
     filter_queryset_by_student_campus,
+    form_class_ids,
     is_medical_lead,
     sick_bay_cover_gap,
     filter_whatsapp_conversations_by_campus,
@@ -1487,9 +1488,13 @@ def _exeats_for_workspace(request, queryset):
     ):
         # Teachers see their own requests and the passes they sign off. House staff
         # who teach may sign off students of other houses, so no house limit here.
+        visible = Q(created_by=request.user) | teacher_sign_off_q(request.user)
+        if is_active_workspace(request, "form_master"):
+            # A Form Master also sees every exeat of their own class (D41).
+            visible |= Q(student__class_group_id__in=form_class_ids(request.user))
         return filter_queryset_by_student_campus(
             request.user, queryset, "student"
-        ).filter(Q(created_by=request.user) | teacher_sign_off_q(request.user))
+        ).filter(visible)
     return filter_exeats_for_user(request.user, queryset)
 
 
@@ -2940,7 +2945,7 @@ def house_bulk_room_assignment_view(request, house_pk):
             initial_data["room"] = request.GET.get("room")
 
         form = BulkRoomAssignmentForm(
-            request.POST if (request.method == "POST" and "save_bulk" in request.POST) else None,
+            request.POST if request.method == "POST" else None,
             initial=initial_data if initial_data else None,
             house=house,
             students=students,
@@ -2956,11 +2961,6 @@ def house_bulk_room_assignment_view(request, house_pk):
             if not students:
                 form.add_error(None, "Select at least one active boarder in this house.")
             else:
-                form = BulkRoomAssignmentForm(
-                    request.POST,
-                    house=house,
-                    students=students,
-                )
                 if form.is_valid():
                     room = form.cleaned_data["room"]
                     try:
@@ -3397,7 +3397,11 @@ def house_assign_vacant_bed_view(request, house_pk, room_pk, slot_number):
     error_message = ""
 
     if request.method == "POST":
-        student_id = request.POST.get("student_id", "").strip()
+        student_id = parse_uuid_parameter(
+            request.POST.get("student_id", "").strip(), "student"
+        )
+        if isinstance(student_id, HttpResponse):
+            return student_id
         if not student_id:
             error_message = "Select a student to assign to this bed slot."
         else:
@@ -5465,6 +5469,8 @@ def conduct_export_view(request):
     response = HttpResponse(content_type="text/csv; charset=utf-8")
     response["Content-Disposition"] = 'attachment; filename="conduct_and_logs.csv"'
 
+    # Basic schools have no houses or dormitories (D24).
+    has_houses = SchoolConfiguration.get_solo().has_secondary_levels
     writer = csv.writer(response)
     writer.writerow([
         "Date Logged",
@@ -5472,8 +5478,7 @@ def conduct_export_view(request):
         "Student Name",
         "Gender",
         "Class Group",
-        "House",
-        "Dormitory",
+        *(["House", "Dormitory"] if has_houses else []),
         "Offense",
         "Severity",
         "Origin / Source",
@@ -5503,8 +5508,14 @@ def conduct_export_view(request):
             _sanitize_csv_cell(r.student.full_name if r.student else ""),
             _sanitize_csv_cell(r.student.gender if r.student else ""),
             _sanitize_csv_cell(r.student.class_group.name if r.student and r.student.class_group else ""),
-            _sanitize_csv_cell(r.student.house.name if r.student and r.student.house else ""),
-            _sanitize_csv_cell(r.student.dormitory.name if r.student and r.student.dormitory else "Day Student"),
+            *(
+                [
+                    _sanitize_csv_cell(r.student.house.name if r.student and r.student.house else ""),
+                    _sanitize_csv_cell(r.student.dormitory.name if r.student and r.student.dormitory else "Day Student"),
+                ]
+                if has_houses
+                else []
+            ),
             _sanitize_csv_cell(r.offense),
             _sanitize_csv_cell(r.severity),
             _sanitize_csv_cell(origin),
@@ -7559,8 +7570,9 @@ def sick_bay_visits_view(request):
 
     selected_student = None
     if request.method == "POST":
-        student_id = request.POST.get("student")
-        if student_id:
+        student_id = parse_uuid_parameter(request.POST.get("student"), "student")
+        # The form already reports an id that is not a real one.
+        if isinstance(student_id, uuid.UUID):
             selected_student = (
                 Student.objects.filter(pk=student_id)
                 .select_related("house", "dormitory", "class_group")
@@ -10137,6 +10149,7 @@ def configuration_hub_view(request):
     sms_dispatch_enabled = feature_enabled("sms_dispatch")
     from core.services.whatsapp import (
         is_whatsapp_available_for_current_tenant,
+        school_help_topics,
         whatsapp_configuration_errors,
     )
 
@@ -10151,11 +10164,7 @@ def configuration_hub_view(request):
     )
     if whatsapp_two_way_enabled is None:
         whatsapp_two_way_enabled = True
-    whatsapp_help_topics = (
-        list(WhatsAppHelpTopic.objects.order_by("display_order", "title"))
-        if whatsapp_available
-        else []
-    )
+    whatsapp_help_topics = list(school_help_topics()) if whatsapp_available else []
 
     staff_accounts = (
         get_user_model()
@@ -11599,7 +11608,10 @@ def set_whatsapp_welcome_view(request):
 def _whatsapp_thread_context(
     conversation: WhatsAppConversation | None, user
 ) -> dict:
-    from core.services.whatsapp import match_guardian_and_active_students
+    from core.services.whatsapp import (
+        match_guardian_and_active_students,
+        school_help_topics,
+    )
 
     if conversation is None:
         return {
@@ -11626,11 +11638,7 @@ def _whatsapp_thread_context(
             fallback_campus_id=student.house.campus_id if student.house else None,
         )
     ]
-    quick_topics = list(
-        WhatsAppHelpTopic.objects.filter(is_active=True).order_by(
-            "display_order", "title"
-        )
-    )
+    quick_topics = list(school_help_topics().filter(is_active=True))
     return {
         "selected_conversation": conversation,
         "thread_messages": thread_messages,

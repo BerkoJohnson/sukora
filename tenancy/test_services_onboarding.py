@@ -411,3 +411,73 @@ class OnboardingQuotePreviewTests(_OnboardingTestCase):
         self.assertEqual(quote["discount_amount"], Decimal("165.00"))
         self.assertEqual(quote["net_total"], Decimal("3135.00"))
         self.assertFalse(quote["taxable"])
+
+    def test_quote_and_first_invoice_show_the_same_price(self):
+        from datetime import date
+        from decimal import Decimal
+
+        from django_pgschemas.schema import activate_public
+
+        from tenancy.models import (
+            PlanTier,
+            SubscriptionPackageConfig,
+            TenantSubscription,
+        )
+        from tenancy.services.invoicing import calculate_three_pillar_charges
+        from tenancy.services.onboarding import preview_onboarding_quote
+        from tenancy.services.subscriptions import update_subscription
+        from tenancy.testing import create_public_tenant
+
+        activate_public()
+        SubscriptionPackageConfig.objects.update_or_create(
+            plan_tier=PlanTier.STARTER,
+            defaults={
+                "name": "Starter",
+                "termly_price": Decimal("950.00"),
+                "annual_price": Decimal("2500.00"),
+                "extra_student_block_termly_price": Decimal("250.00"),
+                "priority_support_termly_price": Decimal("350.00"),
+                "is_active": True,
+            },
+        )
+        tenant = create_public_tenant(
+            self, name="Quote School", schema_name="quote_school"
+        )
+        for step in (
+            {"plan_tier": "starter", "billing_cycle": "termly",
+             "extra_student_blocks": 2, "priority_support_enabled": True},
+            {"plan_tier": "starter", "billing_cycle": "annual",
+             "extra_student_blocks": 1, "priority_support_enabled": True},
+            {"plan_tier": "pilot", "billing_cycle": "termly"},
+            {"plan_tier": "enterprise", "billing_cycle": "annual",
+             "custom_base_price": "4000"},
+        ):
+            with self.subTest(step=step):
+                TenantSubscription.objects.filter(tenant=tenant).delete()
+                tenant = type(tenant).objects.get(pk=tenant.pk)
+                subscription = update_subscription(
+                    tenant,
+                    operator="test",
+                    plan_tier=step["plan_tier"],
+                    billing_cycle=step["billing_cycle"],
+                    extra_student_blocks=step.get("extra_student_blocks", 0),
+                    priority_support_enabled=step.get("priority_support_enabled", False),
+                    custom_base_price=(
+                        Decimal(step["custom_base_price"])
+                        if "custom_base_price" in step
+                        else None
+                    ),
+                )
+                charges = calculate_three_pillar_charges(
+                    tenant, subscription, date(2027, 1, 1), date(2027, 4, 30)
+                )
+                quote = preview_onboarding_quote(step)
+                self.assertGreater(quote["net_total"], 0)
+                self.assertEqual(quote["net_total"], charges["subtotal"])
+                self.assertEqual(quote["discount_amount"], charges["discount_amount"])
+
+    def test_enterprise_quote_waits_for_the_agreed_price(self):
+        from tenancy.services.onboarding import preview_onboarding_quote
+
+        quote = preview_onboarding_quote({"plan_tier": "enterprise"})
+        self.assertEqual((quote["lines"], quote["net_total"]), ([], 0))

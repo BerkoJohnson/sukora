@@ -185,11 +185,17 @@ def _read_csv(data):
     reader = csv.reader(io.StringIO(text, newline=""))
     try:
         headers = next(reader)
+        return [("CSV", headers, 1, None)] + [
+            ("CSV", headers, row_number, row)
+            for row_number, row in enumerate(reader, 2)
+        ]
     except StopIteration:
         raise ValueError("The uploaded CSV file is empty.") from None
-    return [("CSV", headers, 1, None)] + [
-        ("CSV", headers, row_number, row) for row_number, row in enumerate(reader, 2)
-    ]
+    except csv.Error as error:
+        raise ValueError(
+            "This CSV file could not be read. Open it in Excel, save it again and "
+            "upload the new copy."
+        ) from error
 
 
 def _read_xlsx(data):
@@ -268,18 +274,24 @@ def _reference(value, index, field, location, errors):
 def _parse_date(value, location, errors):
     if value in (None, ""):
         return None
+    born = None
     if isinstance(value, datetime):
-        return value.date()
-    if isinstance(value, date):
-        return value
-    text = _text(value)
-    for date_format in ("%Y-%m-%d", "%d/%m/%Y", "%d-%m-%Y"):
-        try:
-            return datetime.strptime(text, date_format).date()
-        except ValueError:
-            continue
-    errors.append(f"{location}: date of birth must be YYYY-MM-DD or DD/MM/YYYY.")
-    return None
+        born = value.date()
+    elif isinstance(value, date):
+        born = value
+    else:
+        for date_format in ("%Y-%m-%d", "%d/%m/%Y", "%d-%m-%Y"):
+            try:
+                born = datetime.strptime(_text(value), date_format).date()
+                break
+            except ValueError:
+                continue
+    if born is None:
+        errors.append(f"{location}: date of birth must be YYYY-MM-DD or DD/MM/YYYY.")
+    elif born > timezone.localdate():
+        errors.append(f"{location}: date of birth cannot be in the future.")
+        return None
+    return born
 
 
 def _choice_value(value, choices, field, location, errors, default=""):
@@ -743,7 +755,11 @@ def validate_student_roster(
             if len(possible_rooms) == 1:
                 room = possible_rooms[0]
 
-        if room and residency == Student.ResidencyStatus.BOARDING:
+        if (
+            room
+            and residency == Student.ResidencyStatus.BOARDING
+            and status not in Student.INACTIVE_STATUSES
+        ):
             occupied = room_occupancy.get(room.pk, 0)
             if occupied >= room.capacity:
                 errors.append(
@@ -753,7 +769,7 @@ def validate_student_roster(
         if (
             dormitory
             and residency == Student.ResidencyStatus.BOARDING
-            and status != Student.EnrollmentStatus.COMPLETED
+            and status not in Student.INACTIVE_STATUSES
         ):
             occupied = dormitory_occupancy.get(dormitory.pk, 0)
             limit = dormitory_limits[dormitory.pk]
@@ -937,13 +953,14 @@ def validate_student_roster(
         if (
             room
             and residency == Student.ResidencyStatus.BOARDING
+            and status not in Student.INACTIVE_STATUSES
             and len(errors) == row_error_count
         ):
             room_occupancy[room.pk] += 1
         if (
             dormitory
             and residency == Student.ResidencyStatus.BOARDING
-            and status != Student.EnrollmentStatus.COMPLETED
+            and status not in Student.INACTIVE_STATUSES
             and len(errors) == row_error_count
         ):
             dormitory_occupancy[dormitory.pk] = (
@@ -1168,7 +1185,7 @@ def _validate_staged_placements(staged):
         student = item.student
         if (
             student.residency != Student.ResidencyStatus.BOARDING
-            or student.status == Student.EnrollmentStatus.COMPLETED
+            or student.status in Student.INACTIVE_STATUSES
         ):
             continue
         if student.room_id:

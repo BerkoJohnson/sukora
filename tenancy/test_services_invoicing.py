@@ -255,6 +255,48 @@ class InvoiceServiceTests(TestCase):
         ):
             issue_invoice(invoice, operator="test")
 
+    def test_a_school_is_not_billed_twice_for_the_same_days(self):
+        first = generate_invoice(
+            self.tenant, start_date=date(2027, 1, 1), end_date=date(2027, 4, 30)
+        )
+        for start, end in (
+            (date(2027, 4, 30), date(2027, 8, 31)),
+            (date(2026, 9, 1), date(2027, 1, 1)),
+            (date(2027, 2, 1), date(2027, 2, 28)),
+            (date(2026, 12, 1), date(2027, 5, 31)),
+        ):
+            with self.subTest(start=start), self.assertRaisesMessage(
+                ValueError, "2027-01-01 to 2027-04-30"
+            ):
+                generate_invoice(self.tenant, start_date=start, end_date=end)
+        generate_invoice(
+            self.tenant, start_date=date(2027, 5, 1), end_date=date(2027, 8, 31)
+        )
+        cancel_invoice(first, operator="test")
+        generate_invoice(
+            self.tenant, start_date=date(2027, 2, 1), end_date=date(2027, 2, 28)
+        )
+
+    def test_an_invoice_with_nothing_to_pay_is_settled_when_issued(self):
+        TenantSubscription.objects.filter(tenant=self.tenant).delete()
+        subscription = TenantSubscription.objects.create(
+            tenant=self.tenant, plan_tier=PlanTier.FREE
+        )
+        self.tenant.refresh_from_db()
+        invoice = generate_invoice(
+            self.tenant, start_date=date(2027, 1, 1), end_date=date(2027, 4, 30)
+        )
+        self.assertEqual(invoice.total_amount, 0)
+        issue_invoice(invoice, operator="test")
+        invoice.refresh_from_db()
+        subscription.refresh_from_db()
+        self.assertEqual(invoice.status, InvoiceStatus.PAID)
+        self.assertIsNotNone(invoice.paid_at)
+        self.assertEqual(subscription.subscription_end, date(2027, 4, 30))
+        mark_overdue_invoices(date(2027, 12, 1))
+        invoice.refresh_from_db()
+        self.assertEqual(invoice.status, InvoiceStatus.PAID)
+
     def test_issued_invoice_past_due_date_is_marked_overdue(self):
         invoice = TenantInvoice.objects.create(
             tenant=self.tenant,

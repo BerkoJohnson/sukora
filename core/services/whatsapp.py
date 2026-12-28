@@ -72,6 +72,7 @@ _EXEAT_EVENT_LABELS = {
     WhatsAppDelivery.EventType.RETURN: "returned to school",
     WhatsAppDelivery.EventType.OVERDUE: "overdue",
     WhatsAppDelivery.EventType.CANCELLED: "cancelled",
+    WhatsAppDelivery.EventType.RESCHEDULED: "moved to new dates",
 }
 _META_STATUS_MAP = {
     "sent": WhatsAppDelivery.Status.SENT,
@@ -874,15 +875,26 @@ def match_guardian_and_active_students(
     return by_id[matched_ids[0]], active_students
 
 
+def school_help_topics():
+    """The help questions that suit this school.
+
+    Every school starts with one about exeats, which only SHS and SHTS use (D24).
+    """
+    topics = WhatsAppHelpTopic.objects.order_by("display_order", "title")
+    if not SchoolConfiguration.get_solo().has_secondary_levels:
+        topics = topics.exclude(title="Exeat Policy & Hours")
+    return topics
+
+
 def _visible_help_topics(
     is_verified: bool, *, shows_pass_options: bool
 ) -> list[WhatsAppHelpTopic]:
-    qs = WhatsAppHelpTopic.objects.filter(is_active=True)
+    qs = school_help_topics().filter(is_active=True)
     if not is_verified:
         qs = qs.filter(requires_verified_guardian=False)
     reserved_rows = 3 if shows_pass_options else 1
     max_topics = max(0, _MAX_INTERACTIVE_LIST_ROWS - reserved_rows)
-    return list(qs.order_by("display_order", "title")[:max_topics])
+    return list(qs[:max_topics])
 
 
 def _build_menu_message(
@@ -1158,6 +1170,10 @@ def _extract_inbound_message_content(msg: dict) -> tuple[str, str, str]:
     return WhatsAppMessage.MessageType.TEXT, f"[{msg_type or 'unsupported'} message]", ""
 
 
+def _is_opt_out(raw_text: str, selected_key: str) -> bool:
+    return (selected_key or raw_text or "").strip().lower() in _OPT_OUT_COMMANDS
+
+
 def _opt_out_number(sender_phone: str, guardian: Guardian | None) -> None:
     """Stop WhatsApp messages to everyone on this number, parent or staff."""
     now = timezone.now()
@@ -1257,7 +1273,7 @@ def _route_inbound_message(
     )
     normalized_cmd = (selected_key or raw_text or "").strip().lower()
 
-    if normalized_cmd in _OPT_OUT_COMMANDS:
+    if _is_opt_out(raw_text, selected_key):
         _opt_out_number(sender_phone, guardian)
         return (
             WhatsAppMessage.MessageType.TEXT,
@@ -1378,9 +1394,14 @@ def _schedule_session_message_dispatch(message_id: str) -> None:
 
 
 def process_webhook_messages(payload: dict) -> int:
-    """Ingest inbound parent WhatsApp messages, deduplicate by wamid, and enqueue help replies."""
-    if not WhatsAppConfiguration.is_enabled() or not is_whatsapp_available_for_current_tenant():
+    """Ingest inbound parent WhatsApp messages, deduplicate by wamid, and enqueue help replies.
+
+    STOP is always obeyed, even while the school has WhatsApp or its automatic
+    replies switched off, so nothing is sent if they are switched on again.
+    """
+    if not is_whatsapp_available_for_current_tenant():
         return 0
+    notifications_on = WhatsAppConfiguration.is_enabled()
 
     processed = 0
     entries = payload.get("entry", [])
@@ -1418,6 +1439,11 @@ def process_webhook_messages(payload: dict) -> int:
                 provider_message_id = (str(msg.get("id") or "").strip()) or None
                 phone_number = normalize_phone_number(msg.get("from"))
                 if not phone_number:
+                    continue
+                if not notifications_on:
+                    _type, text, key = _extract_inbound_message_content(msg)
+                    if _is_opt_out(text, key):
+                        _opt_out_number(phone_number, None)
                     continue
 
                 if provider_message_id and WhatsAppMessage.objects.filter(
@@ -1514,6 +1540,8 @@ def process_webhook_messages(payload: dict) -> int:
                             conversation.last_outbound_at = timezone.now()
                             _schedule_session_message_dispatch(str(reply_msg.pk))
                         else:
+                            if _is_opt_out(body, selected_key):
+                                _opt_out_number(phone_number, guardian)
                             conversation.needs_staff_reply = True
 
                         conversation.save()

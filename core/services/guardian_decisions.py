@@ -610,6 +610,9 @@ def _notify_staff_of_guardian_decision(exeat, decision):
                 seen.add(user.pk)
                 unique_users.append(user)
 
+        from core.permissions import users_who_may_see
+
+        unique_users = users_who_may_see(unique_users, exeat.student)
         if not unique_users:
             return
 

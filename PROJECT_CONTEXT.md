@@ -1958,3 +1958,13 @@ core.test_htmx_event_contract` → `Ran 77 tests — OK`. `manage.py check` clea
 - When checking several exeats, pass `periods=active_periods()` to `evaluate_exeat_policy` so the calendar is read once.
 - The app's transfer and re-admission endpoints (`core/api/views/student_status.py`) use the website's forms and `core.services.student_status`. Change the rules there, never in the endpoint.
 - Tests: `core.test_portal_faults`, `core.api.tests.test_student_status`.
+
+## Moved Passes and Form Master Exeats (2026-12-27, D41)
+- `reschedule_exeat` checks the new dates with `evaluate_exeat_policy`. An approved exception covers only the periods saved in `Exeat.policy_evaluation["conflicts"]`. Emergency passes skip the refusal.
+- A moved pass sends the `RESCHEDULED` SMS and WhatsApp message, once for each move.
+- `form_class_ids(user)` in `core/permissions.py` lists the classes a Form Master has this year. `_exeats_for_workspace` uses it only in the `form_master` workspace.
+- STOP on WhatsApp is obeyed even when two-way messaging, or WhatsApp itself, is switched off.
+- `school_help_topics()` in `core/services/whatsapp.py` is the only way to list help questions: it leaves out the exeat one in schools without SHS or SHTS.
+- `recurring_line_items()` in `tenancy/services/invoicing.py` prices both the setup quote and the invoice. Never price a plan anywhere else.
+- `generate_invoice` refuses any period that overlaps an invoice that is not cancelled. An invoice with nothing to pay becomes Paid when issued.
+- Tests: `core.test_remaining_audit_fixes`, `tenancy.test_services_onboarding`, `tenancy.test_services_invoicing`.

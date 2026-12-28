@@ -54,7 +54,7 @@
             <!-- Search Bar + Filter Toggle Button -->
             <div class="flex items-center gap-2">
                 <div class="relative flex-1">
-                    <input type="text" name="q" value="{{ query }}"
+                    <input type="text" name="q" value="{{ query }}" aria-label="Search exeats"
                         placeholder="Search exeat number, student, admission no, or destination..."
                         class="w-full px-3 py-2 text-xs bg-white border rounded-lg border-slate-300 text-slate-800 placeholder-slate-500 focus:border-brand-500 dark:bg-[#0f172a]/60 dark:border-slate-700/80 dark:text-white dark:placeholder-slate-500">
                 </div>
@@ -208,10 +208,10 @@
 
                 <!-- Filter: Exeat Type -->
                 <div>
-                    <label
+                    <label for="exeat-filter-type"
                         class="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">Leave
                         Category</label>
-                    <select name="type"
+                    <select id="exeat-filter-type" name="type"
                         class="w-full px-3 py-2 bg-white text-xs font-medium text-slate-800 dark:bg-[#0f172a]/60 dark:border-slate-700/80 dark:text-white rounded-lg border border-slate-300 focus:outline-none focus:border-brand-500 cursor-pointer transition">
                         <option value="">All Categories</option>
                         <option value="Medical" {% if selected_type == 'Medical' %}selected{% endif %}>Medical Exeat
@@ -228,10 +228,10 @@
 
                 <!-- Filter: Status & Gate State -->
                 <div>
-                    <label
+                    <label for="exeat-filter-status"
                         class="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">State
                         & Status</label>
-                    <select name="status"
+                    <select id="exeat-filter-status" name="status"
                         class="w-full px-3 py-2 bg-white text-xs font-medium text-slate-800 dark:bg-[#0f172a]/60 dark:border-slate-700/80 dark:text-white rounded-lg border border-slate-300 focus:outline-none focus:border-brand-500 cursor-pointer transition">
                         <option value="">All States</option>
                         <option value="active_out" {% if selected_status == 'active_out' %}selected{% endif %}>Active
@@ -257,9 +257,9 @@
 
                 <!-- Filter: House -->
                 <div>
-                    <label
+                    <label for="exeat-filter-house"
                         class="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">House</label>
-                    <select name="house"
+                    <select id="exeat-filter-house" name="house"
                         class="w-full px-3 py-2 bg-white text-xs font-medium text-slate-800 dark:bg-[#0f172a]/60 dark:border-slate-700/80 dark:text-white rounded-lg border border-slate-300 focus:outline-none focus:border-brand-500 cursor-pointer transition">
                         <option value="">All Houses</option>
                         {% for h in houses %}
