@@ -101,33 +101,13 @@ def _enrolled_student_census_for_tenant(tenant: Tenant) -> int | None:
         ).count()
 
 
-def calculate_three_pillar_charges(
-    tenant: Tenant,
-    subscription: TenantSubscription,
-    start_date: date,
-    end_date: date,
-    *,
-    include_whatsapp: bool = True,
-    include_services: bool = True,
-    sms_topup_amount: Decimal | None = None,
-) -> dict[str, Any]:
-    """
-    Calculate all invoice components cleanly:
-    base package, recurring add-ons, extra student capacity blocks,
-    recurring priority support, 5% annual discount across all eligible recurring lines,
-    pay-as-you-go WhatsApp usage, approved professional services, SMS top-up, and tax.
-    """
-    with connection.cursor() as cursor:
-        cursor.execute(
-            "SELECT 1 FROM information_schema.schemata WHERE schema_name = %s",
-            [tenant.schema_name],
-        )
-        if not cursor.fetchone():
-            raise ValueError(
-                f"Tenant schema '{tenant.schema_name}' does not exist; "
-                "invoice metrics cannot be calculated."
-            )
+def recurring_line_items(
+    tenant: Tenant, subscription: TenantSubscription
+) -> tuple[list[dict[str, Any]], Decimal]:
+    """Return the plan's own invoice lines and the annual discount in them.
 
+    The quote for a new school uses this too, so both always show one price.
+    """
     line_items: list[dict[str, Any]] = []
     is_annual = subscription.billing_cycle == BillingCycle.ANNUALLY
     is_monthly = subscription.billing_cycle == BillingCycle.MONTHLY
@@ -355,6 +335,38 @@ def calculate_three_pillar_charges(
             }
         )
 
+    return line_items, discount_amount
+
+
+def calculate_three_pillar_charges(
+    tenant: Tenant,
+    subscription: TenantSubscription,
+    start_date: date,
+    end_date: date,
+    *,
+    include_whatsapp: bool = True,
+    include_services: bool = True,
+    sms_topup_amount: Decimal | None = None,
+) -> dict[str, Any]:
+    """
+    Calculate all invoice components cleanly:
+    base package, recurring add-ons, extra student capacity blocks,
+    recurring priority support, 5% annual discount across all eligible recurring lines,
+    pay-as-you-go WhatsApp usage, approved professional services, SMS top-up, and tax.
+    """
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "SELECT 1 FROM information_schema.schemata WHERE schema_name = %s",
+            [tenant.schema_name],
+        )
+        if not cursor.fetchone():
+            raise ValueError(
+                f"Tenant schema '{tenant.schema_name}' does not exist; "
+                "invoice metrics cannot be calculated."
+            )
+
+    line_items, discount_amount = recurring_line_items(tenant, subscription)
+
     # 6. WhatsApp usage (grouped by Meta category, excluded from annual discount)
     whatsapp_charges: list[WhatsAppUsageCharge] = []
     if include_whatsapp:
@@ -488,6 +500,26 @@ def calculate_three_pillar_charges(
 calculate_subscription_charges = calculate_three_pillar_charges
 
 
+def _refuse_overlapping_invoice(tenant: Tenant, start_date: date, end_date: date):
+    """A school is billed once for any day."""
+    existing = (
+        TenantInvoice.objects.filter(
+            tenant=tenant,
+            billing_period_start__lte=end_date,
+            billing_period_end__gte=start_date,
+        )
+        .exclude(status=InvoiceStatus.CANCELLED)
+        .order_by("billing_period_start")
+        .first()
+    )
+    if existing:
+        raise ValueError(
+            f"Active invoice already exists for period "
+            f"{existing.billing_period_start} to {existing.billing_period_end}: "
+            f"'{existing.invoice_number}'."
+        )
+
+
 def generate_invoice(
     tenant: Tenant,
     *,
@@ -500,20 +532,7 @@ def generate_invoice(
     if start_date > end_date:
         raise ValueError("Billing start date must be before or equal to end date.")
 
-    existing = (
-        TenantInvoice.objects.filter(
-            tenant=tenant,
-            billing_period_start=start_date,
-            billing_period_end=end_date,
-        )
-        .exclude(status=InvoiceStatus.CANCELLED)
-        .first()
-    )
-    if existing:
-        raise ValueError(
-            f"Active invoice already exists for period "
-            f"{start_date} to {end_date}: '{existing.invoice_number}'."
-        )
+    _refuse_overlapping_invoice(tenant, start_date, end_date)
 
     subscription = get_or_create_subscription(tenant)
     calculation = calculate_three_pillar_charges(
@@ -525,20 +544,7 @@ def generate_invoice(
     )
     with transaction.atomic():
         locked_tenant = Tenant.objects.select_for_update().get(pk=tenant.pk)
-        existing = (
-            TenantInvoice.objects.filter(
-                tenant=locked_tenant,
-                billing_period_start=start_date,
-                billing_period_end=end_date,
-            )
-            .exclude(status=InvoiceStatus.CANCELLED)
-            .first()
-        )
-        if existing:
-            raise ValueError(
-                f"Active invoice already exists for period "
-                f"{start_date} to {end_date}: '{existing.invoice_number}'."
-            )
+        _refuse_overlapping_invoice(locked_tenant, start_date, end_date)
         invoice_number = generate_invoice_number(
             locked_tenant.schema_name,
             start_date,
@@ -662,15 +668,28 @@ def issue_invoice(
             raise ValueError("A cancelled invoice cannot be issued.")
         if invoice.status in {InvoiceStatus.ISSUED, InvoiceStatus.OVERDUE}:
             raise ValueError("Invoice is already issued.")
-        invoice.status = InvoiceStatus.ISSUED
-        invoice.save(update_fields=["status", "updated_at"])
+        nothing_to_pay = invoice.total_amount <= 0
+        if nothing_to_pay:
+            invoice.status = InvoiceStatus.PAID
+            invoice.paid_at = timezone.now()
+            invoice.save(update_fields=["status", "paid_at", "updated_at"])
+        else:
+            invoice.status = InvoiceStatus.ISSUED
+            invoice.save(update_fields=["status", "updated_at"])
     record_platform_event(
         action="invoice_issue",
         tenant_schema=invoice.tenant.schema_name,
-        detail=f"Invoice {invoice.invoice_number} issued.",
+        detail=(
+            f"Invoice {invoice.invoice_number} issued"
+            f"{' and settled, with nothing to pay' if nothing_to_pay else ''}."
+        ),
         operator=operator,
         metadata={"invoice_number": invoice.invoice_number},
     )
+    if nothing_to_pay:
+        from tenancy.services.payments import _activate_subscription_for_invoice
+
+        _activate_subscription_for_invoice(invoice, operator=operator)
     return invoice
 
 

@@ -2,6 +2,7 @@ import json
 import os
 from email.utils import parseaddr
 from pathlib import Path
+from celery.schedules import crontab
 from dotenv import load_dotenv
 from django.core.exceptions import ImproperlyConfigured
 
@@ -699,11 +700,11 @@ PERIODIC_TASK_SCHEDULE = {
     },
     "send-daily-boarding-digest": {
         "task": "core.tasks.send_daily_boarding_digest",
-        "schedule": 24 * 60 * 60.0,
+        "schedule": crontab(hour=5, minute=30),
     },
     "backup-active-tenants": {
         "task": "core.tasks.backup_active_tenants",
-        "schedule": 24 * 60 * 60.0,
+        "schedule": crontab(hour=2, minute=0),
     },
 }
 # The database scheduler would otherwise load periodic rows left in

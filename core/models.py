@@ -4849,6 +4849,7 @@ class SMSDelivery(BaseModel):
         RETURN = "return", "Student returned to campus"
         OVERDUE = "overdue", "Exeat overdue"
         CANCELLED = "cancelled", "Exeat cancelled"
+        RESCHEDULED = "rescheduled", "Exeat moved to new dates"
         GROUP = "group", "Approved group message"
         STAFF_INVITE = "staff_invite", "Staff invitation"
 
@@ -5233,6 +5234,7 @@ class WhatsAppDelivery(BaseModel):
         RETURN = "return", "Student returned to campus"
         OVERDUE = "overdue", "Exeat overdue"
         CANCELLED = "cancelled", "Exeat cancelled"
+        RESCHEDULED = "rescheduled", "Exeat moved to new dates"
         GROUP = "group", "Approved group message"
 
     class Status(models.TextChoices):

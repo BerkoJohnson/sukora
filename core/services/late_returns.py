@@ -306,8 +306,9 @@ def resolve_late_return_incident(incident, *, actor, resolution, status=None):
     locked = LateReturnIncident.objects.select_for_update().get(pk=incident.pk)
     locked.status = status
     locked.resolution = resolution
-    locked.resolved_by = actor
-    locked.resolved_at = timezone.now()
+    finished = status != LateReturnIncident.Status.INVESTIGATING
+    locked.resolved_by = actor if finished else None
+    locked.resolved_at = timezone.now() if finished else None
     locked.save()
     AuditEvent.record(
         actor=actor,

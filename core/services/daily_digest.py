@@ -89,13 +89,6 @@ def generate_daily_boarding_digest() -> int:
         else ExeatReview.objects.none()
     )
 
-    # Overall campus metrics
-    total_out = active_exeats.count()
-    total_overdue = overdue_exeats.count()
-    total_awaiting = awaiting_departure_exeats.count()
-    total_unresolved = unresolved_followups.count()
-    total_unplaced = unplaced_boarders.count()
-
     # Check which users already received today's digest to ensure idempotency
     already_notified_user_ids = set(
         StaffNotification.objects.filter(
@@ -159,7 +152,8 @@ def generate_daily_boarding_digest() -> int:
         )
         already_notified_user_ids.add(user.pk)
 
-    # 2. Senior Housemaster, Domestic Head & Administrators (Campus-wide digest)
+    # 2. Senior Housemaster, Domestic Head & Administrators. Someone assigned to
+    # a campus counts only that campus; everyone else counts the whole school.
     leadership_profiles = (
         UserProfile.objects.filter(
             user__is_active=True,
@@ -177,6 +171,16 @@ def generate_daily_boarding_digest() -> int:
         if user.pk in already_notified_user_ids:
             continue
 
+        total_out, total_overdue, total_awaiting, total_unresolved, total_unplaced = (
+            filter_queryset_by_student_campus(user, queryset, student_path).count()
+            for queryset, student_path in (
+                (active_exeats, "student"),
+                (overdue_exeats, "student"),
+                (awaiting_departure_exeats, "student"),
+                (unresolved_followups, "entry__student"),
+                (unplaced_boarders, ""),
+            )
+        )
         campus_awaiting_note = (
             f"{total_awaiting} approved pass(es) awaiting departure. "
             if total_awaiting

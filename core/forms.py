@@ -1098,7 +1098,15 @@ class CampusFieldMixin:
         return self.cleaned_data.get("campus")
 
 
-class AdmissionApplicationForm(CampusFieldMixin, forms.ModelForm):
+class BirthDateMixin:
+    def clean_date_of_birth(self):
+        born = self.cleaned_data.get("date_of_birth")
+        if born and born > timezone.localdate():
+            raise ValidationError("The date of birth cannot be in the future.")
+        return born
+
+
+class AdmissionApplicationForm(BirthDateMixin, CampusFieldMixin, forms.ModelForm):
     class Meta:
         model = AdmissionApplication
         fields = (
@@ -1517,7 +1525,7 @@ class AdmissionDocumentRequirementForm(forms.ModelForm):
         return self.cleaned_data["name"].strip()
 
 
-class StudentRegistrationForm(CampusFieldMixin, forms.ModelForm):
+class StudentRegistrationForm(BirthDateMixin, CampusFieldMixin, forms.ModelForm):
     # A school with only basic levels never sees these (D24).
     SECONDARY_ONLY_FIELDS = (
         "programme",
@@ -5078,6 +5086,21 @@ class ReservedPeriodForm(forms.ModelForm):
             "applies_to_level": forms.Select(attrs={"class": _INPUT_CLASS}),
             "purpose": forms.Select(attrs={"class": _INPUT_CLASS}),
         }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        enabled_levels = SchoolConfiguration.get_solo().enabled_levels
+        offered = {ReservedPeriod.LevelScope.ALL, self.instance.applies_to_level}
+        offered.update(enabled_levels)
+        for year in ClassYear:
+            level, number = year.cohort
+            if level in enabled_levels:
+                offered.add(f"{'P' if level == SchoolLevel.PRIMARY else level}{number}")
+        self.fields["applies_to_level"].choices = [
+            choice
+            for choice in ReservedPeriod.LevelScope.choices
+            if choice[0] in offered
+        ]
 
 
 class AssessmentConfigForm(forms.ModelForm):

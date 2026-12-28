@@ -241,10 +241,10 @@ class StoppedCodeTests(InviteFixture):
         self.assertFalse(User.objects.filter(username="esi").exists())
         self.assertEqual(self.join(code).status_code, 302)
 
-    def test_guessing_is_stopped_after_thirty_tries(self):
+    def test_guessing_is_stopped_after_sixty_tries(self):
         _, code = self.invite()
         client = self.client_class()
-        for _ in range(30):
+        for _ in range(60):
             wrong = client.post(reverse(JOIN), {"code": "EDEN-AAAA-BBBB"})
             self.assertEqual(wrong.status_code, 400)
         response = client.post(reverse(JOIN), {"code": code})

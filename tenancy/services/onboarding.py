@@ -1,4 +1,4 @@
-from decimal import Decimal, ROUND_HALF_UP
+from decimal import Decimal
 from typing import NamedTuple
 
 from django.core.exceptions import ValidationError
@@ -17,12 +17,15 @@ from tenancy.models import (
     OnboardingSession,
     OnboardingStatus,
     PlanTier,
+    Tenant,
     TenantFeatureEntitlement,
+    TenantSubscription,
 )
 from tenancy.services.features import (
     grant_feature_entitlement,
     revoke_feature_entitlement,
 )
+from tenancy.services.invoicing import recurring_line_items
 from tenancy.services.provisioning import (
     create_tenant_administrator,
     provision_tenant,
@@ -36,13 +39,10 @@ from tenancy.services.school_setup import (
 )
 from tenancy.services.status import set_tenant_status, validate_tenant_activation
 from tenancy.services.subscriptions import (
-    EXTRA_STUDENT_BLOCK_TERMLY_PRICE,
-    PRIORITY_SUPPORT_TERMLY_PRICE,
-    get_addon_termly_price,
-    get_package_price,
+    TIER_RATE_DEFAULTS,
     update_subscription,
 )
-from tenancy.services.tax import tax_is_enabled
+from tenancy.services.tax import calculate_tax_breakdown, tax_is_enabled
 
 REQUIRED_SETUP_FIELDS = ("school_name", "schema_name", "domain", "enabled_levels")
 
@@ -337,80 +337,44 @@ def process_onboarding_roster(
 
 
 def preview_onboarding_quote(step_data: dict) -> dict:
-    """Compute a non-persisted onboarding quote with annual 5% discount and tax status."""
+    """Price a school in setup exactly as its first invoice will, before tax."""
     data = step_data or {}
     plan_tier = data.get("plan_tier") or PlanTier.STARTER
-    billing_cycle = data.get("billing_cycle") or BillingCycle.TERMLY
-    currency = data.get("currency") or "GHS"
-    is_annual = billing_cycle == BillingCycle.ANNUALLY
-    mult = Decimal("3") if is_annual else Decimal("1")
-
-    lines: list[dict] = []
-    if plan_tier == PlanTier.ENTERPRISE:
-        raw_custom = data.get("custom_base_price")
-        base_unit = Decimal(str(raw_custom)) if raw_custom not in (None, "") else Decimal("0.00")
-        lines.append(
-            {
-                "label": "Enterprise Agreement",
-                "amount": (base_unit * mult).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP),
-            }
-        )
-    else:
-        termly = get_package_price(plan_tier, BillingCycle.TERMLY)
-        if is_annual and termly is not None:
-            pkg_gross = (termly * Decimal("3")).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-        else:
-            pkg_gross = get_package_price(plan_tier, billing_cycle) or Decimal("0.00")
-        lines.append({"label": f"{plan_tier.title()} package ({billing_cycle})", "amount": pkg_gross})
-
-    for group_key in data.get("addon_features") or []:
-        price = get_addon_termly_price(group_key, plan_tier)
-        if price and price > 0:
-            lines.append(
-                {
-                    "label": group_key.replace("_", " ").title(),
-                    "amount": (price * mult).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP),
-                }
-            )
-
-    extra_blocks = int(data.get("extra_student_blocks") or 0)
-    if extra_blocks > 0:
-        lines.append(
-            {
-                "label": f"Extra student capacity ({extra_blocks} x 100)",
-                "amount": (EXTRA_STUDENT_BLOCK_TERMLY_PRICE * Decimal(extra_blocks) * mult).quantize(
-                    Decimal("0.01"), rounding=ROUND_HALF_UP
-                ),
-            }
-        )
-
-    if data.get("priority_support_enabled") and plan_tier in {PlanTier.STARTER, PlanTier.GROWTH, PlanTier.STANDARD}:
-        lines.append(
-            {
-                "label": "Priority Support SLA",
-                "amount": (PRIORITY_SUPPORT_TERMLY_PRICE * mult).quantize(
-                    Decimal("0.01"), rounding=ROUND_HALF_UP
-                ),
-            }
-        )
-
-    gross_total = sum((item["amount"] for item in lines), Decimal("0.00"))
-    discount_amount = (
-        (gross_total * Decimal("0.05")).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-        if is_annual and gross_total > 0
-        else Decimal("0.00")
+    raw_custom = data.get("custom_base_price")
+    subscription = TenantSubscription(
+        plan_tier=plan_tier,
+        billing_cycle=data.get("billing_cycle") or BillingCycle.TERMLY,
+        currency=data.get("currency") or "GHS",
+        extra_student_blocks=int(data.get("extra_student_blocks") or 0),
+        priority_support_enabled=bool(data.get("priority_support_enabled")),
+        custom_base_price=(
+            Decimal(str(raw_custom)) if raw_custom not in (None, "") else None
+        ),
+        **TIER_RATE_DEFAULTS.get(plan_tier, {}),
     )
-    net_total = (gross_total - discount_amount).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    try:
+        items, discount_amount = recurring_line_items(
+            Tenant(name=data.get("school_name") or "New school"), subscription
+        )
+    except ValueError:
+        # Only an Enterprise school whose price has not been typed yet gets here.
+        items, discount_amount = [], Decimal("0.00")
+    lines = [
+        {"label": item["description"], "amount": item["line_total"]}
+        for item in items
+        if item["category"] != "annual_discount"
+    ]
+    gross_total = sum((line["amount"] for line in lines), Decimal("0.00"))
     return {
-        "currency": currency,
+        "currency": subscription.currency,
         "plan_tier": plan_tier,
-        "billing_cycle": billing_cycle,
+        "billing_cycle": subscription.billing_cycle,
         "lines": lines,
         "gross_total": gross_total,
         "discount_amount": discount_amount,
         "taxable": tax_is_enabled(),
-        "tax_amount": Decimal("0.00"),
-        "net_total": net_total,
+        "tax_amount": calculate_tax_breakdown(items)["tax_amount"],
+        "net_total": gross_total - discount_amount,
     }
 
 

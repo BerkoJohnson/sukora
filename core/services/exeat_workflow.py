@@ -283,7 +283,9 @@ def reschedule_exeat(exeat, *, new_departure, new_return, reason, actor):
 
     The original dates are copied into ``ExeatScheduleChange`` before the pass is
     updated.  A pass with any recorded gate movement or reconciliation cannot be
-    rescheduled; use the reconciliation/correction workflow instead.
+    rescheduled; use the reconciliation/correction workflow instead.  An approved
+    pass may only move to dates the school's exeat rules allow (D41); a pending
+    one is checked when it is approved.  The parent is told the new dates.
     """
     reason = (reason or "").strip()
     if not reason:
@@ -331,11 +333,36 @@ def reschedule_exeat(exeat, *, new_departure, new_return, reason, actor):
         "expected_departure": locked.expected_departure,
         "expected_return": locked.expected_return,
     }
+    authorized_conflicts = {
+        conflict.get("id")
+        for conflict in (locked.policy_evaluation or {}).get("conflicts", [])
+    }
+    locked.expected_departure = new_departure
+    locked.expected_return = new_return
+    policy = evaluate_exeat_policy(locked)
+    if locked.status == Exeat.Status.APPROVED and not locked.is_emergency_override:
+        # An exception covers only the restricted periods it was given for.
+        needs_new_exception = policy["status"] == "allowed_with_override" and any(
+            conflict["id"] not in authorized_conflicts
+            for conflict in policy["conflicts"]
+        )
+        if not policy["allowed"] or needs_new_exception:
+            refusal = (
+                "They fall in another restricted period."
+                if needs_new_exception
+                else policy["reason"]
+            )
+            raise ValueError(
+                f"This approved pass cannot move to these dates. {refusal} "
+                "Choose other dates, or cancel this pass and make a new request."
+            )
+    locked.policy_evaluation = policy
+
     change = ExeatScheduleChange(
         exeat=locked,
         change_type=ExeatScheduleChange.ChangeType.RESCHEDULE,
-        previous_departure=locked.expected_departure,
-        previous_return=locked.expected_return,
+        previous_departure=previous["expected_departure"],
+        previous_return=previous["expected_return"],
         new_departure=new_departure,
         new_return=new_return,
         reason=reason,
@@ -358,8 +385,6 @@ def reschedule_exeat(exeat, *, new_departure, new_return, reason, actor):
         )
         guardian_link_refreshed = True
 
-    locked.expected_departure = new_departure
-    locked.expected_return = new_return
     locked.save()
 
     before_payload = {
@@ -394,6 +419,11 @@ def reschedule_exeat(exeat, *, new_departure, new_return, reason, actor):
             "guardian_decision_at_reschedule": locked.guardian_decision or None,
             "guardian_link_expiry_refreshed": guardian_link_refreshed,
         },
+    )
+    enqueue_exeat_event_sms(
+        locked,
+        SMSDelivery.EventType.RESCHEDULED,
+        occurrence_key=str(change.pk),
     )
     return change
 

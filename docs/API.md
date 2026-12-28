@@ -1411,9 +1411,10 @@ it only as a prompt to refresh, never as the only copy of an alert.
   `503 api_disabled` on every API endpoint while leaving the web application
   untouched.
 - Rate limits use the shared cache. Login attempts are limited per client IP +
-  username, and invite validation/redemption per client IP
-  (`API_LOGIN_RATE_LIMIT` / `API_LOGIN_RATE_WINDOW`); public onboarding uses
-  `API_PUBLIC_RATE_LIMIT` / `API_PUBLIC_RATE_WINDOW`.
+  username (`API_LOGIN_RATE_LIMIT` / `API_LOGIN_RATE_WINDOW`), and invite
+  validation/redemption per client IP (`API_INVITE_RATE_LIMIT`, default 60, over
+  the same window); public onboarding uses `API_PUBLIC_RATE_LIMIT` /
+  `API_PUBLIC_RATE_WINDOW`.
 - Uploads are capped by `API_MAX_UPLOAD_BYTES` (default 10 MiB).
 - All timestamps are ISO 8601. The client should render in
   `meta.school_timezone`, which reports the server's configured `TIME_ZONE`.

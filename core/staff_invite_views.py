@@ -58,7 +58,7 @@ STATUS_CHOICES = (
     ("expired", "Expired"),
     ("revoked", "Cancelled"),
 )
-JOIN_TRIES = 30
+JOIN_TRIES = 60
 JOIN_WINDOW_SECONDS = 300
 
 

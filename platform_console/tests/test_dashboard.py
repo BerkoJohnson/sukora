@@ -40,6 +40,8 @@ class PlatformRequestMarkerMiddleware:
 )
 class PlatformDashboardTests(TestCase):
     def setUp(self):
+        # Tests that build a real school can leave its row behind. These count rows.
+        Tenant.objects.all().delete()
         operator = get_user_model().objects.create_user(
             username="platform-owner",
             password="a-strong-test-password",

@@ -1196,6 +1196,44 @@ open them, teachers included.
 
 ---
 
+## D41 — Moving an approved pass, and the exeats a Form Master can see
+
+- **Status:** Implemented
+- **Approved by:** Project owner (2026-12-27)
+- **Date:** 2026-12-27
+- **References:** `core/services/exeat_workflow.py` (`reschedule_exeat`), `core/permissions.py` (`form_class_ids`),
+  `core/views.py` (`_exeats_for_workspace`), migration `core/0118_exeat_moved_message`,
+  `core/test_remaining_audit_fixes.py`
+
+### Moving an approved pass
+
+**Old rule:** An approved pass could be moved to any dates. The exam, blocked-period and longest-stay rules were
+checked only when the pass was first approved, and the guardian was not told about the new dates.
+
+**New rule:** The new dates must pass the same rules as a new request.
+
+- A pass cannot move into an exam or blocked period, or past the longest stay. Staff choose other dates, or cancel
+  the pass and make a new request.
+- A pass approved as an exception keeps it only for the periods named in that approval. It cannot move into another
+  one.
+- Emergency passes approved by override can still be moved.
+- The guardian gets a message with the new dates, by the school's usual SMS and WhatsApp settings.
+
+### Exeats of a Form Master's own class
+
+**Old rule:** On the website, a Class Teacher or Form Master saw only the exeats they asked for or had to sign off.
+
+**New rule:** In the Form Master workspace they see every exeat of the students in their own class.
+
+- They still cannot approve, reject or override an exeat.
+- Other classes stay hidden, and the Teaching workspace is unchanged.
+- When someone stops being Form Master of a class, they stop seeing its exeats.
+
+**Reason:** Moving a pass must not be a way around a rule that approval enforces, and guardians must know when a
+student will be away. A Form Master answers for the whole class and needs to know who is out.
+
+---
+
 ## Role model
 
 The following role mapping is approved:
