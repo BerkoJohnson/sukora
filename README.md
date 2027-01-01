@@ -63,7 +63,7 @@ and the accessibility/training checklists are in [`docs/`](docs/):
 | Area | What the system does |
 | :--- | :--- |
 | **Houses & dormitories** | Records houses, dormitory blocks (male/female), rooms and capacities. |
-| **Student records** | Admission number, index number, programme, class group, house, dormitory, room, guardian, photo. The registry and student record show each student's completion percentage for registration fields marked required. Imports from Excel/CSV. |
+| **Student records** | Admission number, index number (optional for KG, Primary and JHS), programme, class group, house, dormitory, room, guardian, photo. The registry and student record show each student's completion percentage for registration fields marked required. Imports from Excel/CSV. |
 | **Exeat life cycle** | Staff request leave for a student, a housemaster approves or rejects it, the main gate records departure and return, and guardians receive SMS updates at each stage. |
 | **Roll call** | Housemasters and house tutors start an attendance session, mark students present/absent/on-exeat, and follow up absences. Unfinished sessions expire automatically and are retained for review. |
 | **Discipline** | Records disciplinary incidents against students. |
@@ -75,7 +75,7 @@ and the accessibility/training checklists are in [`docs/`](docs/):
 ### 1.2 Who uses it
 
 - **School administrators** configure terms, houses, staff roles, SMS and student records.
-- **Senior housemasters** oversee all houses; **housemasters** and **house tutors** work within their assigned house.
+- **Senior housemasters** oversee all houses, or those of their own campus. A school may have several. **Housemasters** and **house tutors** work within their assigned house.
 - **Gate officers** use the gate scanner to verify exeats and log departures/returns.
 - **Platform operators** (the vendor) provision schools, manage plans and quotas, take backups, and use support tokens.
 
@@ -2944,7 +2944,8 @@ equivalent command-line preview and asks for confirmation before writing; use
 non-interactive import should proceed. `import_roster ... --dry-run` remains available for
 single-school installations.
 
-- **Required:** Admission No, Index No, Full Name, Gender (`Male`/`Female`), Programme.
+- **Required:** Admission No, Full Name, Gender (`Male`/`Female`), and for SHS and SHTS students
+  Index No and Programme.
 - **Optional:** Date of Birth (`YYYY-MM-DD` or `DD/MM/YYYY`), Class, Residency (`Boarder`/`Day`),
   House, Dormitory, Room, Status, Guardian Name, Guardian Phone, Guardian Alt Phone,
   Second Parent Name, Second Parent Contact. When a

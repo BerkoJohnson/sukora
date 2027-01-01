@@ -742,14 +742,15 @@ class DeadAndMissingLinkTests(RoleFlowFixture):
                 if shown:
                     self.assertEqual(client.get(url).status_code, 200)
 
-    def test_links_without_an_icon_are_hidden_when_the_menu_is_collapsed(self):
+    def test_every_link_has_an_icon_and_stays_when_the_menu_is_collapsed(self):
         for role in (StaffRole.ADMIN, StaffRole.BURSAR):
             client = self.signed_in(self.staff(role.lower(), role))
             menu = self.sidebar(client.get(reverse("core:dashboard"), follow=True))
-            links = [tag for tag in re.findall(r"<a\b[^>]*>", menu) if "ml-7" in tag]
-            self.assertTrue(links)
-            for tag in links:
-                self.assertIn('x-show="!sidebarCollapsed"', tag)
+            links = re.findall(r"(<a\b[^>]*>)(.*?)</a>", menu, re.DOTALL)
+            self.assertTrue([tag for tag, _ in links if "ml-7" in tag])
+            for tag, inside in links:
+                self.assertIn("<svg", inside, tag)
+                self.assertNotIn('x-show="!sidebarCollapsed"', tag)
 
     def test_roll_call_corrections_are_linked(self):
         url = reverse("core:roll_call_corrections")

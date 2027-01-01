@@ -363,11 +363,11 @@ class SetupJourneyTests(ConsoleAuditTestCase):
 
         page = self.page(session, 9)
         self.assertNotContains(page, "Gender, Programme")
-        self.assertContains(page, "Repeat the Admission No there")
+        self.assertContains(page, "Index Number can be left empty")
         self.import_students(
             session,
-            "Admission No,Index Number,Full Name,Gender,Class\n"
-            "L1,L1,Ama Mensah,Female,P1\nL2,L2,Kofi Boateng,Male,P4B\n",
+            "Admission No,Full Name,Gender,Class\n"
+            "L1,Ama Mensah,Female,P1\nL2,Kofi Boateng,Male,P4B\n",
         )
         page = self.finish(session)
         self.assertContains(page, "Primary: 3 classes")

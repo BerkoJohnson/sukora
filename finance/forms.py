@@ -6,7 +6,7 @@ from django import forms
 from django.utils import timezone
 
 from core.models import AcademicTerm, ClassGroup, SchoolConfiguration, Student
-from core.services.school_levels import school_cohorts
+from core.services.school_levels import class_cohort, school_cohorts
 
 from .models import CashClosing, FeePrice, FeeRequest, Payment, PaymentMethod
 from .services import term_covers_class
@@ -124,6 +124,30 @@ class FeePriceForm(forms.ModelForm):
         ):
             self.add_error("fee_name", "This fee already has a price for these students.")
         return cleaned
+
+
+class ClassPriceForm(FeePriceForm):
+    """Add a price while billing, for the term and class on the screen."""
+
+    field_order = ("term", "fee_name", "amount", "level", "residency")
+
+    def __init__(self, *args, term, class_group, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.initial["term"] = term.pk
+        self.fields["term"].disabled = True
+        self.fields["term"].widget = forms.HiddenInput()
+        everyone = AcademicTerm.LevelChoice.ALL.value
+        cohort = class_cohort(class_group)
+        fits = (cohort.code, cohort.school_level, everyone) if cohort else (everyone,)
+        labels = dict(self.fields["level"].choices)
+        self.fields["level"].choices = [
+            (level, labels[level]) for level in fits if level in labels
+        ]
+        self.initial["level"] = self.fields["level"].choices[0][0]
+        self.fields["level"].help_text = (
+            "The price is for every class in the year you choose, not only "
+            f"{class_group.name}."
+        )
 
 
 class BillRunForm(forms.Form):

@@ -596,7 +596,8 @@ to finance and SMS reporting only.
 
 - Only an administrator sets prices. A price is for one term and can be narrowed to a school
   level, a class year, and day or boarding students. The closest match is used. Changing a
-  price does not change bills already sent.
+  price does not change bills already sent. Since 2027-01-01 a missing price can also be added
+  on the Bill a class page, by the same people.
 - The bursar has their own role, which opens the fees pages and nothing else. Administrators
   can do everything a bursar can.
 - Payments are entered by hand as cash, bank, or mobile money. Bank and mobile money need a
@@ -1124,12 +1125,12 @@ administrator, a code kept working after its sender left, and it did not ask for
   new person chooses only their name, username and password.
 - A code works once, for seven days. It stops when it is cancelled, when its sender is switched off or is no longer
   a Headmaster or administrator, and when the role, house or campus is no longer in use.
-- Wrong, used, expired and cancelled codes get the same answer. The website allows 30 tries in five minutes from
-  one connection; the app allows 10.
+- Wrong, used, expired and cancelled codes get the same answer. The website and the app each allow 60 tries in
+  five minutes from one connection.
 - **Headmaster and System Administrator accounts are never given by invitation.** Older codes for them have stopped.
 - In a school with campuses the sender must choose a campus or "All campuses". House staff follow their house.
   Older codes made without this choice have stopped.
-- A second Senior Housemaster cannot be invited.
+- A second Senior Housemaster could not be invited. Since `D42` one can.
 - Nobody can join while the subscription is read-only or the staff limit is reached.
 - A code is shown on screen once, or sent by SMS or email. A sent code is made at the moment of sending, only its
   hash is kept, and the SMS history shows it hidden. "Send again" makes a new code and stops the old one.
@@ -1234,6 +1235,81 @@ student will be away. A Form Master answers for the whole class and needs to kno
 
 ---
 
+## D42 — A school may have several Senior Housemasters
+
+- **Status:** Implemented
+- **Approved by:** Project owner (2026-12-28)
+- **Date:** 2026-12-28
+- **References:** `core/models.py` (`senior_housemasters_for`), `core/services/staff_invites.py`, migration
+  `core/0120_several_senior_housemasters_optional_index`, `core/test_senior_housemasters_and_index_numbers.py`
+
+**Old rule:** A school had one Senior Housemaster. A second account or invitation was refused.
+
+**New rule:** There is no limit.
+
+- Each one covers the campus on their account, or the whole school if they have none (`D11`).
+- Two on the same campus share one list, and the first to decide settles the request. One may approve a request the
+  other made, but never their own (`D37`).
+- The approval form, the "Routed to" note and the contact parents get on WhatsApp use the Senior Housemasters who
+  cover the student. Anyone whose account is switched off is left out.
+- When another is added, SUKORA names those the school already has, so that one who was replaced is not left active.
+- There is no split between boys and girls.
+- What a Senior Housemaster may do is unchanged.
+
+**Reason:** A school with several campuses, or with a Housemaster and a Housemistress in charge, could not record
+both. One of them had to share an account or do without.
+
+---
+
+## D43 — KG, Primary and JHS pupils may have no index number
+
+- **Status:** Implemented
+- **Approved by:** Project owner (2026-12-28)
+- **Date:** 2026-12-28
+- **References:** `core/models.py` (`needs_index_number`), `core/forms.py`, `core/services/student_import.py`,
+  `core/services/student_completeness.py`, migration `core/0120_several_senior_housemasters_optional_index`,
+  `core/test_senior_housemasters_and_index_numbers.py`
+
+**Old rule:** Every student needed an index number. Setup told basic schools to repeat the admission number.
+
+**New rule:** Only SHS and SHTS students need one.
+
+- The website, the mobile app and student lists follow the same rule. A list for a school with KG, Primary or JHS may
+  leave the column out.
+- A number that is given must still belong to one student only.
+- Moving a JHS pupil into an SHS or SHTS class on the student's record needs the number. A re-admission does not ask
+  for it, so staff must add it the next time they edit the record.
+- Numbers already saved are kept, including repeated admission numbers.
+
+**Reason:** The number comes from the BECE at the end of JHS. Younger pupils have none, and a made-up one looks real.
+
+---
+
+## D44 — New students get the school's next admission number
+
+- **Status:** Implemented
+- **Approved by:** Project owner (2027-01-01)
+- **Date:** 2027-01-01
+- **References:** `core/services/admission_numbers.py`, `core/forms.py` (`AdmissionNumberForm`,
+  `StudentRegistrationForm`), migration `core/0121_admission_numbers_and_invite_email_error`,
+  `core/test_admission_numbers.py`
+
+**Old rule:** Staff typed every admission number.
+
+**New rule:** A school can have the next number filled in. It is off until an administrator or the Headmaster turns it
+on in Configuration.
+
+- The school chooses what the numbers begin with, whether to include the year, how many digits, and where to start.
+- The next number follows the highest one already used with the same beginning. Students who have left are counted.
+- The year is the one the current academic year began in. Counting starts again at 1 each year.
+- Staff can change the number before saving. If the number filled in has just been used, the student gets the next free
+  one and the page says so. A number that staff typed is never swapped.
+- Student lists from Excel work as before, and numbers already saved do not change.
+
+**Reason:** Staff had to look up the last number used, and two people could pick the same one.
+
+---
+
 ## Role model
 
 The following role mapping is approved:
@@ -1244,7 +1320,7 @@ The following role mapping is approved:
 | System administrator | `ADMIN` role; runs the system, no final decisions once a Headmaster is named (`D36`) | Keep |
 | Assistant Head (Academics) | Own `ACADEMIC_HEAD` role; timetable, teaching and marks | Keep |
 | Assistant Head (Domestic) | Own `DOMESTIC_HEAD` role; boarding, override reviews, extra beds and emergency SMS (`D37`) | Keep |
-| Senior Housemaster | Own `SENIOR_HOUSEMASTER` role; approves exeats and authorizes emergencies in every house | Not the Headmaster's delegate; no override reviews (`D37`) |
+| Senior Housemaster | Own `SENIOR_HOUSEMASTER` role; approves exeats and authorizes emergencies in every house they cover. A school may have several (`D42`) | Not the Headmaster's delegate; no override reviews (`D37`) |
 | Medical / infirmary lead | Own `MEDICAL` role; medical passes, and the only role that opens the sick bay (`D39`) | Never `ADMIN` by default |
 | Counsellor | Own `COUNSELLOR` role; guidance cases only (`D31`) | Keep |
 | Bursar | Own `BURSAR` role; fees pages only (`D23`) | Keep; no price changes or approvals |

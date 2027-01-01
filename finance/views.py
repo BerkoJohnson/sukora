@@ -27,13 +27,18 @@ from core.permissions import (
     get_campus_scope,
     role_required,
 )
-from core.services.headmaster import has_final_say, require_final_say
+from core.services.headmaster import (
+    final_approver_name,
+    has_final_say,
+    require_final_say,
+)
 from core.views import paginate_queryset
 
 from . import services
 from .forms import (
     BillRunForm,
     CashClosingForm,
+    ClassPriceForm,
     FeePriceForm,
     FeeRequestForm,
     PaymentForm,
@@ -138,6 +143,21 @@ def prices_view(request):
     )
 
 
+def _save_price(request, form):
+    """Save the price typed in ``form``. Return it, or None after an error."""
+    if not form.is_valid():
+        return None
+    try:
+        price = services.save_price(
+            form.instance, fee_name=form.cleaned_data["fee_name"], actor=request.user
+        )
+    except ValidationError as error:
+        _add_errors(form, error)
+        return None
+    messages.success(request, "Price saved. Bills already sent stay the same.")
+    return price
+
+
 def _prices_url(term_pk):
     return f"{reverse('finance:fees_prices')}?term={term_pk}"
 
@@ -158,16 +178,8 @@ def price_form_view(request, price_pk=None):
         term = AcademicTerm.objects.filter(is_current=True).order_by("-start_date")
         initial["term"] = requested or term.values_list("pk", flat=True).first()
     form = FeePriceForm(request.POST or None, instance=price, initial=initial)
-    if request.method == "POST" and form.is_valid():
-        try:
-            price = services.save_price(
-                form.instance, fee_name=form.cleaned_data["fee_name"], actor=request.user
-            )
-        except ValidationError as error:
-            _add_errors(form, error)
-        else:
-            messages.success(request, "Price saved. Bills already sent stay the same.")
-            return redirect(_prices_url(price.term_id))
+    if request.method == "POST" and (saved := _save_price(request, form)):
+        return redirect(_prices_url(saved.term_id))
     return render(
         request,
         "finance/price_form.html",
@@ -194,7 +206,14 @@ def price_delete_view(request, price_pk):
 @role_required(*FINANCE_ROLES)
 @require_http_methods(["GET", "POST"])
 def bill_run_view(request):
-    """Preview a class from the address, then bill it from the preview."""
+    """Preview a class from the address, then bill it from the preview.
+
+    A missing price can be added here too. That form keeps the class and term in
+    the address, so the preview opens again with the new price.
+    """
+    adding_price = request.POST.get("action") == "add_price"
+    if adding_price:
+        require_final_say(request.user, "set fee prices")
     classes = (
         ClassGroup.objects.filter(
             pk__in=_enrolled(request.user).values("class_group_id")
@@ -202,7 +221,8 @@ def bill_run_view(request):
         .select_related("programme")
         .order_by("name")
     )
-    data = request.POST if request.method == "POST" else request.GET
+    billing = request.method == "POST" and not adding_price
+    data = request.POST if billing else request.GET
     form = BillRunForm(data if "class_group" in data else None, classes=classes)
     context = {"form": form}
     if form.is_bound and form.is_valid():
@@ -213,7 +233,17 @@ def bill_run_view(request):
             .filter(class_group=class_group)
             .order_by("full_name")
         )
-        if request.method == "POST":
+        if has_final_say(request.user):
+            price_form = ClassPriceForm(
+                request.POST if adding_price else None,
+                term=term,
+                class_group=class_group,
+                auto_id="price-%s",
+            )
+            if adding_price and _save_price(request, price_form):
+                return redirect(request.get_full_path())
+            context.update({"price_form": price_form, "fee_names": FeeItem.objects.all()})
+        if billing:
             try:
                 expected = Decimal(request.POST.get("expected_total", ""))
             except InvalidOperation:
@@ -244,6 +274,10 @@ def bill_run_view(request):
                 "class_group": class_group,
                 "new_count": sum(1 for row in previews if row.prices),
                 "total": sum((row.total for row in previews), services.ZERO),
+                "no_price": any(
+                    not row.prices and not row.already_billed for row in previews
+                ),
+                "price_setter": final_approver_name(),
             }
         )
     return render(request, "finance/bill_run.html", context)

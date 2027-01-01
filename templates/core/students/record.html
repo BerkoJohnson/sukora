@@ -42,7 +42,7 @@
       {% endif %}
       <div class="min-w-0 flex-1">
         <h2 class="text-lg font-bold text-slate-900">{{ student.full_name }}</h2>
-        <p class="mt-1 font-mono text-xs text-slate-500">Admission {{ student.admission_no }} · Index {{ student.index_number }}</p>
+        <p class="mt-1 font-mono text-xs text-slate-500">Admission {{ student.admission_no }}{% if student.index_number %} · Index {{ student.index_number }}{% endif %}</p>
         <p class="mt-1 text-xs text-slate-600">
           {% if student.uses_secondary_records %}{{ student.get_residency_display }} · {{ student.programme.name }}{% endif %}
           {% if student.class_group %}{% if student.uses_secondary_records %} · {% endif %}{{ student.class_group.name }}{% endif %}
@@ -158,7 +158,7 @@
         <dl class="grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-2 lg:grid-cols-3">
           <div><dt class="text-[10px] font-semibold uppercase text-slate-400">Full name</dt><dd class="mt-0.5 text-xs text-slate-800">{{ student.full_name }}</dd></div>
           <div><dt class="text-[10px] font-semibold uppercase text-slate-400">Admission number</dt><dd class="mt-0.5 text-xs text-slate-800">{{ student.admission_no }}</dd></div>
-          <div><dt class="text-[10px] font-semibold uppercase text-slate-400">Index number</dt><dd class="mt-0.5 text-xs text-slate-800">{{ student.index_number }}</dd></div>
+          <div><dt class="text-[10px] font-semibold uppercase text-slate-400">Index number</dt><dd class="mt-0.5 text-xs text-slate-800">{{ student.index_number|default:"Not recorded" }}</dd></div>
           <div><dt class="text-[10px] font-semibold uppercase text-slate-400">Gender</dt><dd class="mt-0.5 text-xs text-slate-800">{{ student.get_gender_display }}</dd></div>
           <div><dt class="text-[10px] font-semibold uppercase text-slate-400">Date of birth</dt><dd class="mt-0.5 text-xs text-slate-800">{{ student.date_of_birth|date:"d M Y"|default:"Not recorded" }}</dd></div>
           <div><dt class="text-[10px] font-semibold uppercase text-slate-400">Enrollment status</dt><dd class="mt-0.5 text-xs text-slate-800">{{ student.get_status_display }}</dd></div>

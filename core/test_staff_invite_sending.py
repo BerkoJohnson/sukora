@@ -1,6 +1,7 @@
 """Sending codes by text and email, and inviting many people at once (D38)."""
 
 import io
+import smtplib
 from contextlib import contextmanager
 from unittest.mock import patch
 
@@ -239,6 +240,36 @@ class EmailTests(SendingFixture):
         run_job()
         self.assertEqual(self.sending(), "sent")
 
+    def test_a_failed_email_says_why_without_the_raw_error(self):
+        self.ask(send_by="email")
+        for error, words in (
+            (smtplib.SMTPAuthenticationError(535, b"secret"), "refused SUKORA"),
+            (smtplib.SMTPServerDisconnected("secret"), "cut the connection"),
+            (TimeoutError("secret"), "could not be reached"),
+            (
+                smtplib.SMTPRecipientsRefused({"esi@school.test": (550, b"secret")}),
+                "refused this address",
+            ),
+            (
+                smtplib.SMTPRecipientsRefused({"esi@school.test": (450, b"secret")}),
+                "It was not sent.",
+            ),
+            (smtplib.SMTPDataError(550, b"secret"), "It was not sent."),
+        ):
+            with self.subTest(type(error).__name__), patch(
+                "core.services.staff_invites.EmailMultiAlternatives.send",
+                side_effect=error,
+            ), self.assertLogs("core.services.staff_invites"):
+                run_job()
+                page = self.signed_in(self.admin).get(reverse(PAGE))
+                self.assertIn(words, page.context["invites"][0].not_sent_reason)
+                self.assertContains(page, "Not sent")
+                self.assertNotContains(page, "secret")
+            self.again(StaffInvite.objects.get())
+        run_job()
+        self.assertEqual(self.sending(), "sent")
+        self.assertEqual(StaffInvite.objects.get().email_error, "")
+
     def test_email_is_not_offered_without_a_mail_service(self):
         with override_settings(EMAIL_BACKEND=CONSOLE):
             page = self.signed_in(self.admin).get(reverse(PAGE))
@@ -357,7 +388,7 @@ class UploadTests(SendingFixture):
             self.confirm()
         self.assertEqual(StaffInvite.objects.count(), 2)
 
-    def test_only_one_senior_housemaster_and_campuses_are_chosen(self):
+    def test_several_senior_housemasters_and_campuses_are_chosen(self):
         campus = Campus.objects.create(name="North", code="N")
         response = self.check(
             ("Ama Mensah", "Senior Housemaster", "0244123456", "", "", "All campuses"),
@@ -366,8 +397,7 @@ class UploadTests(SendingFixture):
             ("Kofi Annan", "Teacher", "0244123459", "", "", "north"),
         )
         problems = self.problems(response)
-        self.assertEqual((problems[0], problems[3]), ([], []))
-        self.assertIn("only one Senior Housemaster", problems[1][0])
+        self.assertEqual((problems[0], problems[1], problems[3]), ([], [], []))
         self.assertIn("Choose a campus", problems[2][0])
         rows = response.context["checked"].rows
         self.assertTrue(rows[0].details.all_campuses)

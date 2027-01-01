@@ -80,6 +80,7 @@
           {% if invite.status == 'accepted' %}<p class="mt-1 text-xs text-slate-500">Joined as @{{ invite.accepted_by.username|default:"a removed account" }} on {{ invite.accepted_at|date:"j M Y" }}</p>
           {% elif invite.status == 'open' %}<p class="mt-1 text-xs text-slate-500">Works until {{ invite.expires_at|date:"j M Y, H:i" }}</p>
           {% elif invite.stopped %}<p class="mt-1 text-xs text-slate-500">This code stopped because the sender can no longer invite staff, or the role, house or campus is no longer in use.</p>{% endif %}
+          {% if invite.status == 'open' and invite.not_sent_reason %}<p class="mt-1 text-xs font-medium text-rose-700">{{ invite.not_sent_reason }}</p>{% endif %}
         </div>
         <div class="flex shrink-0 flex-wrap items-center gap-2 sm:justify-end">
           {% if invite.status == 'open' %}

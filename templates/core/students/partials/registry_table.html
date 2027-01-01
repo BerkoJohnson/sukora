@@ -34,7 +34,7 @@
         </td>
         <td class="px-4 py-3">
           <div class="font-mono text-[11px] text-slate-700">{{ student.admission_no }}</div>
-          <div class="mt-1 font-mono text-[10px] text-slate-400">{{ student.index_number }}</div>
+          {% if student.index_number %}<div class="mt-1 font-mono text-[10px] text-slate-400">{{ student.index_number }}</div>{% endif %}
         </td>
         {% if school_has_secondary %}<td class="px-4 py-3 text-slate-600">{% if student.uses_secondary_records %}{{ student.get_residency_display }}{% else %}—{% endif %}</td>{% endif %}
         <td class="px-4 py-3 text-slate-600">

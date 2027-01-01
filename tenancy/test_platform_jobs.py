@@ -4,6 +4,7 @@ from unittest.mock import patch
 from django.core.management import call_command
 from django.test import TestCase
 from django.utils import timezone
+from django_pgschemas.schema import activate_public
 
 from core.tasks import process_platform_jobs as process_platform_jobs_task
 from tenancy.models import (
@@ -56,6 +57,8 @@ class PlatformJobTests(TestCase):
 
 class SubscriptionLifecycleJobTests(TestCase):
     def test_job_moves_an_ended_subscription_into_its_grace_period(self):
+        # Building the school's schema leaves it active for the tests that follow.
+        self.addCleanup(activate_public)
         tenant = Tenant.objects.create(
             name="Ended Subscription School",
             schema_name="ended_subscription_school",

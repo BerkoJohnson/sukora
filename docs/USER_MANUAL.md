@@ -163,9 +163,13 @@ roster, ask the Senior Housemaster or an administrator to cover the gate.
    and time are audited.
 6. For an accepted application, choose **Complete registration as student**.
    Applicant and guardian details are prefilled in the existing Student
-   Registration form. Confirm the school's admission and index numbers, class,
+   Registration form. Confirm the school's admission number, the index number (for SHS and SHTS only), class,
    residency and any boarding placement, then submit to create the final student
    record and link it to the application.
+
+**Fill in admission numbers automatically.** An administrator or the Headmaster opens
+**System Configuration → System Settings → Admission Numbers**, turns it on, and chooses what the numbers begin with. New
+students then get the next number, such as ATS-2027-001. You can still change it before saving.
 
 The workflow is staff-managed. It does not provide public submissions or
 document uploads. Do not enter sensitive medical or disciplinary details in an
@@ -198,6 +202,9 @@ price differs for them. Changing a price does not change bills already sent.
 **Bill a class.** Open **School Fees → Bill a class**, choose the class, term and pay-by date,
 then select **Preview bills**. Check the amounts before you select **Bill students**. Billing a
 class again adds only fees a student has not been billed for.
+
+If a price is missing, the person who sets prices can enter the fee and amount on the same page.
+It applies to every class in the year chosen, for that term. Everyone else is told who to ask.
 
 **Record a payment.** Find the student on the **School Fees** page, open their account and
 choose **Record payment**. Bank and mobile money payments need the reference. Check it against
