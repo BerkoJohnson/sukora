@@ -1,5 +1,6 @@
 """Keep PTA accounts inside the PTA portal."""
 
+from django.conf import settings
 from django.http import HttpResponse
 from django.shortcuts import redirect
 from django.urls import reverse
@@ -22,6 +23,15 @@ OPEN_ROUTES = frozenset(
 )
 
 
+def is_school_site() -> bool:
+    """False on the platform console and public website, which hold no school tables."""
+    if not settings.TENANCY_ENABLED:
+        return True
+    from django_pgschemas.schema import get_current_schema
+
+    return getattr(get_current_schema(), "schema_name", None) != "public"
+
+
 class PtaAccountMiddleware:
     def __init__(self, get_response):
         self.get_response = get_response
@@ -32,6 +42,8 @@ class PtaAccountMiddleware:
     def process_view(self, request, view_func, view_args, view_kwargs):
         match = getattr(request, "resolver_match", None)
         if match is None or "pta" in match.namespaces or match.url_name in OPEN_ROUTES:
+            return None
+        if not is_school_site():
             return None
         if not is_pta_account(getattr(request, "user", None)):
             return None

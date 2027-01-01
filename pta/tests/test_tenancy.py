@@ -31,7 +31,7 @@ class PtaTenantIsolationTests(PtaFixture, TransactionTestCase):
 
         suffix = uuid4().hex[:10]
         cls.tenants = []
-        for letter in ("a", "b"):
+        for letter in ("a", "b", "c"):
             schema = f"pta_{letter}_{suffix}"
             call_command(
                 "provision_school",
@@ -70,7 +70,7 @@ class PtaTenantIsolationTests(PtaFixture, TransactionTestCase):
         activate_public()
 
     def test_pta_records_stay_in_their_own_school(self):
-        first, second = self.tenants
+        first, second = self.tenants[:2]
         with first:
             self.set_up_school()
             self.open_due()
@@ -87,3 +87,16 @@ class PtaTenantIsolationTests(PtaFixture, TransactionTestCase):
         with first:
             self.assertEqual(money.balances()[CASH], Decimal("50.00"))
             self.assertEqual(PtaOfficer.objects.count(), 3)
+
+    def test_a_pta_login_is_kept_out_of_the_school_on_its_own_address(self):
+        school = self.tenants[2]
+        host = school.domains.get().domain
+        # A new school stays switched off until its setup is finished.
+        type(school).objects.filter(pk=school.pk).update(is_active=True)
+        with school:
+            self.set_up_school()
+            self.client.force_login(self.treasurer.user)
+        page = self.client.get("/students/", headers={"host": host}, secure=True)
+        self.assertRedirects(page, "/pta/", fetch_redirect_response=False)
+        page = self.client.get("/pta/", headers={"host": host}, secure=True)
+        self.assertEqual(page.status_code, 200)
