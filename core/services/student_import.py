@@ -388,6 +388,8 @@ def validate_student_roster(
                 if auto_admission_from_index
                 else REQUIRED_COLUMNS
             )
+            if school_configuration.has_basic_levels and not auto_admission_from_index:
+                required_cols = required_cols - {"index_number"}
             if set(school_configuration.enabled_levels or ()) & SECONDARY_SCHOOL_LEVELS:
                 required_cols = required_cols | {"programme"}
             missing = required_cols - available

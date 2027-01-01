@@ -51,6 +51,7 @@ from .models import (
     SchoolLevel,
     SCHOOL_LEVEL_GRADE_BOUNDS,
     BASIC_SCHOOL_LEVELS,
+    INDEX_NUMBER_NEEDED,
     SECONDARY_SCHOOL_LEVELS,
     AcademicPeriod,
     DisciplinaryRecord,
@@ -72,6 +73,8 @@ from .models import (
     ClassWork,
     Examination,
     get_user_profile,
+    needs_index_number,
+    senior_housemasters_for,
     staff_role_choices,
     staff_role_label,
     AuditEvent,
@@ -922,14 +925,17 @@ class ExeatApprovalForm(forms.ModelForm):
 
         # 2. Scope the approving Housemaster dropdown to valid signatories only:
         #    * the student's own assigned Housemaster(s) for their house
-        #    * the (one and only) Senior Housemaster (school-wide authority)
-        eligible_qs = HouseMaster.objects.select_related("house")
+        #    * the Senior Housemasters who cover the student's campus (D42)
+        eligible_qs = HouseMaster.objects.select_related(
+            "house", "user__profile__campus"
+        )
         if student is not None:
-            student_house_id = student.house_id if student.house_id else None
-            eligible_qs = eligible_qs.filter(
-                models.Q(is_senior_housemaster=True)
-                | models.Q(house_id=student_house_id)
-            )
+            allowed = models.Q(pk__in=senior_housemasters_for(student).values("pk"))
+            if student.house_id:
+                allowed |= models.Q(
+                    house_id=student.house_id, is_senior_housemaster=False
+                )
+            eligible_qs = eligible_qs.filter(allowed)
         eligible_qs = eligible_qs.order_by("-is_senior_housemaster", "full_name")
         self.fields["approved_by"].queryset = eligible_qs
 
@@ -1702,6 +1708,13 @@ class StudentRegistrationForm(BirthDateMixin, CampusFieldMixin, forms.ModelForm)
             selected_group and selected_group.school_level in BASIC_SCHOOL_LEVELS
         )
         self.has_basic_levels = configuration.has_basic_levels
+        # clean() decides once the class is known (D43).
+        self.fields["index_number"].required = not self.has_basic_levels
+        self.fields["index_number"].help_text = (
+            "Leave empty for a KG, Primary or JHS pupil who has none."
+            if self.has_basic_levels
+            else ""
+        )
         self.fields["programme"].required = not is_basic_class
         if self.has_basic_levels:
             self.fields["programme"].error_messages["required"] = (
@@ -1927,6 +1940,12 @@ class StudentRegistrationForm(BirthDateMixin, CampusFieldMixin, forms.ModelForm)
                 "room",
                 "Assign this boarding student to a room in the selected dormitory.",
             )
+        if (
+            not cleaned_data.get("index_number")
+            and "index_number" not in self.errors
+            and needs_index_number(cleaned_data.get("class_group"))
+        ):
+            self.add_error("index_number", INDEX_NUMBER_NEEDED)
         for field_name in ("admission_no", "index_number"):
             value = (cleaned_data.get(field_name) or "").strip()
             matches = Student.objects.filter(**{f"{field_name}__iexact": value})
@@ -3614,17 +3633,6 @@ class StaffAccountForm(forms.Form):
                 cleaned_data["department"] = None
 
             cleaned_data["is_teacher"] = is_teacher
-
-        if role == StaffRole.SENIOR_HOUSEMASTER:
-            existing_shm = HouseMaster.objects.filter(is_senior_housemaster=True)
-            if self.editing_user is not None:
-                existing_shm = existing_shm.exclude(user=self.editing_user)
-            if existing_shm.exists():
-                holder = existing_shm.first()
-                self.add_error(
-                    "role",
-                    f"A Senior Housemaster already exists ({holder.full_name}). Reassign or unmark the active Senior Housemaster first.",
-                )
 
         if role in {StaffRole.HOUSEMASTER, StaffRole.HOUSE_TUTOR}:
             if not house and dormitories:

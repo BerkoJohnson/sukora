@@ -729,7 +729,8 @@ an `Idempotency-Key`. Both endpoints are restricted to admins and senior
 housemasters.
 
 `GET /students/<id>/id-card/` returns the nested student summary (including
-`admission_no` and `index_number`), `public_token`, `public_token_expires_at`,
+`admission_no` and `index_number`, which is `""` for a KG, Primary or JHS pupil
+without one), `public_token`, `public_token_expires_at`,
 `public_qr_url`, and `layouts`. It does not return a separate card number or
 issue date, and the student model stores neither. Card issuance and reissue
 metadata beyond QR rotation are not implemented.

@@ -96,7 +96,7 @@ Do not use this as a second task plan or copy unrelated task details into it.
 - `create_basic_classes` only adds classes. Going from one class to more renames `P4` to `P4A`, so its students stay in it.
 - `save_onboarding_calendar` saves one `ALL` term, or one term per level when a combined school sends `secondary_term`. It replaces the active terms.
 - `missing_setup_fields` guards the console and the platform API. The job itself does not check, so a setup queued without levels becomes an SHS.
-- Known gap: `Student.index_number` is required and unique, so KG and Primary pupils need one too. Step 9 tells the operator to repeat the admission number.
+- Index numbers are optional below SHS (`D43`), so step 9 accepts a list without that column for basic and combined schools.
 - `platform_console/tests/test_onboarding_levels.py` takes five kinds of school from step 1 to activation in one real schema (tenancy settings).
 
 ## Platform Console Pages — `D30` (2026-12-24)
@@ -1968,3 +1968,11 @@ core.test_htmx_event_contract` → `Ran 77 tests — OK`. `manage.py check` clea
 - `recurring_line_items()` in `tenancy/services/invoicing.py` prices both the setup quote and the invoice. Never price a plan anywhere else.
 - `generate_invoice` refuses any period that overlaps an invoice that is not cancelled. An invoice with nothing to pay becomes Paid when issued.
 - Tests: `core.test_remaining_audit_fixes`, `tenancy.test_services_onboarding`, `tenancy.test_services_invoicing`.
+
+## Several Senior Housemasters and Optional Index Numbers (2026-12-28, D42 and D43)
+- Never pick a Senior Housemaster with `.first()` on all of them. `senior_housemasters_for(student)` in `core/models.py` lists those who cover the student, their own campus first.
+- `senior_housemaster_notice()` in `core/services/staff_invites.py` names the current ones when another is added. Nothing refuses a second one.
+- `Student.index_number` is `""` when there is none, never `None`. `unique_student_index_number` ignores empty ones.
+- `needs_index_number(class_group)` is the only level check. `Student.clean_fields` applies it to new students only, imports included, so that other saves are never stopped by it. `StudentRegistrationForm` applies it to edits too.
+- Migration `0120` cannot be undone once a school has two Senior Housemasters or two pupils without a number.
+- Tests: `core.test_senior_housemasters_and_index_numbers`.

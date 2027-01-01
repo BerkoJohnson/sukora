@@ -357,7 +357,7 @@ class UploadTests(SendingFixture):
             self.confirm()
         self.assertEqual(StaffInvite.objects.count(), 2)
 
-    def test_only_one_senior_housemaster_and_campuses_are_chosen(self):
+    def test_several_senior_housemasters_and_campuses_are_chosen(self):
         campus = Campus.objects.create(name="North", code="N")
         response = self.check(
             ("Ama Mensah", "Senior Housemaster", "0244123456", "", "", "All campuses"),
@@ -366,8 +366,7 @@ class UploadTests(SendingFixture):
             ("Kofi Annan", "Teacher", "0244123459", "", "", "north"),
         )
         problems = self.problems(response)
-        self.assertEqual((problems[0], problems[3]), ([], []))
-        self.assertIn("only one Senior Housemaster", problems[1][0])
+        self.assertEqual((problems[0], problems[1], problems[3]), ([], [], []))
         self.assertIn("Choose a campus", problems[2][0])
         rows = response.context["checked"].rows
         self.assertTrue(rows[0].details.all_campuses)

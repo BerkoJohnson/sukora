@@ -18,7 +18,7 @@ from django.views.decorators.http import (
 )
 
 from core.forms import StaffInviteForm, StaffInviteUploadForm, StaffJoinForm
-from core.models import StaffInvite, staff_role_label
+from core.models import StaffInvite, StaffRole, staff_role_label
 from core.permissions import ADMIN_ROLES, role_required
 from core.services.staff_invite_import import (
     MOST_PEOPLE,
@@ -44,6 +44,7 @@ from core.services.staff_invites import (
     school_has_campuses,
     send_again,
     send_by_choices,
+    senior_housemaster_notice,
     usual_sms_count,
 )
 from core.throttling import RateLimitUnavailable, client_ip, is_rate_limited
@@ -76,6 +77,7 @@ def staff_invites_view(request):
     form_options = {"role_choices": roles, "send_by_choices": send_by_choices()}
     form = StaffInviteForm(request.POST or None, **form_options)
     new_invite = new_code = None
+    senior_notice = ""
     if request.method == "POST" and form.is_valid():
         # Every field of the form is also a field of the invitation.
         details = InviteDetails(**form.cleaned_data)
@@ -86,12 +88,17 @@ def staff_invites_view(request):
         except ValidationError as error:
             form.add_error(None, error)
         else:
+            if invite.role == StaffRole.SENIOR_HOUSEMASTER:
+                senior_notice = senior_housemaster_notice()
             if new_code is None:
                 messages.success(
-                    request, f"The invitation is on its way to {_sent_to(invite)}."
+                    request,
+                    f"The invitation is on its way to {_sent_to(invite)}.{senior_notice}",
                 )
                 return redirect("core:staff_invites")
             # The code is not saved anywhere, so it is shown in this one answer.
+            if senior_notice:
+                messages.info(request, senior_notice.strip())
             new_invite = attach_status([invite])[0]
             form = StaffInviteForm(**form_options)
 
@@ -200,8 +207,13 @@ def staff_invites_upload_view(request):
             waiting["rows"], send_first, actor=request.user, join_url=join_url
         )
         if checked.ready:
+            invites_senior = any(
+                row.details.role == StaffRole.SENIOR_HOUSEMASTER for row in checked.rows
+            )
             messages.success(
-                request, f"{len(checked.rows)} invitations are on their way."
+                request,
+                f"{len(checked.rows)} invitations are on their way."
+                f"{senior_housemaster_notice() if invites_senior else ''}",
             )
             return redirect("core:staff_invites")
     elif action == "check":

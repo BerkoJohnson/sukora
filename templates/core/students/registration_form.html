@@ -265,7 +265,7 @@
           <!-- Index Number -->
           <div>
             <label for="{{ form.index_number.id_for_label }}" class="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
-              {{ form.index_number.label }} <span class="text-rose-600">*</span>
+              {{ form.index_number.label }}{% if not form.has_basic_levels %} <span class="text-rose-600">*</span>{% endif %}
             </label>
             {{ form.index_number }}
             {% if form.index_number.help_text %}
@@ -887,12 +887,19 @@
         this.updateSummary();
       },
 
+      // Only the server knows which basic-level pupils may leave the index number out.
+      stepOneFields(form) {
+        const names = ["admission_no", "full_name", "gender"];
+        if (!("hasBasicLevels" in form.dataset)) names.splice(1, 0, "index_number");
+        return names;
+      },
+
       checkStepComplete(step) {
         const form = document.getElementById("student-registration-form");
         if (!form) return false;
 
         if (step === 1) {
-          for (const name of ["admission_no", "index_number", "full_name", "gender"]) {
+          for (const name of this.stepOneFields(form)) {
             const el = form.elements.namedItem(name);
             if (!el || !el.value || !el.value.trim()) return false;
           }
@@ -957,7 +964,7 @@
         if (!form) return true;
 
         if (step === 1) {
-          for (const name of ["admission_no", "index_number", "full_name", "gender"]) {
+          for (const name of this.stepOneFields(form)) {
             const el = form.elements.namedItem(name);
             if (el && !el.disabled) {
               if (!el.value || !el.value.trim() || !el.checkValidity()) {

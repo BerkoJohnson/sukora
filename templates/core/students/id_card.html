@@ -384,7 +384,7 @@
             {% endif %}
             <dl class="crest-student-fields">
               <div><dt>Admission No.</dt><dd>{{ student.admission_no }}</dd></div>
-              <div><dt>Index No.</dt><dd>{{ student.index_number }}</dd></div>
+              {% if student.index_number %}<div><dt>Index No.</dt><dd>{{ student.index_number }}</dd></div>{% endif %}
               <div><dt>Class</dt><dd>{{ student.class_group.name|default:"—" }}</dd></div>
               {% if student.uses_secondary_records %}
               <div><dt>House</dt><dd>{{ student.house.name|default:"—" }}</dd></div>
@@ -446,7 +446,7 @@
             {% endif %}
             <dl class="mt-2 grid grid-cols-2 gap-x-2 gap-y-1 text-[8px] leading-tight">
               <div><dt class="font-bold uppercase text-slate-400">Admission No.</dt><dd class="mt-0.5 font-semibold">{{ student.admission_no }}</dd></div>
-              <div><dt class="font-bold uppercase text-slate-400">Index No.</dt><dd class="mt-0.5 font-semibold">{{ student.index_number }}</dd></div>
+              {% if student.index_number %}<div><dt class="font-bold uppercase text-slate-400">Index No.</dt><dd class="mt-0.5 font-semibold">{{ student.index_number }}</dd></div>{% endif %}
               <div><dt class="font-bold uppercase text-slate-400">Class</dt><dd class="mt-0.5 font-semibold">{{ student.class_group.name|default:"—" }}</dd></div>
               {% if student.uses_secondary_records %}
               <div><dt class="font-bold uppercase text-slate-400">House</dt><dd class="mt-0.5 truncate font-semibold">{{ student.house.name|default:"—" }}</dd></div>

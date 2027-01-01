@@ -14,7 +14,7 @@ from openpyxl import Workbook, load_workbook
 from openpyxl.styles import Font
 from openpyxl.utils.exceptions import InvalidFileException
 
-from core.models import Campus, House, StaffInvite, StaffRole, UserProfile
+from core.models import Campus, House, StaffInvite, UserProfile
 from core.services.sms import sms_segment_count
 from core.services.sms_optout import opted_out_numbers
 from core.services.staff_invites import (
@@ -342,11 +342,6 @@ def _check_repeats(rows):
                 row.problems.append(f"A staff member already uses this {label}.")
             elif value in invited:
                 row.problems.append(f"This {label} already has an open invitation.")
-    seniors = [
-        row for row in rows if row.details.role == StaffRole.SENIOR_HOUSEMASTER
-    ]
-    for row in seniors[1:]:
-        row.problems.append("A school has only one Senior Housemaster.")
 
 
 def _check_staff_limit(checked):

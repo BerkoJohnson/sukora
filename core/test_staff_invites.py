@@ -126,18 +126,18 @@ class InvitePageTests(InviteFixture):
         self.assertContains(response, "Enter a full phone number")
         self.assertFalse(StaffInvite.objects.exists())
 
-    def test_there_is_only_one_senior_housemaster(self):
+    def test_a_second_senior_housemaster_may_join(self):
         details = {"role": StaffRole.SENIOR_HOUSEMASTER, "phone_number": "0244123456"}
         _, code = self.invite(**details)
-        with self.assertRaises(ValidationError):
-            self.invite(**details)
+        self.invite(**{**details, "phone_number": "0244123457"})
         HouseMaster.objects.create(
             full_name="First", staff_id="S1", phone_number="+233244000000",
             is_senior_housemaster=True,
         )
-        response = self.join(code)
-        self.assertContains(response, "already has a Senior Housemaster")
-        self.assertFalse(User.objects.filter(username="esi").exists())
+        self.join(code)
+        self.assertTrue(
+            HouseMaster.objects.get(user__username="esi").is_senior_housemaster
+        )
 
     def test_cancelling_stops_the_code_and_is_recorded(self):
         invite, code = self.invite(first_name="Esi")

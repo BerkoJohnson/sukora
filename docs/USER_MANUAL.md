@@ -163,7 +163,7 @@ roster, ask the Senior Housemaster or an administrator to cover the gate.
    and time are audited.
 6. For an accepted application, choose **Complete registration as student**.
    Applicant and guardian details are prefilled in the existing Student
-   Registration form. Confirm the school's admission and index numbers, class,
+   Registration form. Confirm the school's admission number, the index number (for SHS and SHTS only), class,
    residency and any boarding placement, then submit to create the final student
    record and link it to the application.
 

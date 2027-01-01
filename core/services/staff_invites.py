@@ -70,9 +70,6 @@ NOT_INVITED_MESSAGE = (
 STAFF_LIMIT_MESSAGE = (
     "This school has reached its staff limit. Ask the school office for help."
 )
-SENIOR_TAKEN_MESSAGE = (
-    "This school already has a Senior Housemaster, or an open invitation for one."
-)
 
 
 class InvalidCode(Exception):
@@ -242,17 +239,23 @@ def sending_state(invite):
 # ---------------------------------------------------------------------------
 # Making an invitation
 # ---------------------------------------------------------------------------
-def senior_housemaster_taken(exclude=None):
-    invites = open_invites().filter(role=StaffRole.SENIOR_HOUSEMASTER)
-    if exclude is not None:
-        invites = invites.exclude(pk=exclude.pk)
+def senior_housemaster_notice():
+    """Name today's Senior Housemasters, so one who was replaced is not forgotten."""
+    names = list(
+        HouseMaster.objects.filter(is_senior_housemaster=True)
+        .exclude(user__is_active=False)
+        .values_list("full_name", flat=True)
+    )
+    if not names:
+        return ""
     return (
-        HouseMaster.objects.filter(is_senior_housemaster=True).exists()
-        or invites.exists()
+        f" This school already has a Senior Housemaster ({', '.join(names)}). If "
+        "the new one takes over from someone, change that person's role in Staff "
+        "Accounts."
     )
 
 
-def check_details(details, *, replacing=None):
+def check_details(details):
     """Tidy the details in place and raise every problem, named by field."""
     errors = {}
     for name, longest in (
@@ -267,10 +270,6 @@ def check_details(details, *, replacing=None):
         errors["role"] = NOT_INVITED_MESSAGE
     elif details.role not in dict(invite_role_choices()):
         errors["role"] = "Choose a valid staff role."
-    elif details.role == StaffRole.SENIOR_HOUSEMASTER and senior_housemaster_taken(
-        exclude=replacing
-    ):
-        errors["role"] = SENIOR_TAKEN_MESSAGE
 
     if details.role in HOUSE_ROLES:
         # House staff follow the campus of their house.
@@ -381,7 +380,7 @@ def send_again(invite, *, actor, join_url):
     if sending_state(invite) == "waiting":
         raise ValidationError("This invitation is already waiting to be sent.")
     try:
-        check_details(_details_of(invite), replacing=invite)
+        check_details(_details_of(invite))
     except ValidationError as error:
         raise ValidationError(error.messages) from error
     if invite.send_by == SendBy.SMS:
@@ -674,10 +673,6 @@ def join_school(
         raise ValidationError(errors)
 
     senior = invite.role == StaffRole.SENIOR_HOUSEMASTER
-    if senior and HouseMaster.objects.filter(is_senior_housemaster=True).exists():
-        raise ValidationError(
-            "This school already has a Senior Housemaster. Ask the school office for help."
-        )
 
     user.set_password(password)
     try:

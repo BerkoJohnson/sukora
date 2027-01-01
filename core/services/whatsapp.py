@@ -16,6 +16,7 @@ from django.utils import timezone
 from django_pgschemas.schema import get_current_schema
 
 from core.models import (
+    senior_housemasters_for,
     ClassYear,
     AuditEvent,
     Exeat,
@@ -1095,11 +1096,6 @@ def _build_housemaster_contact_reply(students: list[Student]) -> str:
     ):
         housemasters_by_house.setdefault(hm.house_id, []).append(hm)
 
-    senior_hm = (
-        HouseMaster.objects.filter(is_senior_housemaster=True)
-        .select_related("user__profile")
-        .first()
-    )
     school_config = SchoolConfiguration.get_solo()
     school_phone = (school_config.contact_number or "").strip()
 
@@ -1116,7 +1112,8 @@ def _build_housemaster_contact_reply(students: list[Student]) -> str:
             contact_lines.append(
                 f"{hm.full_name}" + (f" ({phone})" if phone else "")
             )
-        if not contact_lines and senior_hm:
+        senior_hm = None if contact_lines else senior_housemasters_for(student).first()
+        if senior_hm:
             phone = (senior_hm.phone_number or "").strip()
             contact_lines.append(
                 f"Senior Housemaster {senior_hm.full_name}" + (f" ({phone})" if phone else "")

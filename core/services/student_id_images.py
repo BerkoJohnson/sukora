@@ -308,6 +308,8 @@ def _draw_student_fields(draw, fonts, student, start_x, start_y, columns, colors
         ("CLASS", student.class_group.name if student.class_group else "—"),
         ("HOUSE", student.house.name if student.house else "—"),
     )
+    if not student.index_number:
+        fields = (fields[0], *fields[2:])
     for index, (label, value) in enumerate(fields):
         x = start_x + (index % columns) * column_width
         y = start_y + (index // columns) * 91

@@ -62,6 +62,7 @@ SCHOOL_LEVEL_GRADE_BOUNDS = {
 }
 BASIC_SCHOOL_LEVELS = frozenset({SchoolLevel.KG, SchoolLevel.PRIMARY, SchoolLevel.JHS})
 SECONDARY_SCHOOL_LEVELS = frozenset({SchoolLevel.SHS, SchoolLevel.SHTS})
+INDEX_NUMBER_NEEDED = "SHS and SHTS students need an index number."
 SCHOOL_RESIDENCY_MODES = (
     ("day", "Day"),
     ("boarding", "Boarding"),
@@ -1424,7 +1425,7 @@ class HouseMaster(BaseModel):
         null=True,
         blank=True,
         related_name="housemasters",
-        help_text="House assigned to this master. Senior Housemaster can be left blank for school-wide oversight.",
+        help_text="House assigned to this master. A Senior Housemaster can be left blank to oversee every house on their campus.",
     )
     assigned_dormitory = models.ForeignKey(
         Dormitory,
@@ -1435,18 +1436,11 @@ class HouseMaster(BaseModel):
     )
     is_senior_housemaster = models.BooleanField(
         default=False,
-        help_text="Designates the Senior Housemaster. Only one staff member can hold this title.",
+        help_text="Designates a Senior Housemaster. A school may have more than one (D42).",
     )
 
     class Meta:
         ordering = ["full_name"]
-        constraints = [
-            models.UniqueConstraint(
-                fields=["is_senior_housemaster"],
-                condition=models.Q(is_senior_housemaster=True),
-                name="unique_senior_housemaster",
-            )
-        ]
 
     def clean(self):
         super().clean()
@@ -1456,20 +1450,7 @@ class HouseMaster(BaseModel):
                 {"house": "Regular Housemasters must be assigned to a specific House."}
             )
 
-        # 2. Guarantee only one Senior Housemaster exists across the institution
-        if self.is_senior_housemaster:
-            existing = HouseMaster.objects.filter(is_senior_housemaster=True).exclude(
-                pk=self.pk
-            )
-            if existing.exists():
-                raise ValidationError(
-                    {
-                        "is_senior_housemaster": f"A Senior Housemaster already exists ({existing.first().full_name}). "
-                        f"Unmark the active Senior Housemaster before assigning a new one."
-                    }
-                )
-
-        # 3. Ensure assigned dormitory belongs to the selected House (if both are selected)
+        # 2. Ensure assigned dormitory belongs to the selected House (if both are selected)
         if (
             self.assigned_dormitory
             and self.house
@@ -1518,9 +1499,46 @@ class HouseMaster(BaseModel):
 
     def __str__(self):
         if self.is_senior_housemaster:
-            house_str = f" ({self.house.name})" if self.house else " (School-Wide)"
-            return f"{self.full_name} - Senior Housemaster{house_str}"
+            profile = get_user_profile(self.user) if self.user_id else None
+            campus = profile.campus if profile and profile.campus_id else None
+            covers = self.house or campus
+            covers_label = covers.name if covers else "School-Wide"
+            return f"{self.full_name} - Senior Housemaster ({covers_label})"
         return f"{self.full_name} ({self.house.name if self.house else 'Unassigned'})"
+
+
+def senior_housemasters_for(student):
+    """Senior Housemasters who cover this student, their own campus first (D42).
+
+    Someone with no campus covers the whole school. Anyone whose login is switched
+    off is left out, because they have probably left.
+    """
+    campus_id = student.campus_id or (
+        student.house.campus_id if student.house_id else None
+    )
+    covers = Q(user__isnull=True) | Q(user__profile__campus__isnull=True)
+    if campus_id:
+        covers |= Q(user__profile__campus_id=campus_id)
+    return (
+        HouseMaster.objects.filter(covers, is_senior_housemaster=True)
+        .exclude(user__is_active=False)
+        .select_related("user__profile")
+        .order_by(
+            models.F("user__profile__campus_id").asc(nulls_last=True), "full_name"
+        )
+    )
+
+
+def needs_index_number(class_group):
+    """Whether a student in this class must have an index number (D43).
+
+    The number comes from the BECE, so KG, Primary and JHS pupils may have none.
+    """
+    if class_group and class_group.school_level:
+        return class_group.school_level in SECONDARY_SCHOOL_LEVELS
+    if class_group and class_group.form_level:
+        return True
+    return SchoolConfiguration.for_levels().has_secondary_levels
 
 
 class ClassGroup(BaseModel):
@@ -1771,7 +1789,12 @@ class Student(BaseModel):
     )
 
     admission_no = models.CharField(max_length=30, unique=True, db_index=True)
-    index_number = models.CharField(max_length=20, unique=True, db_index=True)
+    index_number = models.CharField(
+        max_length=20,
+        blank=True,
+        db_index=True,
+        help_text="Needed for SHS and SHTS students only (D43).",
+    )
     public_token = models.UUIDField(
         default=uuid.uuid4,
         unique=True,
@@ -1922,7 +1945,31 @@ class Student(BaseModel):
                 ),
                 name="unique_active_boarder_bed",
             ),
+            models.UniqueConstraint(
+                fields=("index_number",),
+                condition=~models.Q(index_number=""),
+                name="unique_student_index_number",
+                violation_error_message="Another student already has this index number.",
+            ),
         ]
+
+    def clean_fields(self, exclude=None):
+        errors = {}
+        try:
+            super().clean_fields(exclude=exclude)
+        except ValidationError as error:
+            errors = error.update_error_dict(errors)
+        # Only for a new student (D43). The student form asks on every edit, and
+        # other changes, such as a re-admission, must not be stopped by this.
+        if (
+            self._state.adding
+            and "index_number" not in (exclude or ())
+            and not self.index_number
+            and needs_index_number(self.class_group if self.class_group_id else None)
+        ):
+            errors["index_number"] = [INDEX_NUMBER_NEEDED]
+        if errors:
+            raise ValidationError(errors)
 
     def _refuse_blocked_guardians(self):
         """Keep a person blocked for this child from becoming their guardian."""

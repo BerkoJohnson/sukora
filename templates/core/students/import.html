@@ -42,7 +42,8 @@
         <summary class="cursor-pointer font-semibold text-slate-800">Import requirements and rules</summary>
         <ul class="mt-3 list-disc space-y-1.5 pl-5">
         <li>Use the downloadable CSV template for supported column headings.</li>
-        <li>Required columns: Admission No., Index Number, Full Name{% if school_has_secondary %}, Gender, and Programme{% else %} and Gender{% endif %}.</li>
+        <li>Required columns: Admission No.,{% if not school_has_basic %} Index Number,{% endif %} Full Name{% if school_has_secondary %}, Gender, and Programme{% else %} and Gender{% endif %}.</li>
+        {% if school_has_basic %}<li>Index Number can be left empty for KG, Primary and JHS pupils.{% if school_has_secondary %} SHS and SHTS students need one.{% endif %}</li>{% endif %}
         {% if school_has_secondary %}
         <li>Boarding students need an existing House. Leave Dormitory blank to assign a gender-compatible block automatically; if the house has multiple matching blocks, the least-occupied block is selected, with ties broken randomly. A specified dormitory is preserved and validated.</li>
         {% endif %}
