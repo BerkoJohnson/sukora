@@ -4,6 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 from decimal import Decimal
 from unittest.mock import patch
+from urllib.parse import urlencode
 from uuid import uuid4
 
 from django.conf import settings
@@ -722,6 +723,65 @@ class AccessTests(FinanceTestCase):
         for url in (base, base + "?bill=nonsense", base.replace("discount", "other")):
             with self.subTest(url=url):
                 self.assertEqual(self.client.get(url).status_code, 404)
+
+    def bill_page(self, **changes):
+        values = {
+            "term": self.term.pk,
+            "class_group": self.class_group.pk,
+            "due_on": self.today.isoformat(),
+            **changes,
+        }
+        return f"{reverse('finance:fees_bill_run')}?{urlencode(values)}"
+
+    def test_a_missing_price_is_added_while_billing(self):
+        FeePrice.objects.all().delete()
+        self.make_student("FEE-002")
+        url = self.bill_page()
+        self.client.force_login(self.admin)
+        page = self.client.get(url)
+        self.assertContains(page, "Some students have no price yet")
+        self.assertContains(page, 'name="amount"')
+        # The class year comes first, so a price is never school-wide by accident.
+        self.assertEqual(page.context["price_form"].initial["level"], "SHS1")
+
+        price = {
+            "action": "add_price", "fee_name": "Tuition", "level": "SHS1",
+            "residency": "", "amount": "350.00",
+        }
+        later = self.later_term()
+        response = self.client.post(url, {**price, "term": later.pk})
+        self.assertRedirects(response, url)
+        saved = FeePrice.objects.get()
+        self.assertEqual((saved.term, saved.amount), (self.term, Decimal("350.00")))
+        # The first student already has a bill for this fee.
+        self.assertEqual(self.client.get(url).context["new_count"], 1)
+        self.assertEqual(StudentBill.objects.count(), 1, "nothing is billed yet")
+
+        page = self.client.post(url, price)
+        self.assertContains(page, "already has a price")
+        self.assertContains(
+            self.client.post(url, {**price, "fee_name": "PTA", "amount": "0"}),
+            "greater than or equal to 0.01",
+        )
+        self.assertEqual(FeePrice.objects.count(), 1)
+
+    def test_only_those_who_set_prices_can_add_one_while_billing(self):
+        FeePrice.objects.all().delete()
+        self.make_student("FEE-002")
+        url = self.bill_page()
+        price = {
+            "action": "add_price", "fee_name": "Tuition", "level": "SHS1",
+            "residency": "", "amount": "1.00",
+        }
+        create_staff("fees-head", role=StaffRole.HEADMASTER)
+        for user in (self.bursar, self.admin):
+            with self.subTest(user.username):
+                self.client.force_login(user)
+                page = self.client.get(url)
+                self.assertNotContains(page, 'name="amount"')
+                self.assertContains(page, "Ask the Headmaster to add it")
+                self.assertEqual(self.client.post(url, price).status_code, 403)
+        self.assertFalse(FeePrice.objects.exists())
 
     def test_a_term_with_bills_cannot_be_removed(self):
         AcademicTerm.objects.filter(pk=self.term.pk).update(is_current=False)

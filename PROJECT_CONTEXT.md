@@ -1976,3 +1976,13 @@ core.test_htmx_event_contract` → `Ran 77 tests — OK`. `manage.py check` clea
 - `needs_index_number(class_group)` is the only level check. `Student.clean_fields` applies it to new students only, imports included, so that other saves are never stopped by it. `StudentRegistrationForm` applies it to edits too.
 - Migration `0120` cannot be undone once a school has two Senior Housemasters or two pupils without a number.
 - Tests: `core.test_senior_housemasters_and_index_numbers`.
+
+## Admission Numbers, Prices While Billing and Failed Emails (2027-01-01, D44)
+- `core/services/admission_numbers.py` is the only place that works out an admission number. It counts `Student.all_objects`, so students who left keep theirs.
+- `StudentRegistrationForm.suggested_admission_no` holds the number the page filled in. The form swaps the number only when the one sent back is the same. `claim_admission_number` locks the `SchoolConfiguration` row, so call it inside the transaction that saves the student.
+- The Admission Numbers pop-up posts to `core:school_identity_settings` with `settings_part=admission_numbers`.
+- On Bill a class, `action=add_price` saves a price and reopens the preview. The class and term come from the address, never from the posted fields. It needs the final say (`D36`).
+- `StaffInvite.email_error` keeps a short code, never the mail service's own message. The wording is in `EMAIL_ERRORS` in `core/services/staff_invites.py`.
+- Every sidebar link in `templates/base.html` needs an icon, so that it still shows when the sidebar is collapsed.
+- Test groups can run side by side when each process has its own `DATABASES["default"]["TEST"]["NAME"]`.
+- Tests: `core.test_admission_numbers`, `finance.tests`, `core.test_staff_invite_sending`, `core.test_role_flows`.

@@ -5,6 +5,7 @@ the SMS history keeps a hidden version of the same length.
 """
 
 import logging
+import smtplib
 import uuid
 from dataclasses import dataclass
 from datetime import timedelta
@@ -61,6 +62,24 @@ NEVER_INVITED = frozenset(
 )
 HIDDEN_CODE = "EDEN-****-****"
 EMAIL_STUCK_AFTER = timedelta(minutes=10)
+EMAIL_ERRORS = {
+    "sign_in": (
+        "The mail service refused SUKORA's sign-in. Ask whoever looks after the "
+        "system to check the email password."
+    ),
+    "connection": (
+        "The mail service could not be reached or cut the connection. Check the "
+        "internet and the email settings, then send again."
+    ),
+    "address": (
+        "The mail service refused this address. Cancel this invitation and make "
+        "one with the right address."
+    ),
+}
+NOT_SENT_MESSAGE = (
+    "It was not sent. Send again, or cancel it and make one with the code shown "
+    "on screen."
+)
 
 INVALID_CODE_MESSAGE = "That invite code is invalid, expired, or already used."
 NOT_INVITED_MESSAGE = (
@@ -207,6 +226,11 @@ def attach_status(invites):
         # sender is no longer an administrator.
         invite.stopped = invite.status == "revoked" and not invite.revoked_at
         invite.sending = sending_state(invite)
+        invite.not_sent_reason = (
+            EMAIL_ERRORS.get(invite.email_error, NOT_SENT_MESSAGE)
+            if invite.sending == "failed"
+            else ""
+        )
         invite.can_send_again = (
             invite.send_by != SendBy.CODE
             and not invite.accepted_at
@@ -485,7 +509,8 @@ def _queue(invite):
     """Leave the message for the background job, which makes the real code."""
     if invite.send_by == SendBy.EMAIL:
         invite.email_status = EmailStatus.WAITING
-        invite.save(update_fields=["email_status"])
+        invite.email_error = ""
+        invite.save(update_fields=["email_status", "email_error"])
         transaction.on_commit(lambda: _enqueue_email(invite.pk))
         return
     delivery = SMSDelivery.objects.create(
@@ -536,6 +561,22 @@ def sms_with_new_code(delivery):
     return delivery.message.replace(HIDDEN_CODE, raw_code), ""
 
 
+def _email_error(error):
+    """Name the kind of failure, for EMAIL_ERRORS. Never keep the raw message."""
+    if isinstance(error, smtplib.SMTPAuthenticationError):
+        return "sign_in"
+    if isinstance(error, smtplib.SMTPRecipientsRefused):
+        # Codes below 500 are temporary, such as a full mailbox.
+        refused_for_good = all(code >= 500 for code, _ in error.recipients.values())
+        return "address" if refused_for_good else "other"
+    if isinstance(error, (smtplib.SMTPServerDisconnected, smtplib.SMTPConnectError)):
+        return "connection"
+    # Other mail errors are also OSErrors, but the service did answer.
+    if isinstance(error, OSError) and not isinstance(error, smtplib.SMTPException):
+        return "connection"
+    return "other"
+
+
 def send_invite_email(invite_id):
     """Send one waiting email. Return whether it went out."""
     with transaction.atomic():
@@ -579,12 +620,12 @@ def send_invite_email(invite_id):
     except Exception as error:
         # No traceback: error reports can hold local values, such as the code.
         logger.error("Staff invite %s was not emailed: %s", invite.pk, error)
-        outcome = EmailStatus.FAILED
+        outcome, reason = EmailStatus.FAILED, _email_error(error)
     else:
-        outcome = EmailStatus.SENT
+        outcome, reason = EmailStatus.SENT, ""
     StaffInvite.objects.filter(
         pk=invite.pk, code_hash=invite.code_hash, email_status=EmailStatus.SENDING
-    ).update(email_status=outcome)
+    ).update(email_status=outcome, email_error=reason)
     return outcome == EmailStatus.SENT
 
 

@@ -5495,6 +5495,36 @@ class SchoolConfiguration(models.Model):
         default="PNG",
         choices=(("PNG", "PNG"), ("JPEG", "JPEG")),
     )
+    admission_number_auto = models.BooleanField(
+        default=False,
+        help_text="Fill in the next admission number for each new student (D44).",
+    )
+    admission_number_prefix = models.CharField(
+        max_length=12,
+        blank=True,
+        default="",
+        validators=[
+            RegexValidator(
+                r"^[A-Za-z0-9]+(?:[-/][A-Za-z0-9]+)*$",
+                "Use letters and numbers, such as ATS.",
+            )
+        ],
+    )
+    admission_number_use_year = models.BooleanField(default=True)
+    admission_number_digits = models.PositiveSmallIntegerField(
+        default=3,
+        validators=[MinValueValidator(1), MaxValueValidator(6)],
+    )
+    admission_number_start = models.PositiveIntegerField(
+        default=1,
+        validators=[MinValueValidator(1), MaxValueValidator(999999)],
+    )
+    admission_number_start_year = models.PositiveSmallIntegerField(
+        null=True,
+        blank=True,
+        editable=False,
+        help_text="The academic year the starting number was chosen for.",
+    )
     updated_at = models.DateTimeField(auto_now=True)
 
     objects = models.Manager.from_queryset(_SchoolConfigurationQuerySet)()
@@ -5678,6 +5708,14 @@ class SchoolConfiguration(models.Model):
                 "show_jhs_class_position": configuration.show_jhs_class_position,
                 "student_id_default_layout": configuration.student_id_default_layout,
                 "student_id_default_format": configuration.student_id_default_format,
+                "admission_number_auto": configuration.admission_number_auto,
+                "admission_number_prefix": configuration.admission_number_prefix,
+                "admission_number_use_year": configuration.admission_number_use_year,
+                "admission_number_digits": configuration.admission_number_digits,
+                "admission_number_start": configuration.admission_number_start,
+                "admission_number_start_year": (
+                    configuration.admission_number_start_year
+                ),
                 "updated_at": configuration.updated_at,
             },
             timeout=CONFIGURATION_CACHE_TTL_SECONDS,
@@ -7421,6 +7459,12 @@ class StaffInvite(models.Model):
         max_length=10, choices=EmailStatus.choices, blank=True, default=""
     )
     email_attempted_at = models.DateTimeField(null=True, blank=True)
+    email_error = models.CharField(
+        max_length=10,
+        blank=True,
+        default="",
+        help_text="Why the email was not sent. See EMAIL_ERRORS in staff_invites.py.",
+    )
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.SET_NULL,

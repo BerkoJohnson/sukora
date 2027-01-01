@@ -596,7 +596,8 @@ to finance and SMS reporting only.
 
 - Only an administrator sets prices. A price is for one term and can be narrowed to a school
   level, a class year, and day or boarding students. The closest match is used. Changing a
-  price does not change bills already sent.
+  price does not change bills already sent. Since 2027-01-01 a missing price can also be added
+  on the Bill a class page, by the same people.
 - The bursar has their own role, which opens the fees pages and nothing else. Administrators
   can do everything a bursar can.
 - Payments are entered by hand as cash, bank, or mobile money. Bank and mobile money need a
@@ -1281,6 +1282,31 @@ both. One of them had to share an account or do without.
 - Numbers already saved are kept, including repeated admission numbers.
 
 **Reason:** The number comes from the BECE at the end of JHS. Younger pupils have none, and a made-up one looks real.
+
+---
+
+## D44 — New students get the school's next admission number
+
+- **Status:** Implemented
+- **Approved by:** Project owner (2027-01-01)
+- **Date:** 2027-01-01
+- **References:** `core/services/admission_numbers.py`, `core/forms.py` (`AdmissionNumberForm`,
+  `StudentRegistrationForm`), migration `core/0121_admission_numbers_and_invite_email_error`,
+  `core/test_admission_numbers.py`
+
+**Old rule:** Staff typed every admission number.
+
+**New rule:** A school can have the next number filled in. It is off until an administrator or the Headmaster turns it
+on in Configuration.
+
+- The school chooses what the numbers begin with, whether to include the year, how many digits, and where to start.
+- The next number follows the highest one already used with the same beginning. Students who have left are counted.
+- The year is the one the current academic year began in. Counting starts again at 1 each year.
+- Staff can change the number before saving. If the number filled in has just been used, the student gets the next free
+  one and the page says so. A number that staff typed is never swapped.
+- Student lists from Excel work as before, and numbers already saved do not change.
+
+**Reason:** Staff had to look up the last number used, and two people could pick the same one.
 
 ---
 

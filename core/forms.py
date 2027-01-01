@@ -87,6 +87,12 @@ from .permissions import (
     get_hod_eligible_profiles_queryset,
 )
 from .widgets import PrivateStudentPhotoInput
+from .services.admission_numbers import (
+    claim_admission_number,
+    current_admission_year,
+    is_admission_number_taken,
+    next_admission_number,
+)
 from .services.exeat_times import (
     exeat_allowed_hours,
     exeat_timezone,
@@ -1550,6 +1556,12 @@ class StudentRegistrationForm(BirthDateMixin, CampusFieldMixin, forms.ModelForm)
         required=False,
         widget=forms.HiddenInput(),
     )
+    # The number this page filled in, so that a number staff typed themselves is
+    # never swapped for another one.
+    suggested_admission_no = forms.CharField(
+        required=False,
+        widget=forms.HiddenInput(),
+    )
     bed_number = forms.TypedChoiceField(
         choices=(),
         coerce=int,
@@ -1651,6 +1663,7 @@ class StudentRegistrationForm(BirthDateMixin, CampusFieldMixin, forms.ModelForm)
         self.actor = actor
         configuration = SchoolConfiguration.get_solo()
         self._setup_campus_field()
+        self._setup_admission_number(configuration)
         if self.instance._state.adding and configuration.is_day_only:
             self.initial.setdefault("residency", Student.ResidencyStatus.DAY)
         self.fields["programme"].queryset = Programme.objects.order_by("name")
@@ -1884,6 +1897,33 @@ class StudentRegistrationForm(BirthDateMixin, CampusFieldMixin, forms.ModelForm)
                 }
             )
 
+    def _setup_admission_number(self, configuration):
+        """Fill in the next number for a new student, if the school wants that."""
+        self.used_suggested_number = False
+        if not (self.instance._state.adding and configuration.admission_number_auto):
+            return
+        number = "" if self.is_bound else next_admission_number(configuration)
+        if self.is_bound or number:
+            self.fields["admission_no"].help_text = (
+                "Filled in for you. Change it only if the student already has a number."
+            )
+        if number:
+            self.initial.setdefault("admission_no", number)
+            self.initial.setdefault("suggested_admission_no", number)
+
+    def _replace_used_suggestion(self, cleaned_data):
+        """Move to the next number when the one filled in has since been used."""
+        number = (cleaned_data.get("admission_no") or "").strip()
+        suggested = (cleaned_data.get("suggested_admission_no") or "").strip()
+        self.used_suggested_number = bool(
+            number
+            and number == suggested
+            and self.instance._state.adding
+            and SchoolConfiguration.get_solo().admission_number_auto
+        )
+        if self.used_suggested_number and is_admission_number_taken(number):
+            cleaned_data["admission_no"] = next_admission_number() or number
+
     def _update_errors(self, errors):
         """Show a model error about a field this school does not see at the top."""
         if hasattr(errors, "error_dict"):
@@ -1946,6 +1986,7 @@ class StudentRegistrationForm(BirthDateMixin, CampusFieldMixin, forms.ModelForm)
             and needs_index_number(cleaned_data.get("class_group"))
         ):
             self.add_error("index_number", INDEX_NUMBER_NEEDED)
+        self._replace_used_suggestion(cleaned_data)
         for field_name in ("admission_no", "index_number"):
             value = (cleaned_data.get(field_name) or "").strip()
             matches = Student.objects.filter(**{f"{field_name}__iexact": value})
@@ -2270,6 +2311,8 @@ class StudentRegistrationForm(BirthDateMixin, CampusFieldMixin, forms.ModelForm)
                 )
             else:
                 student.secondary_guardian = None
+            if self.used_suggested_number:
+                student.admission_no = claim_admission_number(student.admission_no)
             student.save()
             self.save_m2m()
             if previous_guardians != (None, None):
@@ -4037,6 +4080,93 @@ class SchoolIdentityForm(forms.ModelForm):
             "student_id_default_layout": "Default ID card layout",
             "student_id_default_format": "Default ID card file format",
         }
+
+
+class AdmissionNumberForm(forms.ModelForm):
+    """How the school numbers its new students (D44)."""
+
+    class Meta:
+        model = SchoolConfiguration
+        fields = (
+            "admission_number_auto",
+            "admission_number_prefix",
+            "admission_number_use_year",
+            "admission_number_digits",
+            "admission_number_start",
+        )
+        widgets = {
+            "admission_number_auto": forms.CheckboxInput(
+                attrs={"class": "h-4 w-4 rounded border-slate-300"}
+            ),
+            "admission_number_prefix": forms.TextInput(
+                attrs={"class": _INPUT_CLASS, "placeholder": "ATS"}
+            ),
+            "admission_number_use_year": forms.CheckboxInput(
+                attrs={"class": "h-4 w-4 rounded border-slate-300"}
+            ),
+            "admission_number_digits": forms.NumberInput(
+                attrs={"class": _INPUT_CLASS, "min": 1, "max": 6}
+            ),
+            "admission_number_start": forms.NumberInput(
+                attrs={"class": _INPUT_CLASS, "min": 1, "max": 999999}
+            ),
+        }
+        labels = {
+            "admission_number_auto": "Fill in the number for new students",
+            "admission_number_prefix": "Numbers begin with",
+            "admission_number_use_year": "Include the year",
+            "admission_number_digits": "Digits in the number",
+            "admission_number_start": "Start from",
+        }
+        help_texts = {
+            "admission_number_auto": "Staff can still change it.",
+            "admission_number_prefix": "Usually the school's short name, such as ATS.",
+            "admission_number_use_year": (
+                "The year the academic year began. Counting starts again at 1 each year."
+            ),
+            "admission_number_digits": "3 gives 001. 4 gives 0001.",
+            "admission_number_start": (
+                "Numbers already used in SUKORA are skipped. Raise this only if the "
+                "school has given out higher numbers on paper."
+            ),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if (
+            self.instance.admission_number_use_year
+            and self.instance.admission_number_start_year != current_admission_year()
+        ):
+            # A starting number from an earlier year no longer counts.
+            self.initial["admission_number_start"] = 1
+
+    def clean(self):
+        cleaned = super().clean()
+        if (
+            cleaned.get("admission_number_auto")
+            and not cleaned.get("admission_number_prefix")
+            and not cleaned.get("admission_number_use_year")
+            and "admission_number_prefix" not in self.errors
+        ):
+            self.add_error(
+                "admission_number_prefix",
+                "Enter what the numbers begin with, or include the year.",
+            )
+        if (
+            cleaned.get("admission_number_use_year")
+            and (cleaned.get("admission_number_start") or 1) > 1
+            and current_admission_year() is None
+        ):
+            self.add_error(
+                "admission_number_start",
+                "Set the current academic year first, or start from 1.",
+            )
+        return cleaned
+
+    def save(self, commit=True):
+        # The form shows 1 for an old starting number, so what is sent is for now.
+        self.instance.admission_number_start_year = current_admission_year()
+        return super().save(commit=commit)
 
 
 class DisciplinaryCodeForm(forms.ModelForm):

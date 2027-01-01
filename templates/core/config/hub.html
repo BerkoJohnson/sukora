@@ -686,6 +686,17 @@
             </button>
           </div>
         </div>
+        <button type="button" data-modal-open="config-admission-number-modal"
+          class="block w-full overflow-hidden rounded-xl border border-slate-200 bg-white text-left shadow-sm hover:border-brand-300 hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600">
+          <div class="border-b border-slate-100 bg-slate-50 px-5 py-4">
+            <h2 class="text-sm font-bold text-slate-800">Admission Numbers</h2>
+            <p class="mt-0.5 text-xs text-slate-500">Choose how new students are numbered.</p>
+          </div>
+          <div class="flex min-h-16 items-center justify-between gap-3 px-5 py-4">
+            <span class="text-sm font-semibold text-slate-700">{% if next_admission_number %}Next number: {{ next_admission_number }}{% elif school_configuration.admission_number_auto %}Set the current academic year first{% else %}Typed by staff for each student{% endif %}</span>
+            <svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="text-slate-500"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+          </div>
+        </button>
         {% if school_has_secondary %}
         <button type="button" data-modal-open="config-operational-modal"
           class="block w-full overflow-hidden rounded-xl border border-slate-200 bg-white text-left shadow-sm hover:border-brand-300 hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600">
@@ -1243,6 +1254,24 @@
       <div class="flex justify-end items-center gap-2.5 border-t border-slate-800 px-6 py-4">
         <button type="button" data-close-config-modal class="px-4 py-2 border border-slate-700/80 bg-slate-800/60 hover:bg-slate-800 text-slate-300 hover:text-white rounded-xl text-xs font-medium transition">Cancel</button>
         <button type="submit" class="px-4 py-2 bg-sky-600 hover:bg-sky-500 text-white rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 shadow-sm transition"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg><span>Save identity</span></button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="config-admission-number-modal" class="w-[calc(100%-2rem)] max-w-lg rounded-2xl border border-slate-700/80 bg-[#131b2e] p-0 text-white shadow-2xl backdrop:bg-slate-950/85 backdrop:backdrop-blur-md">
+    <form method="post" data-dialog-form action="{% url 'core:school_identity_settings' %}" class="space-y-0">
+      {% csrf_token %}
+      <input type="hidden" name="settings_part" value="admission_numbers">
+      <div class="flex items-center justify-between border-b border-slate-800 px-6 py-4">
+        <div>
+          <h2 class="text-base font-bold text-white tracking-tight">Admission numbers</h2>
+          <p class="mt-0.5 text-xs text-slate-400">Choose how new students are numbered.</p>
+        </div>
+        <button type="button" data-close-config-modal class="p-1 text-slate-400 hover:text-white rounded-lg transition" title="Close"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg></button>
+      </div>
+      <div class="space-y-3 px-6 py-4 text-xs text-slate-300 [&_label]:block [&_label]:text-xs [&_label]:font-semibold [&_label]:text-slate-300 [&_label]:mb-1.5 [&_input]:w-full [&_input]:rounded-xl [&_input]:border-slate-700/80 [&_input]:bg-[#0f172a]/60 [&_input]:px-3.5 [&_input]:py-2.5 [&_input]:text-xs [&_input]:text-white [&_input]:placeholder-slate-500 [&_input]:focus:border-sky-500 [&_input]:focus:outline-none [&_input]:focus:ring-1 [&_input]:focus:ring-sky-500 [&_input]:transition [&_input[type=checkbox]]:w-auto [&_input[type=checkbox]]:rounded [&_input[type=checkbox]]:border-slate-700 [&_input[type=checkbox]]:bg-slate-800 [&_input[type=checkbox]]:text-sky-500 [&_select]:w-full [&_select]:rounded-xl [&_select]:border-slate-700/80 [&_select]:bg-[#0f172a]/60 [&_select]:px-3.5 [&_select]:py-2.5 [&_select]:text-xs [&_select]:text-white [&_select]:focus:border-sky-500 [&_select]:focus:outline-none [&_select_option]:bg-slate-900 [&_select_option]:text-white [&_textarea]:w-full [&_textarea]:rounded-xl [&_textarea]:border-slate-700/80 [&_textarea]:bg-[#0f172a]/60 [&_textarea]:px-3.5 [&_textarea]:py-2.5 [&_textarea]:text-xs [&_textarea]:text-white [&_textarea]:placeholder-slate-500 [&_textarea]:focus:border-sky-500 [&_textarea]:focus:outline-none [&_p]:mb-3 [&_span.helptext]:text-[11px] [&_span.helptext]:text-slate-400">{{ config_admission_number_form.as_p }}</div>
+      <div class="flex justify-end items-center gap-2.5 border-t border-slate-800 px-6 py-4">
+        <button type="button" data-close-config-modal class="px-4 py-2 border border-slate-700/80 bg-slate-800/60 hover:bg-slate-800 text-slate-300 hover:text-white rounded-xl text-xs font-medium transition">Cancel</button>
+        <button type="submit" class="px-4 py-2 bg-sky-600 hover:bg-sky-500 text-white rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 shadow-sm transition"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg><span>Save numbers</span></button>
       </div>
     </form>
   </dialog>

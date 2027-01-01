@@ -152,6 +152,7 @@ from .forms import (
     AdmissionApplicationForm,
     AdmissionDecisionForm,
     AdmissionDocumentRequirementForm,
+    AdmissionNumberForm,
     ExeatCreateForm,
     ExeatApprovalForm,
     ExeatReconciliationForm,
@@ -386,6 +387,7 @@ from .services.roll_call_corrections import (
 )
 from .services.disputes import decide_dispute, open_dispute
 from .services.staff_invites import senior_housemaster_notice
+from .services.admission_numbers import next_admission_number
 from .services.operational import (
     active_gate_assignment,
     gate_duty_enforcement_enabled,
@@ -4029,6 +4031,18 @@ def admission_application_decide_view(request, application_pk):
     return redirect("core:admission_detail", application_pk=application_pk)
 
 
+def _student_saved_message(form, student):
+    """Say the student is saved, and name the number when it had to change."""
+    message = f"Student record saved for {student.full_name}."
+    typed = form.data.get("admission_no", "").strip()
+    if form.used_suggested_number and student.admission_no != typed:
+        message += (
+            f" {typed} had just been used, so the admission number is "
+            f"{student.admission_no}."
+        )
+    return message
+
+
 @login_required
 @role_required(*STUDENT_REGISTRY_ROLES)
 def student_registration_view(request, student_pk=None, application_pk=None):
@@ -4162,7 +4176,7 @@ def student_registration_view(request, student_pk=None, application_pk=None):
                 invalidate_header_context_cache(request.user, request=request)
                 messages.success(
                     request,
-                    f"Student record saved for {saved_student.full_name}.",
+                    _student_saved_message(form, saved_student),
                 )
                 return redirect(
                     "core:admission_detail",
@@ -4181,7 +4195,7 @@ def student_registration_view(request, student_pk=None, application_pk=None):
                 invalidate_header_context_cache(request.user, request=request)
                 messages.success(
                     request,
-                    f"Student record saved for {saved_student.full_name}.",
+                    _student_saved_message(form, saved_student),
                 )
                 return redirect("core:student_registry")
     return render(
@@ -10426,6 +10440,10 @@ def configuration_hub_view(request):
         "config_school_identity_form": SchoolIdentityForm(
             instance=school_config, auto_id="config-identity-%s"
         ),
+        "config_admission_number_form": AdmissionNumberForm(
+            instance=school_config, auto_id="config-admission-%s"
+        ),
+        "next_admission_number": next_admission_number(school_config),
         "config_capacity_exception_form": config_capacity_exception_form,
         "school_configuration": school_config,
         "active_academic_year": active_academic_year,
@@ -12684,11 +12702,38 @@ def dormitory_capacity_exceptions_view(request):
     )
 
 
+def _save_admission_number_settings(request):
+    """Save how new students are numbered (D44)."""
+    form = AdmissionNumberForm(request.POST, instance=SchoolConfiguration.get_solo())
+    previous = {name: getattr(form.instance, name) for name in form.fields}
+    if form.is_valid():
+        school = form.save()
+        ConfigurationAuditLog.objects.create(
+            actor=request.user,
+            event=ConfigurationAuditLog.Event.SCHOOL_IDENTITY_CHANGED,
+            description="Admission number settings updated.",
+            details={
+                "previous": previous,
+                "current": {name: getattr(school, name) for name in form.fields},
+            },
+        )
+        messages.success(request, "Admission number settings saved.")
+    for field, errors in form.errors.items():
+        for error in errors:
+            messages.error(
+                request,
+                error if field == "__all__" else f"{form.fields[field].label}: {error}",
+            )
+    return redirect(_configuration_return_url(request, "school_identity"))
+
+
 @dialog_form
 @login_required
 @role_required(StaffRole.ADMIN)
 @require_http_methods(["GET", "POST"])
 def school_identity_settings_view(request):
+    if request.POST.get("settings_part") == "admission_numbers":
+        return _save_admission_number_settings(request)
     school_configuration = SchoolConfiguration.get_solo()
     previous = {
         "name": school_configuration.name,
