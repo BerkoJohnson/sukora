@@ -1,0 +1,7 @@
+{% extends "pta/base.html" %}
+{% block title %}{{ shared.title }}{% endblock %}
+{% block content %}
+<header class="flex flex-wrap items-center justify-between gap-3"><div><h1 class="text-xl font-bold text-slate-900">{{ shared.title }}</h1><p class="mt-1 text-slate-600">{{ shared.date_from|date:"j M Y" }} to {{ shared.date_to|date:"j M Y" }} · {% if shared.withdrawn_at %}No longer shared with the school{% else %}The school sees this page{% endif %}</p></div><button type="button" data-print class="pta-button-light print:hidden">Print</button></header>
+{% if shared.message %}<p class="pta-card whitespace-pre-line">{{ shared.message }}</p>{% endif %}
+{% include "pta/_summary.html" %}
+{% endblock %}

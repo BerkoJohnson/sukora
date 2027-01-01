@@ -1,0 +1,8 @@
+{% extends "pta/base.html" %}
+{% block title %}Payment modes{% endblock %}
+{% block content %}
+{% include "pta/_report_nav.html" %}
+<header><h1 class="text-xl font-bold text-slate-900">Payment modes</h1><p class="mt-1 text-slate-600">{{ period.start|date:"j M Y" }} to {{ period.end|date:"j M Y" }}. Compare these with the mobile money and bank statements.</p></header>
+{% include "pta/_period.html" %}
+<section class="pta-list">{% include "pta/_modes.html" %}</section>
+{% endblock %}

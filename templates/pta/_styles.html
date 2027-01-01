@@ -1,0 +1,49 @@
+<style nonce="{{ request.csp_nonce }}">
+  .student-form-control { width: 100%; min-height: 2.75rem; border: 1px solid #94a3b8; border-radius: 0.5rem; background: #fff; padding: 0.5rem 0.75rem; color: #0f172a; font-size: 1rem; line-height: 1.5rem; }
+  textarea.student-form-control { height: auto; }
+  input[type="file"].student-form-control { height: auto; }
+  :focus-visible { outline: 3px solid #2563eb; outline-offset: 2px; }
+  [hidden] { display: none !important; }
+  .pta-card, .pta-list { border: 1px solid #e2e8f0; border-radius: 0.75rem; background: #fff; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05); }
+  .pta-card { padding: 1.25rem; }
+  .pta-list { overflow: hidden; }
+  .pta-empty { padding: 2rem 1.25rem; text-align: center; color: #64748b; }
+  .pta-button, .pta-button-light, .pta-button-danger { display: inline-flex; min-height: 2.75rem; align-items: center; justify-content: center; border: 1px solid transparent; border-radius: 0.5rem; padding: 0.5rem 1rem; font-weight: 600; text-align: center; }
+  .pta-button { background: #0369a1; color: #fff; }
+  .pta-button:hover { background: #075985; }
+  .pta-button-light { border-color: #cbd5e1; background: #fff; color: #334155; }
+  .pta-button-light:hover { background: #f1f5f9; }
+  .pta-button-danger { background: #be123c; color: #fff; }
+  .pta-button-danger:hover { background: #9f1239; }
+  button:disabled { opacity: 0.6; cursor: not-allowed; }
+  .pta-table { width: 100%; border-collapse: collapse; }
+  .pta-table th, .pta-table td { padding: 0.625rem 1.25rem; border-top: 1px solid #f1f5f9; white-space: nowrap; }
+  .pta-table thead th { border-top: 0; background: #f8fafc; color: #475569; font-size: 0.75rem; }
+  .pta-table thead th:not(.text-right), .pta-table tbody th { text-align: left; }
+  .pta-table tbody th { font-weight: 500; color: #0f172a; }
+  .pta-table td { text-align: right; }
+  .pta-table td.text-left { text-align: left; white-space: normal; }
+  .pta-table .pta-total th, .pta-table .pta-total td { border-top: 2px solid #94a3b8; font-weight: 700; color: #0f172a; }
+  .pta-progress { display: block; width: 100%; height: 0.5rem; overflow: hidden; appearance: none; border: 0; border-radius: 9999px; background: #e2e8f0; }
+  .pta-progress::-webkit-progress-bar { background: #e2e8f0; }
+  .pta-progress::-webkit-progress-value { background: #0369a1; }
+  .pta-progress::-moz-progress-bar { background: #0369a1; }
+  .pta-nav a { display: inline-flex; min-height: 2.5rem; align-items: center; border-radius: 0.5rem; padding: 0 0.75rem; color: #cbd5e1; }
+  .pta-nav a:hover { background: #1e293b; color: #fff; }
+  .pta-nav a[aria-current] { background: #fff; color: #0f172a; font-weight: 600; }
+  .pta-tab { display: inline-flex; min-height: 2.5rem; align-items: center; border: 1px solid #cbd5e1; border-radius: 9999px; background: #fff; padding: 0 1rem; font-weight: 500; color: #334155; }
+  .pta-tab[aria-current] { border-color: #0369a1; background: #0369a1; color: #fff; }
+  html.dark .student-form-control { border-color: #475569; background: #0f172a; color: #f8fafc; }
+  html.dark .pta-card, html.dark .pta-list { border-color: #334155; background: #0f172a; }
+  html.dark .pta-button-light { border-color: #475569; background: #1e293b; color: #e2e8f0; }
+  html.dark .pta-table thead th { background: #1e293b; color: #cbd5e1; }
+  html.dark .pta-table th, html.dark .pta-table td { border-color: #334155; }
+  html.dark .pta-table tbody th, html.dark .pta-table .pta-total td { color: #f8fafc; }
+  @media print {
+    .pta-card, .pta-list { box-shadow: none; break-inside: avoid; }
+    .pta-list:has(.pta-table) { break-inside: auto; }
+    .pta-table tr { break-inside: avoid; }
+    .pta-progress, .pta-progress::-webkit-progress-value { print-color-adjust: exact; }
+    .overflow-x-auto { overflow: visible; }
+  }
+</style>

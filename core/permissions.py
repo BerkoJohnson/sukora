@@ -1670,6 +1670,13 @@ _WORKSPACE_URL_ROUTE_MAP = {
     "fees_request_decide": ("admin", "bursar"),
     "fees_owing": ("admin", "bursar"),
     "fees_cash_closing": ("admin", "bursar"),
+    "fees_payment_modes": ("admin", "bursar"),
+    # The school's own pages in the pta app. PTA officers have no workspace.
+    "pta_school": ("admin",),
+    "pta_school_chairman_create": ("admin",),
+    "pta_school_chairman_link": ("admin",),
+    "pta_school_chairman_end": ("admin",),
+    "pta_school_summary": ("admin",),
 }
 
 

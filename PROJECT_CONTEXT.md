@@ -39,6 +39,14 @@ Do not use this as a second task plan or copy unrelated task details into it.
 - Prices are not per campus. Fees are not in Django Admin or the mobile API.
 - Tests: `finance.tests`. `FinanceTenantIsolationTests` needs `schoolsystem.settings.tenancy_test`. `core.api.tests.factories.create_student` turns a boarder without a house into a day student.
 
+## PTA Portal and Payment Modes — `D45` (2027-01-01)
+- The `pta` app is a tenant app under `/pta/`. URL names start with `pta_`; the `pta_school*` pages belong to the school, the rest to PTA officers.
+- A PTA account is a user with `is_staff=False`, the `UNASSIGNED` role and a `PtaOfficer` row. `pta.middleware.PtaAccountMiddleware` sends it back to the portal from every other page, so a new public page that parents use must be added to `OPEN_ROUTES`. `pta.access.officer_required` refuses staff and superusers.
+- `pta/services/` is the only place that writes PTA records. Each change calls `open_books()`, which locks the one `PtaSettings` row, so there is no other lock order to follow. Balances are never stored.
+- Never put a student's name in `record_event()`: the secretary reads the history. `pta/services/reports.py` returns no names except in `year_records`, whose receipts the view removes for the secretary.
+- Receipt photos are only served by `pta_spending_photo`.
+- Tests: `pta.tests`. `PtaTenantIsolationTests` needs `schoolsystem.settings.tenancy_test`.
+
 ## What Each School Type Sees — `D24` (2026-12-24)
 - `SchoolConfiguration.has_secondary_levels`, `has_subject_departments`, and `form_master_label` are the only level checks. `tenancy.entitlements.feature_enabled` applies them to `SECONDARY_ONLY_FEATURES` for the current school; with `schema_name` it answers for the subscription alone. For a page tied to no feature, use `school_level_required`.
 - Read levels with `SchoolConfiguration.for_levels()`, not `get_solo()`: it fills in `enabled_levels` only and has its own cache key. `header_context` holds one copy per page with `hold_levels`, because the page tests cap the number of queries.

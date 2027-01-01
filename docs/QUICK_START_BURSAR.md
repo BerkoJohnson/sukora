@@ -36,6 +36,13 @@ Do not pay out a refund before it is approved.
 3. Choose **Close cash**. No more cash can be added to that day, so close only
    when you have finished.
 
+## Check mobile money and the bank
+
+1. Open **Payment modes** and choose the dates.
+2. Compare the mobile money and bank totals with your statements for those days.
+
+Refunds are taken off and reversed payments are not counted.
+
 **Who owes** lists unpaid fees by how late they are.
 
 ## Rules

@@ -1,0 +1,16 @@
+{% if field.field.widget.input_type == "checkbox" and not field.field.widget.allow_multiple_selected %}
+<div class="space-y-1" data-field="{{ field.name }}">
+  <label for="{{ field.id_for_label }}" class="flex items-start gap-3 text-sm text-slate-700"><span class="mt-0.5">{{ field }}</span><span>{{ field.label }}</span></label>
+  {% for error in field.errors %}<p class="text-xs font-medium text-rose-700" role="alert">{{ error }}</p>{% endfor %}
+</div>
+{% elif field.field.widget.input_type == "radio" or field.field.widget.allow_multiple_selected %}
+<fieldset class="space-y-1.5" data-field="{{ field.name }}">
+  <legend class="text-sm font-medium text-slate-700">{{ field.label }}</legend>
+  <div class="flex flex-wrap gap-x-5 gap-y-1">
+    {% for option in field %}<label for="{{ option.id_for_label }}" class="inline-flex min-h-10 items-center gap-2 text-sm text-slate-800">{{ option.tag }} {{ option.choice_label }}</label>{% endfor %}
+  </div>
+  {% for error in field.errors %}<p class="text-xs font-medium text-rose-700" role="alert">{{ error }}</p>{% endfor %}
+</fieldset>
+{% else %}
+<div data-field="{{ field.name }}">{% include "core/partials/form_field.html" with field=field %}</div>
+{% endif %}

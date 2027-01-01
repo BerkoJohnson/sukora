@@ -1,0 +1,10 @@
+<div class="overflow-x-auto"><table class="pta-table"><thead><tr><th scope="col">GH₵</th>{% for row in rows %}<th scope="col" class="text-right">{{ row.method }}</th>{% endfor %}</tr></thead><tbody>
+  <tr><th scope="row">Held at the start</th>{% for row in rows %}<td>{{ row.opening|floatformat:"2g" }}</td>{% endfor %}</tr>
+  <tr><th scope="row">Dues</th>{% for row in rows %}<td>{{ row.dues|floatformat:"2g" }}</td>{% endfor %}</tr>
+  <tr><th scope="row">Donations</th>{% for row in rows %}<td>{{ row.donations|floatformat:"2g" }}</td>{% endfor %}</tr>
+  <tr><th scope="row">Moved in</th>{% for row in rows %}<td>{{ row.moved_in|floatformat:"2g" }}</td>{% endfor %}</tr>
+  <tr><th scope="row">Less moved out</th>{% for row in rows %}<td>{{ row.moved_out|floatformat:"2g" }}</td>{% endfor %}</tr>
+  <tr><th scope="row">Less refunds</th>{% for row in rows %}<td>{{ row.refunds|floatformat:"2g" }}</td>{% endfor %}</tr>
+  <tr><th scope="row">Less spent</th>{% for row in rows %}<td>{{ row.spending|floatformat:"2g" }}</td>{% endfor %}</tr>
+  <tr class="pta-total"><th scope="row">Held on {{ period.end|date:"j M Y" }}</th>{% for row in rows %}<td>{{ row.held|floatformat:"2g" }}</td>{% endfor %}</tr>
+</tbody></table></div>

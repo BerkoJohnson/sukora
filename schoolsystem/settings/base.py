@@ -81,6 +81,7 @@ TENANT_APPS = [
     "django_htmx",
     "core",
     "finance",
+    "pta",
 ]
 PUBLIC_APPS = [
     # Operator authentication is public-schema scoped; the marketing host drops
@@ -130,6 +131,7 @@ else:
         "platform_console",
         "core",
         "finance",
+        "pta",
         "tenancy",
         "website",
     ]
@@ -151,6 +153,7 @@ MIDDLEWARE = [
     ),
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
+    "pta.middleware.PtaAccountMiddleware",
     "core.middleware.ActiveWorkspaceMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     "django_htmx.middleware.HtmxMiddleware",

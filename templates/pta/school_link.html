@@ -1,0 +1,6 @@
+{% extends "base.html" %}
+{% block title %}Password link | SUKORA{% endblock %}
+{% block extra_head %}{% include "pta/_styles.html" %}{% endblock %}
+{% block content %}
+<div class="pta-card mx-auto max-w-2xl space-y-4 text-sm">{% include "pta/_link.html" %}<div class="flex justify-end"><a href="{% url 'pta:pta_school' %}" class="pta-button">Done</a></div></div>
+{% endblock %}

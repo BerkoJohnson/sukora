@@ -33,6 +33,7 @@ urlpatterns = [
     path('admin/', admin.site.urls),
     path('api/v1/', include('core.api.urls')),
     path('fees/', include('finance.urls')),
+    path('pta/', include('pta.urls')),
     path('', include('core.urls')),
 ]
 

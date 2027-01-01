@@ -1,0 +1,5 @@
+<h1 class="text-xl font-bold text-slate-900">Password link for {{ officer.full_name }}</h1>
+<p class="text-slate-600">Send this link to {{ officer.full_name }} yourself, for example on WhatsApp. They choose their own password with it, then sign in with the username <strong class="text-slate-900">{{ officer.user.username }}</strong>.</p>
+<label class="block text-sm font-medium text-slate-700" for="password-link">Link</label>
+<textarea id="password-link" readonly rows="3" class="student-form-control break-all">{{ link }}</textarea>
+<p class="rounded-lg border border-amber-300 bg-amber-50 p-3 text-amber-900">The link works once and stops after 24 hours. It is shown only now. Any old password has stopped working. Do not open it yourself.</p>

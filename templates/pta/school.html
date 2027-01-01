@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}PTA | SUKORA{% endblock %}
+{% block extra_head %}{% include "pta/_styles.html" %}{% endblock %}
+{% block content %}
+<div class="mx-auto max-w-4xl space-y-4">
+  <header><h1 class="text-xl font-bold text-slate-900">PTA</h1><p class="mt-1 text-sm text-slate-600">The PTA keeps its own records. The school sees only the summaries the chairman shares.</p></header>
+  <section class="pta-card space-y-3 text-sm">
+    <div class="flex flex-wrap items-center justify-between gap-3"><h2 class="text-base font-semibold text-slate-900">PTA portal</h2>{% if books.enabled %}{% include "pta/_status.html" with status="open" label="On" %}{% else %}{% include "pta/_status.html" with status="closed" label="Off" %}{% endif %}</div>
+    {% if books.enabled %}
+    <p class="text-slate-600">PTA officers sign in on the school's usual sign-in page.</p>
+    <details><summary class="cursor-pointer py-2 font-medium text-rose-700">Switch the portal off</summary><form method="post" class="space-y-2">{% csrf_token %}<input type="hidden" name="switch" value="off"><p class="text-slate-600">PTA officers can still read and print their records, but not add to them.</p><button type="submit" class="pta-button-danger">Switch off</button></form></details>
+    {% else %}
+    <p class="rounded-lg border border-amber-300 bg-amber-50 p-3 text-amber-900">In September 2026 GES told SHS and SHTS heads that PTA dues are on hold while a court case is decided. Check the current position before the PTA collects anything. Staff should not collect PTA dues.</p>
+    <form method="post" class="space-y-3">{% csrf_token %}<input type="hidden" name="switch" value="on">{% include "pta/_fields.html" %}<button type="submit" class="pta-button">Switch on</button></form>
+    {% endif %}
+  </section>
+  <section class="pta-card space-y-3 text-sm">
+    <h2 class="text-base font-semibold text-slate-900">Chairman</h2>
+    {% if chairman %}
+    <p class="text-slate-900">{{ chairman.full_name }}<span class="block text-xs text-slate-500">Username: {{ chairman.user.username }} · since {{ chairman.started_on|date:"j M Y" }}</span></p>
+    <div class="flex flex-wrap items-start gap-3"><form method="post" action="{% url 'pta:pta_school_chairman_link' chairman.pk %}">{% csrf_token %}<button type="submit" class="pta-button-light">New password link</button></form>
+    <details><summary class="cursor-pointer py-2 font-medium text-rose-700">End this term</summary><form method="post" action="{% url 'pta:pta_school_chairman_end' chairman.pk %}" class="space-y-2">{% csrf_token %}<p class="text-slate-600">{{ chairman.full_name }} will be signed out and cannot sign in again. The PTA's records stay.</p><button type="submit" class="pta-button-danger">End term</button></form></details></div>
+    {% else %}<p class="text-slate-600">Nobody has been made chairman yet. The chairman then adds the treasurer and the secretary.</p><a class="pta-button" href="{% url 'pta:pta_school_chairman_create' %}">Add the chairman</a>{% endif %}
+    {% if other_officers %}<ul class="border-t border-slate-100 pt-3 text-slate-700">{% for officer in other_officers %}<li>{{ officer.get_position_display }}: {{ officer.full_name }}</li>{% endfor %}</ul>{% endif %}
+  </section>
+  <section class="pta-list text-sm"><h2 class="border-b border-slate-200 px-5 py-4 text-base font-semibold text-slate-900">Summaries from the PTA</h2><ul class="divide-y divide-slate-100">{% for item in shared_summaries %}<li class="px-5 py-3.5"><a class="font-semibold text-brand-700 hover:text-brand-900" href="{% url 'pta:pta_school_summary' item.pk %}">{{ item.title }}</a><p class="text-xs text-slate-600">{{ item.date_from|date:"j M Y" }} to {{ item.date_to|date:"j M Y" }} · shared by {{ item.shared_by_name }} on {{ item.created_at|date:"j M Y" }}</p></li>{% empty %}<li class="pta-empty">The chairman has not shared anything yet.</li>{% endfor %}</ul></section>
+</div>
+{% endblock %}

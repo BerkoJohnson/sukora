@@ -1,0 +1,15 @@
+{% extends "pta/base.html" %}
+{% block title %}Dues{% endblock %}
+{% block content %}
+<header class="flex flex-wrap items-center justify-between gap-3"><div><h1 class="text-xl font-bold text-slate-900">Dues</h1><p class="mt-1 text-slate-600">Each student is asked separately. Paying is voluntary.</p></div>
+  <div class="flex flex-wrap gap-2">{% if request.pta_officer.is_treasurer %}<a class="pta-button" href="{% url 'pta:pta_due_create' %}">New due</a>{% endif %}{% if request.pta_officer.is_chairman %}<a class="pta-button-light" href="{% url 'pta:pta_collection' %}">{% if request.pta_books.paused_on %}Start collecting again{% else %}Pause collection{% endif %}</a>{% endif %}</div>
+</header>
+<div class="grid gap-4 md:grid-cols-2">
+  {% for due in dues %}
+  <section class="pta-card space-y-3">
+    <div class="flex items-start justify-between gap-3"><div><h2 class="text-base font-semibold"><a class="text-brand-700 hover:text-brand-900" href="{% url 'pta:pta_due' due.pk %}">{{ due.title }}</a></h2><p class="text-slate-600">GH₵{{ due.amount|floatformat:"2g" }} for each student{% if due.project %} · {{ due.project.name }}{% endif %}</p></div>{% include "pta/_status.html" with status=due.status label=due.get_status_display %}</div>
+    {% if due.progress %}{% include "pta/_progress.html" with row=due.progress %}{% if request.pta_officer.sees_names %}<a class="pta-button-light w-full" href="{% url 'pta:pta_due_students' due.pk %}">{% if request.pta_officer.is_treasurer and due.status == 'open' %}Find a student and record a payment{% else %}See who has paid{% endif %}</a>{% endif %}{% endif %}
+  </section>
+  {% empty %}<p class="pta-card text-slate-500">No dues yet.{% if request.pta_officer.is_treasurer %} Start with New due.{% endif %}</p>{% endfor %}
+</div>
+{% endblock %}

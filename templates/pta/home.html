@@ -1,0 +1,31 @@
+{% extends "pta/base.html" %}
+{% block title %}Home{% endblock %}
+{% block content %}
+{% with officer=request.pta_officer %}
+<header class="flex flex-wrap items-center justify-between gap-3">
+  <div><h1 class="text-xl font-bold text-slate-900">PTA at a glance</h1><p class="mt-1 text-slate-600">{{ period.start|date:"j M Y" }} to {{ period.end|date:"j M Y" }}</p></div>
+  {% if officer.is_treasurer and request.pta_books.enabled %}<div class="flex flex-wrap gap-2"><a class="pta-button" href="{% url 'pta:pta_dues' %}">Record a payment</a><a class="pta-button-light" href="{% url 'pta:pta_donation_create' %}">Record a donation</a><a class="pta-button-light" href="{% url 'pta:pta_spending_create' %}">Record spending</a></div>{% endif %}
+</header>
+
+{% if positions_empty and officer.is_chairman %}<p class="rounded-xl border border-sky-200 bg-sky-50 p-4 text-sky-900">There is no {{ positions_empty|join:" or " }} yet. <a class="font-semibold underline" href="{% url 'pta:pta_officers' %}">Add one</a></p>{% endif %}
+{% if waiting and officer.sees_names %}<p class="rounded-xl border border-amber-300 bg-amber-50 p-4 text-amber-900">{{ waiting }} item{{ waiting|pluralize }} waiting for the chairman. <a class="font-semibold underline" href="{% url 'pta:pta_approvals' %}">Open approvals</a></p>{% endif %}
+
+<dl class="grid grid-cols-2 gap-4 lg:grid-cols-4">
+  <div class="pta-card"><dt class="text-slate-500">Money held now</dt><dd class="mt-1 text-lg font-bold text-slate-900">GH₵{{ summary.closing|floatformat:"2g" }}</dd></div>
+  <div class="pta-card"><dt class="text-slate-500">Dues received</dt><dd class="mt-1 text-lg font-bold text-slate-900">GH₵{{ summary.dues|floatformat:"2g" }}</dd></div>
+  <div class="pta-card"><dt class="text-slate-500">Donations</dt><dd class="mt-1 text-lg font-bold text-slate-900">GH₵{{ summary.donations|floatformat:"2g" }}</dd></div>
+  <div class="pta-card"><dt class="text-slate-500">Spent</dt><dd class="mt-1 text-lg font-bold text-slate-900">GH₵{{ summary.spending|floatformat:"2g" }}</dd></div>
+</dl>
+
+<div class="grid gap-4 lg:grid-cols-2">
+  <section class="pta-card space-y-4">
+    <h2 class="text-base font-semibold text-slate-900">Dues</h2>
+    {% for row in summary.dues_progress %}<div class="space-y-1"><h3 class="font-medium text-slate-900">{{ row.title }}</h3>{% include "pta/_progress.html" %}</div>{% empty %}<p class="text-slate-500">No dues have been approved yet.</p>{% endfor %}
+  </section>
+  <section class="pta-card space-y-3">
+    <h2 class="text-base font-semibold text-slate-900">Latest activity</h2>
+    <ul class="divide-y divide-slate-100">{% for event in events %}<li class="py-2.5"><p class="text-slate-900">{{ event.summary }}</p><p class="text-xs text-slate-500">{{ event.actor_name }} · {{ event.created_at|date:"j M Y, g:i a" }}</p></li>{% empty %}<li class="py-2.5 text-slate-500">Nothing yet.</li>{% endfor %}</ul>
+  </section>
+</div>
+{% endwith %}
+{% endblock %}

@@ -1,0 +1,10 @@
+{% extends "pta/base.html" %}
+{% block title %}Share with the school{% endblock %}
+{% block content %}
+{% include "pta/_report_nav.html" %}
+<header><h1 class="text-xl font-bold text-slate-900">Share with the school</h1><p class="mt-1 text-slate-600">The Headmaster and administrators see only what you share here. It never includes the names of students.</p></header>
+<div class="grid gap-4 lg:grid-cols-2">
+  <form method="post" data-once class="pta-card space-y-4">{% csrf_token %}<h2 class="text-base font-semibold text-slate-900">Share a summary</h2><p class="text-slate-600">It is the same as the meeting summary for these dates, and includes what the money was spent on. Today's figures are saved and do not change later.</p>{% include "pta/_fields.html" %}<div class="flex justify-end"><button type="submit" class="pta-button">Share</button></div></form>
+  <section class="pta-list"><h2 class="border-b border-slate-200 px-5 py-4 text-base font-semibold text-slate-900">Shared before</h2><ul class="divide-y divide-slate-100">{% for item in shared_summaries %}<li class="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5"><div><a class="font-semibold text-brand-700 hover:text-brand-900" href="{% url 'pta:pta_shared_summary' item.pk %}">{{ item.title }}</a><p class="text-xs text-slate-600">Shared {{ item.created_at|date:"j M Y" }}{% if item.withdrawn_at %} · taken back {{ item.withdrawn_at|date:"j M Y" }}{% endif %}</p></div>{% if not item.withdrawn_at %}<form method="post" action="{% url 'pta:pta_share_withdraw' item.pk %}">{% csrf_token %}<button type="submit" class="pta-button-light">Stop sharing</button></form>{% endif %}</li>{% empty %}<li class="pta-empty">Nothing shared yet.</li>{% endfor %}</ul></section>
+</div>
+{% endblock %}

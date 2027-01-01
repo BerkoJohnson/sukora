@@ -1,0 +1,8 @@
+<nav class="flex flex-wrap gap-2 print:hidden" aria-label="Reports">
+  <a class="pta-tab" href="{% url 'pta:pta_report_summary' %}" {% if report == 'summary' %}aria-current="page"{% endif %}>Meeting summary</a>
+  <a class="pta-tab" href="{% url 'pta:pta_report_classes' %}" {% if report == 'classes' %}aria-current="page"{% endif %}>Forms and classes</a>
+  <a class="pta-tab" href="{% url 'pta:pta_report_modes' %}" {% if report == 'modes' %}aria-current="page"{% endif %}>Payment modes</a>
+  <a class="pta-tab" href="{% url 'pta:pta_projects' %}">Projects</a>
+  <a class="pta-tab" href="{% url 'pta:pta_report_year' %}" {% if report == 'year' %}aria-current="page"{% endif %}>Year report</a>
+  {% if request.pta_officer.is_chairman %}<a class="pta-tab" href="{% url 'pta:pta_share' %}" {% if report == 'share' %}aria-current="page"{% endif %}>Share with the school</a>{% endif %}
+</nav>

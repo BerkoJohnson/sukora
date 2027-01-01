@@ -1,0 +1,13 @@
+{% extends "pta/base.html" %}
+{% block title %}Projects{% endblock %}
+{% block content %}
+<header class="flex flex-wrap items-center justify-between gap-3"><div><h1 class="text-xl font-bold text-slate-900">Projects</h1><p class="mt-1 text-slate-600">What the PTA is raising money for.</p></div><div class="flex gap-2 print:hidden"><button type="button" data-print class="pta-button-light">Print</button>{% if request.pta_officer.is_chairman %}<a class="pta-button" href="{% url 'pta:pta_project_create' %}">New project</a>{% endif %}</div></header>
+<div class="grid gap-4 md:grid-cols-2">
+  {% for row in projects %}
+  <section class="pta-card space-y-3">
+    <div class="flex items-start justify-between gap-3"><div><h2 class="text-base font-semibold text-slate-900">{{ row.name }}{% if row.finished %} <span class="text-xs font-normal text-slate-500">(finished)</span>{% endif %}</h2>{% if row.description %}<p class="text-slate-600">{{ row.description }}</p>{% endif %}</div>{% if request.pta_officer.is_chairman %}<a class="font-medium text-brand-700 hover:text-brand-900 print:hidden" href="{% url 'pta:pta_project_edit' row.id %}" aria-label="Change {{ row.name }}">Change</a>{% endif %}</div>
+    {% include "pta/_project.html" %}
+  </section>
+  {% empty %}<p class="pta-card text-slate-500">No projects yet.</p>{% endfor %}
+</div>
+{% endblock %}

@@ -508,6 +508,39 @@ def close_cash(day, *, counted, actor, note=""):
     return closing
 
 
+def payment_mode_totals(start, end, campus):
+    """Return fees received and refunded by each mode of payment.
+
+    Reversed payments are left out, so a later reversal changes earlier totals.
+    ``campus`` limits the money to one office; None adds every office together.
+    """
+    received = Payment.objects.filter(
+        reversed_at__isnull=True, paid_on__range=(start, end)
+    )
+    refunded = FeeRequest.objects.filter(
+        kind=Kind.REFUND, status=Status.APPROVED, refunded_on__range=(start, end)
+    )
+    if campus:
+        received = received.filter(campus=campus)
+        refunded = refunded.filter(refund_campus=campus)
+    received = _sum_by(received, "method")
+    refunded = _sum_by(refunded, "refund_method")
+    rows = [
+        {
+            "label": label,
+            "received": received.get(method, ZERO),
+            "refunded": refunded.get(method, ZERO),
+            "kept": received.get(method, ZERO) - refunded.get(method, ZERO),
+        }
+        for method, label in PaymentMethod.choices
+    ]
+    total = {
+        key: sum((row[key] for row in rows), ZERO)
+        for key in ("received", "refunded", "kept")
+    }
+    return rows, total
+
+
 # --- Requests for the Headmaster --------------------------------------------
 
 

@@ -1,0 +1,12 @@
+{% extends "pta/base.html" %}
+{% block title %}Record a payment{% endblock %}
+{% block content %}
+<div class="mx-auto max-w-2xl space-y-4">
+  <a href="{% url 'pta:pta_charge' charge.pk %}" class="inline-flex min-h-10 items-center font-medium text-brand-700 hover:text-brand-900">Back to {{ charge.student_name }}</a>
+  <form method="post" data-once class="pta-card space-y-4">{% csrf_token %}
+    <div><h1 class="text-xl font-bold text-slate-900">Record a payment</h1><p class="mt-1 text-slate-600">{{ charge.student_name }}{% if charge.class_name %} · {{ charge.class_name }}{% endif %}<br>{{ charge.due.title }}: GH₵{{ charge.left|floatformat:"2g" }} left to pay{% if not guardian %}<br>No parent linked{% endif %}</p></div>
+    {% include "pta/_fields.html" %}
+    <div class="flex justify-end"><button type="submit" class="pta-button">Save and get the receipt</button></div>
+  </form>
+</div>
+{% endblock %}

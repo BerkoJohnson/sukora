@@ -1,0 +1,5 @@
+{% extends "pta/base.html" %}
+{% block title %}Password link{% endblock %}
+{% block content %}
+<div class="pta-card mx-auto max-w-2xl space-y-4">{% include "pta/_link.html" %}<div class="flex justify-end"><a href="{% url 'pta:pta_officers' %}" class="pta-button">Done</a></div></div>
+{% endblock %}

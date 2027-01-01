@@ -1,0 +1,21 @@
+{% extends "pta/base.html" %}
+{% block title %}{{ due.title }}: students{% endblock %}
+{% block content %}
+<a href="{% url 'pta:pta_due' due.pk %}" class="inline-flex min-h-10 items-center font-medium text-brand-700 hover:text-brand-900 print:hidden">Back to {{ due.title }}</a>
+<header class="flex flex-wrap items-center justify-between gap-3"><div><h1 class="text-xl font-bold text-slate-900">{{ due.title }}: students</h1><p class="mt-1 text-slate-600">{{ charges_page.paginator.count }} student{{ charges_page.paginator.count|pluralize }}, GH₵{{ left|floatformat:"2g" }} not paid</p></div><button type="button" data-print class="pta-button-light print:hidden">Print this page</button></header>
+<form method="get" class="pta-card grid gap-3 sm:grid-cols-4 sm:items-end print:hidden">
+  <div class="sm:col-span-2"><label for="q" class="mb-1 block font-medium text-slate-700">Name or admission number</label><input id="q" type="search" name="q" value="{{ query }}" class="student-form-control"></div>
+  <div><label for="class" class="mb-1 block font-medium text-slate-700">Class</label><select id="class" name="class" class="student-form-control"><option value="">All classes</option>{% for name in classes %}<option {% if name == class_name %}selected{% endif %}>{{ name }}</option>{% endfor %}</select></div>
+  <div><label for="show" class="mb-1 block font-medium text-slate-700">Show</label><select id="show" name="show" class="student-form-control">{% for value, label in filters %}<option value="{{ value }}" {% if value == wanted %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+  <div class="sm:col-span-4 flex justify-end"><button type="submit" class="pta-button">Show</button></div>
+</form>
+<section class="pta-list"><ul class="divide-y divide-slate-100">
+  {% for charge in charges_page %}
+  <li class="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5">
+    <div class="min-w-0"><a href="{% url 'pta:pta_charge' charge.pk %}" class="font-semibold text-brand-700 hover:text-brand-900">{{ charge.student_name }}</a><p class="mt-0.5 text-xs text-slate-600">{{ charge.admission_no }}{% if charge.class_name %} · {{ charge.class_name }}{% endif %} · {{ charge.parent_name|default:"No parent linked" }}</p></div>
+    <div class="text-right">{% if charge.excused_at %}<p class="font-semibold text-slate-600">Excused</p>{% elif charge.left %}<p class="font-semibold text-slate-900">GH₵{{ charge.left|floatformat:"2g" }} left</p>{% else %}<p class="font-semibold text-emerald-700">Paid in full</p>{% endif %}<p class="text-xs text-slate-600">GH₵{{ charge.paid|floatformat:"2g" }} paid{% if charge.refunded %}, GH₵{{ charge.refunded|floatformat:"2g" }} refunded{% endif %}</p></div>
+  </li>
+  {% empty %}<li class="pta-empty">No student matches.</li>{% endfor %}
+</ul></section>
+{% include "pta/_pages.html" with page_obj=charges_page %}
+{% endblock %}

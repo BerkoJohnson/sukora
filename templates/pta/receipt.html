@@ -1,0 +1,23 @@
+{% extends "pta/base.html" %}
+{% block title %}Receipt {{ receipt.number }}{% endblock %}
+{% block content %}
+<div class="mx-auto max-w-3xl space-y-4">
+  <div class="flex flex-wrap items-center justify-between gap-3 print:hidden"><a href="{% if charge %}{% url 'pta:pta_charge' charge.pk %}{% else %}{% url 'pta:pta_receipts' %}{% endif %}" class="inline-flex min-h-10 items-center font-medium text-brand-700 hover:text-brand-900">Back</a><div class="flex flex-wrap gap-2">{% if charge and charge.left and request.pta_officer.is_treasurer and charge.due.status == 'open' %}<a class="pta-button-light" href="{% url 'pta:pta_dues_payment' charge.pk %}">Another payment</a>{% endif %}<button type="button" data-print class="pta-button">Print receipt</button></div></div>
+  <article class="pta-card space-y-4">
+    <h1 class="text-base font-semibold text-slate-900">{% if receipt.kind == 'dues' %}PTA dues receipt{% elif receipt.kind == 'donation' %}PTA donation receipt{% else %}Money brought forward{% endif %} {{ receipt.number }}</h1>
+    {% if receipt.reversed_at %}<p class="rounded-lg border border-rose-200 bg-rose-50 p-3 font-semibold text-rose-800">This payment was reversed on {{ receipt.reversed_at|date:"j M Y" }}. This receipt is not valid.</p>{% endif %}
+    <dl class="grid gap-4 sm:grid-cols-2">
+      {% if charge %}<div><dt class="text-slate-500">Student</dt><dd class="font-medium text-slate-900">{{ charge.student_name }} · {{ charge.admission_no }}{% if charge.class_name %} · {{ charge.class_name }}{% endif %}</dd></div><div><dt class="text-slate-500">For</dt><dd class="font-medium text-slate-900">{{ charge.due.title }}</dd></div>{% elif receipt.kind == 'donation' %}<div><dt class="text-slate-500">For</dt><dd class="font-medium text-slate-900">{{ receipt.project.name|default:"General use" }}</dd></div>{% endif %}
+      <div><dt class="text-slate-500">Amount</dt><dd class="text-lg font-bold text-slate-900">GH₵{{ receipt.amount|floatformat:"2g" }}</dd></div>
+      <div><dt class="text-slate-500">Date</dt><dd class="font-medium text-slate-900">{{ receipt.paid_on|date:"j M Y" }}</dd></div>
+      <div><dt class="text-slate-500">Mode of payment</dt><dd class="font-medium text-slate-900">{{ receipt.get_method_display }}{% if receipt.network %} ({{ receipt.get_network_display }}){% endif %}{% if receipt.payer_phone %}<br>From {{ receipt.payer_phone }}{% endif %}{% if receipt.reference %}<br>Transaction ID {{ receipt.reference }}{% endif %}</dd></div>
+      {% if receipt.payer_name %}<div><dt class="text-slate-500">Received from</dt><dd class="font-medium text-slate-900">{{ receipt.payer_name }}{% if charge %} ({{ receipt.get_payer_type_display|lower }}){% endif %}</dd></div>{% endif %}
+      <div><dt class="text-slate-500">Received by</dt><dd class="font-medium text-slate-900">{{ receipt.recorded_by_name }}, PTA treasurer</dd></div>
+      {% if charge %}<div><dt class="text-slate-500">Left on {% now "j M Y" %}</dt><dd class="font-medium text-slate-900">{% if charge.excused_at %}Excused{% elif charge.left %}GH₵{{ charge.left|floatformat:"2g" }}{% else %}Nothing{% endif %}</dd></div>{% endif %}
+    </dl>
+    {% if charge %}<p class="border-t border-slate-200 pt-3 text-xs text-slate-600">PTA dues are voluntary and separate from school fees.</p>{% endif %}
+  </article>
+  {% if request.pta_officer.is_treasurer and not receipt.reversed_at %}<div class="flex flex-wrap gap-2 print:hidden"><a class="pta-button-light" href="{% url 'pta:pta_correction_create' 'reverse-receipt' receipt.pk %}">Recorded by mistake? Reverse it</a>{% if receipt.kind != 'opening' %}<a class="pta-button-light" href="{% url 'pta:pta_correction_create' 'refund' receipt.pk %}">Give money back</a>{% endif %}</div>{% endif %}
+  <div class="print:hidden">{% include "pta/_requests.html" %}</div>
+</div>
+{% endblock %}

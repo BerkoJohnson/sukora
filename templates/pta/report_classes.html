@@ -1,0 +1,12 @@
+{% extends "pta/base.html" %}
+{% block title %}Forms and classes{% endblock %}
+{% block content %}
+{% include "pta/_report_nav.html" %}
+<header><h1 class="text-xl font-bold text-slate-900">Forms and classes{% if due %}: {{ due.title }}{% endif %}</h1></header>
+{% if due %}
+<form method="get" class="pta-card flex flex-wrap items-end gap-3 print:hidden"><div class="min-w-48 flex-1"><label for="due" class="mb-1 block font-medium text-slate-700">Due</label><select id="due" name="due" class="student-form-control">{% for item in dues %}<option value="{{ item.pk }}" {% if item.pk == due.pk %}selected{% endif %}>{{ item.title }}</option>{% endfor %}</select></div><button type="submit" class="pta-button">Show</button><button type="button" data-print class="pta-button-light">Print</button></form>
+<section class="pta-card">{% include "pta/_progress.html" with row=progress %}</section>
+<section class="pta-list"><h2 class="border-b border-slate-200 px-5 py-4 text-base font-semibold text-slate-900">By form</h2>{% include "pta/_classes.html" with rows=forms heading="Form" %}</section>
+<section class="pta-list"><h2 class="border-b border-slate-200 px-5 py-4 text-base font-semibold text-slate-900">By class</h2>{% include "pta/_classes.html" with rows=classes heading="Class" %}</section>
+{% else %}<p class="pta-card text-slate-500">No dues have been approved yet.</p>{% endif %}
+{% endblock %}
