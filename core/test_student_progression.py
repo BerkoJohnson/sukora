@@ -1,3 +1,4 @@
+from datetime import date
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
@@ -30,17 +31,19 @@ from core.tasks import _phase_out_shs3_students_for_current_year
 
 class StudentProgressionTests(TestCase):
     def setUp(self):
+        # Students cannot move into a year that has ended, so use this one.
+        self.calendar_year = timezone.localdate().year
         self.year = AcademicYear.objects.create(
-            start_date=timezone.datetime(2026, 1, 1).date(),
-            end_date=timezone.datetime(2026, 12, 31).date(),
+            start_date=date(self.calendar_year, 1, 1),
+            end_date=date(self.calendar_year, 12, 31),
             is_current=True,
         )
         self.term = AcademicTerm.objects.create(
             academic_year=self.year,
             term=AcademicTerm.TermChoice.TERM_1,
             level=AcademicTerm.LevelChoice.ALL,
-            start_date=timezone.datetime(2026, 1, 1).date(),
-            end_date=timezone.datetime(2026, 12, 31).date(),
+            start_date=self.year.start_date,
+            end_date=self.year.end_date,
             is_current=True,
         )
         self.programme = Programme.objects.create(
@@ -227,8 +230,8 @@ class StudentProgressionTests(TestCase):
 
     def test_promotion_into_shs3_sets_the_exact_completion_year(self):
         shs3_year = AcademicYear.objects.create(
-            start_date=timezone.datetime(2027, 1, 1).date(),
-            end_date=timezone.datetime(2027, 12, 31).date(),
+            start_date=date(self.calendar_year + 1, 1, 1),
+            end_date=date(self.calendar_year + 1, 12, 31),
         )
         student = self.create_student("PROMO-SHS3", self.shs2)
 
@@ -258,7 +261,7 @@ class StudentProgressionTests(TestCase):
         graduating_student = self.create_student("GRAD-001", self.shs3)
         self.assertEqual(graduating_student.expected_completion_year, self.year)
         Student.objects.update(
-            created_at=timezone.make_aware(timezone.datetime(2026, 1, 10))
+            created_at=timezone.make_aware(timezone.datetime(self.calendar_year, 1, 10))
         )
         continuing_student = self.create_student("GRAD-002", self.shs2)
         approver = HouseMaster.objects.create(
@@ -267,7 +270,9 @@ class StudentProgressionTests(TestCase):
             phone_number="+233200000020",
             house=self.house,
         )
-        now = timezone.make_aware(timezone.datetime(2026, 12, 20, 12, 0))
+        now = timezone.make_aware(
+            timezone.datetime(self.calendar_year, 12, 20, 12, 0)
+        )
         exeat = Exeat.objects.create(
             student=graduating_student,
             exeat_type=Exeat.ExeatType.TOWN,

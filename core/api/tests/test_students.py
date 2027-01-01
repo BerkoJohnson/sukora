@@ -42,9 +42,11 @@ class StudentAccessTests(TestCase):
         cache.clear()
         # Created before create_school(): the factory only supplies a calendar
         # when none is active, so these dates stay the ones the records use.
+        # Students cannot move into a year that has ended, so use this one.
+        self.calendar_year = timezone.localdate().year
         year = AcademicYear.objects.create(
-            start_date=date(2026, 1, 1),
-            end_date=date(2026, 12, 31),
+            start_date=date(self.calendar_year, 1, 1),
+            end_date=date(self.calendar_year, 12, 31),
             is_current=True,
         )
         self.academic_year = year
@@ -52,8 +54,8 @@ class StudentAccessTests(TestCase):
             academic_year=year,
             term=AcademicTerm.TermChoice.TERM_1,
             level=AcademicTerm.LevelChoice.ALL,
-            start_date=date(2026, 1, 1),
-            end_date=date(2026, 12, 31),
+            start_date=year.start_date,
+            end_date=year.end_date,
             is_current=True,
         )
         create_school()
@@ -1129,8 +1131,8 @@ class StudentAccessTests(TestCase):
         exeat = Exeat.objects.create(
             student=self.student_a1,
             exeat_type=Exeat.ExeatType.TOWN,
-            expected_departure="2026-10-24T08:00:00Z",
-            expected_return="2026-10-24T17:00:00Z",
+            expected_departure=f"{self.calendar_year}-10-24T08:00:00Z",
+            expected_return=f"{self.calendar_year}-10-24T17:00:00Z",
             destination="Town",
             reason="Family visit",
         )
@@ -1147,8 +1149,8 @@ class StudentAccessTests(TestCase):
         exeat = Exeat.objects.create(
             student=self.student_a1,
             exeat_type=Exeat.ExeatType.TOWN,
-            expected_departure="2026-10-24T08:00:00Z",
-            expected_return="2026-10-24T17:00:00Z",
+            expected_departure=f"{self.calendar_year}-10-24T08:00:00Z",
+            expected_return=f"{self.calendar_year}-10-24T17:00:00Z",
             destination="Town",
             reason="Family visit",
         )
