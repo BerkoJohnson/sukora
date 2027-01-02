@@ -292,11 +292,13 @@ from .services.guardian_decisions import (
 )
 from .services.headmaster import (
     HEADMASTER_ACCOUNT_MESSAGE,
+    PTA_ACCOUNT_MESSAGE,
     SUPERADMIN_ACCOUNT_MESSAGE,
     can_change_account,
     can_give_second_approval,
     can_manage_headmasters,
     has_final_say,
+    is_pta_login,
     lacks_final_say,
     limit_to_second_approvals,
     require_account_change,
@@ -10711,6 +10713,15 @@ def roll_call_staff_assignments_view(request):
     )
 
 
+def _protected_account_message(user) -> str:
+    """Say why ``can_change_account`` refused this account."""
+    if is_pta_login(user):
+        return PTA_ACCOUNT_MESSAGE
+    if user.is_superuser:
+        return SUPERADMIN_ACCOUNT_MESSAGE
+    return HEADMASTER_ACCOUNT_MESSAGE
+
+
 @login_required
 @role_required(StaffRole.ADMIN)
 @require_POST
@@ -10718,12 +10729,7 @@ def send_staff_password_reset_view(request, user_id):
     """Trigger an email with a secure password reset link to a staff member."""
     user = get_object_or_404(get_user_model(), pk=user_id)
     if not can_change_account(request.user, user):
-        messages.error(
-            request,
-            SUPERADMIN_ACCOUNT_MESSAGE
-            if user.is_superuser
-            else HEADMASTER_ACCOUNT_MESSAGE,
-        )
+        messages.error(request, _protected_account_message(user))
         return redirect(_configuration_return_url(request, "staff_password_reset"))
     if not user.email:
         messages.error(
@@ -10894,7 +10900,7 @@ def delete_configuration_entity_view(request, entity, entity_id):
         elif user.is_superuser:
             messages.error(request, SUPERADMIN_ACCOUNT_MESSAGE)
         elif not can_change_account(request.user, user):
-            messages.error(request, HEADMASTER_ACCOUNT_MESSAGE)
+            messages.error(request, _protected_account_message(user))
         else:
             user.delete()
             ConfigurationAuditLog.objects.create(
