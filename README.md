@@ -30,6 +30,7 @@ and the accessibility/training checklists are in [`docs/`](docs/):
 - [`docs/QUICK_START_HOUSE_TUTOR.md`](docs/QUICK_START_HOUSE_TUTOR.md)
 - [`docs/QUICK_START_COUNSELLOR.md`](docs/QUICK_START_COUNSELLOR.md)
 - [`docs/QUICK_START_BURSAR.md`](docs/QUICK_START_BURSAR.md)
+- [`docs/QUICK_START_PTA.md`](docs/QUICK_START_PTA.md)
 - [`docs/RETENTION_AND_DISPOSAL.md`](docs/RETENTION_AND_DISPOSAL.md)
 - [`docs/TRAINING_AND_HANDOVER.md`](docs/TRAINING_AND_HANDOVER.md)
 - [`docs/ACCESSIBILITY_CHECKLIST.md`](docs/ACCESSIBILITY_CHECKLIST.md)

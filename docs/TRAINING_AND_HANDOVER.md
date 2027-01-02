@@ -17,6 +17,7 @@
 - `QUICK_START_HOUSE_TUTOR.md`
 - `QUICK_START_COUNSELLOR.md`
 - `QUICK_START_BURSAR.md`
+- `QUICK_START_PTA.md`
 - `ACCESSIBILITY_CHECKLIST.md` — manual phone and keyboard checks.
 - `RETENTION_AND_DISPOSAL.md` — D1 retention position.
 

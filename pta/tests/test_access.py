@@ -2,6 +2,7 @@
 
 from uuid import uuid4
 
+from django.contrib.messages import get_messages
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.test import Client, RequestFactory
 from django.urls import NoReverseMatch, reverse
@@ -9,7 +10,11 @@ from django.urls import NoReverseMatch, reverse
 from core import urls as core_urls
 from core.api.tests.factories import PASSWORD, create_staff, login
 from core.models import AuditEvent, StaffRole
-from core.services.headmaster import can_change_account, require_account_change
+from core.services.headmaster import (
+    PTA_ACCOUNT_MESSAGE,
+    can_change_account,
+    require_account_change,
+)
 from finance import urls as finance_urls
 from pta import urls as pta_urls
 from pta.middleware import OPEN_ROUTES
@@ -306,7 +311,9 @@ class OfficerTests(PtaTestCase):
         )
         link = response.context["link"]
         visitor = Client()
-        self.assertContains(visitor.get(link), 'name="new_password"')
+        page = visitor.get(link)
+        self.assertContains(page, 'name="new_password"')
+        self.assertNotContains(page, "Staff")
         visitor.post(link, {"new_password": PASSWORD, "confirm_password": PASSWORD})
         used = Client().get(link, follow=True)
         self.assertNotIn('name="new_password"', used.content.decode())
@@ -387,6 +394,18 @@ class OfficerTests(PtaTestCase):
                         )
                         self.assertEqual(after, before)
                         self.assertEqual(user.profile.role, StaffRole.UNASSIGNED)
+
+    def test_staff_pages_say_where_pta_logins_are_managed(self):
+        user = self.chairman.user
+        self.sign_in(self.admin)
+        for name, args in (
+            ("core:configuration_entity_delete", ["staff", user.pk]),
+            ("core:send_staff_password_reset", [user.pk]),
+        ):
+            with self.subTest(page=name):
+                reply = self.client.post(reverse(name, args=args))
+                shown = [str(message) for message in get_messages(reply.wsgi_request)]
+                self.assertEqual(shown[-1], PTA_ACCOUNT_MESSAGE)
 
     def test_staff_accounts_can_still_be_changed(self):
         teacher = create_staff("a-teacher", role=StaffRole.TEACHER)
