@@ -1,0 +1,18 @@
+{% extends "pta/base.html" %}
+{% block title %}{{ charge.student_name }}{% endblock %}
+{% block content %}
+{% with treasurer=request.pta_officer.is_treasurer %}
+<a href="{% url 'pta:pta_due_students' charge.due_id %}" class="inline-flex min-h-10 items-center font-medium text-brand-700 hover:text-brand-900">Back to students</a>
+<section class="pta-card space-y-4">
+  <div><h1 class="text-xl font-bold text-slate-900">{{ charge.student_name }}</h1><p class="mt-1 text-slate-600">{{ charge.admission_no }}{% if charge.class_name %} · {{ charge.class_name }}{% endif %} · {% if charge.student.guardian %}Parent: {{ charge.student.guardian.full_name }}{% else %}No parent linked{% endif %}</p></div>
+  <dl class="grid grid-cols-2 gap-4 sm:grid-cols-4"><div><dt class="text-slate-500">Due</dt><dd class="font-semibold text-slate-900">{{ charge.due.title }}</dd></div><div><dt class="text-slate-500">Amount</dt><dd class="font-semibold text-slate-900">GH₵{{ charge.amount|floatformat:"2g" }}</dd></div><div><dt class="text-slate-500">Paid</dt><dd class="font-semibold text-slate-900">GH₵{{ charge.paid|floatformat:"2g" }}</dd></div><div><dt class="text-slate-500">Left</dt><dd class="text-lg font-bold text-slate-900">{% if charge.excused_at %}Excused{% else %}GH₵{{ charge.left|floatformat:"2g" }}{% endif %}</dd></div></dl>
+  {% if charge.refunded %}<p class="text-slate-600">GH₵{{ charge.refunded|floatformat:"2g" }} has been refunded.</p>{% endif %}
+  {% if treasurer and charge.left and charge.due.status == 'open' %}<div class="flex flex-wrap gap-2"><a class="pta-button" href="{% url 'pta:pta_dues_payment' charge.pk %}">Record a payment</a><a class="pta-button-light" href="{% url 'pta:pta_correction_create' 'excuse' charge.pk %}">Ask to excuse this student</a></div>{% endif %}
+</section>
+<section class="pta-list"><h2 class="border-b border-slate-200 px-5 py-4 text-base font-semibold text-slate-900">Payments</h2><ul class="divide-y divide-slate-100">
+  {% for receipt in receipts %}<li class="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5"><div><a class="font-semibold text-brand-700 hover:text-brand-900" href="{% url 'pta:pta_receipt' receipt.pk %}">{{ receipt.number }}</a><p class="text-xs text-slate-600">{{ receipt.paid_on|date:"j M Y" }} · {{ receipt.get_method_display }}{% if receipt.reference %} · {{ receipt.reference }}{% endif %} · {{ receipt.payer_name }}</p></div><p class="font-semibold {% if receipt.reversed_at %}text-slate-500 line-through{% else %}text-slate-900{% endif %}">GH₵{{ receipt.amount|floatformat:"2g" }}</p></li>{% empty %}<li class="pta-empty">No payments yet.</li>{% endfor %}
+</ul></section>
+{% include "pta/_requests.html" %}
+{% if other_charges %}<section class="pta-list"><h2 class="border-b border-slate-200 px-5 py-4 text-base font-semibold text-slate-900">This student's other dues</h2><ul class="divide-y divide-slate-100">{% for other in other_charges %}<li class="flex items-center justify-between gap-3 px-5 py-3.5"><a class="font-semibold text-brand-700 hover:text-brand-900" href="{% url 'pta:pta_charge' other.pk %}">{{ other.due.title }}</a><p class="text-slate-900">{% if other.excused_at %}Excused{% elif other.left %}GH₵{{ other.left|floatformat:"2g" }} left{% else %}Paid in full{% endif %}</p></li>{% endfor %}</ul></section>{% endif %}
+{% endwith %}
+{% endblock %}

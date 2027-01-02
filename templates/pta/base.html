@@ -1,0 +1,84 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en" class="bg-slate-100">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{% block title %}PTA{% endblock %} | SUKORA</title>
+  <link rel="icon" href="{% static 'favicons/favicon.ico' %}" sizes="any">
+  <link rel="icon" type="image/png" sizes="32x32" href="{% static 'favicons/favicon-32x32.png' %}">
+  <link rel="stylesheet" href="{% static 'css/output.css' %}">
+  {% include "pta/_styles.html" %}
+</head>
+<body class="min-h-screen text-sm text-slate-800 antialiased">
+  <a href="#main-content" class="sr-only focus:not-sr-only focus:absolute focus:left-3 focus:top-3 focus:z-50 focus:rounded-lg focus:bg-white focus:px-4 focus:py-2">Skip to main content</a>
+  {% with officer=request.pta_officer books=request.pta_books current=request.resolver_match.url_name %}
+  <header class="bg-[#0b1120] text-slate-200 print:hidden">
+    <div class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3">
+      <a href="{% url 'pta:pta_home' %}" class="min-w-0">
+        <span class="block truncate font-bold text-white">{{ books.title }}</span>
+        <span class="block truncate text-xs text-slate-400">{{ school_configuration.name }}</span>
+      </a>
+      <div class="flex items-center gap-4">
+        <p class="text-right text-xs"><span class="block font-semibold text-white">{{ officer.full_name }}</span><span class="text-slate-400">{{ officer.get_position_display }}</span></p>
+        <form method="post" action="{% url 'core:logout' %}">{% csrf_token %}<button type="submit" class="inline-flex min-h-10 items-center rounded-lg border border-slate-600 px-3 text-xs font-semibold text-slate-200 hover:bg-slate-800">Sign out</button></form>
+      </div>
+    </div>
+    <nav class="border-t border-slate-800" aria-label="PTA pages">
+      <ul class="pta-nav mx-auto flex max-w-6xl flex-wrap gap-1 px-3 py-2 text-xs font-medium">
+        <li><a href="{% url 'pta:pta_home' %}" {% if current == 'pta_home' %}aria-current="page"{% endif %}>Home</a></li>
+        <li><a href="{% url 'pta:pta_dues' %}" {% if current in 'pta_dues pta_due pta_due_students pta_due_create pta_charge pta_dues_payment pta_collection' %}aria-current="page"{% endif %}>Dues</a></li>
+        {% if officer.sees_names %}<li><a href="{% url 'pta:pta_receipts' %}" {% if current in 'pta_receipts pta_receipt pta_donation_create' %}aria-current="page"{% endif %}>Receipts</a></li>{% endif %}
+        <li><a href="{% url 'pta:pta_spending_list' %}" {% if current in 'pta_spending_list pta_spending pta_spending_create' %}aria-current="page"{% endif %}>Spending</a></li>
+        {% if officer.sees_names %}<li><a href="{% url 'pta:pta_approvals' %}" {% if current == 'pta_approvals' %}aria-current="page"{% endif %}>Approvals</a></li>{% endif %}
+        <li><a href="{% url 'pta:pta_projects' %}" {% if current in 'pta_projects pta_project_create pta_project_edit' %}aria-current="page"{% endif %}>Projects</a></li>
+        <li><a href="{% url 'pta:pta_accounts' %}" {% if current in 'pta_accounts pta_opening_create pta_transfer_create pta_check_create' %}aria-current="page"{% endif %}>Cash and bank</a></li>
+        <li><a href="{% url 'pta:pta_report_summary' %}" {% if report %}aria-current="page"{% endif %}>Reports</a></li>
+        <li><a href="{% url 'pta:pta_payment_details' %}" {% if current == 'pta_payment_details' %}aria-current="page"{% endif %}>How to pay</a></li>
+        <li><a href="{% url 'pta:pta_officers' %}" {% if current in 'pta_officers pta_officer_create pta_officer_link' %}aria-current="page"{% endif %}>Officers</a></li>
+        <li><a href="{% url 'pta:pta_history' %}" {% if current == 'pta_history' %}aria-current="page"{% endif %}>History</a></li>
+      </ul>
+    </nav>
+  </header>
+
+  <main id="main-content" class="mx-auto max-w-6xl space-y-4 px-4 py-6">
+    {% if not books.enabled %}<p class="rounded-xl border border-amber-300 bg-amber-50 p-4 text-amber-900 print:hidden">The school has switched the PTA portal off. You can read and print the records, but not change them.</p>{% endif %}
+    {% if books.paused_on %}<p class="rounded-xl border border-amber-300 bg-amber-50 p-4 text-amber-900 print:hidden"><strong>Dues collection is paused</strong> since {{ books.paused_on|date:"j M Y" }}. {{ books.pause_reason }}</p>{% endif %}
+    {% for message in messages %}<p role="status" class="rounded-xl border p-4 print:hidden {% if 'error' in message.tags %}border-rose-200 bg-rose-50 text-rose-800{% else %}border-emerald-200 bg-emerald-50 text-emerald-800{% endif %}">{{ message }}</p>{% endfor %}
+    <div class="hidden border-b border-slate-300 pb-3 print:block"><p class="text-lg font-bold text-slate-900">{{ books.title }}</p><p class="text-slate-600">{{ school_configuration.name }}</p></div>
+    {% block content %}{% endblock %}
+  </main>
+  {% endwith %}
+  <script nonce="{{ request.csp_nonce }}">
+    (function () {
+      // Show only the questions that fit the answers already given. Without this
+      // script every question stays visible, and the server still checks them.
+      const field = (name) => document.querySelector('[data-field="' + name + '"]');
+      const value = (name) => {
+        const holder = field(name);
+        const control = holder && (holder.querySelector('input:checked') || holder.querySelector('select'));
+        return control ? control.value : '';
+      };
+      const show = (name, visible) => { const holder = field(name); if (holder) holder.hidden = !visible; };
+      const refresh = () => {
+        if (field('network')) {
+          const method = value('method');
+          show('network', method === 'mobile_money');
+          show('payer_phone', method === 'mobile_money');
+          show('reference', method !== 'cash');
+          show('reference_checked', method !== 'cash');
+        }
+        if (field('payer_type')) show('payer_name', value('payer_type') !== 'student');
+        if (field('everyone')) show('form_codes', value('everyone') === 'no');
+      };
+      document.addEventListener('change', refresh);
+      refresh();
+      document.querySelectorAll('[data-print]').forEach((button) => button.addEventListener('click', () => window.print()));
+      document.querySelectorAll('form[data-once]').forEach((form) => form.addEventListener('submit', () => {
+        const button = form.querySelector('button[type="submit"]');
+        if (button) setTimeout(() => { button.disabled = true; }, 0);
+      }));
+    })();
+  </script>
+</body>
+</html>

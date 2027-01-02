@@ -42,6 +42,7 @@ from .forms import (
     FeePriceForm,
     FeeRequestForm,
     PaymentForm,
+    PaymentModesForm,
     term_choices,
 )
 from .models import CashClosing, FeeItem, FeePrice, FeeRequest, Payment, StudentBill
@@ -573,5 +574,33 @@ def cash_closing_view(request):
             "form": form,
             "closings_page": page,
             "pagination_query": pagination_query,
+        },
+    )
+
+
+@login_required
+@role_required(*FINANCE_ROLES)
+@require_GET
+def payment_modes_view(request):
+    """Totals for cash, bank and mobile money, this month unless dates are chosen."""
+    today = timezone.localdate()
+    dates = {"date_from": today.replace(day=1), "date_to": today}
+    is_chosen = "date_from" in request.GET or "date_to" in request.GET
+    form = PaymentModesForm(request.GET if is_chosen else None, initial=dates)
+    if form.is_valid():
+        dates = form.cleaned_data
+    campus = get_campus_scope(request.user)
+    rows, total = services.payment_mode_totals(
+        dates["date_from"], dates["date_to"], campus
+    )
+    return render(
+        request,
+        "finance/payment_modes.html",
+        {
+            "form": form,
+            "dates": dates,
+            "rows": rows,
+            "total": total,
+            "office": campus.name if campus else "Whole school",
         },
     )

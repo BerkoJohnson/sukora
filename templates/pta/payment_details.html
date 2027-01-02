@@ -1,0 +1,25 @@
+{% extends "pta/base.html" %}
+{% block title %}How to pay{% endblock %}
+{% block content %}
+{% with books=request.pta_books %}
+<div class="mx-auto max-w-2xl space-y-4">
+  <section class="pta-card space-y-4">
+    <div class="flex flex-wrap items-start justify-between gap-3"><div><h1 class="text-xl font-bold text-slate-900">How to pay PTA dues</h1><p class="mt-1 text-slate-600">Dues are voluntary.</p></div><button type="button" data-print class="pta-button-light print:hidden">Print notice</button></div>
+    <dl class="space-y-4">
+      <div><dt class="font-semibold text-slate-900">Cash</dt><dd class="text-slate-700">Pay the PTA treasurer and ask for a receipt.</dd></div>
+      {% if books.momo_number %}<div><dt class="font-semibold text-slate-900">{{ books.get_momo_network_display }}</dt><dd class="text-slate-700"><span class="text-lg font-bold text-slate-900">{{ books.momo_number }}</span><br>Name: {{ books.momo_name }}</dd></div>{% endif %}
+      {% if books.bank_account_number %}<div><dt class="font-semibold text-slate-900">{{ books.bank_name }}{% if books.bank_branch %}, {{ books.bank_branch }}{% endif %}</dt><dd class="text-slate-700"><span class="text-lg font-bold text-slate-900">{{ books.bank_account_number }}</span><br>Name: {{ books.bank_account_name }}</dd></div>{% endif %}
+      {% if not books.has_payment_details %}<div class="text-slate-500">No mobile money number or bank account has been added yet.</div>{% endif %}
+    </dl>
+    {% if books.has_payment_details %}<p class="text-slate-600">After paying, send the treasurer the transaction ID and the student's name and class.</p>{% endif %}
+  </section>
+  {% if form %}
+  <form method="post" data-once class="pta-card space-y-4 print:hidden">{% csrf_token %}
+    <div><h2 class="text-base font-semibold text-slate-900">Change these details</h2><p class="mt-1 text-slate-600">Use accounts in the PTA's own name. Every change is kept in the history.</p></div>
+    {% include "pta/_fields.html" %}
+    <div class="flex justify-end"><button type="submit" class="pta-button">Save</button></div>
+  </form>
+  {% else %}<p class="text-slate-500 print:hidden">Only the chairman can change these details.</p>{% endif %}
+</div>
+{% endwith %}
+{% endblock %}

@@ -1,0 +1,25 @@
+{% extends "pta/base.html" %}
+{% block title %}{{ spending.number }}{% endblock %}
+{% block content %}
+<div class="mx-auto max-w-3xl space-y-4">
+  <a href="{% url 'pta:pta_spending_list' %}" class="inline-flex min-h-10 items-center font-medium text-brand-700 hover:text-brand-900 print:hidden">Back to spending</a>
+  <section class="pta-card space-y-4">
+    <div class="flex flex-wrap items-start justify-between gap-3"><div><h1 class="text-xl font-bold text-slate-900">{{ spending.purpose }}</h1><p class="mt-1 text-slate-600">{{ spending.number }}</p></div>{% if spending.reversed_at %}{% include "pta/_status.html" with status="reversed" label="Reversed" %}{% else %}{% include "pta/_status.html" with status=spending.status label=spending.get_status_display %}{% endif %}</div>
+    <dl class="grid gap-4 sm:grid-cols-2">
+      <div><dt class="text-slate-500">Amount</dt><dd class="text-lg font-bold text-slate-900">GH₵{{ spending.amount|floatformat:"2g" }}</dd></div>
+      <div><dt class="text-slate-500">Paid to</dt><dd class="text-slate-900">{{ spending.paid_to }}</dd></div>
+      <div><dt class="text-slate-500">Date</dt><dd class="text-slate-900">{{ spending.spent_on|date:"j M Y" }}</dd></div>
+      <div><dt class="text-slate-500">Mode of payment</dt><dd class="text-slate-900">{{ spending.get_method_display }}{% if spending.reference %} · {{ spending.reference }}{% endif %}</dd></div>
+      <div><dt class="text-slate-500">Project</dt><dd class="text-slate-900">{{ spending.project.name|default:"General use" }}</dd></div>
+      <div><dt class="text-slate-500">Entered by</dt><dd class="text-slate-900">{{ spending.requested_by_name }}, {{ spending.created_at|date:"j M Y" }}</dd></div>
+      {% if spending.decided_at %}<div class="sm:col-span-2"><dt class="text-slate-500">{{ spending.get_status_display }} by</dt><dd class="text-slate-900">{{ spending.decided_by_name }}, {{ spending.decided_at|date:"j M Y" }}{% if spending.decision_note %}: {{ spending.decision_note }}{% endif %}</dd></div>{% endif %}
+    </dl>
+    {% if spending.photo %}<a href="{% url 'pta:pta_spending_photo' spending.pk %}" target="_blank" rel="noopener" class="block"><img src="{% url 'pta:pta_spending_photo' spending.pk %}" alt="Receipt photo for {{ spending.number }}" class="max-h-96 rounded-lg border border-slate-200"></a>{% else %}<p class="text-slate-500">No receipt photo was added.</p>{% endif %}
+    {% if spending.status == 'pending' %}
+      {% if request.pta_officer.is_chairman %}<p class="text-slate-600">The books show GH₵{{ held|floatformat:"2g" }} in {{ spending.get_method_display|lower }}.</p>{% include "pta/_decide.html" with what="spending" pk=spending.pk %}
+      {% elif request.pta_officer.is_treasurer %}<form method="post" action="{% url 'pta:pta_withdraw' 'spending' spending.pk %}">{% csrf_token %}<button type="submit" class="pta-button-light">Withdraw this</button></form>{% endif %}
+    {% elif spending.counts and request.pta_officer.is_treasurer %}<a class="pta-button-light print:hidden" href="{% url 'pta:pta_correction_create' 'reverse-spending' spending.pk %}">Recorded by mistake? Reverse it</a>{% endif %}
+  </section>
+  {% include "pta/_requests.html" %}
+</div>
+{% endblock %}

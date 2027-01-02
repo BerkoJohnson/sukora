@@ -1,0 +1,4 @@
+<div class="overflow-x-auto"><table class="pta-table">
+  <thead><tr><th scope="col">{{ heading }}</th><th scope="col" class="text-right">Students</th><th scope="col" class="text-right">Paid</th><th scope="col" class="text-right">Part</th><th scope="col" class="text-right">Not paid</th><th scope="col" class="text-right">Excused</th><th scope="col" class="text-right">Asked (GH₵)</th><th scope="col" class="text-right">Collected (GH₵)</th><th scope="col" class="text-right">%</th></tr></thead>
+  <tbody>{% for row in rows %}<tr><th scope="row">{{ row.name }}</th><td>{{ row.students }}</td><td>{{ row.paid }}</td><td>{{ row.part }}</td><td>{{ row.none }}</td><td>{{ row.excused }}</td><td>{{ row.asked|floatformat:"2g" }}</td><td>{{ row.collected|floatformat:"2g" }}</td><td>{{ row.percent }}</td></tr>{% endfor %}</tbody>
+</table></div>

@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+
+{% block title %}Payment modes | SUKORA{% endblock %}
+
+{% block content %}
+<div class="mx-auto max-w-3xl space-y-4">
+  <div>
+    <h1 class="text-xl font-bold text-slate-900">Payment modes</h1>
+    <p class="mt-1 text-sm text-slate-600">{{ office }} · {{ dates.date_from|date:"j M Y" }} to {{ dates.date_to|date:"j M Y" }}</p>
+  </div>
+
+  <form method="get" class="space-y-4 rounded-xl border border-slate-200 bg-white p-5 shadow-sm print:hidden">
+    <div class="grid gap-4 sm:grid-cols-2">{% include "core/partials/form_fields.html" with form=form %}</div>
+    <div class="flex justify-end"><button type="submit" class="inline-flex min-h-11 items-center justify-center rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700">Show</button></div>
+  </form>
+
+  <section class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+    <div class="overflow-x-auto">
+      <table class="w-full text-sm">
+        <thead class="bg-slate-50 text-xs text-slate-600">
+          <tr>
+            <th scope="col" class="px-5 py-3 text-left font-semibold">GH₵</th>
+            <th scope="col" class="px-5 py-3 text-right font-semibold">Received</th>
+            <th scope="col" class="px-5 py-3 text-right font-semibold">Refunded</th>
+            <th scope="col" class="px-5 py-3 text-right font-semibold">Total</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100">
+          {% for row in rows %}
+          <tr>
+            <th scope="row" class="px-5 py-3.5 text-left font-medium text-slate-900">{{ row.label }}</th>
+            <td class="px-5 py-3.5 text-right text-slate-700">{{ row.received|floatformat:"2g" }}</td>
+            <td class="px-5 py-3.5 text-right text-slate-700">{{ row.refunded|floatformat:"2g" }}</td>
+            <td class="px-5 py-3.5 text-right font-semibold text-slate-900">{{ row.kept|floatformat:"2g" }}</td>
+          </tr>
+          {% endfor %}
+          <tr class="bg-slate-50 font-bold text-slate-900">
+            <th scope="row" class="px-5 py-3.5 text-left">All</th>
+            <td class="px-5 py-3.5 text-right">{{ total.received|floatformat:"2g" }}</td>
+            <td class="px-5 py-3.5 text-right">{{ total.refunded|floatformat:"2g" }}</td>
+            <td class="px-5 py-3.5 text-right">{{ total.kept|floatformat:"2g" }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+  <p class="text-sm text-slate-600">Reversed payments are not counted. Compare the mobile money and bank rows with your statements for the same days.</p>
+</div>
+{% endblock %}

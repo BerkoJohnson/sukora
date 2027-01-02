@@ -1,0 +1,8 @@
+<div>
+  <div class="flex flex-wrap items-baseline justify-between gap-2 text-sm">
+    <p class="font-semibold text-slate-900">GH₵{{ row.collected|floatformat:"2g" }} <span class="font-normal text-slate-600">of GH₵{{ row.asked|floatformat:"2g" }}</span></p>
+    <p class="font-semibold text-slate-900">{{ row.percent }}%</p>
+  </div>
+  <progress class="pta-progress mt-1.5" value="{{ row.percent }}" max="100">{{ row.percent }}%</progress>
+  <p class="mt-1.5 text-xs text-slate-600">{{ row.paid }} paid in full · {{ row.part }} part paid · {{ row.none }} not paid{% if row.excused %} · {{ row.excused }} excused{% endif %}</p>
+</div>

@@ -1,0 +1,25 @@
+{% extends "pta/base.html" %}
+{% block title %}{{ due.title }}{% endblock %}
+{% block content %}
+{% with officer=request.pta_officer %}
+<a href="{% url 'pta:pta_dues' %}" class="inline-flex min-h-10 items-center font-medium text-brand-700 hover:text-brand-900 print:hidden">Back to dues</a>
+<section class="pta-card space-y-4">
+  <div class="flex flex-wrap items-start justify-between gap-3"><div><h1 class="text-xl font-bold text-slate-900">{{ due.title }}</h1><p class="mt-1 text-slate-600">GH₵{{ due.amount|floatformat:"2g" }} for each student · {{ form_names }}</p></div>{% include "pta/_status.html" with status=due.status label=due.get_status_display %}</div>
+  {% if progress %}{% include "pta/_progress.html" with row=progress %}{% endif %}
+  <dl class="grid gap-4 sm:grid-cols-2">
+    <div><dt class="text-slate-500">Agreed at the meeting on</dt><dd class="text-slate-900">{{ due.agreed_on|date:"j M Y" }}</dd></div>
+    <div><dt class="text-slate-500">Project</dt><dd class="text-slate-900">{{ due.project.name|default:"General use" }}</dd></div>
+    {% if due.agreement_note %}<div class="sm:col-span-2"><dt class="text-slate-500">What was agreed</dt><dd class="text-slate-900">{{ due.agreement_note }}</dd></div>{% endif %}
+    <div><dt class="text-slate-500">Entered by</dt><dd class="text-slate-900">{{ due.requested_by_name }}, {{ due.created_at|date:"j M Y" }}</dd></div>
+    {% if due.decided_at %}<div><dt class="text-slate-500">Decided by</dt><dd class="text-slate-900">{{ due.decided_by_name }}, {{ due.decided_at|date:"j M Y" }}{% if due.decision_note %}: {{ due.decision_note }}{% endif %}</dd></div>{% endif %}
+  </dl>
+  {% if due.status == 'pending' %}<p class="text-slate-600">{{ student_count }} student{{ student_count|pluralize }} will be asked to pay if the chairman approves.</p>{% if officer.is_chairman %}<a class="pta-button" href="{% url 'pta:pta_approvals' %}">Open approvals</a>{% endif %}{% endif %}
+  {% if is_live %}<div class="flex flex-wrap gap-2 print:hidden">
+    {% if officer.sees_names %}<a class="pta-button" href="{% url 'pta:pta_due_students' due.pk %}">{% if officer.is_treasurer and due.status == 'open' %}Find a student and record a payment{% else %}See who has paid{% endif %}</a>{% endif %}
+    {% if missing_count %}<form method="post" action="{% url 'pta:pta_due_add_students' due.pk %}">{% csrf_token %}<button class="pta-button-light" type="submit">Add {{ missing_count }} new student{{ missing_count|pluralize }}</button></form>{% endif %}
+    {% if officer.is_chairman %}<form method="post" action="{% url 'pta:pta_due_open' due.pk %}">{% csrf_token %}<input type="hidden" name="open" value="{% if due.status == 'closed' %}yes{% else %}no{% endif %}"><button class="pta-button-light" type="submit">{% if due.status == 'closed' %}Open this due again{% else %}Close this due{% endif %}</button></form>{% endif %}
+  </div>{% endif %}
+</section>
+{% if is_live %}<section class="pta-list"><h2 class="border-b border-slate-200 px-5 py-4 text-base font-semibold text-slate-900">By class</h2>{% include "pta/_classes.html" with rows=classes heading="Class" %}</section>{% endif %}
+{% endwith %}
+{% endblock %}

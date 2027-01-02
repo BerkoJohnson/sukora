@@ -1,0 +1,17 @@
+{% extends "pta/base.html" %}
+{% block title %}Pause collection{% endblock %}
+{% block content %}
+<form method="post" class="pta-card mx-auto max-w-2xl space-y-4">{% csrf_token %}
+  <input type="hidden" name="change" value="{% if request.pta_books.paused_on %}resume{% else %}pause{% endif %}">
+  {% if request.pta_books.paused_on %}
+  <h1 class="text-xl font-bold text-slate-900">Start collecting again</h1>
+  <p class="text-slate-600">Collection has been paused since {{ request.pta_books.paused_on|date:"j M Y" }}. The treasurer will be able to record new dues again.</p>
+  <div class="flex justify-end"><button type="submit" class="pta-button">Start collecting again</button></div>
+  {% else %}
+  <h1 class="text-xl font-bold text-slate-900">Pause dues collection</h1>
+  <p class="text-slate-600">From today the treasurer cannot record new dues. Money received before today, donations, refunds and spending can still be recorded.</p>
+  {% include "pta/_fields.html" %}
+  <div class="flex justify-end"><button type="submit" class="pta-button-danger">Pause collection</button></div>
+  {% endif %}
+</form>
+{% endblock %}

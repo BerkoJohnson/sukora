@@ -257,6 +257,20 @@ class FeeRequestForm(forms.Form):
             del self.fields[name]
 
 
+class PaymentModesForm(forms.Form):
+    """Choose the days to add up."""
+
+    date_from = forms.DateField(label="From", widget=_date_input())
+    date_to = forms.DateField(label="To", widget=_date_input())
+
+    def clean(self):
+        data = super().clean()
+        start, end = data.get("date_from"), data.get("date_to")
+        if start and end and start > end:
+            self.add_error("date_to", "Choose a date after the start date.")
+        return data
+
+
 class CashClosingForm(forms.ModelForm):
     class Meta:
         model = CashClosing

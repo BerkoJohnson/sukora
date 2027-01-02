@@ -730,6 +730,15 @@
         <svg class="h-4 w-4 shrink-0 {% if current_url_name in 'fees_cash_closing' %}text-sky-400{% else %}text-slate-400 group-hover:text-slate-200{% endif %}" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
         <span x-show="!sidebarCollapsed" class="truncate">Cash closing</span>
       </a>
+      <a href="{% url 'finance:fees_payment_modes' %}"
+         title="Payment modes" aria-label="Payment modes"
+         {% if current_url_name in 'fees_payment_modes' %}aria-current="page"{% endif %}
+         :class="{'ml-7': !sidebarCollapsed}"
+         class="group relative ml-7 flex items-center gap-3 rounded-lg px-2.5 py-2 text-xs font-medium transition-all {% if current_url_name in 'fees_payment_modes' %}bg-slate-800 text-white font-semibold{% else %}text-slate-400 hover:bg-slate-800/70 hover:text-white{% endif %}">
+        {% if current_url_name in 'fees_payment_modes' %}<span class="absolute left-0 top-1.5 bottom-1.5 w-1 bg-brand-500 rounded-r"></span>{% endif %}
+        <svg class="h-4 w-4 shrink-0 {% if current_url_name in 'fees_payment_modes' %}text-sky-400{% else %}text-slate-400 group-hover:text-slate-200{% endif %}" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z"/></svg>
+        <span x-show="!sidebarCollapsed" class="truncate">Payment modes</span>
+      </a>
       <a href="{% url 'finance:fees_prices' %}"
          title="Fee prices" aria-label="Fee prices"
          {% if current_url_name in 'fees_prices fees_price_create fees_price_edit' %}aria-current="page"{% endif %}
@@ -821,6 +830,19 @@
         <div id="nav-group-settings" x-show="open || sidebarCollapsed" x-cloak class="space-y-1">
       {% endif %}
 
+      {% if can_manage_fees and active_workspace == 'admin' %}
+      <a href="{% url 'pta:pta_school' %}" title="PTA" aria-label="PTA"
+         {% if current_url_name in 'pta_school pta_school_chairman_create pta_school_chairman_link pta_school_summary' %}aria-current="page"{% endif %}
+         class="group flex items-center gap-3 px-2.5 py-2.5 rounded-lg font-medium transition-all relative {% if current_url_name in 'pta_school pta_school_chairman_create pta_school_chairman_link pta_school_summary' %}bg-slate-800 text-white font-semibold shadow-sm{% else %}text-slate-300 hover:bg-slate-800/70 hover:text-white{% endif %}">
+        {% if current_url_name in 'pta_school pta_school_chairman_create pta_school_chairman_link pta_school_summary' %}
+          <span class="absolute left-0 top-1.5 bottom-1.5 w-1 bg-brand-500 rounded-r"></span>
+        {% endif %}
+        <svg class="w-4 h-4 shrink-0 transition-colors {% if current_url_name in 'pta_school pta_school_chairman_create pta_school_chairman_link pta_school_summary' %}text-sky-400{% else %}text-slate-400 group-hover:text-slate-200{% endif %}" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/>
+        </svg>
+        <span x-show="!sidebarCollapsed" class="truncate">PTA</span>
+      </a>
+      {% endif %}
       {% if can_view_config and active_workspace == 'admin' %}
       <a href="{% url 'core:configuration' %}" title="Configuration" aria-label="Configuration"
          {% if current_url_name in 'configuration set_active_term set_active_year set_sms_enabled set_whatsapp_enabled set_whatsapp_two_way student_id_export_create student_id_export_download operational_settings dormitory_capacity_exceptions grading_scales' %}aria-current="page"{% endif %}

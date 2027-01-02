@@ -1,0 +1,9 @@
+{% extends "pta/base.html" %}
+{% block title %}History{% endblock %}
+{% block content %}
+<header><h1 class="text-xl font-bold text-slate-900">History</h1><p class="mt-1 text-slate-600">Everything done in the PTA portal. Nobody can change or delete it.</p></header>
+<section class="pta-list"><ul class="divide-y divide-slate-100">
+  {% for event in events_page %}<li class="px-5 py-3.5"><p class="text-slate-900">{{ event.summary }}</p><p class="mt-0.5 text-xs text-slate-500">{{ event.actor_name }} · {{ event.created_at|date:"j M Y, g:i a" }}</p></li>{% empty %}<li class="pta-empty">Nothing yet.</li>{% endfor %}
+</ul></section>
+{% include "pta/_pages.html" with page_obj=events_page %}
+{% endblock %}

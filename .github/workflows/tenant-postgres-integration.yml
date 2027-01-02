@@ -52,6 +52,7 @@ jobs:
           python manage.py test
           tenancy platform_console core.test_tenant_support
           finance.tests.FinanceTenantIsolationTests
+          pta.tests.test_tenancy
           --settings=schoolsystem.settings.tenancy_test
           --noinput
 
@@ -111,7 +112,7 @@ jobs:
       - name: Run full Django test suite
         run: >-
           python manage.py test
-          core finance website schoolsystem
+          core finance pta website schoolsystem
           tenancy.test_create_school_user
           tenancy.test_roster_import_command
           tenancy.test_school_setup_commands

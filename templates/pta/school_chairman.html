@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% block title %}Add the PTA chairman | SUKORA{% endblock %}
+{% block extra_head %}{% include "pta/_styles.html" %}{% endblock %}
+{% block content %}
+<div class="mx-auto max-w-2xl space-y-4 text-sm"><a href="{% url 'pta:pta_school' %}" class="inline-flex min-h-10 items-center font-medium text-brand-700 hover:text-brand-900">Back to PTA</a>
+<form method="post" class="pta-card space-y-4">{% csrf_token %}<div><h1 class="text-xl font-bold text-slate-900">Add the PTA chairman</h1><p class="mt-1 text-slate-600">Choose the person the PTA elected. This is a PTA login, not a staff account, and it does not count towards your staff limit.</p></div>{% include "pta/_fields.html" %}<div class="flex justify-end"><button type="submit" class="pta-button">Add and make the link</button></div></form></div>
+{% endblock %}

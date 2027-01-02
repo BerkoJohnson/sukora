@@ -7,7 +7,7 @@ from django.urls import reverse
 from core.permissions import get_available_workspaces, get_workspaces_for_route
 
 # Apps whose pages belong to a school and follow its workspaces and subscription.
-SCHOOL_NAMESPACES = frozenset({"core", "finance"})
+SCHOOL_NAMESPACES = frozenset({"core", "finance", "pta"})
 
 READ_ONLY_EXEMPT_CORE_ROUTES = frozenset(
     {

@@ -1310,6 +1310,35 @@ on in Configuration.
 
 ---
 
+## D45 — The PTA has its own portal, and fees show totals for each payment mode
+
+- **Status:** Implemented
+- **Approved by:** Project owner (2027-01-01)
+- **Date:** 2027-01-01
+- **References:** `pta/`, `templates/pta/`, `pta/middleware.py`, `finance/services.py` (`payment_mode_totals`),
+  migration `pta/0001_initial`, `pta/tests/`, `docs/QUICK_START_PTA.md`
+
+**Old rule:** SUKORA had no PTA records. School fees showed a day's cash, but no totals for mobile money or the bank.
+
+**New rule:** Every school can switch on a separate PTA portal. It starts off.
+
+- The chairman approves, the treasurer records, and the secretary reads totals without students' names.
+- The Headmaster or an administrator appoints the chairman and reads only the summaries the chairman shares. No staff
+  or owner account can open the PTA's books, and no PTA account can open a school page. Staff pages and Django Admin
+  cannot change a PTA login.
+- Dues are for each student, never for a family. They cover every student or chosen forms. A student with no linked
+  parent can pay.
+- Dues are shown as voluntary. The chairman can pause collection, and refunds still work while it is paused.
+- Payments are made outside SUKORA and recorded with their transaction ID. Online payment is left for later.
+- The fees **Payment modes** page totals cash, bank and mobile money between two dates, for the bursar, administrators
+  and the Headmaster. Staff with a campus see only their own office.
+
+**Reason:** PTA money belongs to the parents, so it must not mix with school fees or be open to staff. In September 2026
+GES put PTA dues in SHS and SHTS on hold during a court case, so a school must choose to switch this on, and must be
+able to stop and refund.
+
+---
+
 ## Role model
 
 The following role mapping is approved:
@@ -1324,6 +1353,7 @@ The following role mapping is approved:
 | Medical / infirmary lead | Own `MEDICAL` role; medical passes, and the only role that opens the sick bay (`D39`) | Never `ADMIN` by default |
 | Counsellor | Own `COUNSELLOR` role; guidance cases only (`D31`) | Keep |
 | Bursar | Own `BURSAR` role; fees pages only (`D23`) | Keep; no price changes or approvals |
+| PTA chairman, treasurer and secretary | No staff role; a `PtaOfficer` record opens the PTA portal only (`D45`) | Never a staff account |
 | Housemaster | Existing `HOUSEMASTER` role | No approval of exeats they requested (`D37`) |
 | House tutor | Existing `HOUSE_TUTOR` role; create/view exeats and roll call | No approval rights |
 | Gate officer | Existing `GATE_OFFICER` role; verify and record movements | No authorization rights |

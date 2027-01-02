@@ -15,6 +15,7 @@ HEADMASTER_ACCOUNT_MESSAGE = (
     "Headmaster's account."
 )
 SUPERADMIN_ACCOUNT_MESSAGE = "Superadmin accounts must be managed by a superadmin."
+PTA_ACCOUNT_MESSAGE = "PTA logins are managed on the PTA page, not with staff accounts."
 
 
 def school_has_headmaster() -> bool:
@@ -102,8 +103,17 @@ def can_manage_headmasters(user) -> bool:
     )
 
 
+def is_pta_login(target) -> bool:
+    """True for a login that holds, or once held, a PTA position (D45)."""
+    return target.pta_terms.exists()
+
+
 def can_change_account(user, target) -> bool:
     """Whether ``user`` may edit, switch off, reset or delete ``target``."""
+    # Nobody, not even the owner, may turn a PTA login into a staff login or set
+    # its password here. The PTA's history would not show it.
+    if is_pta_login(target):
+        return False
     if user.is_superuser:
         return True
     if target.is_superuser:
@@ -118,6 +128,8 @@ def can_change_account(user, target) -> bool:
 def require_account_change(user, *, target=None, new_role=None) -> None:
     """Refuse a change that would let an administrator take over the role."""
     if target is not None and not can_change_account(user, target):
+        if is_pta_login(target):
+            raise PermissionDenied(PTA_ACCOUNT_MESSAGE)
         raise PermissionDenied(
             SUPERADMIN_ACCOUNT_MESSAGE
             if target.is_superuser

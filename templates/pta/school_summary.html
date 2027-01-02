@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}{{ shared.title }} | SUKORA{% endblock %}
+{% block extra_head %}{% include "pta/_styles.html" %}{% endblock %}
+{% block content %}
+<div class="mx-auto max-w-4xl space-y-4 text-sm"><a href="{% url 'pta:pta_school' %}" class="inline-flex min-h-10 items-center font-medium text-brand-700 hover:text-brand-900 print:hidden">Back to PTA</a>
+<div class="flex flex-wrap items-center justify-between gap-3"><div><h1 class="text-xl font-bold text-slate-900">{{ shared.title }}</h1><p class="mt-1 text-slate-600">{{ shared.date_from|date:"j M Y" }} to {{ shared.date_to|date:"j M Y" }} · shared by {{ shared.shared_by_name }}, PTA chairman, on {{ shared.created_at|date:"j M Y" }}</p></div><button type="button" data-print class="pta-button-light print:hidden">Print</button></div>
+{% if shared.message %}<p class="pta-card whitespace-pre-line">{{ shared.message }}</p>{% endif %}
+{% include "pta/_summary.html" %}</div>
+<script nonce="{{ request.csp_nonce }}">document.querySelector('[data-print]').addEventListener('click', () => window.print());</script>
+{% endblock %}

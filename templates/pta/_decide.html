@@ -1,0 +1,5 @@
+<form method="post" action="{% url 'pta:pta_decide' what pk %}" class="space-y-2">{% csrf_token %}
+  <label class="block text-xs font-medium text-slate-700" for="note-{{ pk }}">Note (needed if you reject)</label>
+  <input id="note-{{ pk }}" name="note" maxlength="500" class="student-form-control">
+  <div class="flex flex-wrap gap-2"><button type="submit" name="decision" value="approve" class="pta-button">Approve</button><button type="submit" name="decision" value="reject" class="pta-button-light">Reject</button></div>
+</form>

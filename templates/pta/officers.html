@@ -1,0 +1,28 @@
+{% extends "pta/base.html" %}
+{% block title %}Officers{% endblock %}
+{% block content %}
+<header><h1 class="text-xl font-bold text-slate-900">Officers</h1><p class="mt-1 text-slate-600">The school appoints the chairman. The chairman appoints the treasurer and the secretary.</p></header>
+<div class="grid gap-4 md:grid-cols-3">
+  {% for row in positions %}
+  <section class="pta-card space-y-3">
+    <h2 class="text-base font-semibold text-slate-900">{{ row.label }}</h2>
+    {% if row.officer %}
+    <p class="text-slate-900">{{ row.officer.full_name }}<span class="block text-xs text-slate-500">Username: {{ row.officer.user.username }}<br>Since {{ row.officer.started_on|date:"j M Y" }}, appointed by {{ row.officer.appointed_by_name }}</span></p>
+    {% if row.managed %}
+    <form method="post" action="{% url 'pta:pta_officer_link' row.officer.pk %}">{% csrf_token %}<button type="submit" class="pta-button-light w-full">New password link</button></form>
+    <details><summary class="cursor-pointer py-2 font-medium text-rose-700">End this term</summary>
+      <form method="post" action="{% url 'pta:pta_officer_end' row.officer.pk %}" class="space-y-2">{% csrf_token %}<p class="text-slate-600">{{ row.officer.full_name }} will be signed out and cannot sign in again. Their records stay.</p><button type="submit" class="pta-button-danger w-full">End term</button></form>
+    </details>
+    {% endif %}
+    {% else %}
+    <p class="text-slate-500">Nobody holds this position.</p>
+    {% if row.managed %}<a href="{% url 'pta:pta_officer_create' row.value %}" class="pta-button w-full">Add a {{ row.label|lower }}</a>{% endif %}
+    {% endif %}
+  </section>
+  {% endfor %}
+</div>
+<section class="pta-list">
+  <h2 class="border-b border-slate-200 px-5 py-4 text-base font-semibold text-slate-900">Past officers</h2>
+  <ul class="divide-y divide-slate-100">{% for officer in past %}<li class="px-5 py-3.5"><p class="font-medium text-slate-900">{{ officer.full_name }} · {{ officer.get_position_display }}</p><p class="text-xs text-slate-500">{{ officer.started_on|date:"j M Y" }} to {{ officer.ended_on|date:"j M Y" }}</p></li>{% empty %}<li class="pta-empty">None yet.</li>{% endfor %}</ul>
+</section>
+{% endblock %}

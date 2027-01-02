@@ -533,6 +533,70 @@ class CashClosingTests(FinanceTestCase):
         self.assertEqual(CashClosing.objects.get().day, yesterday)
 
 
+class PaymentModeTests(FinanceTestCase):
+    def totals(self, start=None, end=None, campus=None):
+        rows, total = services.payment_mode_totals(
+            start or self.today, end or self.today, campus
+        )
+        return {row["label"]: row["kept"] for row in rows}, total
+
+    def test_totals_follow_part_payments_refunds_and_reversals(self):
+        self.pay("120.00")
+        self.pay("30.00")
+        self.pay("80.00", method=PaymentMethod.BANK, reference="GCB-1")
+        momo = self.pay("45.00", method=PaymentMethod.MOBILE_MONEY, reference="TX-1")
+        self.approve(
+            self.request(
+                Kind.REFUND, amount=Decimal("20.00"), refund_method=PaymentMethod.CASH
+            )
+        )
+        rows, total = self.totals()
+        self.assertEqual(
+            rows,
+            {
+                "Cash": Decimal("130.00"),
+                "Bank": Decimal("80.00"),
+                "Mobile money": Decimal("45.00"),
+            },
+        )
+        self.assertEqual(total["received"], Decimal("275.00"))
+        self.assertEqual(total["refunded"], Decimal("20.00"))
+        self.assertEqual(total["kept"], Decimal("255.00"))
+        self.approve(self.request(Kind.REVERSAL, payment=momo))
+        self.assertEqual(self.totals()[0]["Mobile money"], 0)
+
+    def test_only_the_chosen_days_are_added(self):
+        yesterday = self.today - timedelta(days=1)
+        self.pay("15.00", paid_on=yesterday)
+        self.pay("20.00")
+        self.assertEqual(self.totals()[0]["Cash"], Decimal("20.00"))
+        self.assertEqual(self.totals(start=yesterday)[0]["Cash"], Decimal("35.00"))
+        self.client.force_login(self.bursar)
+        url = reverse("finance:fees_payment_modes")
+        day = yesterday.isoformat()
+        page = self.client.get(f"{url}?date_from={day}&date_to={day}")
+        self.assertEqual(page.context["total"]["kept"], Decimal("15.00"))
+        wrong = self.client.get(
+            f"{url}?date_from={self.today.isoformat()}&date_to={day}"
+        )
+        self.assertContains(wrong, "Choose a date after the start date.")
+
+    def test_campus_staff_see_only_their_own_office(self):
+        campus = Campus.objects.create(name="North", code="N")
+        self.student.campus = campus
+        self.student.save()
+        north = create_staff("north-bursar", role=StaffRole.BURSAR)
+        north.profile.campus = campus
+        north.profile.save()
+        self.pay("40.00", actor=north)
+        self.pay("60.00")
+        url = reverse("finance:fees_payment_modes")
+        for user, expected in ((north, "40.00"), (self.bursar, "100.00")):
+            self.client.force_login(user)
+            page = self.client.get(url)
+            self.assertEqual(page.context["total"]["kept"], Decimal(expected))
+
+
 class AccessTests(FinanceTestCase):
     def setUp(self):
         super().setUp()
@@ -559,6 +623,7 @@ class AccessTests(FinanceTestCase):
             reverse("finance:fees_requests") + "?show=all",
             reverse("finance:fees_owing"),
             reverse("finance:fees_cash_closing"),
+            reverse("finance:fees_payment_modes"),
         ]
 
     def test_the_bursar_and_administrator_can_open_every_page(self):

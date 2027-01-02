@@ -41,4 +41,5 @@ urlpatterns = [
     ),
     path("owing/", views.owing_view, name="fees_owing"),
     path("cash/", views.cash_closing_view, name="fees_cash_closing"),
+    path("payment-modes/", views.payment_modes_view, name="fees_payment_modes"),
 ]
