@@ -224,6 +224,17 @@ def send_sms_delivery_task(
             delivery.save(update_fields=["status", "last_error", "updated_at"])
             return False
 
+    elif delivery.event_type == SMSDelivery.EventType.PARENT_SIGN_IN:
+        # As above: the code is made now and only its hash is kept (D52).
+        from core.services.parent_portal import sms_with_new_code as parent_code
+
+        message, problem = parent_code(delivery)
+        if message is None:
+            delivery.status = SMSDelivery.Status.FAILED
+            delivery.last_error = problem
+            delivery.save(update_fields=["status", "last_error", "updated_at"])
+            return False
+
     initiator = (
         delivery.campaign.created_by
         if delivery.campaign_id and delivery.campaign.created_by_id

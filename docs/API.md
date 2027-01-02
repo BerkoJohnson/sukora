@@ -879,7 +879,7 @@ invalid transitions return `409 dispute_state_error`; self-review returns
 | :--- | :--- | :--- | :--- |
 | `GET` | `/gate/overview/` | A/G | Gate-terminal presence, movement, and awaiting-departure summary |
 | `POST` | `/gate/verify/` | A/G | Resolve a card/QR/exeat/admission/index code |
-| `POST` | `/gate/depart/` | A/G | Record departure against an exeat |
+| `POST` | `/gate/depart/` | A/G | Record departure against an exeat. May say who collected the student (D46) |
 | `POST` | `/gate/return/` | A/G | Record return against an exeat |
 | `POST` | `/gate/visitors/bulk-checkout/` | A/G | Sign out every visitor still on site; `{"only_overstay": true}` limits it to visits over four hours. Accepts an `Idempotency-Key`; staff assigned to a campus sign out only their own campus's visitors |
 | `GET` | `/gate/duty-assignments/` | A/S | List shifts; supports `active=true|false` |

@@ -95,6 +95,35 @@ Do not change times by editing the database or Django admin.
 Gate-duty enforcement is opt-in. If it is enabled and you are not on the current
 roster, ask the Senior Housemaster or an administrator to cover the gate.
 
+Before logging a departure, choose who is collecting the student: a listed
+contact, **Leaving on their own**, or **Someone else, approved by the office**
+with their name and who approved it. Blocked people cannot be chosen. The
+parent's departure SMS names who it was.
+
+### 2.3a Reopening day: who is not back
+
+For SHS and SHTS boarders.
+
+1. The Headmaster, administrator, Domestic Head or Senior Housemaster opens
+   **Reopening Day** and presses **Start reopening list**.
+2. Housemasters and House Tutors press **Back at school** as their students
+   arrive.
+3. **Not back** lists the missing by house, with guardians' numbers.
+4. The Headmaster or Domestic Head can press **Message parents of students not
+   back**. A parent gets at most one of these texts a day, and SMS must be on.
+5. Close the list when everyone is accounted for.
+
+### 2.3b Speak-up box: reports without a name
+
+1. The Administrator, Headmaster or Counsellor opens **Speak-up Box**, presses
+   **Open the box** and prints the poster. The school needs an active School
+   Counsellor account first.
+2. Students scan the code and send a report. SUKORA keeps no name.
+3. The Counsellor and the Headmaster are alerted and read the reports. A report
+   marked **This is about the Headmaster** is shown to Counsellors only.
+4. Readers note what was done and set the status.
+5. **New link** stops every printed poster, for example if one was shared widely.
+
 ### 2.4 Complete a roll call
 
 1. Open **Roll call** and choose one of the dormitories assigned to your
@@ -174,6 +203,19 @@ students then get the next number, such as ATS-2027-001. You can still change it
 The workflow is staff-managed. It does not provide public submissions or
 document uploads. Do not enter sensitive medical or disciplinary details in an
 application.
+
+### 2.9a Set a school up from one workbook
+
+1. Set the current academic year and term.
+2. In the administrator workspace, open **Students → Setup Workbook** and
+   download the blank workbook.
+3. Fill in the sheets you need: programmes, subjects, classes, houses, staff,
+   students with their parents, fee balances and past results. Leave the rest.
+4. Choose the file and press **Check the file**. Correct what it lists.
+5. Choose the file again and press **Import**. Nothing is saved unless every
+   sheet is correct. A Staff sheet sends each person an invitation.
+
+Only the Headmaster (or an administrator standing in) can import fee balances.
 
 ### 2.10 Transfer, withdraw or re-admit a student
 
@@ -271,6 +313,34 @@ marks**. The teacher corrects the marks and submits them again.
 **See who changed a mark.** Open **Mark history** at the bottom of the gradebook.
 
 Report cards and broadsheets say **Provisional** until the marks on them are approved.
+
+### 2.13a Cumulative record card
+
+1. Open **Record Cards** and choose the pupil. Class teachers see their own class.
+2. Choose the academic year. Marks and attendance fill in from SUKORA.
+3. Write the **Conduct and behaviour** comment and add the **Co-curricular
+   activities**.
+4. Press **Print**.
+
+### 2.13b Let parents sign in
+
+1. Check that parents' phone numbers are correct.
+2. Open **Parent Sign-in** and press **Turn on**.
+3. Give parents the link or the QR code.
+
+Parents see their child's class, attendance, fees and exeats. Each sign-in code
+uses one text message. Press **Turn off** to close it.
+
+### 2.13c Mobile money payments
+
+Once the school's Paystack key is set up, a parent signed in to **Parent
+Sign-in** can pay all or part of a child's fees by mobile money. The receipt
+appears in the child's fee account by itself.
+
+Open **Online Payments** to see every attempt. Press **Check with Paystack** on
+one that is still **Waiting**. One marked **Needs checking** has a different
+amount; compare it with the Paystack dashboard before you record anything. Never
+enter an online payment by hand without checking there first.
 
 ### 2.14 Record who may collect a child
 

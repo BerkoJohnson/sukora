@@ -113,9 +113,12 @@ class ExeatJourneyTests(TestCase):
         return response
 
     def gate(self, action):
+        # A departure also says who took the child (D46).
+        data = {"handover": "alone"} if action == "departure" else None
         return self.post(
             self.gate_officer,
             reverse("core:gate_terminal_action", args=[self.exeat.pk, action]),
+            data,
         )
 
     def movement(self):

@@ -114,6 +114,11 @@ ROLL_CALL_CORRECTION_ROLES = (
     StaffRole.HOUSEMASTER,
 )
 
+# Reopening-day list (D47): the people who take roll call tick arrivals, the
+# senior staff among them open and close it.
+ARRIVAL_CHECK_ROLES = ROLL_CALL_ROLES
+ARRIVAL_CHECK_MANAGER_ROLES = SCHOOL_WIDE_BOARDING_ROLES
+
 # Gate Operations: School-wide departure/return logging at the main checkpoint
 GATE_ROLES = (
     StaffRole.HEADMASTER,
@@ -879,6 +884,13 @@ def filter_exeats_for_user(user, queryset):
     return filter_queryset_by_house(user, queryset, "student__house_id")
 
 
+def can_message_missing_parents(user) -> bool:
+    """The Headmaster (or whoever stands in) and the Domestic Head (D47)."""
+    from core.services.headmaster import has_final_say
+
+    return has_final_say(user) or has_entitled_role(user, StaffRole.DOMESTIC_HEAD)
+
+
 def role_required(*allowed_roles):
     """
     Require one of the allowed institutional roles.
@@ -1611,6 +1623,11 @@ _WORKSPACE_URL_ROUTE_MAP = {
     "gate_duty_cancel": ("admin", "gate"),
     "sick_bay_visits": "medical",
     "sick_bay_visit_checkout": "medical",
+    "health_records": "medical",
+    "health_student": "medical",
+    "health_alert_action": "medical",
+    "health_upload": "medical",
+    "health_template": "medical",
     "guidance_cases": ("admin", "counsellor"),
     "guidance_case_detail": "counsellor",
     "guidance_case_action": "counsellor",
@@ -1657,6 +1674,8 @@ _WORKSPACE_URL_ROUTE_MAP = {
     "set_whatsapp_welcome": ("admin",),
     # Routes in the finance app.
     "fees_dashboard": ("admin", "bursar"),
+    "fees_online": ("admin", "bursar"),
+    "fees_online_check": ("admin", "bursar"),
     "fees_prices": ("admin", "bursar"),
     "fees_price_create": ("admin",),
     "fees_price_edit": ("admin",),

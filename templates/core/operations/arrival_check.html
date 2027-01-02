@@ -1,0 +1,126 @@
+{% extends "base.html" %}
+
+{% block title %}Reopening day | SUKORA{% endblock %}
+
+{% block content %}
+<div class="space-y-4">
+  <header class="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-xs sm:flex-row sm:items-center sm:justify-between">
+    <div>
+      <h1 class="text-base font-bold text-slate-900">Reopening day</h1>
+      <p class="mt-1 text-xs text-slate-500">
+        {% if check %}Tick each boarder when they come back. Opened {{ check.date|date:"j M Y" }} by {{ check.opened_by_name }}.{% if own_house %} You see {{ own_house.name }} only.{% endif %}
+        {% else %}See which boarders have not come back after a break.{% endif %}
+      </p>
+    </div>
+    {% if check %}
+    <div class="flex flex-wrap gap-2">
+      {% if can_message and missing %}
+      <form method="post" action="{% url 'core:arrival_check_message' %}" data-confirm-message="Text the parents of every boarder who is not back? Each parent gets at most one of these texts a day." data-confirm-title="Message parents" data-confirm-button="Send texts">
+        {% csrf_token %}
+        <button type="submit" class="inline-flex min-h-11 items-center justify-center rounded-lg bg-brand-600 px-4 py-2 text-xs font-semibold text-white hover:bg-brand-700">Message parents of students not back</button>
+      </form>
+      {% endif %}
+      {% if can_close %}
+      <form method="post" action="{% url 'core:arrival_check_close' %}" data-confirm-message="Close this list? No more arrivals can be ticked on it." data-confirm-title="Close the list" data-confirm-button="Close list">
+        {% csrf_token %}
+        <button type="submit" class="inline-flex min-h-11 items-center justify-center rounded-lg border border-slate-300 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">Close list</button>
+      </form>
+      {% endif %}
+    </div>
+    {% endif %}
+  </header>
+
+  {% if not check %}
+  <section class="rounded-xl border border-slate-200 bg-white p-6 text-center shadow-xs">
+    <p class="text-sm font-semibold text-slate-900">No list is open.</p>
+    {% if last_closed %}
+    <p class="mt-1 text-xs text-slate-500">The last one, of {{ last_closed.date|date:"j M Y" }}, was closed by {{ last_closed.closed_by_name }}.</p>
+    {% endif %}
+    {% if can_manage %}
+    <form method="post" action="{% url 'core:arrival_check_open' %}" class="mt-4">
+      {% csrf_token %}
+      <button type="submit" class="inline-flex min-h-11 items-center justify-center rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700">Start reopening list</button>
+    </form>
+    {% else %}
+    <p class="mt-1 text-xs text-slate-500">A senior staff member starts it on reopening day.</p>
+    {% endif %}
+  </section>
+  {% else %}
+  <dl class="grid grid-cols-3 gap-2 text-center">
+    <div class="rounded-xl border border-slate-200 bg-white p-3 shadow-xs">
+      <dt class="text-xs font-semibold text-slate-500">Boarders</dt>
+      <dd class="text-xl font-bold text-slate-900">{{ expected }}</dd>
+    </div>
+    <div class="rounded-xl border border-slate-200 bg-white p-3 shadow-xs">
+      <dt class="text-xs font-semibold text-slate-500">Back</dt>
+      <dd class="text-xl font-bold text-emerald-700">{{ arrived }}</dd>
+    </div>
+    <div class="rounded-xl border border-slate-200 bg-white p-3 shadow-xs">
+      <dt class="text-xs font-semibold text-slate-500">Not back</dt>
+      <dd class="text-xl font-bold text-rose-700">{{ missing }}</dd>
+    </div>
+  </dl>
+
+  <form method="get" class="flex flex-col gap-2 rounded-xl border border-slate-200 bg-white p-3 shadow-xs sm:flex-row">
+    <input type="hidden" name="show" value="{{ show }}">
+    <input type="search" name="q" value="{{ search }}" aria-label="Name or admission number" placeholder="Name or admission number" class="min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800">
+    {% if houses %}
+    <select name="house" aria-label="House" class="min-h-11 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800">
+      <option value="">All houses</option>
+      {% for option in houses %}
+      <option value="{{ option.pk }}"{% if option.pk == house.pk %} selected{% endif %}>{{ option.name }}</option>
+      {% endfor %}
+    </select>
+    {% endif %}
+    <button type="submit" class="inline-flex min-h-11 items-center justify-center rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800">Find</button>
+  </form>
+
+  <nav class="flex gap-1 rounded-lg border border-slate-200 bg-slate-50 p-1 text-xs font-semibold" aria-label="Show">
+    <a href="?show=missing{% if house and not own_house %}&house={{ house.pk }}{% endif %}"{% if show == 'missing' %} aria-current="true"{% endif %} class="inline-flex min-h-10 flex-1 items-center justify-center rounded-md px-3 {% if show == 'missing' %}bg-white text-slate-900 shadow-xs{% else %}text-slate-600 hover:text-slate-900{% endif %}">Not back</a>
+    <a href="?show=arrived{% if house and not own_house %}&house={{ house.pk }}{% endif %}"{% if show == 'arrived' %} aria-current="true"{% endif %} class="inline-flex min-h-10 flex-1 items-center justify-center rounded-md px-3 {% if show == 'arrived' %}bg-white text-slate-900 shadow-xs{% else %}text-slate-600 hover:text-slate-900{% endif %}">Back</a>
+  </nav>
+
+  <section class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs">
+    <ul class="divide-y divide-slate-100">
+      {% for row in rows %}
+      <li class="flex flex-col gap-2 px-4 py-3 text-sm sm:flex-row sm:items-center sm:justify-between">
+        <div class="min-w-0">
+          <p class="font-semibold text-slate-900">{{ row.student.full_name }}</p>
+          <p class="text-xs text-slate-600">{{ row.student.admission_no }} · {{ row.student.house.name|default:"No house" }} · {{ row.student.class_group.name|default:"No class" }}</p>
+          {% if row.student.guardian %}
+          <p class="text-xs text-slate-600">
+            {{ row.student.guardian.full_name }}
+            {% if row.student.guardian.phone_number %}<a href="tel:{{ row.student.guardian.phone_number }}" class="inline-flex min-h-8 items-center font-semibold text-brand-700 hover:text-brand-900">{{ row.student.guardian.phone_number }}</a>{% endif %}
+          </p>
+          {% endif %}
+          {% if row.record %}
+          <p class="text-xs text-emerald-700">Back {{ row.record.arrived_at|date:"j M, H:i" }}, recorded by {{ row.record.recorded_by_name }}</p>
+          {% elif row.away_until %}
+          <p class="text-xs font-semibold text-amber-800">On exeat until {{ row.away_until|date:"j M, H:i" }}</p>
+          {% endif %}
+        </div>
+        <form method="post" action="{% if row.record %}{% url 'core:arrival_check_undo' row.student.pk %}{% else %}{% url 'core:arrival_check_arrive' row.student.pk %}{% endif %}" class="shrink-0">
+          {% csrf_token %}
+          <input type="hidden" name="query" value="{{ current_query }}">
+          {% if row.record %}
+          <button type="submit" class="inline-flex min-h-11 w-full items-center justify-center rounded-lg border border-slate-300 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50" aria-label="Undo the tick for {{ row.student.full_name }}">Undo</button>
+          {% else %}
+          <button type="submit" class="inline-flex min-h-11 w-full items-center justify-center rounded-lg bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-700" aria-label="{{ row.student.full_name }} is back">Back at school</button>
+          {% endif %}
+        </form>
+      </li>
+      {% empty %}
+      <li class="px-5 py-10 text-center text-sm text-slate-500">{% if search %}No boarder matches "{{ search }}".{% elif show == 'missing' %}Everyone is back.{% else %}Nobody has been ticked yet.{% endif %}</li>
+      {% endfor %}
+    </ul>
+    {% if page.has_other_pages %}
+    <nav class="flex items-center justify-between gap-2 border-t border-slate-100 px-4 py-3 text-xs font-semibold" aria-label="Pages">
+      {% if page.has_previous %}<a href="?{{ pagination_query }}&page={{ page.previous_page_number }}" class="inline-flex min-h-11 items-center rounded-lg border border-slate-300 px-3">Previous</a>{% else %}<span></span>{% endif %}
+      <span class="text-slate-500">Page {{ page.number }} of {{ page.paginator.num_pages }}</span>
+      {% if page.has_next %}<a href="?{{ pagination_query }}&page={{ page.next_page_number }}" class="inline-flex min-h-11 items-center rounded-lg border border-slate-300 px-3">Next</a>{% else %}<span></span>{% endif %}
+    </nav>
+    {% endif %}
+  </section>
+  {% endif %}
+</div>
+{% endblock %}

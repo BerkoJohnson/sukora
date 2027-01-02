@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="referrer" content="same-origin">
+  <title>Your children - {{ school_configuration.name }}</title>
+  <style nonce="{{ request.csp_nonce }}">
+    :root { color-scheme: light; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; color: #0f172a; background: #f1f5f9; }
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 20px 14px; }
+    main { width: min(100%, 560px); margin: 0 auto; }
+    header, section { border: 1px solid #e2e8f0; border-radius: 14px; background: white; padding: 16px; }
+    section { margin-top: 14px; }
+    h1 { margin: 0; font-size: 22px; }
+    h2 { margin: 0 0 8px; font-size: 16px; }
+    p { margin: 6px 0 0; font-size: 15px; line-height: 1.5; color: #334155; }
+    .school { font-size: 13px; color: #64748b; }
+    .field { display: grid; gap: 6px; margin-bottom: 14px; }
+    .field label { font-size: 15px; font-weight: 700; }
+    .help { margin: 0; font-size: 13px; color: #64748b; }
+    select, textarea { width: 100%; border: 1px solid #cbd5e1; border-radius: 8px; padding: 12px; font: inherit; font-size: 16px; background: white; color: inherit; }
+    .check { display: flex; align-items: flex-start; gap: 10px; }
+    .check input { width: 22px; height: 22px; margin: 0; flex: none; }
+    button { width: 100%; min-height: 48px; border: 0; border-radius: 8px; background: #1e3a8a; color: white; font: inherit; font-size: 16px; font-weight: 700; cursor: pointer; }
+    .error { margin: 0; color: #b91c1c; font-size: 13px; font-weight: 700; }
+    .done { border-color: #86efac; background: #f0fdf4; }
+    .urgent { border-color: #fecaca; background: #fef2f2; }
+    .urgent a { color: #991b1b; font-weight: 800; white-space: nowrap; }
+    input[type="tel"], input[type="text"] { width: 100%; border: 1px solid #cbd5e1; border-radius: 8px; padding: 12px; font: inherit; font-size: 18px; background: white; color: inherit; }
+    .plain { background: white; color: #1e3a8a; border: 1px solid #cbd5e1; }
+    .link { display: block; margin-top: 14px; text-align: center; font-size: 15px; font-weight: 700; color: #1e3a8a; }
+    dl { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 10px 0 0; }
+    dt { font-size: 13px; color: #64748b; }
+    dd { margin: 2px 0 0; font-size: 15px; font-weight: 700; }
+    ul { margin: 8px 0 0; padding-left: 18px; font-size: 14px; line-height: 1.6; color: #334155; }
+    form { margin-top: 0; }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <p class="school">{{ school_configuration.name }}</p>
+    <h1>Your children</h1>
+    {% if school_configuration.contact_number %}<p>Questions? Call the school on <a href="tel:{{ school_configuration.contact_number }}">{{ school_configuration.contact_number }}</a>.</p>{% endif %}
+  </header>
+
+  {% for child in children %}
+  <section>
+    <h2>{{ child.student.full_name }}</h2>
+    <dl>
+      <div><dt>Class</dt><dd>{{ child.student.class_group.name|default:"Not set" }}</dd></div>
+      {% if child.student.house %}<div><dt>House</dt><dd>{{ child.student.house.name }}</dd></div>{% endif %}
+      {% if child.attendance %}
+      <div><dt>Present this term</dt><dd>{{ child.attendance.present }} of {{ child.attendance.total }} day{{ child.attendance.total|pluralize }}</dd></div>
+      <div><dt>Absent this term</dt><dd>{{ child.attendance.absent }} day{{ child.attendance.absent|pluralize }}</dd></div>
+      {% endif %}
+      {% if child.account %}
+      <div><dt>{% if child.account.credit %}Fees paid ahead{% else %}Fees owed{% endif %}</dt><dd>GH₵{% if child.account.credit %}{{ child.account.credit|floatformat:"2g" }}{% else %}{{ child.account.owing|floatformat:"2g" }}{% endif %}</dd></div>
+      {% endif %}
+    </dl>
+    {% if can_pay and child.account.owing %}
+    <form method="post" action="{% url 'core:parent_pay' child.student.pk %}" style="margin-top:14px">
+      {% csrf_token %}
+      <div class="field">
+        <label for="amount-{{ child.student.pk }}">Pay by mobile money (GH₵)</label>
+        <input type="text" id="amount-{{ child.student.pk }}" name="amount" inputmode="decimal" maxlength="12" required value="{{ child.account.owing|floatformat:2 }}">
+        <p class="help">You can pay all of it or part of it.</p>
+      </div>
+      <button type="submit">Continue to pay</button>
+    </form>
+    {% endif %}
+    {% if child.exeats %}
+    <h2 style="margin-top:14px">Recent exeats</h2>
+    <ul>
+      {% for exeat in child.exeats %}
+      <li>{{ exeat.expected_departure|date:"j M" }} to {{ exeat.expected_return|date:"j M" }}: {{ exeat.get_status_display }}</li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+  </section>
+  {% endfor %}
+
+  <section>
+    <form method="post" action="{% url 'core:parent_sign_out' %}">
+      {% csrf_token %}
+      <button type="submit" class="plain">Sign out</button>
+    </form>
+    <p class="help">Sign out if this is not your own phone.</p>
+  </section>
+</main>
+</body>
+</html>

@@ -16,6 +16,7 @@ from django.utils import timezone
 
 from core.models import (
     AuditEvent,
+    ExeatMovement,
     Guardian,
     ParentConversation,
     SMSDelivery,
@@ -36,6 +37,16 @@ BLOCKED_GUARDIAN_MESSAGE = (
     "This person must not be contacted about this child. Ask an administrator."
 )
 DIFFERENT_NAME_MESSAGE = "This phone number is already linked to a different person."
+BLOCKED_COLLECTOR_MESSAGE = (
+    "This person must not collect this child. Call the office."
+)
+REFUSED_COLLECTOR_MESSAGE = (
+    "This person is recorded as not allowed to collect this child. Call the office."
+)
+
+HANDOVER_ALONE = "alone"
+HANDOVER_OTHER = "other"
+HANDOVER_CONTACT_PREFIX = "contact:"
 
 
 @dataclass(frozen=True)
@@ -216,6 +227,86 @@ def collection_rows(students):
         }
         for student in students
     ]
+
+
+@dataclass(frozen=True)
+class Handover:
+    """Who a child left school with."""
+
+    kind: str
+    name: str = ""
+    relationship: str = ""
+    phone: str = ""
+    note: str = ""
+
+
+def handover_options(student):
+    """``(who may be offered at the gate, who is blocked)`` for one child."""
+    entries = contact_list(student)
+    allowed = [
+        entry
+        for entry in entries
+        if not entry.is_blocked and entry.can_collect != COLLECTION.NO
+    ]
+    return allowed, [entry for entry in entries if entry.is_blocked]
+
+
+def _refuse_collector(student_id, **person):
+    """A block, or a recorded "No", follows the person's name and numbers."""
+    if blocked_match(student_id, **person):
+        raise ValidationError(BLOCKED_COLLECTOR_MESSAGE)
+    refused = StudentContact.objects.filter(
+        student_id=student_id, can_collect=COLLECTION.NO
+    ).select_related("guardian")
+    if _match(refused, **person):
+        raise ValidationError(REFUSED_COLLECTOR_MESSAGE)
+
+
+def _contact_handover(student, guardian_id):
+    entry = next(
+        (
+            entry
+            for entry in contact_list(student)
+            if str(entry.guardian.pk) == guardian_id
+        ),
+        None,
+    )
+    if entry is None:
+        raise ValidationError("Choose a person from this child's contacts.")
+    guardian = entry.guardian
+    _refuse_collector(
+        student.pk,
+        guardian_id=guardian.pk,
+        name=guardian.full_name,
+        phones=(guardian.phone_number, guardian.alt_phone_number),
+    )
+    row = entry.row
+    return Handover(
+        ExeatMovement.Handover.CONTACT,
+        name=guardian.full_name,
+        relationship=row.get_relationship_display() if row else "",
+        phone=guardian.phone_number or "",
+    )
+
+
+def resolve_handover(student, choice, *, name="", phone="", note=""):
+    """Turn what was chosen at the gate into the record of who took the child."""
+    choice = str(choice or "").strip()
+    if choice == HANDOVER_ALONE:
+        return Handover(ExeatMovement.Handover.ALONE)
+    if choice.startswith(HANDOVER_CONTACT_PREFIX):
+        return _contact_handover(student, choice[len(HANDOVER_CONTACT_PREFIX) :])
+    if choice != HANDOVER_OTHER:
+        raise ValidationError("Say who is collecting the child.")
+    name = " ".join(str(name or "").split())[:200]
+    phone = str(phone or "").strip()[:30]
+    note = " ".join(str(note or "").split())[:255]
+    if not name or not note:
+        raise ValidationError(
+            "Give the person's name and who at the office approved it."
+        )
+    _refuse_collector(student.pk, name=name, phones=(phone,))
+    return Handover(ExeatMovement.Handover.OTHER, name=name, phone=phone, note=note)
 
 
 def contact_history(student):

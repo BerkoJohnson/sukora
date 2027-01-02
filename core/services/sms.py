@@ -13,6 +13,7 @@ from django_pgschemas.schema import get_current_schema
 
 from core.models import (
     Exeat,
+    ExeatMovement,
     HouseMaster,
     ParentConversation,
     SMSConfiguration,
@@ -206,6 +207,16 @@ def _conversation_for_exeat(
     return conversation
 
 
+def _left_with(exeat: Exeat) -> str:
+    """The words after "has left school", from the gate record (D46)."""
+    movement = ExeatMovement.objects.filter(exeat_id=exeat.pk).first()
+    if movement is None or not movement.handover_kind:
+        return ""
+    if movement.handover_kind == ExeatMovement.Handover.ALONE:
+        return " on their own"
+    return f" with {movement.collector_name}"
+
+
 def build_exeat_event_message(
     exeat: Exeat,
     event_type: str,
@@ -234,7 +245,8 @@ def build_exeat_event_message(
                 f"{short_name}: Dear {guardian_name}, Your ward '{student_name}' leave request was not approved."
             ),
             SMSDelivery.EventType.DEPARTURE: (
-                f"{short_name}: Dear {guardian_name}, Your ward '{student_name}' has left school. Return by {return_by}."
+                f"{short_name}: Dear {guardian_name}, Your ward '{student_name}' has left school"
+                f"{_left_with(exeat)}. Return by {return_by}."
             ),
             SMSDelivery.EventType.RETURN: (
                 f"{short_name}: Dear {guardian_name}, Your ward '{student_name}' has returned to school."
@@ -434,6 +446,63 @@ def enqueue_exeat_event_sms(
                 )
             )
     return deliveries
+
+
+def enqueue_not_reported_sms(student, *, check_id) -> str:
+    """Tell the main guardian their boarder is not back, once a day (D47).
+
+    Returns what happened: ``queued``, ``already``, ``no_number``, ``opted_out``
+    or ``quota``.
+    """
+    guardian = student.guardian
+    phone = normalize_phone_number(guardian.phone_number if guardian else "")
+    if not phone:
+        return "no_number"
+    if phone in opted_out_numbers([phone]):
+        return "opted_out"
+    tenant_schema = None
+    if settings.TENANCY_ENABLED:
+        schema = get_current_schema()
+        tenant_schema = getattr(schema, "schema_name", None) if schema else None
+        if not tenant_schema or tenant_schema == "public":
+            raise RuntimeError("SMS deliveries must be queued inside a school tenant.")
+
+    dedupe_key = (
+        f"arrival:{check_id}:{student.pk}:{phone}:{timezone.localdate():%Y%m%d}"
+    )
+    if SMSDelivery.objects.filter(dedupe_key=dedupe_key).exists():
+        return "already"
+    guardian_name = (guardian.full_name or "").strip() or "Guardian"
+    message = (
+        f"{_school_short_name()}: Dear {guardian_name}, Your ward "
+        f"'{student.full_name}' has not yet reported back to school. "
+        "Please contact the school."
+    )
+    with transaction.atomic():
+        with quota_guard("max_sms_monthly", schema_name=tenant_schema):
+            if not sms_quota_allows(
+                sms_segment_count(message), schema_name=tenant_schema
+            ):
+                return "quota"
+            delivery, created = SMSDelivery.objects.get_or_create(
+                dedupe_key=dedupe_key,
+                defaults={
+                    "event_type": SMSDelivery.EventType.NOT_REPORTED,
+                    "recipient_name": guardian_name,
+                    "phone_number": phone,
+                    "message": message,
+                    "message_length": len(message),
+                    "status": SMSDelivery.Status.QUEUED,
+                },
+            )
+    if not created:
+        return "already"
+    transaction.on_commit(
+        lambda delivery_id=delivery.pk, schema=tenant_schema: enqueue_sms_delivery_task(
+            delivery_id, tenant_schema=schema
+        )
+    )
+    return "queued"
 
 
 def enqueue_secondary_guardian_fallback(delivery: SMSDelivery) -> SMSDelivery | None:

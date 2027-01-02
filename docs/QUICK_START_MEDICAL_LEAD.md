@@ -30,3 +30,14 @@
 
 **Escalate** suspected abuse, a request outside medical scope, or a conflict of
 interest to the Headmaster. Do not use another staff member's account.
+
+## Health alerts and medicines
+
+1. Open **Health Records** and find the student by name or admission number.
+2. **Add an alert**: choose the condition and write what staff should do, in
+   plain words. Put anything private under **Private details**.
+3. Tick **Share** only when house staff and the class teacher need it to keep the
+   child safe.
+4. Record each medicine you give. It cannot be changed afterwards.
+5. **End** an alert that no longer applies.
+6. To enter many at once, use **Upload a list** and the blank file on that page.

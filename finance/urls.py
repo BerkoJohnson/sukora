@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import views
+from . import online_views, views
 
 app_name = "finance"
 
@@ -8,6 +8,12 @@ app_name = "finance"
 # name alone, across apps.
 urlpatterns = [
     path("", views.dashboard_view, name="fees_dashboard"),
+    path("online/", online_views.online_payments_view, name="fees_online"),
+    path(
+        "online/<uuid:payment_pk>/check/",
+        online_views.online_payment_check_view,
+        name="fees_online_check",
+    ),
     path("prices/", views.prices_view, name="fees_prices"),
     path("prices/new/", views.price_form_view, name="fees_price_create"),
     path("prices/<uuid:price_pk>/", views.price_form_view, name="fees_price_edit"),

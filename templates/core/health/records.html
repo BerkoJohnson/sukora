@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+
+{% block title %}Health records | SUKORA{% endblock %}
+
+{% block content %}
+<div class="space-y-4">
+  <header class="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-xs sm:flex-row sm:items-center sm:justify-between">
+    <div>
+      <h1 class="text-base font-bold text-slate-900">Health records</h1>
+      <p class="mt-1 text-xs text-slate-500">Alerts and medicines. Only the Medical Lead opens these.</p>
+    </div>
+    <a href="{% url 'core:health_upload' %}" class="inline-flex min-h-11 items-center justify-center rounded-lg border border-slate-300 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">Upload a list</a>
+  </header>
+
+  <form method="get" class="flex flex-col gap-2 rounded-xl border border-slate-200 bg-white p-3 shadow-xs sm:flex-row">
+    <input type="search" name="q" value="{{ query }}" aria-label="Student name or admission number" placeholder="Find a student by name or admission number" class="min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800">
+    <button type="submit" class="inline-flex min-h-11 items-center justify-center rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800">Find</button>
+  </form>
+
+  {% if query %}
+  <section class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs">
+    <ul class="divide-y divide-slate-100">
+      {% for student in matches %}
+      <li><a href="{% url 'core:health_student' student.pk %}" class="block min-h-11 px-4 py-3 text-sm hover:bg-slate-50"><span class="font-semibold text-slate-900">{{ student.full_name }}</span> <span class="text-xs text-slate-600">{{ student.admission_no }} · {{ student.class_group.name|default:"No class" }}</span></a></li>
+      {% empty %}
+      <li class="px-5 py-6 text-center text-sm text-slate-500">No student matches "{{ query }}".</li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+
+  <section class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs">
+    <h2 class="border-b border-slate-100 px-4 py-3 text-sm font-bold text-slate-900">Current alerts</h2>
+    <ul class="divide-y divide-slate-100">
+      {% for alert in alerts_page %}
+      <li>
+        <a href="{% url 'core:health_student' alert.student_id %}" class="block px-4 py-3 text-sm hover:bg-slate-50">
+          <span class="font-semibold text-slate-900">{{ alert.student.full_name }}</span>
+          <span class="text-xs text-slate-600">· {{ alert.get_condition_display }} · {{ alert.student.class_group.name|default:"No class" }}{% if not alert.share_with_staff %} · not shared{% endif %}</span>
+        </a>
+      </li>
+      {% empty %}
+      <li class="px-5 py-10 text-center text-sm text-slate-500">No alerts recorded yet.</li>
+      {% endfor %}
+    </ul>
+    {% if alerts_page.has_other_pages %}
+    <nav class="flex items-center justify-between gap-2 border-t border-slate-100 px-4 py-3 text-xs font-semibold" aria-label="Pages">
+      {% if alerts_page.has_previous %}<a href="?{{ pagination_query }}&page={{ alerts_page.previous_page_number }}" class="inline-flex min-h-11 items-center rounded-lg border border-slate-300 px-3">Previous</a>{% else %}<span></span>{% endif %}
+      <span class="text-slate-500">Page {{ alerts_page.number }} of {{ alerts_page.paginator.num_pages }}</span>
+      {% if alerts_page.has_next %}<a href="?{{ pagination_query }}&page={{ alerts_page.next_page_number }}" class="inline-flex min-h-11 items-center rounded-lg border border-slate-300 px-3">Next</a>{% else %}<span></span>{% endif %}
+    </nav>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

@@ -39,3 +39,15 @@ It does not show medical notes, fees or exeats.
   and follow the school's child protection rules.
 - Do not copy notes into messages, WhatsApp or paper left on a desk.
 - Never share your account.
+
+## Speak-up box
+
+1. Open **Speak-up Box**. Press **Open the box**, then **Print the poster** and
+   put it where students pass.
+2. Fill in **Who students should see at school**.
+3. Read new reports the same day. Reports about the Headmaster come to
+   Counsellors only.
+4. Open a report, write what you did, and set where it stands. Notes cannot be
+   changed later.
+5. A child in danger is an emergency: follow the school's safeguarding steps at
+   once, and do not wait for the next follow-up date.

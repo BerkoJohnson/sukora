@@ -1,0 +1,12 @@
+{% for field in form %}
+<div>
+  {% if field.field.widget.input_type == 'checkbox' %}
+  <label class="flex min-h-11 items-center gap-2 text-xs font-medium text-slate-700">{{ field }} {{ field.label }}</label>
+  {% else %}
+  <label for="{{ field.id_for_label }}" class="block text-xs font-medium text-slate-700">{{ field.label }}</label>
+  {{ field }}
+  {% endif %}
+  {% if field.help_text %}<p class="text-xs text-slate-500">{{ field.help_text }}</p>{% endif %}
+  {% for error in field.errors %}<p class="text-xs font-medium text-rose-700" role="alert">{{ error }}</p>{% endfor %}
+</div>
+{% endfor %}

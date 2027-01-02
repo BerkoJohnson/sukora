@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="referrer" content="same-origin">
+  <title>Payment - {{ school_configuration.name }}</title>
+  <style nonce="{{ request.csp_nonce }}">
+    :root { color-scheme: light; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; color: #0f172a; background: #f1f5f9; }
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 20px 14px; }
+    main { width: min(100%, 560px); margin: 0 auto; }
+    header, section { border: 1px solid #e2e8f0; border-radius: 14px; background: white; padding: 16px; }
+    section { margin-top: 14px; }
+    h1 { margin: 0; font-size: 22px; }
+    h2 { margin: 0 0 8px; font-size: 16px; }
+    p { margin: 6px 0 0; font-size: 15px; line-height: 1.5; color: #334155; }
+    .school { font-size: 13px; color: #64748b; }
+    .field { display: grid; gap: 6px; margin-bottom: 14px; }
+    .field label { font-size: 15px; font-weight: 700; }
+    .help { margin: 0; font-size: 13px; color: #64748b; }
+    select, textarea { width: 100%; border: 1px solid #cbd5e1; border-radius: 8px; padding: 12px; font: inherit; font-size: 16px; background: white; color: inherit; }
+    .check { display: flex; align-items: flex-start; gap: 10px; }
+    .check input { width: 22px; height: 22px; margin: 0; flex: none; }
+    button { width: 100%; min-height: 48px; border: 0; border-radius: 8px; background: #1e3a8a; color: white; font: inherit; font-size: 16px; font-weight: 700; cursor: pointer; }
+    .error { margin: 0; color: #b91c1c; font-size: 13px; font-weight: 700; }
+    .done { border-color: #86efac; background: #f0fdf4; }
+    .urgent { border-color: #fecaca; background: #fef2f2; }
+    .urgent a { color: #991b1b; font-weight: 800; white-space: nowrap; }
+    input[type="tel"], input[type="text"] { width: 100%; border: 1px solid #cbd5e1; border-radius: 8px; padding: 12px; font: inherit; font-size: 18px; background: white; color: inherit; }
+    .plain { background: white; color: #1e3a8a; border: 1px solid #cbd5e1; }
+    .link { display: block; margin-top: 14px; text-align: center; font-size: 15px; font-weight: 700; color: #1e3a8a; }
+    dl { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 10px 0 0; }
+    dt { font-size: 13px; color: #64748b; }
+    dd { margin: 2px 0 0; font-size: 15px; font-weight: 700; }
+    ul { margin: 8px 0 0; padding-left: 18px; font-size: 14px; line-height: 1.6; color: #334155; }
+    form { margin-top: 0; }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <p class="school">{{ school_configuration.name }}</p>
+    <h1>Your payment</h1>
+  </header>
+  <section{% if payment.status == 'paid' %} class="done"{% endif %} role="status">
+    {% if unchecked %}
+    <h2>Not checked yet</h2>
+    <p>We could not ask Paystack just now. If money left your phone, do not pay again. Open this page later or call the school.</p>
+    {% elif payment.status == 'paid' %}
+    <h2>Payment received</h2>
+    <p>GH₵{{ payment.amount|floatformat:"2g" }} was paid. Receipt number {{ payment.payment.receipt_number }}.</p>
+    {% elif payment.status == 'test' %}
+    <h2>Test payment</h2>
+    <p>The test worked. No real money moved and the fees have not changed.</p>
+    {% elif payment.status == 'failed' %}
+    <h2>Not paid</h2>
+    <p>This payment did not go through. You can try again.</p>
+    {% elif payment.status == 'review' %}
+    <h2>The school will check this</h2>
+    <p>Do not pay again. Call the school and give this reference: {{ payment.reference }}</p>
+    {% else %}
+    <h2>Still waiting</h2>
+    <p>Paystack has not confirmed this yet. If you approved it on your phone, do not pay again. Refresh this page in a minute.</p>
+    {% endif %}
+    <a class="link" href="{% url 'core:parent_home' %}">Back to your children</a>
+  </section>
+</main>
+</body>
+</html>

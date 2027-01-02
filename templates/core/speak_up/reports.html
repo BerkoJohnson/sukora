@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+
+{% block title %}Speak-up box | SUKORA{% endblock %}
+
+{% block content %}
+<div class="space-y-4">
+  <header class="rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
+    <h1 class="text-base font-bold text-slate-900">Speak-up box</h1>
+    <p class="mt-1 text-xs text-slate-500">Students scan a poster and report a worry without giving their name. The Counsellor and the Headmaster read the reports. A report about the Headmaster goes to the Counsellor only.</p>
+  </header>
+
+  <section class="space-y-3 rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <h2 class="text-sm font-bold text-slate-900">The box is {% if box.is_open %}<span class="text-emerald-700">open</span>{% else %}<span class="text-slate-600">closed</span>{% endif %}</h2>
+      <div class="flex flex-wrap gap-2">
+        {% if box.is_open %}
+        <a href="{% url 'core:speak_up_poster' %}" class="inline-flex min-h-11 items-center justify-center rounded-lg bg-brand-600 px-4 py-2 text-xs font-semibold text-white hover:bg-brand-700">Print the poster</a>
+        <form method="post" action="{% url 'core:speak_up_box' 'new-link' %}" data-confirm-message="Make a new link? Every poster already printed will stop working." data-confirm-title="New link" data-confirm-button="Make new link">
+          {% csrf_token %}
+          <button type="submit" class="inline-flex min-h-11 items-center rounded-lg border border-slate-300 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">New link</button>
+        </form>
+        <form method="post" action="{% url 'core:speak_up_box' 'close' %}" data-confirm-message="Close the box? Students will not be able to send reports." data-confirm-title="Close the box" data-confirm-button="Close">
+          {% csrf_token %}
+          <button type="submit" class="inline-flex min-h-11 items-center rounded-lg border border-slate-300 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">Close the box</button>
+        </form>
+        {% else %}
+        <form method="post" action="{% url 'core:speak_up_box' 'open' %}">
+          {% csrf_token %}
+          <button type="submit" class="inline-flex min-h-11 items-center rounded-lg bg-brand-600 px-4 py-2 text-xs font-semibold text-white hover:bg-brand-700">Open the box</button>
+        </form>
+        {% endif %}
+      </div>
+    </div>
+    {% if not has_counsellor %}
+    <p class="rounded-lg bg-amber-50 p-3 text-xs font-semibold text-amber-800" role="alert">There is no active School Counsellor account, so reports about the Headmaster have no reader. Add one under Staff.</p>
+    {% endif %}
+    <form method="post" action="{% url 'core:speak_up_box' 'contact' %}" class="flex flex-col gap-2 sm:flex-row sm:items-end">
+      {% csrf_token %}
+      <label class="w-full text-xs font-medium text-slate-700">Who students should see at school
+        <input type="text" name="school_contact" value="{{ box.school_contact }}" maxlength="200" placeholder="For example: Madam Efua, guidance office" class="mt-1 min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800">
+      </label>
+      <button type="submit" class="inline-flex min-h-11 items-center justify-center rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800">Save</button>
+    </form>
+  </section>
+
+  {% if can_read %}
+  <nav class="flex gap-1 rounded-lg border border-slate-200 bg-slate-50 p-1 text-xs font-semibold" aria-label="Show">
+    <a href="?show=waiting"{% if show == 'waiting' %} aria-current="true"{% endif %} class="inline-flex min-h-10 flex-1 items-center justify-center rounded-md px-3 {% if show == 'waiting' %}bg-white text-slate-900 shadow-xs{% else %}text-slate-600 hover:text-slate-900{% endif %}">Not closed</a>
+    <a href="?show=all"{% if show == 'all' %} aria-current="true"{% endif %} class="inline-flex min-h-10 flex-1 items-center justify-center rounded-md px-3 {% if show == 'all' %}bg-white text-slate-900 shadow-xs{% else %}text-slate-600 hover:text-slate-900{% endif %}">All</a>
+  </nav>
+
+  <section class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs">
+    <ul class="divide-y divide-slate-100">
+      {% for report in reports_page %}
+      <li>
+        <a href="{% url 'core:speak_up_report' report.pk %}" class="block px-4 py-3 text-sm hover:bg-slate-50">
+          <span class="flex flex-wrap items-center justify-between gap-2">
+            <span class="font-semibold text-slate-900">{{ report.get_category_display }}</span>
+            <span class="rounded-full px-2.5 py-1 text-xs font-semibold {% if report.status == 'new' %}bg-amber-50 text-amber-800{% elif report.status == 'closed' %}bg-slate-100 text-slate-700{% else %}bg-sky-50 text-sky-800{% endif %}">{{ report.get_status_display }}</span>
+          </span>
+          <span class="mt-1 block break-words text-xs text-slate-600">{{ report.details|truncatechars:140 }}</span>
+          <span class="mt-1 block text-xs text-slate-500">{{ report.created_at|date:"j M Y, H:i" }}{% if report.campus %} · {{ report.campus.name }}{% endif %}{% if report.about_headmaster %} · About the Headmaster: only Counsellors see this{% endif %}</span>
+        </a>
+      </li>
+      {% empty %}
+      <li class="px-5 py-10 text-center text-sm text-slate-500">No reports {% if show == 'waiting' %}are waiting{% else %}yet{% endif %}.</li>
+      {% endfor %}
+    </ul>
+    {% if reports_page.has_other_pages %}
+    <nav class="flex items-center justify-between gap-2 border-t border-slate-100 px-4 py-3 text-xs font-semibold" aria-label="Pages">
+      {% if reports_page.has_previous %}<a href="?{{ pagination_query }}&page={{ reports_page.previous_page_number }}" class="inline-flex min-h-11 items-center rounded-lg border border-slate-300 px-3">Previous</a>{% else %}<span></span>{% endif %}
+      <span class="text-slate-500">Page {{ reports_page.number }} of {{ reports_page.paginator.num_pages }}</span>
+      {% if reports_page.has_next %}<a href="?{{ pagination_query }}&page={{ reports_page.next_page_number }}" class="inline-flex min-h-11 items-center rounded-lg border border-slate-300 px-3">Next</a>{% else %}<span></span>{% endif %}
+    </nav>
+    {% endif %}
+  </section>
+  {% else %}
+  <p class="rounded-xl border border-slate-200 bg-white p-4 text-xs text-slate-500 shadow-xs">Only the Counsellor and the Headmaster read the reports.</p>
+  {% endif %}
+</div>
+{% endblock %}

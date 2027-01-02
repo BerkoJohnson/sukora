@@ -95,6 +95,18 @@
   </p>
   {% endif %}
 
+  {% if health_alerts %}
+  <section class="space-y-2 rounded-xl border border-rose-200 bg-rose-50 p-4" aria-label="Health alerts">
+    <h2 class="text-sm font-bold text-rose-900">Health alerts</h2>
+    <ul class="space-y-1 text-sm text-slate-800">
+      {% for alert in health_alerts %}
+      <li><span class="font-semibold">{{ alert.get_condition_display }}</span>{% if alert.care_note %}: {{ alert.care_note }}{% endif %}</li>
+      {% endfor %}
+    </ul>
+    <p class="text-xs text-slate-600">Shared by the Medical Lead. Keep it private.</p>
+  </section>
+  {% endif %}
+
   {% if status_history %}
   <section class="space-y-3 border-y border-slate-200 py-4">
     <h2 class="text-sm font-bold text-slate-900">Transfers, withdrawals and returns</h2>

@@ -27,6 +27,15 @@ workflow.
 5. You cannot approve a request you made. Ask the Senior Housemaster, or withdraw
    it if it was a mistake.
 
+## Reopening day
+
+1. Open **Reopening Day** when students come back after a break. A senior staff
+   member starts the list.
+2. Press **Back at school** as each boarder of your house arrives. Use **Undo**
+   for a wrong tick.
+3. **Not back** shows who is missing, with the guardian's number to call. A
+   student shown **On exeat** is signed out and not yet due.
+
 ## Late returns
 
 1. You receive an in-app alert as soon as the expected return is missed. Contact

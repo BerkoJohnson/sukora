@@ -883,7 +883,7 @@ class ExeatCreateViewTests(TestCase):
         )
 
         # Housemasters cannot perform gate movement actions.
-        dep_resp = self.client.post(f"/exeats/{exeat.pk}/action/departure/")
+        dep_resp = self.client.post(f"/exeats/{exeat.pk}/action/departure/", {"handover": "alone"})
         self.assertEqual(dep_resp.status_code, 302)
         self.assertFalse(ExeatMovement.objects.filter(exeat=exeat).exists())
 
@@ -892,6 +892,7 @@ class ExeatCreateViewTests(TestCase):
         profile.save(update_fields=["role"])
         dep_resp = self.client.post(
             f"/operations/gate/{exeat.pk}/departure/",
+            {"handover": "alone"},
             follow=True,
         )
         self.assertEqual(dep_resp.status_code, 200)
@@ -939,6 +940,7 @@ class ExeatCreateViewTests(TestCase):
 
         early_response = self.client.post(
             f"/operations/gate/{exeat.pk}/departure/",
+            {"handover": "alone"},
             follow=True,
         )
 
@@ -949,6 +951,7 @@ class ExeatCreateViewTests(TestCase):
         exeat.save(update_fields=["expected_departure"])
         departure_response = self.client.post(
             f"/operations/gate/{exeat.pk}/departure/",
+            {"handover": "alone"},
             follow=True,
         )
 
@@ -2260,6 +2263,7 @@ class UserRolesAndPermissionsTests(TestCase):
         # Gate officer logs departure -> Allowed
         resp_dep = self.client.post(
             f"/operations/gate/{exeat.pk}/departure/",
+            {"handover": "alone"},
             follow=True,
         )
         self.assertEqual(resp_dep.status_code, 200)
@@ -2666,7 +2670,7 @@ class RollCallAndGateTests(TestCase):
             status=Exeat.Status.APPROVED,
             approved_by=self.hm,
         )
-        response = self.client.post(f"/operations/gate/{exeat.pk}/departure/")
+        response = self.client.post(f"/operations/gate/{exeat.pk}/departure/", {"handover": "alone"})
         self.assertEqual(response.status_code, 302)
         self.assertFalse(ExeatMovement.objects.filter(exeat=exeat).exists())
 
@@ -2763,7 +2767,7 @@ class RollCallAndGateTests(TestCase):
         self.assertContains(response, "Active duty assignment required")
         self.assertNotContains(response, "Check Out")
 
-        response = self.client.post(f"/operations/gate/{exeat.pk}/departure/")
+        response = self.client.post(f"/operations/gate/{exeat.pk}/departure/", {"handover": "alone"})
 
         self.assertEqual(response.status_code, 302)
         self.assertFalse(ExeatMovement.objects.filter(exeat=exeat).exists())
@@ -3820,7 +3824,9 @@ class RollCallAndGateTests(TestCase):
 
         # 1. Log departure
         resp_dep = self.client.post(
-            f"/operations/gate/{exeat.id}/departure/", follow=True
+            f"/operations/gate/{exeat.id}/departure/",
+            {"handover": "alone"},
+            follow=True,
         )
         self.assertEqual(resp_dep.status_code, 200)
         movement = ExeatMovement.objects.get(exeat=exeat)
@@ -3867,6 +3873,7 @@ class RollCallAndGateTests(TestCase):
         self.client.force_login(self.user_gate)
         first_response = self.client.post(
             f"/operations/gate/{exeats[0].id}/departure/",
+            {"handover": "alone"},
             follow=True,
         )
         self.assertEqual(first_response.status_code, 200)
@@ -3877,6 +3884,7 @@ class RollCallAndGateTests(TestCase):
 
         second_response = self.client.post(
             f"/operations/gate/{exeats[1].id}/departure/",
+            {"handover": "alone"},
             follow=True,
         )
         self.assertEqual(second_response.status_code, 200)
@@ -4042,6 +4050,7 @@ class RollCallAndGateTests(TestCase):
             entry = session.entries.get(student=self.boarder1)
             depart_resp = self.client.post(
                 f"/exeats/{exeat.pk}/action/departure/",
+                {"handover": "alone"},
                 follow=True,
             )
             self.assertEqual(depart_resp.status_code, 200)
@@ -4200,6 +4209,7 @@ class RollCallAndGateTests(TestCase):
 
         gate_departure_response = self.client.post(
             f"/operations/gate/{grace_exeats[0].pk}/departure/",
+            {"handover": "alone"},
             follow=True,
         )
         self.assertEqual(gate_departure_response.status_code, 200)
@@ -4221,6 +4231,7 @@ class RollCallAndGateTests(TestCase):
 
         exeat_action_response = self.client.post(
             f"/exeats/{grace_exeats[1].pk}/action/departure/",
+            {"handover": "alone"},
             follow=True,
         )
         self.assertEqual(exeat_action_response.status_code, 200)
@@ -4257,6 +4268,7 @@ class RollCallAndGateTests(TestCase):
 
         gate_departure_response = self.client.post(
             f"/operations/gate/{exeat.pk}/departure/",
+            {"handover": "alone"},
             follow=True,
         )
         self.assertEqual(gate_departure_response.status_code, 200)
@@ -4277,6 +4289,7 @@ class RollCallAndGateTests(TestCase):
 
         exeat_action_response = self.client.post(
             f"/exeats/{exeat.pk}/action/departure/",
+            {"handover": "alone"},
             follow=True,
         )
         self.assertEqual(exeat_action_response.status_code, 200)
@@ -4530,7 +4543,7 @@ class HouseScopedAccessTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Cobalt Student")
 
-        response = self.client.post(f"/operations/gate/{self.exeat_b.pk}/departure/")
+        response = self.client.post(f"/operations/gate/{self.exeat_b.pk}/departure/", {"handover": "alone"})
         self.assertEqual(response.status_code, 302)
         movement = ExeatMovement.objects.get(exeat=self.exeat_b)
         self.assertIsNotNone(movement.actual_departure)
@@ -4581,7 +4594,7 @@ class HouseScopedAccessTests(TestCase):
         )
         self.assertContains(verify_response, "Cobalt Student")
 
-        response = self.client.post(f"/operations/gate/{self.exeat_b.pk}/departure/")
+        response = self.client.post(f"/operations/gate/{self.exeat_b.pk}/departure/", {"handover": "alone"})
         self.assertEqual(response.status_code, 302)
         self.assertTrue(
             ExeatMovement.objects.filter(

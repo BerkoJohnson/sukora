@@ -1,11 +1,17 @@
 from django.urls import path
 from . import (
     activity_history_views,
+    arrival_check_views,
     billing_views,
     grading_scale_views,
     guidance_views,
+    health_views,
     movement_concern_views,
     parent_contact_views,
+    parent_portal_views,
+    pupil_record_views,
+    setup_workbook_views,
+    speak_up_views,
     staff_invite_views,
     student_contact_views,
     student_status_views,
@@ -14,6 +20,7 @@ from . import (
     timetable_views,
     views,
 )
+from finance import online_views
 from .services.guardian_decisions import DECISION_PATH_PREFIX
 
 app_name = "core"
@@ -513,6 +520,128 @@ urlpatterns = [
         "operations/public-concerns/<uuid:concern_pk>/review/",
         movement_concern_views.movement_concern_review_view,
         name="movement_concern_review",
+    ),
+    path(
+        "operations/reopening/",
+        arrival_check_views.arrival_check_view,
+        name="arrival_check",
+    ),
+    path(
+        "operations/reopening/open/",
+        arrival_check_views.arrival_check_open_view,
+        name="arrival_check_open",
+    ),
+    path(
+        "operations/reopening/close/",
+        arrival_check_views.arrival_check_close_view,
+        name="arrival_check_close",
+    ),
+    path(
+        "operations/reopening/message/",
+        arrival_check_views.arrival_check_message_view,
+        name="arrival_check_message",
+    ),
+    path(
+        "operations/reopening/<uuid:student_pk>/arrive/",
+        arrival_check_views.arrival_check_arrive_view,
+        name="arrival_check_arrive",
+    ),
+    path(
+        "operations/reopening/<uuid:student_pk>/undo/",
+        arrival_check_views.arrival_check_undo_view,
+        name="arrival_check_undo",
+    ),
+    path(
+        "speak-up/reports/",
+        speak_up_views.speak_up_reports_view,
+        name="speak_up_reports",
+    ),
+    path(
+        "speak-up/reports/<uuid:report_pk>/",
+        speak_up_views.speak_up_report_view,
+        name="speak_up_report",
+    ),
+    path(
+        "speak-up/poster/",
+        speak_up_views.speak_up_poster_view,
+        name="speak_up_poster",
+    ),
+    path(
+        "speak-up/box/<slug:action>/",
+        speak_up_views.speak_up_box_view,
+        name="speak_up_box",
+    ),
+    path(
+        "speak-up/<uuid:token>/",
+        speak_up_views.public_speak_up_view,
+        name="speak_up_public",
+    ),
+    path(
+        "setup/workbook/",
+        setup_workbook_views.setup_workbook_view,
+        name="setup_workbook",
+    ),
+    path(
+        "setup/workbook/blank.xlsx",
+        setup_workbook_views.setup_workbook_template_view,
+        name="setup_workbook_template",
+    ),
+    path("health/alerts/", health_views.health_alerts_view, name="health_alerts"),
+    path("health/records/", health_views.health_records_view, name="health_records"),
+    path(
+        "health/records/<uuid:student_pk>/",
+        health_views.health_student_view,
+        name="health_student",
+    ),
+    path(
+        "health/alerts/<uuid:alert_pk>/<slug:action>/",
+        health_views.health_alert_action_view,
+        name="health_alert_action",
+    ),
+    path("health/upload/", health_views.health_upload_view, name="health_upload"),
+    path(
+        "health/upload/blank.xlsx",
+        health_views.health_template_view,
+        name="health_template",
+    ),
+    path("parents/", parent_portal_views.parent_sign_in_view, name="parent_sign_in"),
+    path(
+        "parents/pay/done/",
+        parent_portal_views.parent_pay_done_view,
+        name="parent_pay_done",
+    ),
+    path(
+        "parents/pay/<uuid:student_pk>/",
+        parent_portal_views.parent_pay_view,
+        name="parent_pay",
+    ),
+    path(
+        "payments/paystack/webhook/",
+        online_views.paystack_webhook_view,
+        name="paystack_webhook",
+    ),
+    path("parents/code/", parent_portal_views.parent_code_view, name="parent_code"),
+    path("parents/home/", parent_portal_views.parent_home_view, name="parent_home"),
+    path(
+        "parents/sign-out/",
+        parent_portal_views.parent_sign_out_view,
+        name="parent_sign_out",
+    ),
+    path(
+        "parent-sign-in/",
+        parent_portal_views.parent_portal_settings_view,
+        name="parent_portal_settings",
+    ),
+    path("records/", pupil_record_views.pupil_records_view, name="pupil_records"),
+    path(
+        "records/<uuid:student_pk>/",
+        pupil_record_views.pupil_record_view,
+        name="pupil_record",
+    ),
+    path(
+        "records/<uuid:student_pk>/<slug:action>/",
+        pupil_record_views.pupil_record_action_view,
+        name="pupil_record_action",
     ),
     path("disputes/", views.dispute_cases_view, name="dispute_cases"),
     path("disputes/new/", views.dispute_create_view, name="dispute_create"),

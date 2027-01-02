@@ -200,7 +200,7 @@
           {% elif exeat.reconciliation and exeat.reconciliation.actual_return %}
             <span>Returned to campus at: <strong class="text-emerald-700 dark:text-emerald-400">{{ exeat.reconciliation.actual_return|date:"d M, H:i" }}</strong> (Reconciled)</span>
           {% elif exeat.movement.actual_departure and not exeat.movement.actual_return %}
-            <span>Exited campus at: <strong class="text-slate-800 dark:text-slate-100">{{ exeat.movement.actual_departure|date:"d M, H:i" }}</strong> (Recorded by {{ exeat.movement.departure_recorded_by|default:"Gate" }})</span>
+            <span>Exited campus at: <strong class="text-slate-800 dark:text-slate-100">{{ exeat.movement.actual_departure|date:"d M, H:i" }}</strong> (Recorded by {{ exeat.movement.departure_recorded_by|default:"Gate" }}){% if exeat.movement.collected_by_label %} · Collected by: <strong class="text-slate-800 dark:text-slate-100">{{ exeat.movement.collected_by_label }}</strong>{% endif %}</span>
           {% elif exeat.movement.actual_return %}
             <span>Returned to campus at: <strong class="text-emerald-700 dark:text-emerald-400">{{ exeat.movement.actual_return|date:"d M, H:i" }}</strong> (Completed by {{ exeat.movement.return_recorded_by|default:"Gate" }})</span>
           {% elif exeat.status == 'Approved' and not exeat.reconciliation and exeat.expected_return <= current_time %}
@@ -247,11 +247,33 @@
                 Departure not allowed
               </span>
             {% elif not exeat.reconciliation and not exeat.movement.actual_departure %}
-              <!-- One Click Log Exit -->
-              <form method="post" action="{% url 'core:gate_terminal_action' exeat.id 'departure' %}">
+              <!-- Departure: say who is collecting, then log the exit -->
+              <form method="post" action="{% url 'core:gate_terminal_action' exeat.id 'departure' %}"
+                    class="w-full space-y-2 sm:w-80" x-data="{ handover: '' }">
                 {% csrf_token %}
+                {% for entry in blocked_people %}
+                  <p class="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-bold text-rose-700 dark:border-rose-800 dark:bg-rose-950/50 dark:text-rose-300">{{ entry.guardian.full_name }}: Must not collect. Call the office.</p>
+                {% endfor %}
+                <label class="block text-xs font-bold text-slate-700 dark:text-slate-200" for="handover-{{ exeat.id }}">Who is collecting {{ exeat.student.full_name }}?</label>
+                <select id="handover-{{ exeat.id }}" name="handover" required x-model="handover"
+                        class="min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100">
+                  <option value="">Choose…</option>
+                  {% for entry in collectors %}
+                    <option value="contact:{{ entry.guardian.pk }}">{{ entry.guardian.full_name }} ({{ entry.role }}{% if entry.row.relationship %}, {{ entry.relationship }}{% endif %}){% if entry.can_collect != 'yes' %} - not confirmed to collect{% endif %}</option>
+                  {% endfor %}
+                  <option value="alone">Leaving on their own</option>
+                  <option value="other">Someone else, approved by the office</option>
+                </select>
+                <div class="space-y-2" x-show="handover === 'other'" x-cloak>
+                  <input type="text" name="collector_name" maxlength="200" aria-label="Collector's name" placeholder="Their name" :required="handover === 'other'"
+                         class="min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100">
+                  <input type="tel" name="collector_phone" maxlength="30" aria-label="Collector's phone number" placeholder="Their phone number"
+                         class="min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100">
+                  <input type="text" name="handover_note" maxlength="255" aria-label="Who at the office approved it" placeholder="Who at the office approved it" :required="handover === 'other'"
+                         class="min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100">
+                </div>
                 <button type="submit" 
-                        class="inline-flex min-h-11 items-center justify-center gap-1.5 px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-lg text-sm transition shadow-xs cursor-pointer">
+                        class="inline-flex w-full min-h-11 items-center justify-center gap-1.5 px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-lg text-sm transition shadow-xs cursor-pointer">
                   <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"/>
                   </svg>

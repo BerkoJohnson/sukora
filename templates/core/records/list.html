@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+
+{% block title %}Record cards | SUKORA{% endblock %}
+
+{% block content %}
+<div class="space-y-4">
+  <header class="rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
+    <h1 class="text-base font-bold text-slate-900">Record cards</h1>
+    <p class="mt-1 text-xs text-slate-500">One cumulative record card for each pupil and year.</p>
+  </header>
+
+  <form method="get" class="flex flex-col gap-2 rounded-xl border border-slate-200 bg-white p-3 shadow-xs sm:flex-row">
+    <input type="search" name="q" value="{{ query }}" aria-label="Name or admission number" placeholder="Name or admission number" class="min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800">
+    <button type="submit" class="inline-flex min-h-11 items-center justify-center rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800">Find</button>
+  </form>
+
+  <section class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs">
+    <ul class="divide-y divide-slate-100">
+      {% for student in students_page %}
+      <li><a href="{% url 'core:pupil_record' student.pk %}" class="block min-h-11 px-4 py-3 text-sm hover:bg-slate-50"><span class="font-semibold text-slate-900">{{ student.full_name }}</span> <span class="text-xs text-slate-600">{{ student.admission_no }} · {{ student.class_group.name|default:"No class" }}</span></a></li>
+      {% empty %}
+      <li class="px-5 py-10 text-center text-sm text-slate-500">No pupils to show.</li>
+      {% endfor %}
+    </ul>
+    {% if students_page.has_other_pages %}
+    <nav class="flex items-center justify-between gap-2 border-t border-slate-100 px-4 py-3 text-xs font-semibold" aria-label="Pages">
+      {% if students_page.has_previous %}<a href="?{{ pagination_query }}&page={{ students_page.previous_page_number }}" class="inline-flex min-h-11 items-center rounded-lg border border-slate-300 px-3">Previous</a>{% else %}<span></span>{% endif %}
+      <span class="text-slate-500">Page {{ students_page.number }} of {{ students_page.paginator.num_pages }}</span>
+      {% if students_page.has_next %}<a href="?{{ pagination_query }}&page={{ students_page.next_page_number }}" class="inline-flex min-h-11 items-center rounded-lg border border-slate-300 px-3">Next</a>{% else %}<span></span>{% endif %}
+    </nav>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

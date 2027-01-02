@@ -175,6 +175,7 @@ class GateOperationsTests(TestCase):
         dash_url = "http://testserver/operations/gate/dashboard/"
         post_response = self.client.post(
             f"/operations/gate/{exeat.pk}/departure/",
+            {"handover": "alone"},
             HTTP_REFERER=dash_url,
         )
         self.assertRedirects(post_response, dash_url)
@@ -213,7 +214,7 @@ class GateOperationsTests(TestCase):
 
         # 2. Log departure
         post_response = self.client.post(
-            f"/operations/gate/{exeat.pk}/departure/"
+            f"/operations/gate/{exeat.pk}/departure/", {"handover": "alone"}
         )
         self.assertEqual(post_response.status_code, 302)
 

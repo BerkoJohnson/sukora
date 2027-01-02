@@ -211,6 +211,46 @@ class Payment(KeptRecord):
         return self.receipt_number
 
 
+class OnlinePayment(KeptRecord):
+    """A mobile money payment a parent started through Paystack (D53).
+
+    It becomes a ``Payment`` only after Paystack itself confirms the money.
+    """
+
+    class Status(models.TextChoices):
+        PENDING = "pending", "Waiting"
+        PAID = "paid", "Paid"
+        FAILED = "failed", "Not paid"
+        TEST = "test", "Test only"
+        REVIEW = "review", "Needs checking"
+
+    student = models.ForeignKey(
+        Student, on_delete=models.PROTECT, related_name="online_payments"
+    )
+    phone_number = models.CharField(max_length=17)
+    amount = positive_money_field()
+    reference = models.CharField(max_length=64, unique=True)
+    status = models.CharField(
+        max_length=10, choices=Status.choices, default=Status.PENDING
+    )
+    provider_status = models.CharField(max_length=30, blank=True, default="")
+    note = models.CharField(max_length=200, blank=True, default="")
+    payment = models.ForeignKey(
+        Payment,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="online_payments",
+    )
+    checked_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return self.reference
+
+
 class FeeRequest(KeptRecord):
     """A correction for an administrator to approve.
 

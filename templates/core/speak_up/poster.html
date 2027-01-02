@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Speak-up poster - {{ school_configuration.name }}</title>
+  <style nonce="{{ request.csp_nonce }}">
+    :root { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; color: #0f172a; }
+    body { margin: 0; padding: 24px; text-align: center; }
+    main { width: min(100%, 680px); margin: 0 auto; }
+    h1 { margin: 8px 0; font-size: 56px; }
+    p { font-size: 20px; line-height: 1.5; }
+    img { width: min(100%, 380px); height: auto; }
+    .link { font-size: 12px; word-break: break-all; color: #475569; }
+    .urgent { border: 2px solid #0f172a; border-radius: 12px; padding: 12px; font-size: 17px; }
+    .screen-only { margin-bottom: 16px; font-size: 14px; }
+    @media print { .screen-only { display: none; } body { padding: 0; } }
+  </style>
+</head>
+<body>
+<main>
+  <p class="screen-only">Print this page (Ctrl+P) and put it where students pass. <a href="{% url 'core:speak_up_reports' %}">Back</a></p>
+  <p>{{ school_configuration.name }}</p>
+  <h1>Speak up</h1>
+  <p>Is someone hurting or bullying you or a friend?<br>Scan the code and tell us. No name needed.</p>
+  <img src="{{ qr }}" alt="QR code that opens the speak-up page">
+  <p class="link">{{ link }}</p>
+  <p class="urgent">In danger now? Tell an adult you trust, or call <strong>112</strong>.<br>Helpline of Hope: <strong>0800 800 800</strong> or <strong>0800 900 900</strong>.{% if box.school_contact %}<br>At school: {{ box.school_contact }}{% endif %}</p>
+</main>
+</body>
+</html>
