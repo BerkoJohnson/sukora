@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="referrer" content="same-origin">
+  <title>Speak up - {{ school_configuration.name }}</title>
+  <style nonce="{{ request.csp_nonce }}">
+    :root { color-scheme: light; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; color: #0f172a; background: #f1f5f9; }
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 20px 14px; }
+    main { width: min(100%, 560px); margin: 0 auto; }
+    header, section { border: 1px solid #e2e8f0; border-radius: 14px; background: white; padding: 16px; }
+    section { margin-top: 14px; }
+    h1 { margin: 0; font-size: 22px; }
+    h2 { margin: 0 0 8px; font-size: 16px; }
+    p { margin: 6px 0 0; font-size: 15px; line-height: 1.5; color: #334155; }
+    .school { font-size: 13px; color: #64748b; }
+    .field { display: grid; gap: 6px; margin-bottom: 14px; }
+    .field label { font-size: 15px; font-weight: 700; }
+    .help { margin: 0; font-size: 13px; color: #64748b; }
+    select, textarea { width: 100%; border: 1px solid #cbd5e1; border-radius: 8px; padding: 12px; font: inherit; font-size: 16px; background: white; color: inherit; }
+    .check { display: flex; align-items: flex-start; gap: 10px; }
+    .check input { width: 22px; height: 22px; margin: 0; flex: none; }
+    button { width: 100%; min-height: 48px; border: 0; border-radius: 8px; background: #1e3a8a; color: white; font: inherit; font-size: 16px; font-weight: 700; cursor: pointer; }
+    .error { margin: 0; color: #b91c1c; font-size: 13px; font-weight: 700; }
+    .done { border-color: #86efac; background: #f0fdf4; }
+    .urgent { border-color: #fecaca; background: #fef2f2; }
+    .urgent a { color: #991b1b; font-weight: 800; white-space: nowrap; }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <p class="school">{{ school_configuration.name }}</p>
+    <h1>Speak up</h1>
+    <p>Is something wrong? Tell us. We do not ask your name, and the school cannot see which phone sent this.</p>
+  </header>
+
+  <section class="urgent" aria-label="If you are in danger now">
+    <h2>In danger now?</h2>
+    <p>Tell an adult you trust, or call <a href="tel:112">112</a>. You can also call the Helpline of Hope free on <a href="tel:0800800800">0800 800 800</a> or <a href="tel:0800900900">0800 900 900</a>.</p>
+    {% if box.school_contact %}<p>At school: {{ box.school_contact }}</p>{% endif %}
+  </section>
+
+  {% if not box.is_open %}
+  <section>
+    <h2>This box is closed</h2>
+    <p>The school is not taking reports here just now. Please talk to an adult you trust.</p>
+  </section>
+  {% elif sent %}
+  <section class="done" role="status">
+    <h2>Your report has been sent</h2>
+    <p>Well done for speaking up. The school Counsellor will read it. Because you gave no name, nobody can reply to you here: if you want help for yourself, go and see the Counsellor.</p>
+  </section>
+  {% else %}
+  <section>
+    <form method="post">
+      {% csrf_token %}
+      {% for field in form %}
+      <div class="field">
+        {% if field.field.widget.input_type == 'checkbox' %}
+        <div class="check">{{ field }}<div><label for="{{ field.id_for_label }}">{{ field.label }}</label><p class="help">{{ field.help_text }}</p></div></div>
+        {% else %}
+        <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+        {% if field.help_text %}<p class="help">{{ field.help_text }}</p>{% endif %}
+        {{ field }}
+        {% endif %}
+        {% for error in field.errors %}<p class="error" role="alert">{{ error }}</p>{% endfor %}
+      </div>
+      {% endfor %}
+      <button type="submit">Send my report</button>
+    </form>
+  </section>
+  {% endif %}
+</main>
+</body>
+</html>

@@ -457,6 +457,12 @@
                     {% if exeat.movement and exeat.movement.actual_departure %}
                         <div class="font-semibold text-slate-900">{{ exeat.movement.actual_departure|date:"d M Y, H:i" }}</div>
                         <div class="text-[10px] text-slate-500">Recorded by {{ exeat.movement.departure_recorded_by|default:"Gate security" }}</div>
+                        {% if exeat.movement.collected_by_label %}
+                        <div class="mt-1.5 text-[10px] font-semibold uppercase text-slate-500">Collected by</div>
+                        <div class="font-semibold text-slate-900">{{ exeat.movement.collected_by_label }}</div>
+                        {% if exeat.movement.collector_phone %}<div class="text-[10px] text-slate-500">{{ exeat.movement.collector_phone }}</div>{% endif %}
+                        {% if exeat.movement.handover_note %}<div class="text-[10px] text-slate-500">{{ exeat.movement.handover_note }}</div>{% endif %}
+                        {% endif %}
                     {% else %}
                         <div class="text-slate-500">Not recorded</div>
                     {% endif %}

@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+
+{% block title %}Set up from one workbook | SUKORA{% endblock %}
+
+{% block content %}
+<div class="space-y-4">
+  <header class="rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
+    <h1 class="text-base font-bold text-slate-900">Set up from one workbook</h1>
+    <p class="mt-1 text-xs text-slate-500">Put subjects, classes,{% if school_has_secondary %} programmes, houses,{% endif %} staff, students and parents, opening fee balances and past results into one Excel file. Nothing is saved unless every sheet is correct.</p>
+  </header>
+
+  <section class="space-y-3 rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
+    <ol class="list-decimal space-y-1 pl-5 text-sm text-slate-700">
+      <li>Set the current academic year and term first.</li>
+      <li><a href="{% url 'core:setup_workbook_template' %}" class="font-semibold text-brand-700 hover:text-brand-900" hx-boost="false" download>Download the blank workbook</a> and fill in the sheets you need.</li>
+      <li>Check the file. When it has no mistakes, choose it again and import.</li>
+    </ol>
+    <form method="post" enctype="multipart/form-data" hx-boost="false" class="space-y-3">
+      {% csrf_token %}
+      <label class="block text-xs font-medium text-slate-700">Excel workbook
+        <input type="file" name="file" accept=".xlsx" required class="mt-1 block w-full rounded-lg border border-slate-300 bg-white p-2 text-sm text-slate-800">
+      </label>
+      {% if missing_file %}<p class="text-xs font-medium text-rose-700" role="alert">Choose a file first.</p>{% endif %}
+      <div class="flex flex-col gap-2 sm:flex-row">
+        <button type="submit" name="action" value="check" class="inline-flex min-h-11 items-center justify-center rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">Check the file</button>
+        <button type="submit" name="action" value="import" class="inline-flex min-h-11 items-center justify-center rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700">Import</button>
+      </div>
+      <p class="text-xs text-slate-500">Importing a Staff sheet sends each person an invitation.</p>
+    </form>
+  </section>
+
+  {% if result %}
+  <section class="space-y-3 rounded-xl border p-4 shadow-xs {% if result.saved %}border-emerald-200 bg-emerald-50{% elif result.ok %}border-sky-200 bg-sky-50{% else %}border-rose-200 bg-rose-50{% endif %}" role="status">
+    <h2 class="text-sm font-bold text-slate-900">
+      {% if result.saved %}Imported.{% elif result.problem %}{{ result.problem }}{% elif result.ok %}No mistakes found. Nothing has been saved yet: choose the file again and press Import.{% else %}Nothing has been saved. Correct these and try again.{% endif %}
+    </h2>
+    {% if result.sheets %}
+    <ul class="space-y-2">
+      {% for sheet in result.sheets %}
+      <li class="rounded-lg border border-slate-200 bg-white p-3 text-sm text-slate-700">
+        <p class="font-semibold text-slate-900">{{ sheet.name }}</p>
+        {% if sheet.errors %}
+        <ul class="mt-1 list-disc space-y-1 pl-5 text-xs text-rose-700">
+          {% for error in sheet.errors %}<li class="break-words">{{ error }}</li>{% endfor %}
+        </ul>
+        {% else %}
+        <p class="mt-1 text-xs text-slate-600">{{ sheet.added }} {% if result.saved %}added{% else %}to add{% endif %}{% if sheet.already %}, {{ sheet.already }} already there{% endif %}.</p>
+        {% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+  </section>
+  {% endif %}
+</div>
+{% endblock %}

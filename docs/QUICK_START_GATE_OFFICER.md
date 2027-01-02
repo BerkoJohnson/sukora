@@ -8,8 +8,14 @@
    name, house, destination, and pass status.
 4. If the pass is **Pending**, **Rejected**, **Cancelled**, or expired, stop and
    call the Housemaster/Senior Housemaster. Do not log a movement.
-5. If the pass is **Approved** and the student is leaving, press
-   **Log Departure** once.
+5. If the pass is **Approved** and the student is leaving, choose **who is
+   collecting** the student, then press **Log Departure** once. Choose one of the
+   listed contacts, **Leaving on their own**, or **Someone else, approved by the
+   office** and give their name and who approved it.
+   - If the screen says a person **must not collect**, do not release the
+     student to them. Call the office.
+   - **Not confirmed to collect** means the office has not yet confirmed that
+     person. Check with the office if you are unsure.
 6. When the student returns, verify the same pass and press **Log Return** once.
 7. If the return is after the expected time, still record it. The system creates
    a late-return incident for follow-up.

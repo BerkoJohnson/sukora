@@ -306,6 +306,16 @@
         <div id="nav-group-students" x-show="open || sidebarCollapsed" x-cloak class="space-y-1">
       {% endif %}
 
+      {% if active_workspace == 'admin' %}
+      <a href="{% url 'core:setup_workbook' %}" title="Setup Workbook" aria-label="Setup Workbook"
+         {% if current_url_name == 'setup_workbook' %}aria-current="page"{% endif %}
+         class="group flex items-center gap-3 px-2.5 py-2.5 rounded-lg font-medium transition-all relative {% if current_url_name == 'setup_workbook' %}bg-slate-800 text-white font-semibold shadow-sm{% else %}text-slate-300 hover:bg-slate-800/70 hover:text-white{% endif %}">
+        {% if current_url_name == 'setup_workbook' %}<span class="absolute left-0 top-1.5 bottom-1.5 w-1 bg-brand-500 rounded-r"></span>{% endif %}
+        <svg class="w-4 h-4 shrink-0 transition-colors {% if current_url_name == 'setup_workbook' %}text-sky-400{% else %}text-slate-400 group-hover:text-slate-200{% endif %}" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5-5 5 5M12 5v11"/></svg>
+        <span x-show="!sidebarCollapsed" class="truncate">Setup Workbook</span>
+      </a>
+      {% endif %}
+
       {% if can_access_student_registry and active_workspace == 'boarding' or can_access_student_registry and active_workspace == 'domestic_head' or can_access_student_registry and active_workspace == 'admin' or can_access_student_registry and active_workspace == 'academic_head' %}
       <a href="{% url 'core:student_registry' %}"
          title="Student Registry" aria-label="Student Registry"
@@ -408,6 +418,18 @@
       {% endif %}
       {% endif %}
 
+      {% if academic_features_enabled %}
+      {% if active_workspace == 'admin' or active_workspace == 'form_master' or active_workspace == 'academic_head' %}
+      <a href="{% url 'core:pupil_records' %}" title="Record Cards" aria-label="Record Cards"
+         {% if current_url_name in 'pupil_records pupil_record' %}aria-current="page"{% endif %}
+         class="group flex items-center gap-3 px-2.5 py-2.5 rounded-lg font-medium transition-all relative {% if current_url_name in 'pupil_records pupil_record' %}bg-slate-800 text-white font-semibold shadow-sm{% else %}text-slate-300 hover:bg-slate-800/70 hover:text-white{% endif %}">
+        {% if current_url_name in 'pupil_records pupil_record' %}<span class="absolute left-0 top-1.5 bottom-1.5 w-1 bg-brand-500 rounded-r"></span>{% endif %}
+        <svg class="w-4 h-4 shrink-0 transition-colors {% if current_url_name in 'pupil_records pupil_record' %}text-sky-400{% else %}text-slate-400 group-hover:text-slate-200{% endif %}" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+        <span x-show="!sidebarCollapsed" class="truncate">Record Cards</span>
+      </a>
+      {% endif %}
+      {% endif %}
+
       {% if active_workspace == 'admin' and academic_features_enabled %}
         </div>
       </div>
@@ -458,6 +480,13 @@
       {% endif %}
 
       {% if can_access_roll_call and active_workspace == 'boarding' or can_access_roll_call and active_workspace == 'domestic_head' or can_access_roll_call and active_workspace == 'admin' %}
+      <a href="{% url 'core:arrival_check' %}" title="Reopening Day" aria-label="Reopening Day"
+         {% if current_url_name == 'arrival_check' %}aria-current="page"{% endif %}
+         class="group relative flex items-center gap-3 rounded-lg px-2.5 py-2.5 font-medium transition-all {% if current_url_name == 'arrival_check' %}bg-slate-800 text-white font-semibold shadow-sm{% else %}text-slate-300 hover:bg-slate-800/70 hover:text-white{% endif %}">
+        {% if current_url_name == 'arrival_check' %}<span class="absolute left-0 top-1.5 bottom-1.5 w-1 bg-brand-500 rounded-r"></span>{% endif %}
+        <svg class="h-4 w-4 shrink-0 {% if current_url_name == 'arrival_check' %}text-sky-400{% else %}text-slate-400 group-hover:text-slate-200{% endif %}" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4M7 4h10a2 2 0 012 2v14l-7-3-7 3V6a2 2 0 012-2z"/></svg>
+        <span x-show="!sidebarCollapsed" class="truncate">Reopening Day</span>
+      </a>
       <a href="{% url 'core:roll_call_sessions' %}" title="Roll Call Sessions" aria-label="Roll Call Sessions"
          {% if current_url_name in 'roll_call_sessions roll_call_create roll_call_complete roll_call_delete roll_call_notification_read roll_call_mark_all_present roll_call_update_entry roll_call_resolve_absence_follow_up roll_call_corrections roll_call_correction_request roll_call_correction_review' %}aria-current="page"{% endif %}
          class="group flex items-center gap-3 px-2.5 py-2.5 rounded-lg text-slate-300 hover:bg-slate-800/70 hover:text-white font-medium transition-all relative {% if current_url_name in 'roll_call_sessions roll_call_create roll_call_complete roll_call_delete roll_call_notification_read roll_call_mark_all_present roll_call_update_entry roll_call_resolve_absence_follow_up roll_call_corrections roll_call_correction_request roll_call_correction_review' %}bg-slate-800 text-white font-semibold shadow-sm{% endif %}">
@@ -636,7 +665,32 @@
       {% endif %}
 
       {% if welfare_entitled %}
+      {% if active_workspace == 'boarding' or active_workspace == 'domestic_head' or active_workspace == 'form_master' %}
+      <a href="{% url 'core:health_alerts' %}" title="Health Alerts" aria-label="Health Alerts"
+         {% if current_url_name in 'health_alerts' %}aria-current="page"{% endif %}
+         class="group flex items-center gap-3 px-2.5 py-2.5 rounded-lg font-medium transition-all relative {% if current_url_name in 'health_alerts' %}bg-slate-800 text-white font-semibold shadow-sm{% else %}text-slate-300 hover:bg-slate-800/70 hover:text-white{% endif %}">
+        {% if current_url_name in 'health_alerts' %}<span class="absolute left-0 top-1.5 bottom-1.5 w-1 bg-brand-500 rounded-r"></span>{% endif %}
+        <svg class="w-4 h-4 shrink-0 transition-colors {% if current_url_name in 'health_alerts' %}text-sky-400{% else %}text-slate-400 group-hover:text-slate-200{% endif %}" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z"/></svg>
+        <span x-show="!sidebarCollapsed" class="truncate">Health Alerts</span>
+      </a>
+      {% endif %}
+      {% if active_workspace == 'medical' %}
+      <a href="{% url 'core:health_records' %}" title="Health Records" aria-label="Health Records"
+         {% if current_url_name in 'health_records health_student health_upload' %}aria-current="page"{% endif %}
+         class="group flex items-center gap-3 px-2.5 py-2.5 rounded-lg font-medium transition-all relative {% if current_url_name in 'health_records health_student health_upload' %}bg-slate-800 text-white font-semibold shadow-sm{% else %}text-slate-300 hover:bg-slate-800/70 hover:text-white{% endif %}">
+        {% if current_url_name in 'health_records health_student health_upload' %}<span class="absolute left-0 top-1.5 bottom-1.5 w-1 bg-brand-500 rounded-r"></span>{% endif %}
+        <svg class="w-4 h-4 shrink-0 transition-colors {% if current_url_name in 'health_records health_student health_upload' %}text-sky-400{% else %}text-slate-400 group-hover:text-slate-200{% endif %}" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z"/></svg>
+        <span x-show="!sidebarCollapsed" class="truncate">Health Records</span>
+      </a>
+      {% endif %}
       {% if active_workspace == 'admin' or active_workspace == 'counsellor' %}
+      <a href="{% url 'core:speak_up_reports' %}" title="Speak-up Box" aria-label="Speak-up Box"
+         {% if current_url_name in 'speak_up_reports speak_up_report' %}aria-current="page"{% endif %}
+         class="group flex items-center gap-3 px-2.5 py-2.5 rounded-lg font-medium transition-all relative {% if current_url_name in 'speak_up_reports speak_up_report' %}bg-slate-800 text-white font-semibold shadow-sm{% else %}text-slate-300 hover:bg-slate-800/70 hover:text-white{% endif %}">
+        {% if current_url_name in 'speak_up_reports speak_up_report' %}<span class="absolute left-0 top-1.5 bottom-1.5 w-1 bg-brand-500 rounded-r"></span>{% endif %}
+        <svg class="w-4 h-4 shrink-0 transition-colors {% if current_url_name in 'speak_up_reports speak_up_report' %}text-sky-400{% else %}text-slate-400 group-hover:text-slate-200{% endif %}" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5.882V19.24a1.76 1.76 0 01-3.417.592l-2.147-6.15M18 13a3 3 0 100-6M5.436 13.683A4.001 4.001 0 017 6h1.832c4.1 0 7.625-1.234 9.168-3v14c-1.543-1.766-5.067-3-9.168-3H7a3.988 3.988 0 01-1.564-.317z"/></svg>
+        <span x-show="!sidebarCollapsed" class="truncate">Speak-up Box</span>
+      </a>
       <a href="{% url 'core:guidance_cases' %}" title="Guidance Cases" aria-label="Guidance Cases"
          {% if current_url_name in 'guidance_cases guidance_case_detail guidance_refer_search guidance_refer guidance_referrals' %}aria-current="page"{% endif %}
          class="group flex items-center gap-3 px-2.5 py-2.5 rounded-lg text-slate-300 hover:bg-slate-800/70 hover:text-white font-medium transition-all relative {% if current_url_name in 'guidance_cases guidance_case_detail guidance_refer_search guidance_refer guidance_referrals' %}bg-slate-800 text-white font-semibold shadow-sm{% endif %}">
@@ -729,6 +783,15 @@
         {% if current_url_name in 'fees_cash_closing' %}<span class="absolute left-0 top-1.5 bottom-1.5 w-1 bg-brand-500 rounded-r"></span>{% endif %}
         <svg class="h-4 w-4 shrink-0 {% if current_url_name in 'fees_cash_closing' %}text-sky-400{% else %}text-slate-400 group-hover:text-slate-200{% endif %}" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
         <span x-show="!sidebarCollapsed" class="truncate">Cash closing</span>
+      </a>
+      <a href="{% url 'finance:fees_online' %}"
+         title="Online payments" aria-label="Online payments"
+         {% if current_url_name == 'fees_online' %}aria-current="page"{% endif %}
+         :class="{'ml-7': !sidebarCollapsed}"
+         class="group relative ml-7 flex items-center gap-3 rounded-lg px-2.5 py-2 text-xs font-medium transition-all {% if current_url_name == 'fees_online' %}bg-slate-800 text-white font-semibold{% else %}text-slate-400 hover:bg-slate-800/70 hover:text-white{% endif %}">
+        {% if current_url_name == 'fees_online' %}<span class="absolute left-0 top-1.5 bottom-1.5 w-1 bg-brand-500 rounded-r"></span>{% endif %}
+        <svg class="h-4 w-4 shrink-0 {% if current_url_name == 'fees_online' %}text-sky-400{% else %}text-slate-400 group-hover:text-slate-200{% endif %}" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 18h.01M8 21h8a2 2 0 002-2V5a2 2 0 00-2-2H8a2 2 0 00-2 2v14a2 2 0 002 2z"/></svg>
+        <span x-show="!sidebarCollapsed" class="truncate">Online payments</span>
       </a>
       <a href="{% url 'finance:fees_payment_modes' %}"
          title="Payment modes" aria-label="Payment modes"
@@ -843,6 +906,16 @@
         <span x-show="!sidebarCollapsed" class="truncate">PTA</span>
       </a>
       {% endif %}
+      {% if active_workspace == 'admin' %}
+      <a href="{% url 'core:parent_portal_settings' %}" title="Parent Sign-in" aria-label="Parent Sign-in"
+         {% if current_url_name == 'parent_portal_settings' %}aria-current="page"{% endif %}
+         class="group flex items-center gap-3 px-2.5 py-2.5 rounded-lg font-medium transition-all relative {% if current_url_name == 'parent_portal_settings' %}bg-slate-800 text-white font-semibold shadow-sm{% else %}text-slate-300 hover:bg-slate-800/70 hover:text-white{% endif %}">
+        {% if current_url_name == 'parent_portal_settings' %}<span class="absolute left-0 top-1.5 bottom-1.5 w-1 bg-brand-500 rounded-r"></span>{% endif %}
+        <svg class="w-4 h-4 shrink-0 transition-colors {% if current_url_name == 'parent_portal_settings' %}text-sky-400{% else %}text-slate-400 group-hover:text-slate-200{% endif %}" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 18h.01M8 21h8a2 2 0 002-2V5a2 2 0 00-2-2H8a2 2 0 00-2 2v14a2 2 0 002 2z"/></svg>
+        <span x-show="!sidebarCollapsed" class="truncate">Parent Sign-in</span>
+      </a>
+      {% endif %}
+
       {% if can_view_config and active_workspace == 'admin' %}
       <a href="{% url 'core:configuration' %}" title="Configuration" aria-label="Configuration"
          {% if current_url_name in 'configuration set_active_term set_active_year set_sms_enabled set_whatsapp_enabled set_whatsapp_two_way student_id_export_create student_id_export_download operational_settings dormitory_capacity_exceptions grading_scales' %}aria-current="page"{% endif %}

@@ -333,8 +333,10 @@ from .services.student_contacts import (
     blocked_match,
     collection_rows,
     contact_list,
+    handover_options,
     nobody_may_collect,
     record_approved_visit,
+    resolve_handover,
 )
 from .services.student_status import allowed_kinds
 from .services.public_student_pass import public_student_pass_state
@@ -362,6 +364,7 @@ from .services.exeat_policy import (
     evaluate_exeat_policy,
 )
 from .services.gate_movements import (
+    HandoverRequired,
     get_gate_officer_personal_stats,
     get_student_last_exeat_summary,
     local_date_range_bounds,
@@ -4721,6 +4724,10 @@ def student_record_view(request, student_pk, contact_form=None):
         ),
     }
     context |= parent_contact_context(request, student, contacts, contact_form)
+    if feature_enabled("student_welfare"):
+        from core.services.health import shared_alerts
+
+        context["health_alerts"] = shared_alerts(request.user).filter(student=student)
     return render(request, "core/students/record.html", context)
 
 
@@ -6625,7 +6632,15 @@ def exeat_action_view(request, pk, action):
                             actor=request.user,
                             recorded_by=user_name,
                             at=now,
+                            handover=_posted_handover(request, exeat.student),
+                            require_handover=True,
                         )
+                    except HandoverRequired as error:
+                        messages.info(request, str(error))
+                        return _gate_card_redirect(exeat)
+                    except ValidationError as error:
+                        messages.error(request, error.messages[0])
+                        return _gate_card_redirect(exeat)
                     except ValueError as error:
                         messages.error(request, str(error))
                     else:
@@ -8657,7 +8672,15 @@ def gate_terminal_action_view(request, exeat_pk, action):
                     recorded_by=officer_name,
                     at=now,
                     reconcile_roll_calls=True,
+                    handover=_posted_handover(request, exeat.student),
+                    require_handover=True,
                 )
+            except HandoverRequired as error:
+                messages.info(request, str(error))
+                return _gate_card_redirect(exeat)
+            except ValidationError as error:
+                messages.error(request, error.messages[0])
+                return _gate_card_redirect(exeat)
             except ValueError as error:
                 messages.error(request, str(error))
             else:
@@ -8726,6 +8749,26 @@ def gate_terminal_action_view(request, exeat_pk, action):
     ):
         return redirect(referer)
     return redirect("core:gate_security")
+
+
+def _posted_handover(request, student):
+    """Who the officer said is collecting, or None when nothing was chosen."""
+    choice = request.POST.get("handover", "")
+    if not choice:
+        return None
+    return resolve_handover(
+        student,
+        choice,
+        name=request.POST.get("collector_name", ""),
+        phone=request.POST.get("collector_phone", ""),
+        note=request.POST.get("handover_note", ""),
+    )
+
+
+def _gate_card_redirect(exeat):
+    """The gate page opened on one pass, where the collector is chosen."""
+    query = urlencode({"q": exeat.exeat_number})
+    return redirect(f"{reverse('core:gate_security')}?{query}")
 
 
 def _gate_lookup_sort_key(exeat, now):
@@ -8923,10 +8966,16 @@ def gate_verify_pass_view(request):
                         gate_station=station,
                     )
 
+    collectors, blocked_people = (
+        handover_options(exeat.student) if exeat else ([], [])
+    )
+
     return render(
         request,
         "core/operations/partials/gate_verification_card.html",
         {
+            "collectors": collectors,
+            "blocked_people": blocked_people,
             "exeat": exeat,
             "matches": matches,
             "student": student,

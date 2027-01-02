@@ -1994,3 +1994,46 @@ core.test_htmx_event_contract` → `Ran 77 tests — OK`. `manage.py check` clea
 - Every sidebar link in `templates/base.html` needs an icon, so that it still shows when the sidebar is collapsed.
 - Test groups can run side by side when each process has its own `DATABASES["default"]["TEST"]["NAME"]`.
 - Tests: `core.test_admission_numbers`, `finance.tests`, `core.test_staff_invite_sending`, `core.test_role_flows`.
+
+## Gate Handover and Reopening Day (2027-01-02, D46 and D47)
+
+- `resolve_handover` in `core/services/student_contacts.py` is the only check of who may collect. A web departure without a collector raises `HandoverRequired`; the API may still leave it out.
+- The reopening list is `core/services/arrival_check.py`. Who is expected is worked out on each request; only arrivals are stored.
+- `ArrivalCheck` allows one open list at a time (database constraint).
+- The seven-batch plan is in `docs/ROADMAP.md`.
+
+## Speak-up Box (2027-01-02, D48)
+
+- `core/services/speak_up.py` is the only place that decides who reads a report. Never add a count, alert or audit entry that would tell the Headmaster about an `about_headmaster` report.
+- The public page is `core:speak_up_public` and stores nothing about the sender. Do not add fields that would.
+- Tests: `core.test_speak_up`.
+
+## Setup Workbook (2027-01-02, D49)
+
+- `core/services/setup_workbook.py` runs every sheet in one transaction and rolls back to check. Anything sent outside the database from an import must wait for `transaction.on_commit`.
+- `PastResult` holds results from before SUKORA. `record_opening_balance` in `finance/services.py` is the only way to enter a balance brought forward.
+- Tests: `core.test_setup_workbook`.
+
+## Health Alerts and Medicines (2027-01-02, D50)
+
+- `core/services/health.py` is the only place that decides who sees what. Care staff get `shared_alerts`, which templates must render as condition and `care_note` only.
+- Never put a condition, note or medicine into an audit summary, notification or SMS.
+- Tests: `core.test_health_records`.
+
+## Cumulative Record Card (2027-01-02, D51)
+
+- `core/services/pupil_record.py` builds the card. It is worked out on each request; only the conduct comment and activities are stored.
+- Tests: `core.test_pupil_record`.
+
+## Parent Sign-in (2027-01-02, D52)
+
+- `core/services/parent_portal.py`. Parents have no user account: the session holds the phone number and the school's schema, and the children are looked up on every request.
+- The text is stored with the code hidden. `core.tasks.send_sms_delivery_task` makes the code as it sends.
+- Off by default (`SchoolConfiguration.parent_sign_in_enabled`). Tests: `core.test_parent_portal`.
+
+## Mobile Money (2027-01-02, D53)
+
+- `finance/online.py` talks to Paystack. `finance.OnlinePayment` is the attempt; a `finance.Payment` is made only after verification.
+- Keys are environment variables, one per school. Webhook: `/payments/paystack/webhook/`.
+- Not yet tried against Paystack itself. Tests mock the network: `finance.test_online`.
+- Tests: `core.test_gate_handover`, `core.test_arrival_check`.

@@ -23,7 +23,7 @@ from core.models import (
     UserProfile,
 )
 from core.permissions import get_campus_scope
-from core.services.headmaster import final_approver_role
+from core.services.headmaster import final_approver_role, require_final_say
 from core.services.school_levels import class_cohort
 
 from .models import (
@@ -352,6 +352,50 @@ def bill_class(class_group, term, students, *, due_on, expected_total, actor):
     return bills
 
 
+# --- Money owed before SUKORA -----------------------------------------------
+
+OPENING_FEE_NAME = "Balance brought forward"
+
+
+@transaction.atomic
+def record_opening_balance(student, amount, *, term, actor, note=""):
+    """Bill what a student already owed when the school started here (D49).
+
+    Each student has at most one, so the same list cannot be entered twice.
+    """
+    require_final_say(actor, "enter opening balances")
+    amount = _clean_amount(amount)
+    item = FeeItem.objects.filter(name__iexact=OPENING_FEE_NAME).first()
+    item = item or FeeItem.objects.create(name=OPENING_FEE_NAME)
+    student = _lock_student(student.pk)
+    if BillLine.objects.filter(student=student, item=item, cancelled=False).exists():
+        raise ValidationError(
+            f"{student.full_name} already has an opening balance."
+        )
+    today = timezone.localdate()
+    bill = StudentBill.objects.create(
+        number=_take_numbers(_lock_sequence("bill"), "B")[0],
+        student=student,
+        term=term,
+        class_name=student.class_group.name if student.class_group else "",
+        residency=student.residency,
+        issued_on=today,
+        due_on=today,
+        created_by=actor,
+        created_by_name=_display_name(actor),
+    )
+    BillLine.objects.create(
+        bill=bill, student=student, term=term, item=item, amount=amount
+    )
+    _audit(
+        actor,
+        f"Opening balance of GHS {amount} entered for {student.full_name}.",
+        target=bill,
+        note=note,
+    )
+    return bill
+
+
 # --- Payments and cash ------------------------------------------------------
 
 
@@ -431,6 +475,49 @@ def record_payment(
         target=payment,
         amount=amount,
         method=method,
+        student_id=student.pk,
+    )
+    return payment
+
+
+ONLINE_RECEIVER = "Paid online (Paystack)"
+
+
+@transaction.atomic
+def record_online_payment(student, *, amount, reference, submission_key, payer_name=""):
+    """Enter money Paystack has confirmed. No member of staff received it."""
+    amount = _clean_amount(amount)
+    student = _lock_student(student.pk)
+    existing = (
+        Payment.objects.filter(submission_key=submission_key).first()
+        or Payment.objects.filter(
+            student=student,
+            method=PaymentMethod.MOBILE_MONEY,
+            reference=reference,
+            reversed_at__isnull=True,
+        ).first()
+    )
+    if existing is not None:
+        return existing
+    sequence = _lock_sequence("receipt")
+    payment = Payment.objects.create(
+        receipt_number=_take_numbers(sequence, "R")[0],
+        student=student,
+        amount=amount,
+        method=PaymentMethod.MOBILE_MONEY,
+        reference=reference,
+        paid_on=timezone.localdate(),
+        payer_name=payer_name,
+        received_by=None,
+        received_by_name=ONLINE_RECEIVER,
+        submission_key=submission_key,
+    )
+    _audit(
+        None,
+        f"Online fee payment {payment.receipt_number} for {student.full_name}.",
+        target=payment,
+        amount=amount,
+        method=PaymentMethod.MOBILE_MONEY,
         student_id=student.pk,
     )
     return payment

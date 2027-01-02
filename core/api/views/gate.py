@@ -1,6 +1,7 @@
 """Gate-side pass verification driven by a scanned card or typed identifier."""
 from __future__ import annotations
 
+from django.core.exceptions import ValidationError
 from django.db.models import BooleanField, F, Q, Value
 from django.utils import timezone
 
@@ -54,6 +55,7 @@ from core.services.exeat_times import (
 from core.services.late_returns import open_late_return_incident
 from core.services.operational import active_gate_assignment
 from core.services.sms import enqueue_exeat_event_sms
+from core.services.student_contacts import resolve_handover
 
 
 def _exeat_queryset():
@@ -711,7 +713,25 @@ def _movement_data(movement):
         "return_recorded_by": _serialize_actor_name(
             getattr(movement, "return_recorded_by", "")
         ),
+        "handover": getattr(movement, "handover_kind", ""),
+        "collected_by": getattr(movement, "collected_by_label", ""),
     }
+
+
+def _handover(payload, student):
+    """The collector the app sent. Older app versions send none."""
+    if not payload.get("handover"):
+        return None
+    try:
+        return resolve_handover(
+            student,
+            payload.get("handover"),
+            name=payload.get("collector_name"),
+            phone=payload.get("collector_phone"),
+            note=payload.get("handover_note"),
+        )
+    except ValidationError as error:
+        raise Conflict(error.messages[0], code="handover_refused")
 
 
 def _require_gate_duty(actor):
@@ -730,9 +750,10 @@ def depart(request):
     exeat = _gate_exeat(payload, actor=actor)
     _require_gate_duty(actor)
     recorded_by = actor.get_full_name() or actor.get_username()
+    handover = _handover(payload, exeat.student)
     try:
         movement, recorded, reconciled = record_gate_departure(
-            exeat, actor=actor, recorded_by=recorded_by
+            exeat, actor=actor, recorded_by=recorded_by, handover=handover
         )
     except ValueError as error:
         raise Conflict(str(error), code="gate_state_error")

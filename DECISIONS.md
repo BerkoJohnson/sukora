@@ -1339,6 +1339,230 @@ able to stop and refund.
 
 ---
 
+## D46 — The school records who collects a child
+
+- **Status:** Implemented
+- **Approved by:** Project owner (2027-01-02)
+- **Date:** 2027-01-02
+- **References:** `core/services/student_contacts.py` (`resolve_handover`), `core/services/gate_movements.py`, migration `core 0122`, `core/test_gate_handover.py`
+
+**Old rule:** The gate recorded when a student left and who logged it, not who took the student.
+
+**New rule:** A departure logged on the website says who collected the student.
+
+| Choice | Rule |
+| --- | --- |
+| One of the child's contacts | Blocked people and contacts marked "May collect: No" are not offered and are refused. "Not confirmed" contacts are offered and say so. |
+| Leaving on their own | Allowed |
+| Someone else | Needs their name and who at the office approved it. A blocked or refused name or phone number is refused. |
+
+- The details are copied onto the gate record, shown on the exeat, and named in the parent's departure SMS.
+  The WhatsApp departure template is unchanged.
+- The mobile app may send the collector. Until the app is updated it may leave it out.
+- Reconciling a missed departure does not ask for a collector.
+
+**Reason:** A school must be able to say who took a child away.
+
+---
+
+## D47 — A reopening-day list shows which boarders are not back
+
+- **Status:** Implemented
+- **Approved by:** Project owner (2027-01-02)
+- **Date:** 2027-01-02
+- **References:** `core/services/arrival_check.py`, `core/arrival_check_views.py`, migration `core 0123`, `core/test_arrival_check.py`
+
+**Old rule:** Nothing recorded which boarders had returned after a break.
+
+**New rule:** SHS and SHTS schools can open one reopening-day list at a time.
+
+| | Rule |
+| --- | --- |
+| Who is expected | Current boarders, worked out each time from the student records |
+| Who opens it | Headmaster, administrator, Domestic Head, Senior Housemaster |
+| Who closes it | The same, but only staff who are not limited to one campus |
+| Who ticks arrivals | The same, plus Housemasters and House Tutors for their own house |
+| Who messages parents | The Headmaster (or an administrator standing in) and the Domestic Head |
+| Messages | To the main guardian, at most once a day for each child. Not to a student who is signed out on an exeat that is still running. |
+
+Opening, closing, messaging and removing a tick are kept in the activity history.
+
+**Reason:** Schools need to know early who has not come back, and tell their families.
+
+---
+
+## D48 — Students can report a worry without giving their name
+
+- **Status:** Implemented
+- **Approved by:** Project owner (2027-01-02)
+- **Date:** 2027-01-02
+- **References:** `core/services/speak_up.py`, `core/speak_up_views.py`, migration `core 0124`, `core/test_speak_up.py`
+
+**Old rule:** There was no way for a student to report a worry to the school through SUKORA.
+
+**New rule:** A school may open one speak-up box. Students scan its poster and send a report without signing in.
+
+| | Rule |
+| --- | --- |
+| What is stored | The subject, the words written, whether it is about the Headmaster, the campus if chosen, and the time. No name, phone, account or network address. |
+| Who reads | Active School Counsellors and the Headmaster |
+| A report about the Headmaster | Counsellors only. The Headmaster gets no alert, count or history entry for it. |
+| Administrators and platform accounts | Open and close the box and print the poster. They do not read reports. |
+| Opening | Needs an active School Counsellor account |
+| Follow-up | Readers add notes and set the status. Notes and reports are never edited or deleted. |
+| Flooding | One network may send 30 reports an hour |
+
+The public page shows Ghana's emergency number 112, the Helpline of Hope numbers of the Ministry of
+Gender, Children and Social Protection, and the school's own contact person.
+
+**Reason:** Students may be afraid to report bullying or harm if they must give their name.
+
+---
+
+## D49 — A school can set itself up from one workbook
+
+- **Status:** Implemented
+- **Approved by:** Project owner (2027-01-02)
+- **Date:** 2027-01-02
+- **References:** `core/services/setup_workbook.py`, `finance/services.py` (`record_opening_balance`), migration `core 0125`, `core/test_setup_workbook.py`
+
+**Old rule:** Students and staff were imported from separate files. Subjects, classes, houses, opening
+fee balances and past results were typed in one at a time or could not be entered.
+
+**New rule:**
+
+| | Rule |
+| --- | --- |
+| Who | Administrator and Headmaster |
+| Saving | All sheets or nothing. "Check the file" saves nothing. |
+| Already there | Programmes, subjects, classes, houses and dormitories that exist are left alone |
+| Students and staff | The same checks as the existing student and staff imports. Invitations go out only when imported. |
+| Opening balances | Needs the Headmaster's final say (D36). Billed once for each student as "Balance brought forward", in the current term. |
+| Past results | Kept apart from marks entered in SUKORA. A different result for the same student, term and subject is refused. |
+
+**Reason:** Setting up a new school should not take many separate imports.
+
+---
+
+## D50 — Health alerts and medicines
+
+- **Status:** Implemented
+- **Approved by:** Project owner (2027-01-02)
+- **Date:** 2027-01-02
+- **References:** `core/services/health.py`, `core/health_views.py`, migration `core 0126`, `core/test_health_records.py`
+
+**Old rule:** SUKORA held no health information beyond sick bay visit notes.
+
+**New rule:**
+
+| | Rule |
+| --- | --- |
+| Full records | Medical Lead only, as for the sick bay (D39). Administrators, the Headmaster and platform accounts may not open them. |
+| Sharing | The Medical Lead chooses, for each alert, whether care staff see it. Off until chosen. |
+| What care staff see | The condition and the "What staff should do" note. Never the private details or medicines. |
+| Care staff | Housemasters and House Tutors (own house), Senior Housemaster and Domestic Head (boarders), class teachers (own class) |
+| Medicines | Recorded with name and time; never edited or deleted |
+| Bulk entry | The Medical Lead uploads a list from their own page. Health data is not part of the setup workbook, because administrators may not read it. |
+| Activity history | Says that a record changed, never what it says |
+
+A school without a nurse gives its health teacher a Medical Lead account in their own name (D39).
+A health prefect is a student and gets no access.
+
+**Reason:** Staff must know how to help a child in an emergency without reading the child's medical file.
+
+---
+
+## D51 — Each pupil has a cumulative record card
+
+- **Status:** Implemented
+- **Approved by:** Project owner (2027-01-02), from the sample card they supplied
+- **Date:** 2027-01-02
+- **References:** `core/services/pupil_record.py`, `core/pupil_record_views.py`, migration `core 0127`, `core/test_pupil_record.py`
+
+**Old rule:** SUKORA printed a report card for one term. It had no record of a pupil's whole year.
+
+**New rule:** For each academic year there is a printable card with:
+
+| Part | Where it comes from |
+| --- | --- |
+| Student information | The student record |
+| Terms 1, 2 and 3 for each subject | SUKORA marks; past results fill the terms SUKORA has no mark for. Excused marks are left out. |
+| Final grade | The rounded average of the terms shown |
+| Attendance | The class register. Late counts as present. Excused, sick and exeat days are shown on their own line and are not counted as present. |
+| Conduct and behaviour | Written by the class teacher or academic leadership |
+| Co-curricular activities | Added by the same people |
+
+Class teachers open cards for their own class. The Academic Head, Headmaster and administrator open all.
+
+**Still to confirm with a school:** that this sample is the card they use, and whether excused and sick
+days should count as absent.
+
+**Reason:** Basic schools keep this card for each pupil.
+
+---
+
+## D52 — Parents sign in with a code sent to their phone
+
+- **Status:** Implemented, off until a school turns it on
+- **Approved by:** Project owner asked for parent sign-in (2027-01-02); the choices below were made without them and need their check
+- **Date:** 2027-01-02
+- **References:** `core/services/parent_portal.py`, `core/parent_portal_views.py`, migration `core 0128`, `core/test_parent_portal.py`
+
+**Old rule:** Parents had no way to see anything in SUKORA. They received text messages only.
+
+**New rule:**
+
+- A parent enters a phone number that is on a guardian record and gets a 6-digit code by text. There
+  is no account and no password.
+- The page shows that parent's own children only: class, house, attendance this term, fees owed and
+  the last three exeats. It is read only.
+- It does not show marks, health, counselling, discipline or welfare records.
+- A code lasts 10 minutes, allows 5 tries and works once. One number gets 3 codes an hour. Only a
+  hash of the code is stored.
+- The page answers the same way for a number the school does not have.
+- A person blocked for a child does not see that child.
+- The school's administrator turns sign-in on. It needs text messages to be set up.
+
+**Why no marks:** SUKORA has no step where the school releases results to parents. Showing marks
+before they are checked would be wrong. A release step can be added if the owner wants it.
+
+**Risk to accept:** whoever holds the number on a record can see that child. A school should check
+numbers before turning this on, and change them when a parent changes number.
+
+---
+
+## D53 — Parents can pay fees by mobile money into the school's own Paystack account
+
+- **Status:** Implemented, not switched on for any school and not yet tried against Paystack
+- **Approved by:** Project owner asked for mobile money (2027-01-02); the choices below were made without them and need their check
+- **Date:** 2027-01-02
+- **References:** `finance/online.py`, `finance/online_views.py`, migration `finance 0002`, `finance/test_online.py`
+
+**Old rule:** Only staff entered payments.
+
+**New rule:**
+
+- A signed-in parent (D52) may pay all or part of what is owed, from GH₵1, for their own child.
+- Each school uses its own Paystack account. SUKORA never holds the money.
+- The secret key is a server setting, not a database field: `PAYSTACK_SECRET_KEY_<SCHEMA>` with
+  several schools, `PAYSTACK_SECRET_KEY` with one. There is no shared fallback between schools.
+- A payment is entered in the fee accounts only after this server asks Paystack and the reference,
+  currency and amount match. A webhook notice alone is never believed.
+- A payment with a different amount or currency is marked **Needs checking** and is not entered.
+- With a test key, payments are marked **Test only** and never entered.
+- The receipt says "Paid online (Paystack)". Corrections use the existing correction and refund steps.
+- Paystack is sent the amount, a random reference and a made-up email address. It is not sent the
+  child's name or the parent's phone number.
+
+**Not confirmed:** Paystack's documentation pages refused automated reading. The request and check
+calls follow Paystack's published API specification; the webhook signature (HMAC-SHA512 of the body
+in `X-Paystack-Signature`) comes from other sources. Make one test payment and one webhook delivery
+with a test key before going live.
+
+**Who pays Paystack's charge:** set in the school's Paystack dashboard. Either choice is accepted.
+
+---
+
 ## Role model
 
 The following role mapping is approved:

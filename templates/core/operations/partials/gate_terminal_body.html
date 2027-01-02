@@ -37,8 +37,9 @@
                placeholder="Scan QR, barcode, enter exeat number (EXT-...), or admission number..." 
                autocomplete="off"
                autofocus
+               value="{{ request.GET.q }}"
                hx-get="{% url 'core:gate_verify_pass' %}"
-               hx-trigger="input changed delay:300ms, search"
+               hx-trigger="{% if request.GET.q %}load, {% endif %}input changed delay:300ms, search"
                hx-indicator="#gate-search-indicator"
                hx-target="#gate-verification-result"
                class="w-full pl-9 pr-16 py-2.5 bg-slate-50 dark:bg-slate-900 text-xs text-slate-800 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 rounded-lg border border-slate-300 dark:border-slate-600 focus:outline-none focus:bg-white dark:focus:bg-slate-850 focus:border-brand-500 dark:focus:border-brand-400 focus:ring-2 focus:ring-brand-100 dark:focus:ring-brand-900/40 transition shadow-xs">

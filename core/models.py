@@ -8,6 +8,7 @@ from datetime import date, datetime, time as datetime_time, timedelta
 from decimal import Decimal
 from django.db import models, transaction
 from django.db.models import Q
+from django.db.models.functions import Lower
 from django.core.exceptions import ObjectDoesNotExist, ValidationError
 from django.core.validators import (
     FileExtensionValidator,
@@ -3825,6 +3826,11 @@ class Exeat(BaseModel):
 class ExeatMovement(BaseModel):
     """Gate control log tracking real-time departures and arrivals (Security/Gate Workflow)."""
 
+    class Handover(models.TextChoices):
+        CONTACT = "contact", "One of the child's contacts"
+        ALONE = "alone", "Left on their own"
+        OTHER = "other", "Someone else, approved by the office"
+
     exeat = models.OneToOneField(
         Exeat,
         on_delete=models.CASCADE,
@@ -3869,6 +3875,20 @@ class ExeatMovement(BaseModel):
         related_name="exeat_returns_recorded",
         help_text="Authenticated staff account that recorded the return.",
     )
+    # Who took the child at departure (D46). The details are copied, so the
+    # record still reads the same after a contact is changed.
+    handover_kind = models.CharField(
+        max_length=10, choices=Handover.choices, blank=True, default=""
+    )
+    collector_name = models.CharField(max_length=200, blank=True, default="")
+    collector_relationship = models.CharField(max_length=40, blank=True, default="")
+    collector_phone = models.CharField(max_length=30, blank=True, default="")
+    handover_note = models.CharField(
+        max_length=255,
+        blank=True,
+        default="",
+        help_text="Who at the office approved a person who is not a contact.",
+    )
 
     class Meta:
         verbose_name = "Exeat Gate Log"
@@ -3883,6 +3903,15 @@ class ExeatMovement(BaseModel):
                 name="core_exeatmov_currently_out",
             ),
         ]
+
+    @property
+    def collected_by_label(self):
+        """Who the child left with, or "" when it was not recorded."""
+        if self.handover_kind == self.Handover.ALONE:
+            return self.Handover.ALONE.label
+        if not self.collector_relationship:
+            return self.collector_name
+        return f"{self.collector_name} ({self.collector_relationship})"
 
     def clean(self):
         super().clean()
@@ -4899,6 +4928,8 @@ class SMSDelivery(BaseModel):
         RESCHEDULED = "rescheduled", "Exeat moved to new dates"
         GROUP = "group", "Approved group message"
         STAFF_INVITE = "staff_invite", "Staff invitation"
+        PARENT_SIGN_IN = "parent_sign_in", "Parent sign-in code"
+        NOT_REPORTED = "not_reported", "Student not back after reopening"
 
     class Status(models.TextChoices):
         QUEUED = "queued", "Queued"
@@ -5519,6 +5550,10 @@ class SchoolConfiguration(models.Model):
         default=1,
         validators=[MinValueValidator(1), MaxValueValidator(999999)],
     )
+    parent_sign_in_enabled = models.BooleanField(
+        default=False,
+        help_text="Let parents sign in with a code sent to their phone (D52).",
+    )
     admission_number_start_year = models.PositiveSmallIntegerField(
         null=True,
         blank=True,
@@ -5708,6 +5743,7 @@ class SchoolConfiguration(models.Model):
                 "show_jhs_class_position": configuration.show_jhs_class_position,
                 "student_id_default_layout": configuration.student_id_default_layout,
                 "student_id_default_format": configuration.student_id_default_format,
+                "parent_sign_in_enabled": configuration.parent_sign_in_enabled,
                 "admission_number_auto": configuration.admission_number_auto,
                 "admission_number_prefix": configuration.admission_number_prefix,
                 "admission_number_use_year": configuration.admission_number_use_year,
@@ -6055,6 +6091,9 @@ class AuditEvent(models.Model):
         MOVEMENT_CONCERN = "movement_concern", "Public concern reviewed"
         PARENT_CONTACT = "parent_contact", "Parent contact"
         GRADING_SCALE = "grading_scale", "Grading scale changed"
+        ARRIVAL_CHECK = "arrival_check", "Reopening-day list"
+        SPEAK_UP_BOX = "speak_up_box", "Speak-up box"
+        HEALTH_RECORD = "health_record", "Health record changed"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     actor = models.ForeignKey(
@@ -6792,6 +6831,345 @@ class SickBayVisit(BaseModel):
     def __str__(self):
         state = "in sick bay" if self.checked_out_at is None else "visit complete"
         return f"{self.student.full_name} - {state}"
+
+
+class ArrivalCheck(BaseModel):
+    """One reopening day, on which boarders are ticked off as they come back (D47)."""
+
+    academic_year = models.ForeignKey(
+        "AcademicYear",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="arrival_checks",
+    )
+    date = models.DateField(default=timezone.localdate)
+    is_open = models.BooleanField(default=True)
+    opened_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="arrival_checks_opened",
+    )
+    opened_by_name = models.CharField(max_length=255, blank=True, default="")
+    closed_at = models.DateTimeField(null=True, blank=True)
+    closed_by_name = models.CharField(max_length=255, blank=True, default="")
+
+    class Meta:
+        ordering = ["-created_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["is_open"],
+                condition=models.Q(is_open=True),
+                name="one_open_arrival_check",
+            )
+        ]
+
+    def __str__(self):
+        return f"Reopening list of {self.date}"
+
+
+class ArrivalRecord(BaseModel):
+    """A boarder who has come back."""
+
+    arrival_check = models.ForeignKey(
+        ArrivalCheck,
+        on_delete=models.CASCADE,
+        related_name="arrivals",
+    )
+    student = models.ForeignKey(
+        Student,
+        on_delete=models.PROTECT,
+        related_name="arrivals",
+    )
+    arrived_at = models.DateTimeField(default=timezone.now)
+    recorded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="arrivals_recorded",
+    )
+    recorded_by_name = models.CharField(max_length=255, blank=True, default="")
+
+    class Meta:
+        ordering = ["-arrived_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["arrival_check", "student"],
+                name="one_arrival_per_student_per_check",
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.student.full_name} arrived"
+
+
+class SpeakUpBox(BaseModel):
+    """The school's one page for unsigned reports from students (D48)."""
+
+    only = models.BooleanField(default=True, unique=True, editable=False)
+    token = models.UUIDField(default=uuid.uuid4, unique=True)
+    is_open = models.BooleanField(default=False)
+    school_contact = models.CharField(max_length=200, blank=True, default="")
+
+    def __str__(self):
+        return "Speak-up box"
+
+
+class SpeakUpReport(BaseModel):
+    """One unsigned report. Nothing about who sent it is kept (D48).
+
+    These models are deliberately not in Django admin. The rules for who reads
+    a report live in ``core.services.speak_up``.
+    """
+
+    class Category(models.TextChoices):
+        BULLYING = "bullying", "Someone is bullying me or another student"
+        HARM = "harm", "Someone is hurting or touching a student"
+        STAFF = "staff", "A worry about a member of staff"
+        HOME = "home", "A problem at home"
+        OTHER = "other", "Something else"
+
+    class Status(models.TextChoices):
+        NEW = "new", "New"
+        IN_HAND = "in_hand", "Being looked into"
+        CLOSED = "closed", "Closed"
+
+    category = models.CharField(max_length=20, choices=Category.choices)
+    details = models.TextField()
+    about_headmaster = models.BooleanField(default=False)
+    campus = models.ForeignKey(
+        "Campus",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="speak_up_reports",
+    )
+    status = models.CharField(
+        max_length=10, choices=Status.choices, default=Status.NEW
+    )
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return "Speak-up report"
+
+
+class SpeakUpNote(BaseModel):
+    """What a reader did about a report. Entries are never changed."""
+
+    report = models.ForeignKey(
+        SpeakUpReport, on_delete=models.PROTECT, related_name="notes"
+    )
+    status = models.CharField(max_length=10, choices=SpeakUpReport.Status.choices)
+    text = models.TextField()
+    author = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="speak_up_notes",
+    )
+    author_name = models.CharField(max_length=255, blank=True, default="")
+
+    class Meta:
+        ordering = ["created_at"]
+
+    def save(self, *args, **kwargs):
+        if not self._state.adding:
+            raise ValidationError("Speak-up notes cannot be changed. Add a new note.")
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValidationError("Speak-up notes cannot be deleted.")
+
+    def __str__(self):
+        return "Speak-up note"
+
+
+class PastResult(BaseModel):
+    """A term result from before the school used SUKORA, typed or imported (D49).
+
+    It is kept apart from marks entered here, which go through approval.
+    """
+
+    student = models.ForeignKey(
+        Student, on_delete=models.PROTECT, related_name="past_results"
+    )
+    academic_year = models.CharField(max_length=9)
+    term = models.PositiveSmallIntegerField(
+        validators=[MinValueValidator(1), MaxValueValidator(3)]
+    )
+    subject_name = models.CharField(max_length=120)
+    score = models.DecimalField(
+        max_digits=5,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        validators=[MinValueValidator(0), MaxValueValidator(100)],
+    )
+    grade = models.CharField(max_length=10, blank=True, default="")
+    recorded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="past_results_recorded",
+    )
+
+    class Meta:
+        ordering = ["academic_year", "term", "subject_name"]
+        constraints = [
+            models.UniqueConstraint(
+                "student",
+                "academic_year",
+                "term",
+                Lower("subject_name"),
+                name="one_past_result_per_subject_and_term",
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.subject_name}, term {self.term} {self.academic_year}"
+
+
+class HealthAlert(BaseModel):
+    """Something about a student's health that staff may need to act on (D50).
+
+    Only the Medical Lead reads ``details``. These models are deliberately not
+    in Django admin; the rules live in ``core.services.health``.
+    """
+
+    class Condition(models.TextChoices):
+        ASTHMA = "asthma", "Asthma"
+        ALLERGY = "allergy", "Allergy"
+        SICKLE_CELL = "sickle_cell", "Sickle cell"
+        EPILEPSY = "epilepsy", "Epilepsy"
+        DIABETES = "diabetes", "Diabetes"
+        HEART = "heart", "Heart condition"
+        OTHER = "other", "Other"
+
+    student = models.ForeignKey(
+        Student, on_delete=models.PROTECT, related_name="health_alerts"
+    )
+    condition = models.CharField(max_length=20, choices=Condition.choices)
+    care_note = models.CharField(max_length=300, blank=True, default="")
+    details = models.TextField(blank=True, default="")
+    share_with_staff = models.BooleanField(default=False)
+    ended_at = models.DateTimeField(null=True, blank=True)
+    recorded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="health_alerts_recorded",
+    )
+    recorded_by_name = models.CharField(max_length=255, blank=True, default="")
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return "Health alert"
+
+
+class MedicineGiven(BaseModel):
+    """A medicine given to a student. Entries are never changed."""
+
+    student = models.ForeignKey(
+        Student, on_delete=models.PROTECT, related_name="medicines_given"
+    )
+    medicine = models.CharField(max_length=120)
+    dose = models.CharField(max_length=60, blank=True, default="")
+    note = models.CharField(max_length=255, blank=True, default="")
+    given_at = models.DateTimeField(default=timezone.now)
+    given_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="medicines_given",
+    )
+    given_by_name = models.CharField(max_length=255, blank=True, default="")
+
+    class Meta:
+        ordering = ["-given_at"]
+
+    def save(self, *args, **kwargs):
+        if not self._state.adding:
+            raise ValidationError("A medicine record cannot be changed.")
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValidationError("A medicine record cannot be deleted.")
+
+    def __str__(self):
+        return "Medicine given"
+
+
+class ParentSignInCode(BaseModel):
+    """A short-lived code texted to a parent's phone (D52). Only its hash is kept."""
+
+    phone_number = models.CharField(max_length=17, db_index=True)
+    code_hash = models.CharField(max_length=64, blank=True, default="")
+    expires_at = models.DateTimeField()
+    used_at = models.DateTimeField(null=True, blank=True)
+    attempts = models.PositiveSmallIntegerField(default=0)
+    sms_delivery = models.ForeignKey(
+        "SMSDelivery",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="parent_codes",
+    )
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"Parent sign-in code, {self.created_at:%d %b %H:%M}"
+
+
+class PupilYearNote(BaseModel):
+    """The conduct comment on a pupil's record card for one year (D51)."""
+
+    student = models.ForeignKey(
+        Student, on_delete=models.PROTECT, related_name="year_notes"
+    )
+    academic_year = models.CharField(max_length=9)
+    conduct_comment = models.TextField(blank=True, default="")
+    updated_by_name = models.CharField(max_length=255, blank=True, default="")
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["student", "academic_year"],
+                name="one_year_note_per_pupil",
+            )
+        ]
+
+    def __str__(self):
+        return f"Record note, {self.academic_year}"
+
+
+class CocurricularActivity(BaseModel):
+    """An activity a pupil took part in, shown on the record card (D51)."""
+
+    student = models.ForeignKey(
+        Student, on_delete=models.PROTECT, related_name="activities"
+    )
+    academic_year = models.CharField(max_length=9)
+    activity = models.CharField(max_length=120)
+    participation = models.CharField(max_length=120)
+
+    class Meta:
+        ordering = ["activity"]
+
+    def __str__(self):
+        return f"{self.activity}, {self.academic_year}"
 
 
 class RollCallEntry(BaseModel):

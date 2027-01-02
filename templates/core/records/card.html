@@ -1,0 +1,118 @@
+{% extends "base.html" %}
+
+{% block title %}Record card | SUKORA{% endblock %}
+
+{% block content %}
+<div class="space-y-4">
+  <div class="flex flex-wrap items-center justify-between gap-2 print:hidden">
+    <a href="{% url 'core:pupil_records' %}" class="inline-flex min-h-10 items-center text-xs font-semibold text-brand-700 hover:text-brand-900">Back to record cards</a>
+    <div class="flex flex-wrap items-center gap-2">
+      <form method="get" class="flex items-center gap-2">
+        <label class="text-xs font-medium text-slate-700" for="card-year">Year</label>
+        <select id="card-year" name="year" class="min-h-11 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800">
+          {% for option in years %}<option value="{{ option }}"{% if option == year %} selected{% endif %}>{{ option }}</option>{% endfor %}
+        </select>
+        <button type="submit" class="inline-flex min-h-11 items-center rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">Show</button>
+      </form>
+      <button type="button" x-data @click="window.print()" class="inline-flex min-h-11 items-center rounded-lg bg-brand-600 px-4 py-2 text-xs font-semibold text-white hover:bg-brand-700">Print</button>
+    </div>
+  </div>
+
+  <article class="space-y-4 rounded-xl border border-slate-200 bg-white p-4 shadow-xs print:border-0 print:p-0 print:shadow-none">
+    <header class="text-center">
+      <p class="text-sm font-bold uppercase text-slate-900">{{ school_configuration.name }}</p>
+      <h1 class="text-base font-bold text-slate-900">Cumulative record card</h1>
+      <p class="text-xs text-slate-500">Academic year {{ year }}</p>
+    </header>
+
+    <section>
+      <h2 class="text-sm font-bold text-slate-900">1. Student information</h2>
+      <dl class="mt-2 grid grid-cols-2 gap-x-4 gap-y-2 text-sm sm:grid-cols-4 print:grid-cols-4">
+        <div><dt class="text-xs text-slate-500">Name</dt><dd class="font-semibold text-slate-900">{{ student.full_name }}</dd></div>
+        <div><dt class="text-xs text-slate-500">Admission no.</dt><dd class="text-slate-800">{{ student.admission_no }}</dd></div>
+        <div><dt class="text-xs text-slate-500">Date of birth</dt><dd class="text-slate-800">{{ student.date_of_birth|date:"j M Y"|default:"Not recorded" }}</dd></div>
+        <div><dt class="text-xs text-slate-500">Gender</dt><dd class="text-slate-800">{{ student.get_gender_display }}</dd></div>
+        <div><dt class="text-xs text-slate-500">Class</dt><dd class="text-slate-800">{{ card.class_name|default:"Not recorded" }}</dd></div>
+        <div><dt class="text-xs text-slate-500">Parent or guardian</dt><dd class="text-slate-800">{{ student.guardian.full_name|default:"Not recorded" }}</dd></div>
+        <div><dt class="text-xs text-slate-500">Contact</dt><dd class="text-slate-800">{{ student.guardian.phone_number|default:"Not recorded" }}</dd></div>
+      </dl>
+    </section>
+
+    <section>
+      <h2 class="text-sm font-bold text-slate-900">2. Academic performance</h2>
+      <div class="mt-2 overflow-x-auto">
+        <table class="min-w-full border border-slate-200 text-sm">
+          <thead class="bg-slate-50 text-xs text-slate-600">
+            <tr><th scope="col" class="border border-slate-200 px-2 py-1 text-left">Subject</th><th scope="col" class="border border-slate-200 px-2 py-1">Term 1</th><th scope="col" class="border border-slate-200 px-2 py-1">Term 2</th><th scope="col" class="border border-slate-200 px-2 py-1">Term 3</th><th scope="col" class="border border-slate-200 px-2 py-1">Final grade</th></tr>
+          </thead>
+          <tbody>
+            {% for row in card.subjects %}
+            <tr>
+              <th scope="row" class="border border-slate-200 px-2 py-1 text-left font-medium text-slate-900">{{ row.subject }}</th>
+              {% for score in row.terms %}<td class="border border-slate-200 px-2 py-1 text-center">{% if score is None %}-{% else %}{{ score|floatformat:"-2" }}{% endif %}</td>{% endfor %}
+              <td class="border border-slate-200 px-2 py-1 text-center font-semibold">{% if row.final is None %}-{% else %}{{ row.final }}{% endif %}</td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="5" class="border border-slate-200 px-2 py-3 text-center text-slate-500">No results for this year.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      <p class="mt-1 text-xs text-slate-500">Final grade is the rounded average of the terms shown.</p>
+    </section>
+
+    <section>
+      <h2 class="text-sm font-bold text-slate-900">3. Attendance record</h2>
+      {% if card.attendance.total %}
+      <dl class="mt-2 grid grid-cols-3 gap-2 text-sm sm:grid-cols-5 print:grid-cols-5">
+        <div><dt class="text-xs text-slate-500">Days marked</dt><dd class="font-semibold">{{ card.attendance.total }}</dd></div>
+        <div><dt class="text-xs text-slate-500">Present</dt><dd class="font-semibold">{{ card.attendance.present }}</dd></div>
+        <div><dt class="text-xs text-slate-500">Absent</dt><dd class="font-semibold">{{ card.attendance.absent }}</dd></div>
+        <div><dt class="text-xs text-slate-500">Excused or sick</dt><dd class="font-semibold">{{ card.attendance.other }}</dd></div>
+        <div><dt class="text-xs text-slate-500">Percentage present</dt><dd class="font-semibold">{{ card.attendance.percentage }}%</dd></div>
+      </dl>
+      {% else %}
+      <p class="mt-2 text-sm text-slate-500">No class register for this year.</p>
+      {% endif %}
+    </section>
+
+    <section>
+      <h2 class="text-sm font-bold text-slate-900">4. Conduct and behaviour</h2>
+      <p class="mt-2 whitespace-pre-line break-words text-sm text-slate-800">{{ card.note.conduct_comment|default:"No comment yet." }}</p>
+      <form method="post" action="{% url 'core:pupil_record_action' student.pk 'conduct' %}" class="mt-2 space-y-2 print:hidden">
+        {% csrf_token %}
+        <input type="hidden" name="year" value="{{ year }}">
+        <label for="conduct" class="block text-xs font-medium text-slate-700">Write or change the comment</label>
+        <textarea id="conduct" name="conduct_comment" rows="3" maxlength="1000" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800">{{ card.note.conduct_comment }}</textarea>
+        <button type="submit" class="inline-flex min-h-11 items-center rounded-lg bg-brand-600 px-4 py-2 text-xs font-semibold text-white hover:bg-brand-700">Save comment</button>
+      </form>
+    </section>
+
+    <section>
+      <h2 class="text-sm font-bold text-slate-900">5. Co-curricular activities</h2>
+      <ul class="mt-2 divide-y divide-slate-100 text-sm">
+        {% for item in card.activities %}
+        <li class="flex items-center justify-between gap-2 py-1">
+          <span class="break-words text-slate-800"><span class="font-semibold">{{ item.activity }}</span>: {{ item.participation }}</span>
+          <form method="post" action="{% url 'core:pupil_record_action' student.pk 'remove-activity' %}" class="print:hidden">
+            {% csrf_token %}
+            <input type="hidden" name="year" value="{{ year }}">
+            <input type="hidden" name="activity_id" value="{{ item.pk }}">
+            <button type="submit" class="inline-flex min-h-11 items-center px-2 text-xs font-semibold text-rose-700 hover:text-rose-900" aria-label="Remove {{ item.activity }}">Remove</button>
+          </form>
+        </li>
+        {% empty %}
+        <li class="py-1 text-slate-500">None recorded.</li>
+        {% endfor %}
+      </ul>
+      <form method="post" action="{% url 'core:pupil_record_action' student.pk 'add-activity' %}" class="mt-2 flex flex-col gap-2 sm:flex-row sm:items-end print:hidden">
+        {% csrf_token %}
+        <input type="hidden" name="year" value="{{ year }}">
+        <label class="w-full text-xs font-medium text-slate-700">Activity<input type="text" name="activity" maxlength="120" required placeholder="Football" class="mt-1 min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800"></label>
+        <label class="w-full text-xs font-medium text-slate-700">How they took part<input type="text" name="participation" maxlength="120" required placeholder="Team captain" class="mt-1 min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800"></label>
+        <button type="submit" class="inline-flex min-h-11 items-center justify-center rounded-lg border border-slate-300 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">Add</button>
+      </form>
+    </section>
+  </article>
+</div>
+{% endblock %}

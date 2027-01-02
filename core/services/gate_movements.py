@@ -134,6 +134,10 @@ def get_gate_officer_personal_stats(officer, academic_year=None):
 PASS_EXPIRED_MESSAGE = "Pass expired. Ask the housemaster to reschedule it."
 
 
+class HandoverRequired(ValueError):
+    """The departure can be recorded once someone says who is collecting."""
+
+
 @transaction.atomic
 def record_gate_departure(
     exeat,
@@ -142,8 +146,14 @@ def record_gate_departure(
     recorded_by,
     at=None,
     reconcile_roll_calls=True,
+    handover=None,
+    require_handover=False,
 ):
-    """Record one departure without allowing a concurrent request to replace it."""
+    """Record one departure without allowing a concurrent request to replace it.
+
+    ``handover`` says who took the child (D46). The website requires it; the
+    mobile app may still leave it out.
+    """
     at = at or timezone.now()
     locked_exeat = Exeat.objects.select_for_update().get(pk=exeat.pk)
     if locked_exeat.status != Exeat.Status.APPROVED:
@@ -166,7 +176,18 @@ def record_gate_departure(
     # reported as departed. An emergency override does not extend the pass.
     if at >= locked_exeat.expected_return:
         raise ValueError(PASS_EXPIRED_MESSAGE)
+    # Asked last, so a pass that cannot be used says why instead.
+    if require_handover and handover is None:
+        raise HandoverRequired(
+            f"Say who is collecting {locked_exeat.student.full_name}."
+        )
 
+    if handover is not None:
+        movement.handover_kind = handover.kind
+        movement.collector_name = handover.name
+        movement.collector_relationship = handover.relationship
+        movement.collector_phone = handover.phone
+        movement.handover_note = handover.note
     movement.actual_departure = at
     movement.departure_recorded_by = recorded_by
     movement.departure_recorded_by_user = actor

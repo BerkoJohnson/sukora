@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+
+{% block title %}Parent sign-in | SUKORA{% endblock %}
+
+{% block content %}
+<div class="space-y-4">
+  <header class="rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
+    <h1 class="text-base font-bold text-slate-900">Parent sign-in</h1>
+    <p class="mt-1 text-xs text-slate-500">Parents enter the phone number on the school's records and get a code by text. They see only their own children: class, attendance{% if school_has_secondary %}, fees and exeats{% else %} and fees{% endif %}.</p>
+  </header>
+
+  {% if not sms_on %}
+  <p class="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">Text messages are not set up, so parents cannot receive a code yet.</p>
+  {% endif %}
+
+  <section class="rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
+    <p class="text-sm text-slate-800">Sign-in is <strong>{% if school_configuration.parent_sign_in_enabled %}on{% else %}off{% endif %}</strong>.</p>
+    <ul class="mt-2 list-disc pl-5 text-xs text-slate-600">
+      <li>Each code is one text from the school's balance.</li>
+      <li>Check parents' numbers first. Whoever holds the number on a record can see that child.</li>
+      <li>A person marked as blocked for a child does not see that child.</li>
+    </ul>
+    <form method="post" class="mt-3">
+      {% csrf_token %}
+      {% if not school_configuration.parent_sign_in_enabled %}<input type="hidden" name="enabled" value="on">{% endif %}
+      <button type="submit" class="inline-flex min-h-11 items-center rounded-lg bg-brand-600 px-4 py-2 text-xs font-semibold text-white hover:bg-brand-700">{% if school_configuration.parent_sign_in_enabled %}Turn off{% else %}Turn on{% endif %}</button>
+    </form>
+  </section>
+
+  <section class="rounded-xl border border-slate-200 bg-white p-4 text-center shadow-xs">
+    <h2 class="text-sm font-bold text-slate-900">Share this with parents</h2>
+    <img src="{{ qr }}" alt="QR code for the parent sign-in page" class="mx-auto mt-2 h-40 w-40 rounded-lg bg-[#ffffff] p-1">
+    <p class="mt-2 break-all text-xs text-slate-700">{{ link }}</p>
+  </section>
+</div>
+{% endblock %}
